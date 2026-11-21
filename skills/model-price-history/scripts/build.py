@@ -42,6 +42,12 @@ def isnum(x):
 
 
 # ------------------------------------------------------------------ inputs
+def eps_role(C, R):
+    """P/E EPS: non-GAAP when MOD has the row (house default), unless price_history.json says 'eps_basis': 'gaap'
+    (a company whose adjusted EPS has gaps, e.g. SFM stopped adjusting in 2024)."""
+    return "eps_ng" if "eps_ng" in R and C.get("eps_basis", "non-gaap") != "gaap" else "eps_gaap"
+
+
 def prepare(model, work):
     """Everything build.py and verify.py both need: config, MOD map, engine run, layout."""
     C = json.load(open(os.path.join(work, "price_history.json")))
@@ -59,7 +65,7 @@ def prepare(model, work):
     cfg = {"oi_role": "oi_ng" if ng else "oi_gaap",
            "ebitda_role": ("ebitda_ng" if ng else "ebitda_gaap") if C.get("ebitda") else None,
            "roic_role": C.get("roic_role", "roic"),
-           "eps_role": "eps_ng" if "eps_ng" in R else "eps_gaap",
+           "eps_role": eps_role(C, R),
            "fcf_role": "fcf",
            "bb_roles": ["buyback_net"] if "buyback_net" in R else [r for r in ("buyback", "issuance") if r in R],
            "fye_month": int(C.get("fye_month", 12))}
@@ -502,7 +508,7 @@ def build(model, work, out, replace=False, refresh=False):
     cat_m = (f"'Px Data'!${D_['m_date']}$5:${D_['m_date']}${MN}", [serial(d) for d in M["date"]])
     ser_m = lambda key, vals: (f"'Px Data'!${D_[key]}$4", hd[key], f"'Px Data'!${D_[key]}$5:${D_[key]}${MN}", vals)
     charts.append(chart("pe", f"{T} P/E on TTM {epsb} EPS (month-end), with TTM EPS (right axis)", cat_m,
-                        [ser_m("m_pe", M["pe"]), ser_m("m_ttm_eps", M["ttm_eps"])], okeys, None))
+                        [ser_m("m_pe", M["pe"]), ser_m("m_ttm_eps", M["ttm_eps"])], okeys, None, epsb=epsb))
     cat_a = (f"'Px Data'!${D_['a_fy']}$5:${D_['a_fy']}${AN}", A["fy"])
     ser_a = lambda key, vals: (f"'Px Data'!${D_[key]}$4", hd[key], f"'Px Data'!${D_[key]}$5:${D_[key]}${AN}", vals)
     charts.append(chart("fcf", "Free cash flow vs. net buybacks ($M) with average TTM P/E (right axis)", cat_a,
@@ -570,9 +576,11 @@ def numcache(vals, fmt):
     return f"<c:numCache><c:formatCode>{esc(fmt)}</c:formatCode><c:ptCount val=\"{len(vals)}\"/>{pts}</c:numCache>"
 
 
-def chart(kind, title, cat, series, okeys, axis):
+def chart(kind, title, cat, series, okeys, axis, epsb=None):
     """Fill one template: series refs + caches in template order, title, overlay axis min / max."""
     x = open(os.path.join(ASSETS, f"chart_{kind}.xml"), encoding="utf-8").read()
+    if epsb:                                                      # the template's right-axis title says non-GAAP
+        x = x.replace("TTM non-GAAP EPS (right axis)", f"TTM {esc(epsb)} EPS (right axis)")
     sers = re.findall(r"<c:ser>.*?</c:ser>", x, re.S)
     if kind in ("price", "alpha") and "em" not in okeys:          # template order: main, rev_g, om, em, roic
         x = x.replace(sers[3], "", 1)

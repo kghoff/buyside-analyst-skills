@@ -61,7 +61,9 @@ Skills and agents are named here without a prefix. Installed as a plugin, Claude
   EBITDA or the sector trades on EV/EBITDA.
 
 Revenue growth and ROIC (`ROICasset TTM`, or `roic_ex_cash` if the user prefers) always go on. P/E always uses
-non-GAAP EPS when MOD has it (the user's valuation default), whatever the overlay basis.
+non-GAAP EPS when MOD has it (the user's valuation default), whatever the overlay basis. If the non-GAAP EPS row
+has gaps (the company didn't print adjusted EPS for some years), ask the user; on their yes, `"eps_basis": "gaap"` in
+`price_history.json` makes the P/E use GAAP EPS for that model only.
 
 **Industry ETF.** Research it first (web): pick the narrowest liquid ETF for the company's GICS sub-industry.
 Check its inception date (does it cover the warm-up?), AUM and liquidity (thin ETFs have stale prices), **the

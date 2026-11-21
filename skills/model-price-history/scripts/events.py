@@ -21,7 +21,7 @@ import modmap
 
 REL_RE = re.compile(r"^(\d{4}) Q([1-4]) (\S+) release (\d{4}-\d\d-\d\d)(.*)\.md$")
 EVT_RE = re.compile(r"^(\d{4}-\d\d-\d\d) (\S+) (.+)\.md$")
-MAIN_EXHIBIT = re.compile(r"^\s*(EX-99\.0?1|EX-99)?\s*$", re.I)
+MAIN_EXHIBIT = re.compile(r"^\s*(EX-99[._]*\(?0?1\)?|EX-99)?\s*$", re.I)   # EX-99.1, EX-99.01, EX-99._1, EX-99.(1), EX-99_1
 MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December"
 TZ = {"eastern": 0, "et": 0, "est": 0, "edt": 0, "central": 1, "ct": 1, "cst": 1, "cdt": 1, "mountain": 2, "mt": 2,
       "pacific": 3, "pt": 3, "pst": 3, "pdt": 3}
@@ -34,8 +34,15 @@ def md_files(folder):
 
 
 def is_full(text):
+    hd = ""                                            # the nearest valueless table heading row ('Net income per share:')
     for line in text.splitlines():
         if "|" in line and re.search(r"diluted", line, re.I) and re.search(r"per share|EPS|net (income|loss)", line, re.I):
+            return True
+        if "|" not in line: continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if not any(re.search(r"\d", c) for c in cells[1:]):
+            if cells and cells[0] and not re.fullmatch(r"[-:\s]+", cells[0]): hd = cells[0].lower()   # not a '---' separator
+        elif cells[0].lower() == "diluted" and "per share" in hd:      # bare 'Diluted' EPS row under a per-share heading
             return True
     return False
 
