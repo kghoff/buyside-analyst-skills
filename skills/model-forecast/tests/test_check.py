@@ -393,3 +393,15 @@ def test_an_error_in_a_history_ratio_fails(m):
     plan = {"rows": [{"key": "INCOME STATEMENT | Revenue:", "method": "annual", "history_template": "x"}]}
     probs = C.check_grid(m, {(5, "H"): "#DIV/0!"}, plan)
     assert any("history ratio" in p for p in probs)
+
+
+def test_headline_eps_prefers_diluted_over_basic():
+    # SFM lists 'EPS, basic' above 'EPS, diluted'; the old pattern's '^eps' alternative matched basic first, so the
+    # headline table said 5.01 while diluted EPS (4.98) was inside the guide band
+    import check
+    class M:
+        keys = {"INCOME STATEMENT | EPS, basic": 293, "INCOME STATEMENT | EPS, diluted": 294}
+    assert check._eps_row(M) == 294
+    class M2:
+        keys = {"INCOME STATEMENT | EPS": 50}
+    assert check._eps_row(M2) == 50
