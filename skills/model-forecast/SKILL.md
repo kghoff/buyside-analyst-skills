@@ -65,6 +65,25 @@ modmap only reads. The row map lists every MOD line key, its row, unit and the a
 forecast quarters and years. If it lists no forecast quarters, stop: the model has no forecast columns (labels
 ending in `E` in row 2) and the user needs to add them.
 
+Estimate years without quarters: a fresh model ends MOD with `2027E | 2028E | ...` as single year columns, and the
+forecast only builds years that have quarters. If row 2 has such years (not `2050E`), tell the user and ask (one
+AskUserQuestion) to add the quarters. On yes:
+```bash
+T=$(mktemp -d)
+cp "$MODEL" "$T/before.xlsx"
+python3 $R/scripts/add_quarters.py --model "$T/before.xlsx" --out "$T/after.xlsx" --work "$T" > "$MW/add_quarters_report.json"
+```
+Each of those years becomes `Q1 | Q2 | Q3 | Q4 | year | spacer`, copied from the last year that has quarters
+(formulas moved along, styles, widths and grouping copied); nothing else in the file changes, and LibreOffice proves it.
+- Exit 0: replace the model the same way as step 5 (`cmp -s "$MODEL" "$T/before.xlsx"` still true, no lock file),
+  `cp "$T/after.xlsx" "$MODEL"`, remove `$T`, then rerun the row map above.
+- Exit 3 (stopped) or 1 (a check failed): nothing was written. Tell the user the `problems` (e.g. another tab links
+  into 2027E, or a number they typed there would be lost) and stop.
+- Tell the user what the report lists: `region_constants_replaced` (numbers typed in the old year columns, e.g. 365
+  days, now replaced by the template's: Q4's typed value and a year formula), `errors_until_forecast` (rows such as EPS
+  that show `#DIV/0!` in the new quarters until the forecast fills them). Mention that /model-historicals could build
+  these quarters up front instead (not done yet).
+
 ## 2. Plan agent
 Dispatch the plan agent (model opus, `subagent_type: forecast-planner`, `$R/references/plan_prompt.md`). It writes
 `$MW/forecast_plan.json` and replies with five headline lines. Keep its agent id for steps 3 and 4.
