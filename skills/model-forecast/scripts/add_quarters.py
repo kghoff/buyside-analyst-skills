@@ -9,7 +9,8 @@ exit 1: a check failed (nothing written)       exit 3: stopped before any change
 The region rebuilt is MOD from the first annual-only year's column to the last column. Each new cell is the template
 cell's formula moved right 6 columns per year (every block is 6 wide, so prior quarter, same quarter last year and FY
 references land right), with the template cell's style. Typed numbers are copied only from the template's estimate
-columns (labels ending in E: Q4 26E, 2026E), never from its actual quarters. Column widths, outline levels and hidden
+columns (labels ending in E: Q4 26E, 2026E), never from its actual quarters; a number typed in the estimate quarter
+(Q4 26E's 91 days in period) goes into all four new quarters, so the year (the template's SUM) adds up. Column widths, outline levels and hidden
 flags follow the template columns. Then modfill fix. Stops (exit 3) when anything outside the region refers into it
 (MOD or any tab, defined names, charts, conditional formats, data validations), or the region holds a typed number in a
 row the template's estimate columns don't type, a note or a merged cell: the rebuild would discard user data.
@@ -235,6 +236,10 @@ def build(model, out):
                 replaced.setdefault(r, []).append(f"{L(c)}{r}={v!r}")
         del ws._cells[(r, c)]
     template = {k: cell for k, cell in ws._cells.items() if tq1 <= k[1] < tq1 + WIDTH}
+    # a number typed in the estimate quarter (Q4 26E: 91 days in period) holds for every new quarter, or the year's SUM
+    # comes out a quarter's worth (SFM row 216: 91 days a year, DSO / DIO / DPO 4x off)
+    q4 = {r: c for (r, t), c in template.items() if t == tq1 + 3 and est[3] and r != HDR
+          and c.value is not None and not _formula(c.value)}
     for k, fy in enumerate(lay["years"], start=1):
         yy = fy[2:4]
         for (r, t), tc in sorted(template.items()):
@@ -250,6 +255,12 @@ def build(model, out):
             nc.value = v
             if tc.has_style:
                 nc._style = copy.copy(tc._style)
+        for r, tc in q4.items():
+            for j in range(4):
+                nc = ws.cell(r, tq1 + j + WIDTH * k)
+                nc.value = tc.value
+                if (r, tq1 + j) not in template and tc.has_style:
+                    nc._style = copy.copy(tc._style)
     dims = {}                                                  # every column from the template on, one entry each
     for key, d in list(ws.column_dimensions.items()):
         lo_, hi = (d.min, d.max) if d.min and d.max else (colnum(key), colnum(key))

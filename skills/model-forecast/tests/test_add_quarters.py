@@ -99,13 +99,15 @@ def test_estimate_years_get_quarters_with_formulas_landing_on_the_right_periods(
 
 
 def test_typed_numbers_are_copied_only_from_estimate_columns(tmp_path):
-    # Q1-Q3 26 revenue and days are actuals typed from a filing: copying them into 2027 would invent numbers. Q4 26E's
-    # typed days (an estimate column) are copied.
+    # Q1-Q3 26 revenue is typed from a filing: copying it into 2027 would invent numbers. Q4 26E's typed days (an
+    # estimate quarter) go into EVERY new quarter: with Q1-Q3 blank the year summed to 91 days, and model-ratios'
+    # DSO / DIO / DPO divide by this row, so annual ratios came out 4x off (SFM row 216, 2026-11-22).
     src, out, rep = built(tmp_path)
     ws = openpyxl.load_workbook(out)["MOD"]
     assert [ws.cell(4, c).value for c in (22, 23, 24)] == [None, None, None]
-    assert [ws.cell(7, c).value for c in (22, 23, 24, 25)] == [None, None, None, 91]
-    assert ws["Z7"].value == "=SUM(V7:Y7)"
+    assert [ws.cell(7, c).value for c in range(22, 26)] == [91, 91, 91, 91]
+    assert [ws.cell(7, c).value for c in range(28, 32)] == [91, 91, 91, 91]
+    assert ws["Z7"].value == "=SUM(V7:Y7)" and ws["AF7"].value == "=SUM(AB7:AE7)"   # FY keeps the template's SUM
     assert any(x["row"] == 7 for x in rep["region_constants_replaced"])   # the 365s it replaced are reported
 
 
@@ -203,6 +205,10 @@ def test_the_cli_proves_the_result_after_a_libreoffice_recalculation(cli_run):
     assert '"status": "written"' in r.stdout
     names = lambda p: sorted(zipfile.ZipFile(p).namelist())
     assert names(out) == names(src)
+    import lo
+    from xlverify import _grid
+    g = _grid(lo.recalc(out, os.path.join(os.path.dirname(out), "rc")))["MOD"]
+    assert g[(7, 26)] == 364 and g[(7, 32)] == 364               # 2027E and 2028E: four quarters of 91 days
     for n in names(src):                                        # every part but MOD and styles byte for byte
         if n not in ("xl/worksheets/sheet1.xml", "xl/styles.xml", "xl/workbook.xml"):
             assert zipfile.ZipFile(out).read(n) == zipfile.ZipFile(src).read(n), n

@@ -80,7 +80,7 @@ Each of those years becomes `Q1 | Q2 | Q3 | Q4 | year | spacer`, copied from the
 - Exit 3 (stopped) or 1 (a check failed): nothing was written. Tell the user the `problems` (e.g. another tab links
   into 2027E, or a number they typed there would be lost) and stop.
 - Tell the user what the report lists: `region_constants_replaced` (numbers typed in the old year columns, e.g. 365
-  days, now replaced by the template's: Q4's typed value and a year formula), `errors_until_forecast` (rows such as EPS
+  days, now laid out like the template: Q4's typed value in every quarter and the year's formula), `errors_until_forecast` (rows such as EPS
   that show `#DIV/0!` in the new quarters until the forecast fills them). Mention that /model-historicals could build
   these quarters up front instead (not done yet).
 
