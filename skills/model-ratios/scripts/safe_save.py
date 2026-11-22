@@ -8,11 +8,13 @@ with openpyxl call safe_save(wb, src, out) instead of wb.save(out):
    insert / delete / remap functions) is replayed on it: rows renumbered or dropped, every reference shifted on every
    tab, in charts, notes, shapes' anchors, merged cells, conditional formats and defined names;
 3. every cell whose value, formula or style differs from openpyxl's result is written into the raw file (styles
-   appended to styles.xml), row heights too; a tab whose notes changed gets its notes rebuilt from openpyxl's;
+   appended to styles.xml), row heights too, and column widths / hidden flags / outline levels; a tab whose notes
+   changed gets its notes rebuilt from openpyxl's;
 4. the result must equal openpyxl's result, tab by tab (values, formulas, styles, notes, merges, row heights, column
    widths, frozen panes), or nothing is written (SystemExit). Every other part of the file is copied byte for byte.
 Canonical copy in model-historicals; model-ratios and model-kpis carry copies (keep in sync). Needs xlsx.py."""
 import datetime as dt
+import math
 import os
 import re
 import shutil
@@ -302,9 +304,15 @@ def _s(el):
 
 # ---------------------------------------------------------------- cells
 def _val(v):
-    """A comparable value: openpyxl's ArrayFormula objects never compare equal across workbooks."""
+    """A comparable value: openpyxl's ArrayFormula objects never compare equal across workbooks; a number as openpyxl
+    writes it (16 significant digits), so a 17-digit number the skill never touched isn't rewritten rounded; an empty
+    text cell as nothing (openpyxl drops it), so it isn't rewritten either."""
+    if v == "":
+        return None
     if isinstance(v, ArrayFormula):
         return ("array", v.ref, v.text)
+    if isinstance(v, float) and math.isfinite(v):
+        return float("%.16g" % v)
     return v
 
 
@@ -370,6 +378,64 @@ def _grow_dimension(xml, body):
     return xml[:m.start()] + f'<dimension ref="{m.group(1)}{m.group(2)}:{colname(c2)}{r2}"' + xml[m.end():]
 
 
+COL_ELEM = re.compile(r"<col\b[^>]*/>")
+COL_ATTRS = ("width", "style", "hidden", "bestFit", "customWidth", "outlineLevel", "collapsed")
+
+
+def _col_dims(ws):
+    """{column number: (width, hidden, outline level, collapsed)}, one entry per column (openpyxl keeps a run of
+    columns as one entry; expanding them makes the comparison independent of how the runs are cut)."""
+    out = {}
+    for k, d in ws.column_dimensions.items():
+        lo, hi = (d.min, d.max) if d.min and d.max else (colnum(k), colnum(k))
+        for c in range(lo, hi + 1):
+            out[c] = (d.width if d.customWidth else None, bool(d.hidden), d.outlineLevel or 0, bool(d.collapsed))
+    return out
+
+
+def put_cols(xml, want, have):
+    """Rewrite the tab's <cols> so every column whose (width, hidden, outline level, collapsed) differs between `have`
+    (the raw file) and `want` (openpyxl's result) takes `want`'s; a column's other attributes (its style) are kept."""
+    m = re.search(r"<cols>(.*?)</cols>|<cols\s*/>", xml, re.S)
+    cur = {}
+    for el in COL_ELEM.finditer((m.group(1) or "") if m else ""):
+        a = dict(re.findall(r'(\w+)="([^"]*)"', el.group(0)))
+        lo, hi = int(a.pop("min")), int(a.pop("max"))
+        for c in range(lo, hi + 1):
+            cur[c] = dict(a)
+    for c in set(want) | set(have):
+        if want.get(c) == have.get(c):
+            continue
+        if c not in want:
+            cur.pop(c, None)
+            continue
+        width, hidden, lvl, collapsed = want[c]
+        a = {k: v for k, v in cur.get(c, {}).items() if k not in ("width", "customWidth", "hidden", "outlineLevel", "collapsed")}
+        if width is not None:
+            a["width"], a["customWidth"] = repr(float(width)), "1"
+        if hidden:
+            a["hidden"] = "1"
+        if lvl:
+            a["outlineLevel"] = str(lvl)
+        if collapsed:
+            a["collapsed"] = "1"
+        cur[c] = a
+    els, run = [], None
+    for c in sorted(cur):                              # one <col> per run of neighbouring columns that look the same
+        if run and run[1] == c - 1 and run[2] == cur[c]:
+            run[1] = c
+        else:
+            run = [c, c, cur[c]]
+            els.append(run)
+    order = lambda a: sorted(a.items(), key=lambda kv: (COL_ATTRS.index(kv[0]) if kv[0] in COL_ATTRS else 99, kv[0]))
+    body = "".join(f'<col min="{lo}" max="{hi}"' + "".join(f' {k}="{v}"' for k, v in order(a)) + "/>" for lo, hi, a in els)
+    new = f"<cols>{body}</cols>" if body else ""
+    if m:
+        return xml[:m.start()] + new + xml[m.end():]
+    i = xml.index("<sheetData")
+    return xml[:i] + new + xml[i:]
+
+
 def _notes(ws):
     return {c.coordinate: c.comment.text for row in ws.iter_rows() for c in row if c.comment}
 
@@ -416,10 +482,10 @@ def _snapshot(path):
     for ws in wb.worksheets:
         out[ws.title] = {
             "cells": {(c.row, c.column): (_val(c.value), style_key(c)) for row in ws.iter_rows() for c in row
-                      if c.value is not None or c.has_style},
+                      if _val(c.value) is not None or c.has_style},
             "notes": _notes(ws), "merges": sorted(str(m) for m in ws.merged_cells.ranges), "rows": _row_dims(ws),
             "freeze": ws.freeze_panes,
-            "cols": {k: (d.width if d.customWidth else None, bool(d.hidden)) for k, d in ws.column_dimensions.items()},
+            "cols": _col_dims(ws),
         }
     return out, wb.calculation.fullCalcOnLoad
 
@@ -471,6 +537,8 @@ def safe_save(wb, src, out):
                                     "outlineLevel": lvl or None}
             if cells or row_attrs:
                 pkg.put(parts[name], put_cells(unshare_all(pkg.text(parts[name])), cells, row_attrs))
+            if w["cols"] != h["cols"]:
+                pkg.put(parts[name], put_cols(pkg.text(parts[name]), w["cols"], h["cols"]))
             if w["notes"] != h["notes"]:
                 _rewrite_notes(pkg, parts[name], w["notes"])
         pkg.put("xl/styles.xml", st.render())

@@ -152,3 +152,49 @@ def test_rows_written_below_the_old_last_row_grow_the_sheet_size(tmp_path):
     ws = openpyxl.load_workbook(out, read_only=True)["MOD"]
     assert ws.max_row == 40
     assert [r[0] for r in ws.iter_rows(min_row=40, max_row=40, min_col=2, max_col=2, values_only=True)] == ["(+/-) Free Cash Flow"]
+
+
+def test_cells_openpyxl_would_round_or_drop_stay_byte_for_byte(tmp_path):
+    # openpyxl writes numbers with 16 significant digits; Yahoo prices on Px Data carry 17 (33.939998626708984). And it
+    # drops an empty text cell (Filings Charts B7). safe_save took openpyxl's version for an edit and rewrote every such
+    # cell on every tab (SFM, 2026-11-22: 6,600 cells).
+    src = _model(tmp_path)
+    pkg = Package(src)
+    part = {s[0]: s[3] for s in pkg.sheets()}["Other"]
+    xml = pkg.text(part).replace("</row>", '<c r="B1"><v>33.939998626708984</v></c><c r="C1" t="inlineStr"><is><t></t></is></c></row>', 1)
+    pkg.put(part, xml.replace('<dimension ref="A1:A1"/>', '<dimension ref="A1:C1"/>'))
+    pkg.save(src)
+    wb = _edit(src)
+    out = str(tmp_path / "out.xlsx")
+    S.safe_save(wb, src, out)
+    x = zipfile.ZipFile(out).read(part)
+    assert b'<c r="B1"><v>33.939998626708984</v></c><c r="C1" t="inlineStr"><is><t></t></is></c>' in x   # raw, untouched
+    assert openpyxl.load_workbook(out)["Other"]["B1"].value == 33.939998626708984
+
+
+def test_column_widths_hidden_flags_and_outline_levels_are_written(tmp_path):
+    # /model-forecast's add_quarters.py adds quarter columns grouped and hidden like the user's other quarters. safe_save
+    # compared column widths but never wrote them, so any column change was refused ("cols" differ); the text box and
+    # every other part must still survive; an unchanged column keeps its raw attributes and a changed one its style.
+    src = _model(tmp_path)
+    pkg = Package(src)
+    part = {s[0]: s[3] for s in pkg.sheets()}["MOD"]
+    xml = pkg.text(part)
+    xml = xml.replace("<sheetData", '<cols><col min="2" max="4" width="20" customWidth="1" style="0"/></cols><sheetData', 1)
+    pkg.put(part, xml)
+    pkg.save(src)
+    wb = openpyxl.load_workbook(src)
+    ws = wb["MOD"]
+    del ws.column_dimensions["B"]                       # split the B:D run: C keeps 20, D becomes a hidden level-1 column
+    for k in "BC":
+        ws.column_dimensions[k].width = 20
+    ws.column_dimensions["D"].width, ws.column_dimensions["D"].hidden, ws.column_dimensions["D"].outlineLevel = 11, True, 1
+    ws.column_dimensions["H"].width = 2
+    out = str(tmp_path / "out.xlsx")
+    S.safe_save(wb, src, out)
+    got = S._col_dims(openpyxl.load_workbook(out)["MOD"])
+    assert got[2] == got[3] == (20.0, False, 0, False)
+    assert got[4] == (11.0, True, 1, False) and got[8] == (2.0, False, 0, False)
+    x = zipfile.ZipFile(out).read(part).decode()
+    assert '<col min="2" max="3" width="20" style="0" customWidth="1"/>' in x
+    assert "the user text box" in zipfile.ZipFile(out).read("xl/drawings/drawing1.xml").decode()
