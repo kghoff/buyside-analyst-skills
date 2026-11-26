@@ -180,3 +180,11 @@ def test_charts_only_leaves_idio_chart_alone_so_a_q4_refresh_cannot_touch_price_
     assert "Idio Chart" not in asked
     assert "idio" not in json.loads(capsys.readouterr().out)
     assert wrote == [TAB]                         # the point of the Q4 refresh: Filings Charts is still rebuilt
+
+
+def test_percent_guidance_actual_from_a_model_row_is_scaled_like_its_chart():
+    # model-kpis stores % KPIs as fractions (SFM comp 0.076); the guidance block's chart cache multiplied by 100 but
+    # the Actual cell formula did not, so the tab showed 0.1 against a 1.5-3.5 guide and every "vs first mid" was off
+    M = {("Comp", 2024): ("BD", 5, 0.076)}
+    assert handoff.act_formula(M, {"metric": "Comp"}, 2024, True) == "MOD!BD5*100"
+    assert handoff.act_formula(M, {"metric": "Comp"}, 2024, False) == "MOD!BD5"

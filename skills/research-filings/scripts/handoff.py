@@ -461,8 +461,8 @@ def _actual(M, act, y):
 
 
 def act_formula(M, act, y, pct):
-    if act.get("metric"):
-        return _ref(*M[(act["metric"], y)][:2])
+    if act.get("metric"):                    # a % metric is a fraction in the model (0.076): x 100, like the chart cache
+        return _ref(*M[(act["metric"], y)][:2]) + ("*100" if pct else "")
     n, d = M[(act["ratio"][0], y)], M[(act["ratio"][1], y)]
     return f"{_ref(*n[:2])}/{_ref(*d[:2])}" + ("*100" if pct else "")
 

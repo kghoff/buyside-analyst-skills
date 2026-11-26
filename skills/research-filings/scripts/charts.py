@@ -7,6 +7,7 @@ Spec kinds (all need id, kind, title, source):
         {"ratio": [numerator, denominator]}  numerator / denominator x 100, in %; |numerator| is used so a cost
                                              line like "(-) Cost of Sales" gives a positive %; a missing input = gap
         {"growth": metric}                   yoy % vs the same period a year earlier (FY2024 vs FY2023, Q3 2024 vs Q3 2023)
+        {"pct": metric}                      x 100: a % row the model stores as a fraction (model-kpis KPIs: 0.027 = 2.7%)
   waterfall                     steps [[label, value], ...]; a label starting '=' is a total bar
   guidance                      metric [, basis]: initial guide range vs actual by year (guidance_track.csv)
   price                         events [[date, label], ...], start: ticker vs SPY indexed to 100 (price.csv)
@@ -61,13 +62,16 @@ def prior_year(p):
 
 def _inputs(m):
     if isinstance(m, dict):
-        return list(m["ratio"]) if "ratio" in m else [m["growth"]]
+        return list(m["ratio"]) if "ratio" in m else [m.get("growth") or m["pct"]]
     return [m]
 
 
 def _value(m, p, series):
     if isinstance(m, str):
         return series[m].get(p)
+    if "pct" in m:                                   # a % row stored as a fraction (model-kpis): 0.027 -> 2.7
+        v = series[m["pct"]].get(p)
+        return None if v is None else v * 100
     if "ratio" in m:
         num, den = series[m["ratio"][0]].get(p), series[m["ratio"][1]].get(p)
         return None if num is None or not den else abs(num) / den * 100

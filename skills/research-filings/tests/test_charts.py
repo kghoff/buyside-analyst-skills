@@ -79,3 +79,12 @@ def test_axis_labels_keep_decimals_when_the_values_are_small():
     small = [THOUSANDS(v, None) for v in (4.4, 4.6, 4.8, 5.0, 5.2)]
     assert len(set(small)) == len(small)
     assert THOUSANDS(25009, None) == "25,009"  # large dollar axes keep thousands separators and no decimals
+
+
+def test_pct_form_scales_a_fraction_row_to_percent():
+    # model-kpis stores % KPI rows as fractions (SFM comps 0.027); a chart of them plotted '0.03' for 3%
+    from charts import _value, _inputs
+    s = {"Comp": {"FY2024": 0.076}}
+    assert _value({"pct": "Comp"}, "FY2024", s) == pytest.approx(7.6)
+    assert _value({"pct": "Comp"}, "FY2023", s) is None
+    assert _inputs({"pct": "Comp"}) == ["Comp"]
