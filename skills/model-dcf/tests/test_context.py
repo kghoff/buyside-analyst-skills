@@ -228,3 +228,16 @@ def test_a_blank_multiplied_factor_still_stops(model, tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as e:
         context.build(model)
     assert "MOD!F35" in str(e.value)
+
+
+def test_a_layout_title_named_like_its_line_does_not_take_the_lines_key(model):
+    """model-forecast writes a layout group title (label only: no unit, no numbers) above the rows it groups, and the
+    title can carry the same label as its line (SFM: 'Average stores' over the Average stores row). The driver must
+    be read from the row with the numbers, exactly as the forecast's own reader keys it, not from the empty title."""
+    wb = openpyxl.load_workbook(model)
+    ws = wb["MOD"]
+    ws["A31"], ws["B31"] = "KEY OPERATING / ALT DATA", "Units shipped"   # the title: same section and label as row 32, no numbers
+    wb.save(model)
+    c = context.build(model)
+    units = next(f for f in c["factors"] if f["name"] == "Units")
+    assert units["row"] == 32 and units["level0"] == 4.0
