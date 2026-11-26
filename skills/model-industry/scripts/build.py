@@ -1,7 +1,8 @@
 """Write the Industry P&L and Industry Comparison tabs into a copy of the user's model (raw XML; nothing else changes).
 
-usage: python3 build.py --model M.xlsx --work W --out OUT.xlsx [--replace]
-Reads W/industry.json (assemble.py). Writes OUT and W/layout.json ({"rows", "expected": {cell: value}, ...}),
+usage: python3 build.py --model M.xlsx --work W --out OUT.xlsx [--replace] [--label NAME]
+Reads W/industry.json (assemble.py). --label NAME names this run's tabs 'Industry P&L (NAME)' / 'Industry Comparison
+(NAME)' so a second peer set sits next to the first pair (each set has its own work folder and label). Writes OUT and W/layout.json ({"rows", "expected": {cell: value}, ...}),
 which verify.py checks after a LibreOffice recalc. Exit 2: the tabs exist (rerun with --replace after the user's yes).
 Exit 3: another tab has formulas pointing into them."""
 import argparse
@@ -15,8 +16,20 @@ import compute
 import lines
 from xlsx import Package, Sheet, Styles, CT, colname, comments_parts, vml_blocks
 
-TABS = ("Industry P&L", "Industry Comparison")
-P = "'Industry P&L'"
+BASE_TABS = ("Industry P&L", "Industry Comparison")
+TABS, P = BASE_TABS, "'Industry P&L'"
+
+
+def set_label(label=None):
+    """This run's tab names (module globals, read by verify.py too): the base names, or 'Industry P&L (label)'."""
+    global TABS, P
+    TABS = tuple(t + (f" ({label})" if label else "") for t in BASE_TABS)
+    long = [t for t in TABS if len(t) > 31]
+    if long:
+        raise SystemExit(f"model-industry: Excel limits a tab name to 31 characters; '{long[0]}' is {len(long[0])}. "
+                         "Use a shorter --label.")
+    P = f"'{TABS[0]}'"
+    return TABS
 BLUE, BLACK, GREEN, GREY, NAVY, WHITE = "FF0000FF", "FF000000", "FF008000", "FF808080", "FF002060", "FFFFFFFF"
 MNY, PCT, MULT = '#,##0.0_);\\(#,##0.0\\);"–"', "0.0%", '0.0"x"'   # MNY as Excel writes it (as re-saved in Excel)
 AN_ROWS = [("growth", "Revenue growth", PCT), ("share", "Share of industry revenue", PCT),
@@ -63,7 +76,8 @@ def axis_range(*series):
             "max": math.ceil(round((max(v) + 0.1) * 10, 6)) / 10}
 
 
-def build(model, work, out, replace=False):
+def build(model, work, out, replace=False, label=None):
+    set_label(label)
     I = json.load(open(os.path.join(work, "industry.json")))
     S = compute.run(I)
     years = I["years"]
@@ -74,9 +88,9 @@ def build(model, work, out, replace=False):
         if not replace:
             print(json.dumps({"status": "exists", "tabs": [t for t in TABS if t in have]}))
             raise SystemExit(2)
-        refs = []
+        refs, pat = [], "|".join(re.escape(t.replace("&", "&amp;")) for t in TABS)
         for name, _, _, part in pkg.sheets():
-            if name not in TABS and re.search(r"Industry (P&amp;L|Comparison)'?!", pkg.text(part)):
+            if name not in TABS and re.search(rf"(?:{pat})'?!", pkg.text(part)):
                 refs.append(name)
         if refs:
             print(json.dumps({"status": "referenced", "tabs": refs}))
@@ -290,7 +304,7 @@ def comparison(I, S, sty, rows, col, exp):
     ic.heights[1] = 22
     ic.set("A1", "s", f"{I['industry']} industry comparison: {subj} against the public players", sty["title"])
     names = ", ".join(c["name"] + (f" ({c['segment']})" if c.get("segment") else "") for c in I["companies"])
-    ic.set("A2", "s", f"Included: {names}. Calendar years {years[0]}–{years[-1]}. Data: 'Industry P&L'.", sty["note"])
+    ic.set("A2", "s", f"Included: {names}. Calendar years {years[0]}–{years[-1]}. Data: {P}.", sty["note"])
     ic.set("A3", "s", "Not included: " + ("; ".join(f"{e['name']} ({e['why']})" for e in I["excluded"]) or "none"),
            sty["note"])
     ic.merges += ["A2:T2", "A3:T3"]
@@ -393,10 +407,10 @@ def write_parts(pkg, st, pnl, ic, charts_xml):
     vml_ids = [int(x) for p, data in pkg.parts.items() if p.endswith(".vml")      # Excel writes lists: data="1,2,3"
                for d in re.findall(rb'<o:idmap v:ext="edit" data="([\d,\s]+)"', data) for x in re.findall(rb"\d+", d)]
     nxt_vml = max(vml_ids + [0]) + 1
-    for name, sh in (("Industry P&L", pnl), ("Industry Comparison", ic)):
+    for name, sh in zip(TABS, (pnl, ic)):
         part = pkg.add_sheet(name, "")
         drid = lrid = None
-        if name == "Industry Comparison":
+        if name == TABS[1]:
             dn = pkg.free("xl/drawings/drawing{}.xml")
             dpart = f"xl/drawings/drawing{dn}.xml"
             anchors = []
@@ -446,7 +460,8 @@ if __name__ == "__main__":
     ap.add_argument("--work", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--replace", action="store_true")
+    ap.add_argument("--label", help="tab-name suffix for a second peer set: 'Industry P&L (LABEL)'")
     a = ap.parse_args()
-    L = build(a.model, a.work, a.out, a.replace)
+    L = build(a.model, a.work, a.out, a.replace, a.label)
     print(json.dumps({"status": "built", "out": a.out, "cells_checked_later": len(L["expected"]),
                       "typed_without_note": L["typed_without_note"]}, indent=1))

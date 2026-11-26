@@ -5,6 +5,8 @@ usage: python3 fetch.py --work W --model M.xlsx
 - consolidated source "xbrl" (and segment peers without a research model): <model dir>/Industry P&L/peers/<T>/xbrl.json
   from the separate edgar-xbrl-financials tool (github.com/kghoff/edgar-xbrl-financials). Its path is the xbrl_cli
   setting; the IPNL_XBRL_CLI environment variable overrides it
+- every "xbrl" company: <model dir>/Industry P&L/peers/<T>/companyfacts.json (the SEC's companyfacts; gapfill.py
+  fills years and fields the tool left out from it)
 - segment peers: 10-K Markdown from <research_dir>/<T>/10-Ks/_md if it has the years, else downloaded into
   peers/<T>/10-K/_md
 Writes W/fetch.json: {ticker: {"sec", "xbrl", "tenk_md": [paths]}}."""
@@ -28,6 +30,22 @@ def xbrl_cli():
         raise SystemExit("model-industry needs edgar-xbrl-financials: clone github.com/kghoff/edgar-xbrl-financials "
                          f"and set xbrl_cli in {settings.path()} (looked for {cli})")
     return cli
+
+
+def companyfacts(cik, path):
+    """The SEC's companyfacts JSON for a CIK, cached at `path` (a failed pull leaves no file)."""
+    if not os.path.exists(path):
+        import time
+        import urllib.request
+        req = urllib.request.Request(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{int(cik):010d}.json",
+                                     headers={"User-Agent": settings.load()["sec_contact"]})
+        data = urllib.request.urlopen(req, timeout=120).read()
+        json.loads(data)
+        with open(path + ".tmp", "wb") as f:
+            f.write(data)
+        os.replace(path + ".tmp", path)
+        time.sleep(0.2)
+    return path
 
 
 def research_md(ticker):
@@ -68,6 +86,7 @@ def main():
                 finally:
                     if os.path.exists(tmp):
                         os.remove(tmp)
+            rec["facts"] = companyfacts(json.load(open(rec["sec"]))["cik"], os.path.join(pdir, "companyfacts.json"))
     json.dump(out, open(os.path.join(a.work, "fetch.json"), "w"), indent=1)
     print(json.dumps({t: {"xbrl": bool(r["xbrl"]), "tenk_md": len(r["tenk_md"])} for t, r in out.items()}, indent=1))
 

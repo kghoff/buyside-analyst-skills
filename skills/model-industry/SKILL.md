@@ -29,7 +29,9 @@ Skills and agents are named here without a prefix. Installed as a plugin, Claude
 
 1. Model: `python3 "$SKILLS/model-ratios/scripts/locate_model.py" --ticker <T>`. If it says `"build"`,
    look for `$RD/<T>/*model*.xlsx`; if the user named a path, use it. Set `M`, `W=<model dir>/_model_work/industry_pnl`
-   (`mkdir -p "$W"`), `R="$RD/<T>"`.
+   (`mkdir -p "$W"`), `R="$RD/<T>"`. A second peer set (e.g. small regionals next to the broad industry) gets its own
+   work folder (`_model_work/industry_pnl_<label>`) and a `--label` on build and verify (step 7): its tabs are named
+   `Industry P&L (<label>)` and `Industry Comparison (<label>)` and sit next to the first pair.
 2. If `~$<model file name>` exists next to `M`, ask the user to close Excel and wait.
 3. If the model already has `Industry P&L` or `Industry Comparison`, ask the user before rebuilding (it replaces both
    tabs, including anything they added there).
@@ -65,7 +67,10 @@ first option "(Recommended)". Then write `$W/peers.json`. **The subject comes fi
  "excluded": [{"name": "Roche Diabetes Care", "why": "Swiss, not an SEC filer"}],
  "notes": ["every judgment call, plain English"]}
 ```
-`segment` = the name exactly as the 10-K's segment note prints it. A foreign filer reporting in another currency
+`segment` = the name exactly as the 10-K's segment note prints it. A player whose only usable figure is a sales line
+(Whole Foods inside Amazon's "Physical stores") gets `"revenue_only": true`: its typed segment revenue counts in
+industry revenue and share, nothing is estimated from the parent, and assemble warns that industry margins are
+understated by its share. A foreign filer reporting in another currency
 also gets `"fx": {"2025": 1.08, ...}` (USD per unit, the year's average rate: from the filing if printed, else the
 Fed's H.10 series) and `"fx_source"`.
 
@@ -109,13 +114,17 @@ Fed's H.10 series) and `"fx_source"`.
   `"overrides": {"revenue": {"2022": {"v": 16.4, "note": "SENS 2022 10-K income statement"}}}`.
 - input lines missing where revenue exists: that company drops out of those lines' industry totals that year; say
   so in the report (or override the figure from the 10-K if it matters).
+- "filled from SEC companyfacts": a year the XBRL tool dropped (the SEC tags two 10-Ks alike) or a field its map
+  misses for that company, taken from the SEC's own facts by period end; the note on each cell names the tag. Tell
+  the user which years and lines, and that Kroger-style merchandise costs exclude D&A where the tag says so.
 
 ## Step 7: Build and verify
 
 1. `shasum "$M"`.
-2. `python3 "$SK/build.py" --model "$M" --work "$W" --out "$W/built.xlsx"` (`--replace` only after the user's yes).
+2. `python3 "$SK/build.py" --model "$M" --work "$W" --out "$W/built.xlsx"` (`--replace` only after the user's yes;
+   `--label "<label>"` for a second peer set, tab names at most 31 characters).
    Exit 3: another tab points into the old tabs; show the user and stop.
-3. `python3 "$SK/verify.py" --before "$M" --built "$W/built.xlsx" --work "$W"` (with or without `--replace`: the
+3. `python3 "$SK/verify.py" --before "$M" --built "$W/built.xlsx" --work "$W"` (same `--label`; with or without `--replace`: the
    old tabs' parts are allowed to change). It must say PASS. On FAIL, fix the cause and rebuild; never hand-edit
    the output.
 4. **Look at `$W/industry_comparison.png`** (Read it): six charts with data, sensible axes, the peer table filled.

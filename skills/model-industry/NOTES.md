@@ -7,7 +7,9 @@ Not read at runtime. Read before changing the scripts.
 | Script | Job |
 |---|---|
 | `lines.py` | the 25 condensed lines, MOD label patterns, XBRL field map, sign convention |
-| `fiscal.py` | fiscal → calendar year (most months; end − 15 days for 52/53-week years) |
+| `fiscal.py` | fiscal → calendar year (most months; end − 15 days for 52/53-week years); undoes the XBRL tool's Jan/Feb relabel (tag + 1) so every year lands on its true period end; guessed ends snap to the 10-K filed within 10 days |
+| (upstream) | edgar-xbrl-financials fixed 2026-11-26 (uncommitted there): Jan/Feb years labelled by end-date year per year (fiscalProfile / annualByLabel), double-tagged 10-Ks kept as their own years, Kroger's cost / FIFO-less-LIFO inventory / payables tags, retail inventory tags (GO, NGVC). fiscal.py follows those labels; gapfill.py stays as the safety net for older tool output |
+| `gapfill.py` | from SEC companyfacts (cached by fetch.py): a year the tool dropped (the SEC tags two 10-Ks alike: Kroger, Albertsons) rebuilt by period end with the tool's own tags; a field its map misses (Kroger's merchandise costs ex-D&A, FIFO less LIFO inventory, payables) from a short alternate-tag list. Every fill is named in the cell note and in assemble's warnings |
 | `sec_fetch.mjs`, `fetch.py` | filing lists, XBRL engine runs, peer 10-K Markdown (cached in `Industry P&L/peers/`) |
 | `sources.py` | MOD-style models by label |
 | `segments.py` | segment-note snippets for the reader; printed-on-the-line check |
@@ -22,6 +24,10 @@ Not read at runtime. Read before changing the scripts.
 
 Division players: option A (disclosed + parent × revenue share). Annual, 10 years, history only. Peer files inside
 the subject's folder. Pause to confirm peers. Read only the industry / competition sections of the filings research and the street research.
+Two peer sets side by side: `--label` suffixes the tab names (build.set_label; verify reads build.TABS), each set in
+its own work folder; the cross-reference check matches this run's exact names, so the other pair's own links don't
+trip it. `revenue_only` segment peers (SFM run: Whole Foods via Amazon's "Physical stores" line) get no estimates:
+the parent is all of Amazon, so parent x share would put AWS's margin on a grocer.
 Charts 1–6 (asset growth, working-capital days and FCF-margin charts cut for now). How-to-read notes on charts 3
 and 6 only. Chart style = Idio Chart.
 
@@ -34,6 +40,15 @@ and 6 only. Chart style = Idio Chart.
 - ROIC is the condensed approximation: cash + receivables + inventory + PP&E + G&I − payables & accrued.
 - Industry gross / EBITDA / FCF margins divide by total industry revenue; a company missing COGS (or D&A, CFO) adds revenue but no profit, which understates the margin.
 - Charts use twoCellAnchor (9 columns x 20 rows each): LibreOffice draws empty rows shorter than 16 pt, so fixed-size anchors overlapped the notes.
+
+## SFM run (2026-11-26): two peer sets
+
+Broad: SFM (MOD), KR, ACI, NGVC, GO, COST (XBRL whole), WMT Walmart U.S. (segment, 152 estimated cells), AMZN
+Physical stores (revenue_only). Regionals (`--label Regionals`): SFM, NGVC, GO, WMK, IMKTA, VLGEA, BJ. Found: the
+tool relabels Jan/Feb year-ends (fiscal.py); the SEC double-tags some 10-Ks so the tool drops a year (KR 2024, ACI
+2021; gapfill.py); the tool's map misses Kroger's cost / inventory / payables tags (gapfill ALT); companies without
+SEC fiscal tags (IMKTA, VLGEA) need the 10-K-date snap or every year looks like a gap. Verify PASS: 3,368 + 2,907
+cells. 2025: broad industry revenue 1,026,411, SFM share 0.9%; regionals 48,895, SFM 18.0%.
 
 ## DXCM baseline (2026-11-09, on a copy in /tmp/ipnl_dxcm)
 

@@ -8,12 +8,16 @@ segment's own lines are the checked segment figures (W/segments.json), and every
 parent x (segment revenue / parent revenue) that year (house default). Foreign filers: a company's
 "fx" {fy: USD per unit} multiplies every value (typed by the agent, with its source in "fx_source").
 A company's "overrides" {line: {fiscal year: {"v": $M as reported, "note": source}}} replace consolidated values
-(an XBRL figure that is wrong) before calendar mapping; they are typed with that note."""
+(an XBRL figure that is wrong) before calendar mapping; they are typed with that note. A segment peer with
+"revenue_only": true (a player whose only usable figure is a sales line, e.g. Whole Foods inside Amazon's "Physical
+stores") keeps its typed segment revenue and gets no estimates and no parent block: it counts in industry revenue
+and share, not in the profit, cash or asset lines (the warning says so)."""
 import argparse
 import json
 import os
 
 import fiscal
+import gapfill
 import lines
 import lo
 import sources
@@ -30,8 +34,9 @@ def _mod(path, work, tag):
     return m
 
 
-def _consolidated(c, F, work):
-    """{line: {fy: (value, note, formula)}} for the whole company."""
+def _consolidated(c, F, work, sec):
+    """({line: {fy: (value, note, formula)}}, fiscal years, {added label: period end}, [(label, field, tags)]) for the
+    whole company. XBRL years the tool dropped and fields it missed are filled from SEC companyfacts (gapfill.py)."""
     T = c["ticker"].upper()
     out = {k: {} for k in lines.INPUTS}
     if c["source"] in ("mod", "model"):
@@ -42,14 +47,26 @@ def _consolidated(c, F, work):
                 if v is not None:
                     out[k][fy] = (v, f"{os.path.basename(path)} {m['formula'][k][fy]} ({' + '.join(m['labels'][k])})",
                                   m["formula"][k][fy])
-        return out, sorted(m["fy_cols"])
+        return out, sorted(m["fy_cols"]), {}, []
     d = json.load(open(F[T]["xbrl"]))
+    fys = sorted(int(y) for y in d["annual"]["income"])
+    extra, fills = {}, []
+    facts = F[T].get("facts")
+    if facts and os.path.exists(facts) and fys:
+        cf = json.load(open(facts))
+        ends = fiscal.fy_ends(sec, fys, engine=True)
+        tenk = sorted({f["reportDate"] for f in sec.get("filings", []) if f.get("reportDate")})
+        gaps = [e for e in tenk if e not in ends.values() and e >= min(ends.values())]
+        extra = gapfill.fill_years(d, cf, gaps)
+        fills = gapfill.fill_fields(d, cf, {**ends, **extra})
+        fys = sorted(set(fys) | set(extra))
+    ends = {**fiscal.fy_ends(sec, fys, engine=True), **extra}
     vals, tags = lines.from_xbrl(d)
     for k in lines.INPUTS:
         for fy, v in vals[k].items():
             if v is not None:
-                out[k][fy] = (v, f"SEC XBRL {tags[k][fy]}, FY{fy} 10-K", None)
-    return out, sorted(int(y) for y in d["annual"]["income"])
+                out[k][fy] = (v, f"SEC XBRL {tags[k][fy]}, 10-K for the year ending {ends[fy]}", None)
+    return out, fys, extra, fills
 
 
 def _sanity(T, cons, cal, years):
@@ -82,16 +99,31 @@ def assemble(P, model, work):
         T = c["ticker"].upper()
         c["_subject_model"] = model
         sec = json.load(open(F[T]["sec"]))
-        cons, fys = _consolidated(c, F, work)
+        cons, fys, extra, fills = _consolidated(c, F, work, sec)
         for k, by_fy in (c.get("overrides") or {}).items():
             for fy_s, o in by_fy.items():
                 cons[k][int(fy_s)] = (o["v"], f"Override: {o['note']}", None)
-        ends = fiscal.fy_ends(sec, fys)
+        xbrl = c["source"] == "xbrl"
+        ends = {**fiscal.fy_ends(sec, fys, engine=xbrl), **extra}
         cal = {fy: fiscal.calendar_year(ends[fy]) for fy in fys}
-        for a, b in zip(fys, fys[1:]):
-            if cal[a] == cal[b]:
-                warnings.append(f"{T}: FY{a} (ends {ends[a]}) and FY{b} (ends {ends[b]}) both count as {cal[b]}; "
-                                f"FY{b} is used, FY{a} is dropped (fiscal year end changed?)")
+        for lab, e in extra.items():
+            warnings.append(f"{T}: the year ending {e} was missing from the XBRL tool's output (the SEC tags some "
+                            f"10-Ks alike and the tool keeps one per tag); filled from SEC companyfacts, same tags "
+                            f"-> {cal[lab]}")
+        by_field = {}
+        for lab, field, text in fills:
+            by_field.setdefault((field, text), []).append(str(cal[lab]))
+        for (field, text), ys in sorted(by_field.items()):
+            warnings.append(f"{T}: {field} {', '.join(sorted(ys))} filled from SEC companyfacts ({text}); the XBRL "
+                            "tool's field map misses it for this company")
+        seg_label = (lambda fy: fiscal.label_of_tag(sec, fy)) if xbrl else (lambda fy: fy)   # segment notes use the company's own labels
+        by_cal = {}
+        for fy in fys:
+            by_cal.setdefault(cal[fy], []).append(fy)
+        for y, same in sorted(by_cal.items()):
+            for a, b in zip(same, same[1:]):
+                warnings.append(f"{T}: the years ending {ends[a]} and {ends[b]} both count as {y}; the one ending "
+                                f"{ends[b]} is used, {ends[a]} is dropped (fiscal year end changed?)")
         gaps[T] = {cal[fy]: [k for k in CORE if fy not in cons[k]] for fy in cons["revenue"]}
         fx = {int(k): v for k, v in (c.get("fx") or {}).items()}
         conv = lambda fy, v: v * fx[fy] if fx else v
@@ -116,7 +148,7 @@ def assemble(P, model, work):
             srev = {}
             for k in lines.SEGMENT_LINES:
                 for fy_s, e in S.get(k, {}).items():
-                    fy = int(fy_s)
+                    fy = seg_label(int(fy_s))
                     if fy not in cal:
                         continue
                     L.setdefault(k, {})[str(cal[fy])] = {
@@ -137,17 +169,22 @@ def assemble(P, model, work):
                     warnings.append(f"{T} {y}: segment share moved from {prev / ppv:.0%} to {share:.0%} "
                                     "(segment redefined?)")
                 for k in lines.INPUTS:
-                    if y in L.get(k, {}) or y not in parent[k]:
+                    if c.get("revenue_only") or y in L.get(k, {}) or y not in parent[k]:
                         continue
                     L.setdefault(k, {})[y] = {"v": parent[k][y]["v"] * share, "kind": "est",
                                               "note": f"= {T} consolidated {lines.LABEL[k]} {parent[k][y]['v']:,.1f} x "
                                                       f"{c['segment']} share of revenue {share:.1%}"}
+            if c.get("revenue_only"):
+                parent = None
+                warnings.append(f"{T}: revenue only (no estimates): it counts in industry revenue and share but not in "
+                                "the profit, cash or asset lines, so industry margins are understated by its share")
         fy_text = ("fiscal year = calendar year" if all(str(cal[fy]) == str(fy) for fy in fys)
-                   else "fiscal years mapped: " + ", ".join(f"FY{fy} (ends {ends[fy]}) -> {cal[fy]}"
+                   else "fiscal years mapped: " + ", ".join(f"year ending {ends[fy]} -> {cal[fy]}"
                                                             for fy in fys[-3:]) + " ...")
         src = {"mod": "linked to MOD", "model": f"from {os.path.basename(c.get('model', ''))}",
                "xbrl": "SEC XBRL"}[c["source"]]
         header = f"{c['name']} ({T})" + (f": {c['segment']} segment" if c.get("segment") else "") + \
+                 ("; segment revenue only, nothing estimated" if c.get("revenue_only") else "") + \
                  f"; {src}; {fy_text}" + (f"; {c['caveat']}" if c.get("caveat") else "") + \
                  (f"; converted to USD ({c.get('fx_source', '')})" if fx else "")
         companies.append({"ticker": T, "name": c["name"], "role": "subject" if c["source"] == "mod" else "peer",

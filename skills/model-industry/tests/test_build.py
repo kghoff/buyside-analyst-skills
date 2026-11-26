@@ -185,3 +185,30 @@ def test_layout_follows_house_formatting(tmp_path):
     assert not p["A2"].alignment.wrap_text
     assert c.sheet_view.zoomScale == 117 and c.column_dimensions["A"].width == 9 and c.column_dimensions["T"].width == 13
     assert c.row_dimensions[76].height == 34
+
+
+def test_label_names_the_tabs_so_two_peer_sets_sit_side_by_side(tmp_path):
+    # SFM wanted a broad grocery set and a small-regionals set as separate comparisons. A labelled run writes
+    # 'Industry P&L (X)' / 'Industry Comparison (X)', its charts and table point at its own P&L, and it neither
+    # removes the other pair nor trips over that pair's cross-references on --replace.
+    M, W = small(tmp_path)
+    first = os.path.join(W, "built.xlsx")
+    build.build(M, W, first)
+    W2 = tmp_path / "w2"
+    shutil.copytree(W, W2)
+    second = os.path.join(W2, "built2.xlsx")
+    build.build(first, str(W2), second, label="Regionals")
+    pkg = Package(second)
+    names = [s[0] for s in pkg.sheets()]
+    assert names[-4:] == ["Industry P&L", "Industry Comparison", "Industry P&L (Regionals)", "Industry Comparison (Regionals)"]
+    ic = pkg.text(next(p for n, _, _, p in pkg.sheets() if n == "Industry Comparison (Regionals)"))
+    assert "'Industry P&amp;L (Regionals)'!" in ic and "'Industry P&amp;L'!" not in ic
+    charts_ = [pkg.text(p) for p in pkg.parts if p.startswith("xl/charts/chart")]
+    assert any("'Industry P&amp;L (Regionals)'!" in x for x in charts_)
+    third = os.path.join(W2, "built3.xlsx")
+    build.build(second, str(W2), third, replace=True, label="Regionals")          # the other pair stays
+    assert [s[0] for s in Package(third).sheets()][-4:] == names[-4:]
+    with pytest.raises(SystemExit) as e:
+        build.build(first, str(W2), os.path.join(W2, "x.xlsx"), label="A label that is far too long")
+    assert "31" in str(e.value)
+    build.set_label(None)

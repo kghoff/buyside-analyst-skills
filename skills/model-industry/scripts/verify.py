@@ -1,7 +1,8 @@
 """Check a built workbook: LibreOffice recalc, every cell vs the Python prototype (layout.json "expected"),
 Excel errors, byte identity of every other part, notes on every typed number, and a PNG of Industry Comparison.
 
-usage: python3 verify.py --before M.xlsx --built OUT.xlsx --work W   (--before = the model as it was, old tabs and all)
+usage: python3 verify.py --before M.xlsx --built OUT.xlsx --work W [--label NAME]   (--before = the model as it was,
+old tabs and all; --label = the same label the build used)
 Writes W/verify_report.md and W/industry_comparison.png. Exit 1 on any failed check.
 #N/A is expected in ratio rows (chart gaps); LibreOffice draws it as 0 in the render, Excel leaves a gap."""
 import argparse
@@ -47,7 +48,9 @@ def main():
     ap.add_argument("--before", required=True)
     ap.add_argument("--built", required=True)
     ap.add_argument("--work", required=True)
+    ap.add_argument("--label")
     a = ap.parse_args()
+    build.set_label(a.label)
     L = json.load(open(os.path.join(a.work, "layout.json")))
     calc = lo.recalc(a.built, os.path.join(a.work, "_recalc"))
     wb = openpyxl.load_workbook(calc, data_only=True, read_only=True)
@@ -57,7 +60,7 @@ def main():
                     for c, v in enumerate(row, 1) if v is not None}
     fails = []
     for ref, want in L["expected"].items():
-        tab, cell = ("Industry Comparison", ref[3:]) if ref.startswith("IC!") else ("Industry P&L", ref)
+        tab, cell = (build.TABS[1], ref[3:]) if ref.startswith("IC!") else (build.TABS[0], ref)
         m = re.match(r"([A-Z]+)(\d+)$", cell)
         got = grids[tab].get((int(m.group(2)), colnum(m.group(1))))
         if not same(want, got):
@@ -70,7 +73,7 @@ def main():
     missing = [p for p in before.parts if p not in skip and p not in after.parts]
     sheets_after = [s[0] for s in after.sheets()]
     pdf = lo.render_pdf(calc, os.path.join(a.work, "_render"))
-    png = lo.page_png(pdf, sheets_after.index("Industry Comparison"), os.path.join(a.work, "industry_comparison.png"))
+    png = lo.page_png(pdf, sheets_after.index(build.TABS[1]), os.path.join(a.work, "industry_comparison.png"))
     ok = not fails and not errors and not changed and not missing and not L["typed_without_note"]
     rep = [f"# verify: {'PASS' if ok else 'FAIL'}", "",
            f"- {len(L['expected']):,} cells compared with the prototype: {len(fails)} failed",

@@ -103,6 +103,58 @@ def test_warns_when_two_fiscal_years_land_in_one_calendar_year(tmp_path):
                                                 {"fy": 2024, "reportDate": "2024-01-05"}]}
     I = assemble.assemble(workspace(tmp_path, json.load(open(os.path.join(FIX, "abt_xbrl.json"))), sec=sec),
                           REFERENCE, str(tmp_path))
-    assert any("PEER: FY2023" in w and "FY2024" in w and "both count as 2023" in w and "FY2024 is used" in w
+    assert any("PEER: the years ending 2023-06-30 and 2024-01-05 both count as 2023" in w and "2024-01-05 is used" in w
                for w in I["warnings"])
     assert I["companies"][1]["lines"]["revenue"]["2023"]["v"] == 41950.0          # FY2024's revenue
+
+
+def test_revenue_only_segment_peer_adds_revenue_and_nothing_estimated(tmp_path):
+    # Whole Foods lives inside Amazon's 'Physical stores' sales line. Estimating its profit as Amazon's
+    # consolidated profit x revenue share would be AWS's margin on a grocer, so a revenue_only peer gets no estimates,
+    # no parent block, and the user is warned that industry margins are understated by its share.
+    W = tmp_path
+    (W / "sec").mkdir()
+    json.dump({"fiscalYearEnd": "1231", "filings": []}, open(W / "sec" / "DXCM.json", "w"))
+    json.dump({"fiscalYearEnd": "1231", "filings": []}, open(W / "sec" / "ABT.json", "w"))
+    json.dump({"DXCM": {"sec": str(W / "sec" / "DXCM.json"), "xbrl": None, "tenk_md": []},
+               "ABT": {"sec": str(W / "sec" / "ABT.json"), "xbrl": os.path.join(FIX, "abt_xbrl.json"),
+                       "tenk_md": []}}, open(W / "fetch.json", "w"))
+    json.dump({"ABT": {"revenue": {"2025": {"value": 7624.0, "file": "f.md", "line_no": 7, "raw": "7,624",
+                                            "quote": "| Diabetes Care | 7,624 |", "note": ""}}}},
+              open(W / "segments.json", "w"))
+    P = peers(W)
+    P["companies"][1]["revenue_only"] = True
+    I = assemble.assemble(P, REFERENCE, str(W))
+    a = I["companies"][1]
+    assert a["lines"]["revenue"]["2025"]["kind"] == "typed" and a["lines"]["revenue"]["2025"]["v"] == 7624.0
+    assert not any(x["kind"] == "est" for k in a["lines"] for x in a["lines"][k].values())
+    assert "inventory" not in a["lines"] or not a["lines"]["inventory"]
+    assert a["parent"] is None and "revenue only" in a["header"]
+    assert any(w.startswith("ABT:") and "revenue only" in w and "margins" in w for w in I["warnings"])
+
+
+def test_segment_values_typed_in_the_companys_own_year_land_with_that_years_parent_figures(tmp_path):
+    # BJ's-style tags: the segment note says "fiscal 2025" for the year ending Jan 2026; the XBRL tool labels it 2026.
+    # The typed segment revenue must sit in the same calendar year as the parent figures it is compared with.
+    W = tmp_path
+    (W / "sec").mkdir()
+    json.dump({"fiscalYearEnd": "1231", "filings": []}, open(W / "sec" / "DXCM.json", "w"))
+    json.dump({"fiscalYearEnd": "0131", "filings": [{"fy": 2025, "reportDate": "2026-01-31"},
+                                                     {"fy": 2024, "reportDate": "2025-01-31"}]},
+              open(W / "sec" / "ABT.json", "w"))
+    d = json.load(open(os.path.join(FIX, "abt_xbrl.json")))         # relabel as the tool would: end-date year = tag + 1 here
+    for st in d["annual"]:
+        d["annual"][st] = {str(int(y) + 1): v for y, v in d["annual"][st].items()}
+    json.dump(d, open(W / "abt_jan.json", "w"))
+    json.dump({"DXCM": {"sec": str(W / "sec" / "DXCM.json"), "xbrl": None, "tenk_md": []},
+               "ABT": {"sec": str(W / "sec" / "ABT.json"), "xbrl": str(W / "abt_jan.json"), "tenk_md": []}},
+              open(W / "fetch.json", "w"))
+    json.dump({"ABT": {"revenue": {"2025": {"value": 7624.0, "file": "f.md", "line_no": 7, "raw": "7,624",
+                                            "quote": "| Diabetes Care | 7,624 |", "note": ""}}}},
+              open(W / "segments.json", "w"))
+    I = assemble.assemble(peers(W), REFERENCE, str(W))
+    a = I["companies"][1]
+    assert a["lines"]["revenue"]["2025"]["kind"] == "typed"            # company FY2025 ends Jan 2026 -> calendar 2025
+    orig = json.load(open(os.path.join(FIX, "abt_xbrl.json")))["annual"]["income"]["2025"]["revenues"] / 1e6
+    assert abs(a["parent"]["revenue"]["2025"]["v"] - orig) < 1e-6      # the tool's 2026 = the same year
+    assert "year ending 2026-01-31 -> 2025" in a["header"]
