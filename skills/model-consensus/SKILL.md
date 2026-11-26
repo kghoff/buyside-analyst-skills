@@ -42,6 +42,15 @@ with a dot (BRK.B); the script asks Yahoo for BRK-B itself. Keep the `file` path
 non-research contributors such as a "Company Forecast" entry, kept out entirely; look it up if unsure) and add it to `$SK/firms.json` with its spellings as aliases. Unknown rating words go into the right bucket
 (Buy / Hold / Sell, or Unrated for Not Rated, Suspended and the like, by what the firm's scale means). Rerun until exit 0. Tell the user every addition.
 
+## Step 3b: Aggregator pages (skip if Sellside Research has none)
+If the user filed a Google Finance, Koyfin or similar consensus page (printed or screenshotted into Sellside
+Research and converted by collect-documents; firm type `aggregator` in firms.json):
+`python3 "$SK/supplement.py" --work "$W" --sellside "$SS"`. It prints the pages read, the broker actions found
+(firm, date, rating, target, source line) and `skipped` rows (broker names not in firms.json: add them to firms.json
+and rerun; pages older than 90 days). build.py then adds those brokers to the table where Yahoo has no action in
+12 months, replaces Yahoo's row where the page is newer, and shows each page's consensus under the Street low / high
+row. Tell the user which rows came from a page rather than Yahoo (the build summary's `supplement`).
+
 ## Step 4: Broker estimates (skip if Sellside Research has no broker reports)
 1. `python3 "$SK/estimates.py" cut --work "$W" --sellside "$SS"`. It names the covering brokers with a report, and
    the rating shops. Covering brokers are firms with a Yahoo action in the last 12 months plus analyst firms Nasdaq
@@ -94,6 +103,8 @@ non-research contributors such as a "Company Forecast" entry, kept out entirely;
 ## Step 6: Report (plain English)
 - the covering brokers (Yahoo actions plus Nasdaq-only): count, Buy / Hold / Sell, mean and range of targets vs the price
 - the "skipped" list from estimates.py cut
+- broker rows that came from a filed aggregator page rather than Yahoo (added, or replacing a stale Yahoo action), the
+  page's consensus row, and the page rows skipped
 - whose estimates came from reports (and report dates), which are stale; rejected values
 - firms or rating words added to firms.json; firms that may have dropped coverage; unclassified firms
 - what changed since the last snapshot (the build summary's `changes`): consensus moves by period, rating changes

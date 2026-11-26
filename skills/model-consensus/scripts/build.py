@@ -23,6 +23,7 @@ import estimates as ES
 import firms as FM
 import periods
 import ratings
+import supplement as SP
 import snapshots
 from openpyxl.worksheet.formula import ArrayFormula
 
@@ -41,7 +42,7 @@ BANDS = ["1. BROKER TABLE", "2. VARIANCE TABLE: consensus vs your own numbers (t
 BT = dict(zip(["n", "firm", "type", "rating", "bucket", "pt", "upside", "ldate", "lkind",
                "eq", "efy", "efy1", "rq", "rfy", "rfy1", "src"], "ABCDEFGHIJKLMNOP"))
 TYPE_LABEL = {"bank": "Bank", "independent": "Independent", "specialist": "Specialist", "rating shop": "Rating shop",
-              "quant": "Quant score", "other": "Other"}
+              "quant": "Quant score", "other": "Other", "aggregator": "Aggregator"}
 NASDAQ_NOTE = ("Listed as covering by Nasdaq (Zacks); no rating action on Yahoo in the last 12 months, so rating and "
                "target are unknown.")
 # a cell reference, optionally with a sheet prefix and a range end; text in double quotes is matched (and kept) whole
@@ -296,6 +297,9 @@ def build(model, work, ticker, out):
     F = FM.Firms()
     acts = ratings.actions(snap, F)
     rows, dropped = ratings.latest_by_firm(acts, asof)
+    supp, supp_used = SP.load(work), []           # broker actions and consensus from filed aggregator pages
+    if supp:
+        rows, dropped, supp_used = SP.merge_rows(rows, dropped, [a for a in supp["actions"] if a["type"] in FM.ANALYST], asof)
     analysts, shops, unknown = ratings.split_types(rows)
     nasdaq_only = ratings.nasdaq_covering(snap, F, rows)
     fye = periods.fye_month(snap)
@@ -397,6 +401,9 @@ def build(model, work, ticker, out):
                      ", ".join(f"{d['firm']} ({d['date']})" for d in sorted(an_dropped, key=lambda d: d["firm"])))
     if nasdaq_only:
         flags.append("Covering per Nasdaq but no Yahoo action in 12 months (rating unknown): " + ", ".join(nasdaq_only))
+    if supp_used:
+        flags.append("Broker rows from filed aggregator pages, not Yahoo: "
+                     + ", ".join(f"{u['firm']} ({u['how']})" for u in sorted(supp_used, key=lambda u: u["firm"])))
     stale = sorted(f for f, v in est.items() if v.get("stale"))
     if stale:
         flags.append("Stale estimates (grey): " + ", ".join(stale))
@@ -431,16 +438,19 @@ def build(model, work, ticker, out):
         put(f"B{rr}", "s", a["firm"], sty["lab"], note=NASDAQ_NOTE if a.get("nasdaq_only") else None)
         put(f"C{rr}", "s", TYPE_LABEL[a["type"]], sty["lab"])
         if not a.get("nasdaq_only"):
+            src_a = a.get("source")                 # set when the row comes from a filed aggregator page
             put(f"D{rr}", "s", a["to"] or "–", sty["txt_t"],
-                note=f"Yahoo upgrade/downgrade history: {a['kind']} on {a['date']} "
-                     f"({a['raw']}: {a['from'] or '–'} → {a['to'] or '–'}).")
+                note=(f"{src_a}: {a['kind']} on {a['date']} ({a['raw']}: {a['to'] or '–'})." if src_a else
+                      f"Yahoo upgrade/downgrade history: {a['kind']} on {a['date']} "
+                      f"({a['raw']}: {a['from'] or '–'} → {a['to'] or '–'})."))
             put(f"E{rr}", "s", a["bucket"] or "?", sty["lab"])
             if a["pt"]:
                 put(f"F{rr}", "n", round(a["pt"], 4), sty["px_t"],
-                    note=f"Yahoo: latest price target, set {a['pt_date']}" + (" (split-adjusted)" if a["split_adj"] else "") + ".")
+                    note=(f"{src_a}: price target, set {a['pt_date']}." if src_a and a.get("pt_date") == a["date"] else
+                          f"Yahoo: latest price target, set {a['pt_date']}" + (" (split-adjusted)" if a["split_adj"] else "") + "."))
                 if price:
                     put(f"G{rr}", "f", f'IF(F{rr}="","",F{rr}/$F$3-1)', sty["pct"], round(a["pt"], 4) / price - 1)
-            put(f"H{rr}", "d", serial(a["date"]), sty["date_t"], note=f"Yahoo: {a['kind']} by {a['raw']} on {a['date']}.")
+            put(f"H{rr}", "d", serial(a["date"]), sty["date_t"], note=f"{src_a or 'Yahoo'}: {a['kind']} by {a['raw']} on {a['date']}.")
             put(f"I{rr}", "s", a["kind"], sty["lab"])
         fe = est.get(a["firm"]) or {}
         for key, metric, colkey, s_fresh, s_stale in (("q", "eps", "eq", "eps_t", "eps_s"), ("fy", "eps", "efy", "eps_t", "eps_s"),
@@ -511,6 +521,24 @@ def build(model, work, ticker, out):
         if not mixed:
             put(f"{pe_col}{rr}", "f", f'IF({pe_col}{crow[key]}="","",IFERROR($F$3/{pe_col}{crow[key]},""))',
                 sty["mult"], (price / e) if (price and e) else None)
+        rr += 1
+    # consensus as other aggregators print it (pages the user filed; read by supplement.py), beside Yahoo's
+    for c_ in (supp or {}).get("consensus") or []:
+        pt_, eps_ = c_.get("pt") or {}, c_.get("eps") or {}
+        extra = "; ".join(f"{k} {v['value']}" + (f" (line {v['line']})" if v.get("line") else "")
+                          for k, v in pt_.items() if k != "mean")
+        put(f"B{rr}", "s", f"Consensus per {c_['firm']} ({c_['date']})", sty["lab_b"],
+            note=f"{c_['label']}: an aggregator page filed in Sellside Research, not Yahoo."
+                 + (f" Target {extra}." if extra else ""))
+        if pt_.get("mean"):
+            put(f"F{rr}", "n", pt_["mean"]["value"], sty["px_t"],
+                note=f"{c_['label']}, line {pt_['mean']['line']}: \"{pt_['mean']['raw']}\" (mean target"
+                     + (f"; {extra}" if extra else "") + ").")
+        for colkey, pkey in (("efy", "fy"), ("efy1", "fy1")):
+            v = eps_.get(lab.get(pkey) or "")
+            if v:
+                put(f"{BT[colkey]}{rr}", "n", v["value"], sty["eps_t"],
+                    note=f"{c_['label']}, line {v['line']}: \"{v['raw']}\" (consensus EPS {lab.get(pkey)}).")
         rr += 1
     rr += 1
     buckets = ["Buy", "Hold", "Sell"] + (["Unrated"] if any(a.get("bucket") == "Unrated" for a in rated) else [])
@@ -768,6 +796,9 @@ def build(model, work, ticker, out):
                "unknown_grades": sorted({a["to"] for a in rated if a["bucket"] is None}),
                "dropped": [d["firm"] for d in an_dropped], "log_rows": len(lg), "snapshots": len(snaps),
                "chart": chart_xml is not None, "variance_carried_over": bool(old), "warnings": warnings,
+               "supplement": {"used": supp_used, "pages": (supp or {}).get("pages", []),
+                              "consensus": [c["firm"] for c in (supp or {}).get("consensus", [])],
+                              "skipped": (supp or {}).get("skipped", [])},
                "changes": changes +
                           [f"{a['firm']}: {a['kind']} {a['from']} → {a['to']} on {a['date']}" for a in lg
                            if len(snaps) > 1 and a["date"] > date.fromisoformat(snaps[-2]["asof"])

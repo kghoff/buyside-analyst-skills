@@ -53,7 +53,7 @@ report.
 | 16 | model-summary | The PM's one-page SUM tab, first in the workbook | model-valuation (rerun each print) | SUM tab, the first sheet: the PM's one-page view. Cap table with 3M ADV, NTM FCF yield, 3-year target and IRR, 12-month base and risk on the primary multiple, internal estimates vs Street on the Street's own basis (GAAP or non-GAAP by evidence, margins in bps) with Expected Delta and multiples per year, the probability tree, multiple ranges, the tactical R/R ladder. Every number links to its home tab; empty yellow boxes for write-pitch; conditional formatting on returns, IRR, R/R and Street variance |
 | 17 | write-pitch | Writes the pitch | model-summary | A long deck, a core deck (slides 1-10), a 2-page pitch sheet and a Markdown copy in `Pitch/`: one Opus analyst reads everything and makes the call, a PM agent attacks it; fills SUM's write-pitch boxes; anything unverified goes to speaker notes and the report |
 | – | model-industry | Builds the industry view (optional) | the model; research-filings | Industry P&L and Industry Comparison tabs from public peers |
-| – | model-consensus | Tracks the Street (optional) | the model; research-street | Broker ratings, targets, estimates, rating history, consensus snapshots |
+| – | model-consensus | Tracks the Street (optional) | the model; research-street | Broker ratings, targets, estimates, rating history, consensus snapshots; filed Google Finance / Koyfin pages fill brokers Yahoo misses |
 
 ## Naming convention
 

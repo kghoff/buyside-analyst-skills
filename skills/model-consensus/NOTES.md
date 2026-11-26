@@ -6,7 +6,15 @@
   ("Too Many Requests"); the library route worked. Rating history goes back about 14 years with prior/current targets.
 - Nasdaq `api.nasdaq.com/api/analyst/<T>/earnings-forecast` and `/ratings` (Zacks data): more periods (EPS only) and
   the covering-broker list. Optional.
-- Not used: Finviz (empty page to scripts), Google Finance (no API; paid scrapers only).
+- Not fetched: Finviz (empty page to scripts), Google Finance and Koyfin (no API; paid scrapers only). But a page the
+  user prints or screenshots into Sellside Research is read: collect-documents converts it to Markdown tables, and
+  `supplement.py` (firms of type `aggregator`, newest page per firm within 90 days) turns them into broker actions
+  and consensus figures (`W/supplement.json`). build.py adds a broker row when Yahoo has no action in 12 months for
+  that firm and replaces Yahoo's row when the page's action is newer (SFM 2026-11-25: Yahoo still had BofA at Buy
+  from February while the page carried its 2026-10-29 downgrade; six covering brokers were missing from Yahoo
+  altogether). Cell notes name the page and line. One "Consensus per <firm> (<date>)" row per page sits under the
+  Street low / high row. The rating log, the average-target line and the snapshot history stay Yahoo-only: a page is
+  a point in time, not a history. Unknown broker names on a page are skipped and reported, never guessed.
 - Each broker's own estimates have no free source (FactSet, LSEG I/B/E/S, Visible Alpha are paid). They come only from
   reports the user drops into Sellside Research. The broker table's columns line up so a paid feed could fill them later.
 

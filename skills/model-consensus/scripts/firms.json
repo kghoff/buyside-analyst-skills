@@ -38,7 +38,7 @@
   {"name": "Benchmark", "type": "independent", "aliases": ["the benchmark company"]},
   {"name": "Northland", "type": "independent", "aliases": ["northland capital markets", "northland securities"]},
   {"name": "Craig-Hallum", "type": "independent", "aliases": ["craig hallum"]},
-  {"name": "Roth Capital", "type": "independent", "aliases": ["roth mkm", "roth"]},
+  {"name": "Roth Capital", "type": "independent", "aliases": ["roth mkm", "roth", "mkm partners"]},
   {"name": "H.C. Wainwright", "type": "independent", "aliases": ["hc wainwright", "h c wainwright"]},
   {"name": "Lake Street", "type": "independent", "aliases": ["lake street capital"]},
   {"name": "D.A. Davidson", "type": "independent", "aliases": ["da davidson"]},
@@ -73,7 +73,12 @@
   {"name": "Schwab", "type": "quant", "aliases": ["schwab equity ratings", "charles schwab"]},
   {"name": "Company Forecast", "type": "other", "aliases": ["co forecst", "co forecast"], "note": "Nasdaq/Zacks list entry, likely company guidance; not a research firm"},
   {"name": "Market Edge", "type": "quant", "aliases": []},
-  {"name": "SmartConsensus", "type": "quant", "aliases": []}
+  {"name": "SmartConsensus", "type": "quant", "aliases": []},
+  {"name": "Northcoast Research", "type": "independent", "aliases": ["northcoast rese", "northcoast"]},
+  {"name": "R5 Capital", "type": "independent", "aliases": ["r5"]},
+  {"name": "Stephens", "type": "bank", "aliases": ["stephens inc", "stephens & co.", "stephens and co", "stephens co"]},
+  {"name": "Google Finance", "type": "aggregator", "aliases": ["google"]},
+  {"name": "Koyfin", "type": "aggregator", "aliases": []}
  ],
  "buckets": {
   "buy": ["buy", "strong buy", "outperform", "overweight", "market outperform", "sector outperform", "accumulate",
