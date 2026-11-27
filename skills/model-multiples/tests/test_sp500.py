@@ -70,3 +70,18 @@ def test_unparseable_row_is_not_dropped_silently():
 def test_extra_whitespace_and_nbsp_still_parse():
     html = _fixture().replace("&#x2002;", " &nbsp;\n  ", 1)
     assert len(sp500.parse(html)) == len(sp500.parse(_fixture()))
+
+
+def test_an_older_cache_stands_in_when_the_site_is_down(tmp_path, monkeypatch):
+    # multpl.com timed out for a whole afternoon (SFM run, 2026-11-26). The series is monthly, so a copy from a few
+    # days earlier is as good; stopping the build over it would be wrong. The caller is told it is stale.
+    rows = sp500.parse(_fixture())
+    sp500.save(os.path.join(str(tmp_path), "sp500.json"), rows, "2026-11-18")
+
+    def boom(*a, **k):
+        raise sp500.urllib.error.URLError("down")
+    monkeypatch.setattr(sp500.urllib.request, "urlopen", boom)
+    got = sp500.get(str(tmp_path), "2026-11-26")
+    assert got == rows and sp500.STALE and sp500.ASOF == "2026-11-18"
+    sp500.get(str(tmp_path), "2026-11-18")                       # a same-day cache is simply a hit
+    assert not sp500.STALE and sp500.ASOF == "2026-11-18"

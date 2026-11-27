@@ -408,7 +408,10 @@ def build(model, work, ticker, out):
             w.typed_(f"{L['sp_date']}{n}", serial(s["date"]), DATE, "d")
             w.typed_(f"{L['sp_val']}{n}", s["pe"], X)
             w.text(f"{L['sp_est']}{n}", "estimate" if s["estimate"] else "")
-        notes[f"{L['sp_val']}{R_DATA + 1}"] = f"Typed from {sp500.URL} (monthly, trailing); fetched {dt.date.today()}."
+        notes[f"{L['sp_val']}{R_DATA + 1}"] = (f"Typed from {sp500.URL} (monthly, trailing); fetched {sp500.ASOF}." +
+                                               (f" Cached copy: the site was unreachable on {dt.date.today()}." if sp500.STALE else ""))
+        if sp500.STALE:
+            warnings.append(f"S&P 500 P/E: multpl.com was unreachable; the cached series from {sp500.ASOF} was used")
         for t in cfg["core"]:
             for k, h in (("end", "Quarter end"), ("known", "Known from"), ("eps", "Diluted EPS (qtr)"),
                          ("ttm", "TTM EPS")):

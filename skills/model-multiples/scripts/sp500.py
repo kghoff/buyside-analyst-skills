@@ -7,6 +7,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import sys
 import re
 import urllib.error
 import urllib.request
@@ -40,29 +41,45 @@ def save(path, rows, asof):
     os.replace(tmp, path)
 
 
-def load_cached(path, asof):
+ASOF = None      # the date the series get() returned was fetched (today, or a stale cache's date)
+STALE = False    # True when multpl.com was unreachable and get() fell back to an older cached copy
+
+
+def load_cached(path, asof=None):
+    """The cached series when it is from `asof` (any date when asof is None); None when missing or unreadable."""
     if not os.path.exists(path):
         return None
     try:
         with open(path) as f:
             d = json.load(f)
-        if d["asof"] != asof:
+        if asof is not None and d["asof"] != asof:
             return None
-        return [{**r, "date": dt.date.fromisoformat(r["date"])} for r in d["rows"]]
+        rows = [{**r, "date": dt.date.fromisoformat(r["date"])} for r in d["rows"]]
+        return rows if asof is not None else (rows, d["asof"])
     except (ValueError, KeyError, TypeError):   # JSONDecodeError is a ValueError; a bad cache is just a miss
         return None
 
 
 def get(work, asof=None):
+    """The series, fetched once a day. If multpl.com is unreachable, an older cached copy is used instead (the
+    series is monthly, so a few days' staleness changes nothing) and the caller is told through STALE / ASOF."""
+    global ASOF, STALE
     asof = asof or dt.date.today().isoformat()
     path = os.path.join(work, "sp500.json")
     rows = load_cached(path, asof)
+    ASOF, STALE = asof, False
     if rows is None:
         req = urllib.request.Request(URL, headers={"User-Agent": "Mozilla/5.0 (research script)"})
         try:
             html = urllib.request.urlopen(req, timeout=60).read().decode("utf-8")
         except (urllib.error.URLError, TimeoutError) as e:   # HTTPError is a URLError
-            raise SystemExit(f"multpl: could not fetch {URL} ({e}); rerun later.")
+            stale = load_cached(path)
+            if stale is None:
+                raise SystemExit(f"multpl: could not fetch {URL} ({e}); rerun later.")
+            rows, ASOF = stale
+            STALE = True
+            print(f"multpl: could not fetch {URL} ({e}); using the cached copy from {ASOF}", file=sys.stderr)
+            return rows
         rows = parse(html)
         save(path, rows, asof)
     return rows
