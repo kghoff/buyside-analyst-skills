@@ -368,6 +368,12 @@ def allowed_diffs(formulas, mod_cols):
 
 
 # ---- headlines -----------------------------------------------------------------------------------------------
+def _eps_row(m):
+    """diluted EPS when the model has it; a bare 'EPS' row only as a fallback (never 'EPS, basic' before diluted)"""
+    return _find(m, "INCOME", r"diluted.*(eps|per share)|(eps|per share).*diluted") or \
+        _find(m, "INCOME", r"^eps(?!.*basic)")
+
+
 def _find(m, section, label, analysis=None):
     for k, r in m.keys.items():
         sec, lab = k.split(" | ", 1)[0], k.split(" | ", 1)[-1]
@@ -407,7 +413,7 @@ def headlines(m, grid):
         gr = m.analysis(next(k for k, r in m.keys.items() if r == rev), "% yoy") if rev else None
     except KeyError:
         gr = None
-    eps = _find(m, "INCOME", r"diluted.*(eps|per share)|(eps|per share).*diluted|^eps")
+    eps = _eps_row(m)
     items = [("Revenue", lambda y: val(rev, y), "{:,.1f}"),
              ("Revenue growth", lambda y: val(gr, y), "{:.1%}"),
              ("Non-GAAP gross margin", ratio(_line(m, "NON-GAAP", "Non-GAAP Gross Profit"), rev), "{:.1%}"),
