@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { yahooSymbol, retry, POLICY, toCsv, NOT_FOUND } from '../lib/marketdata/util.mjs';
 
-const instant = async () => {};
+const waitsOf = () => { const w = []; const sleep = async (ms) => { w.push(ms); }; sleep.waits = w; return sleep; };
 const failing = (msgs, value = 'ok') => { let n = 0; return async () => { if (n < msgs.length) throw new Error(msgs[n++]); return value; }; };
 
 test('yahooSymbol dashes share classes only (Yahoo answers BRK.B with an empty object)', () => {
@@ -17,39 +17,59 @@ test('yahooSymbol dashes share classes only (Yahoo answers BRK.B with an empty o
 
 test('standard policy: logs each retry, then succeeds', async (t) => {
   const err = t.mock.method(console, 'error', () => {});
-  assert.equal(await retry(failing(['boom', 'boom']), 'Yahoo X', POLICY.standard, instant), 'ok');
+  const sl = waitsOf();
+  assert.equal(await retry(failing(['boom', 'boom']), 'Yahoo X', POLICY.standard, sl), 'ok');
+  assert.deepEqual(sl.waits, [5000, 15000]);
   assert.deepEqual(err.mock.calls.map((c) => c.arguments[0]),
     ['Yahoo X failed (boom); retrying in 5s', 'Yahoo X failed (boom); retrying in 15s']);
 });
 
 test('standard policy: not-found gives up at once, label-prefixed', async (t) => {
   t.mock.method(console, 'error', () => {});
-  await assert.rejects(retry(failing(['Quote not found for symbol: Q']), 'Yahoo Q', POLICY.standard, instant),
+  const sl = waitsOf();
+  await assert.rejects(retry(failing(['Quote not found for symbol: Q']), 'Yahoo Q', POLICY.standard, sl),
     { message: 'Yahoo Q: Quote not found for symbol: Q' });
+  assert.deepEqual(sl.waits, []);
 });
 
 test('consensus policy: no not-found shortcut, gives up after 3 waits', async (t) => {
   const err = t.mock.method(console, 'error', () => {});
+  const sl = waitsOf();
   await assert.rejects(retry(failing(['not found', 'not found', 'not found', 'not found']), 'Yahoo quoteSummary',
-    POLICY.consensus, instant), { message: 'Yahoo quoteSummary: not found' });
+    POLICY.consensus, sl), { message: 'Yahoo quoteSummary: not found' });
+  assert.deepEqual(sl.waits, [5000, 15000, 45000]);
   assert.equal(err.mock.callCount(), 3);
 });
 
 test('prices policy: one retry after 15s; the final error is not prefixed', async (t) => {
   const err = t.mock.method(console, 'error', () => {});
-  await assert.rejects(retry(failing(['timeout', 'timeout again']), 'Yahoo X', POLICY.prices, instant),
+  const sl = waitsOf();
+  await assert.rejects(retry(failing(['timeout', 'timeout again']), 'Yahoo X', POLICY.prices, sl),
     { message: 'timeout again' });
+  assert.deepEqual(sl.waits, [15000]);
   assert.deepEqual(err.mock.calls.map((c) => c.arguments[0]), ['Yahoo X failed (timeout); retrying in 15s']);
 });
 
 test('quiet policy logs nothing', async (t) => {
   const err = t.mock.method(console, 'error', () => {});
-  assert.equal(await retry(failing(['boom']), 'Yahoo chart X', POLICY.quiet, instant), 'ok');
+  const sl = waitsOf();
+  assert.equal(await retry(failing(['boom']), 'Yahoo chart X', POLICY.quiet, sl), 'ok');
   assert.equal(err.mock.callCount(), 0);
+  assert.deepEqual(sl.waits, [5000]);
+});
+
+test('prices policy: a not-found error gives up at once, unprefixed, with no log line', async (t) => {
+  const err = t.mock.method(console, 'error', () => {});
+  const sl = waitsOf();
+  await assert.rejects(retry(failing(['Quote not found for symbol: Q']), 'Yahoo Q', POLICY.prices, sl),
+    { message: 'Quote not found for symbol: Q' });
+  assert.equal(err.mock.callCount(), 0);
+  assert.deepEqual(sl.waits, []);
 });
 
 test('NOT_FOUND matches the messages yahoo-finance2 uses', () => {
   for (const m of ['Quote not found for symbol: Q', 'No data found, symbol may be delisted', 'Invalid Search Query']) assert.match(m, NOT_FOUND);
+  assert.doesNotMatch('fetch failed: ETIMEDOUT', NOT_FOUND);
 });
 
 test('toCsv: stooq header plus Adj Close, one row per New York date (last wins), ascending', () => {
@@ -87,6 +107,9 @@ test('free: each question goes to Yahoo with the same arguments the scripts used
     ['options', 'DXCM'],
     ['options', 'DXCM', { date: from }],
   ]);
+  y.calls.length = 0;
+  for (const fn of ['dailyPrices', 'bars', 'splits', 'optionExpiries', 'optionChain']) await md[fn]('BRK.B', from);
+  assert.deepEqual(y.calls.map((c) => c[1]), Array(5).fill('BRK-B'));
 });
 
 test('nasdaq: same URL and errors as model-consensus had; keeps BRK.B dotted', async () => {
