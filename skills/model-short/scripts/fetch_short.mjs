@@ -3,37 +3,27 @@
 // of float, days to cover (Yahoo's shortRatio), the short-interest date and 3-month average volume. Retries like
 // model-multiples/scripts/fetch_comps.mjs. On failure writes {ticker, asof, error} and exits 1; the skill carries on
 // and the tab shows n/a. Yahoo omits dividendYield for a stock with no dividend: that is written as 0.
+// Fetched through lib/marketdata (a provider, when set, answers first; the source string says who answered).
 // usage: node fetch_short.mjs WORK TICKER
 import fs from 'node:fs';
 import path from 'node:path';
 import YF from 'yahoo-finance2';
-
-const yf = typeof YF === 'function' ? new YF() : YF;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const yahooSymbol = (t) => (/^[A-Z]+\.[A-Z]$/.test(t) ? t.replace('.', '-') : t);
-
-async function retry(fn, label, waits = [5000, 15000, 45000]) {
-  for (let i = 0; ; i++) {
-    try { return await fn(); } catch (e) {
-      if (i >= waits.length || /not found|No data|Invalid/i.test(e.message)) throw new Error(`${label}: ${e.message}`);
-      console.error(`${label} failed (${e.message}); retrying in ${waits[i] / 1000}s`);
-      await sleep(waits[i]);
-    }
-  }
-}
+import { marketData, stampSource } from '../../../lib/marketdata/index.mjs';
+import { retry, POLICY } from '../../../lib/marketdata/util.mjs';
 
 const [work, t0] = process.argv.slice(2);
 if (!work || !t0) { console.error('usage: node fetch_short.mjs WORK TICKER'); process.exit(2); }
+const md = marketData({ yahoo: typeof YF === 'function' ? new YF() : YF });
 const t = t0.toUpperCase();
 const asof = new Date().toLocaleDateString('en-CA');
 let out;
 try {
-  const qs = await retry(() => yf.quoteSummary(yahooSymbol(t), { modules: ['price', 'summaryDetail', 'defaultKeyStatistics'] }),
-    `Yahoo ${t}`);
+  const res = await retry(() => md.quote(t, ['price', 'summaryDetail', 'defaultKeyStatistics']), `Yahoo ${t}`, POLICY.standard);
+  const qs = res.data;
   const k = qs.defaultKeyStatistics || {};
   const s = qs.summaryDetail || {};
   out = {
-    ticker: t, asof, source: 'Yahoo Finance quoteSummary (price, summaryDetail, defaultKeyStatistics)',
+    ticker: t, asof, source: stampSource('Yahoo Finance quoteSummary (price, summaryDetail, defaultKeyStatistics)', res),
     price: qs.price?.regularMarketPrice ?? null, dividend_yield: s.dividendYield ?? 0,
     shares_short: k.sharesShort ?? null, short_pct_float: k.shortPercentOfFloat ?? null, days_to_cover: k.shortRatio ?? null,
     short_date: k.dateShortInterest ? new Date(k.dateShortInterest).toISOString().slice(0, 10) : null,
