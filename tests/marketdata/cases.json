@@ -1,0 +1,19 @@
+[
+  {"id": "prices-mix", "script": "skills/model-price-history/scripts/fetch_prices.mjs", "args": ["{OUT}", "DXCM", "BRK.B", "QZXQZ"],
+   "also": ["skills/model-multiples/scripts/fetch_prices.mjs", "skills/model-summary/scripts/fetch_prices.mjs"]},
+  {"id": "short-dxcm", "script": "skills/model-short/scripts/fetch_short.mjs", "args": ["{OUT}", "DXCM"]},
+  {"id": "short-abt", "script": "skills/model-short/scripts/fetch_short.mjs", "args": ["{OUT}", "ABT"]},
+  {"id": "short-brkb", "script": "skills/model-short/scripts/fetch_short.mjs", "args": ["{OUT}", "BRK.B"]},
+  {"id": "short-bad", "script": "skills/model-short/scripts/fetch_short.mjs", "args": ["{OUT}", "QZXQZ"]},
+  {"id": "after-dxcm", "script": "skills/model-earnings-after/scripts/fetch_after.mjs", "args": ["{OUT}", "DXCM", "2026-11-20"]},
+  {"id": "after-nobar", "script": "skills/model-earnings-after/scripts/fetch_after.mjs", "args": ["{OUT}", "DXCM", "2026-11-22"]},
+  {"id": "after-bad", "script": "skills/model-earnings-after/scripts/fetch_after.mjs", "args": ["{OUT}", "QZXQZ", "2026-11-20"]},
+  {"id": "earnings-dxcm", "script": "skills/model-earnings-before/scripts/fetch_earnings.mjs", "args": ["{OUT}", "DXCM"]},
+  {"id": "earnings-abt", "script": "skills/model-earnings-before/scripts/fetch_earnings.mjs", "args": ["{OUT}", "ABT"]},
+  {"id": "earnings-bad", "script": "skills/model-earnings-before/scripts/fetch_earnings.mjs", "args": ["{OUT}", "QZXQZ"]},
+  {"id": "comps-mix", "script": "skills/model-multiples/scripts/fetch_comps.mjs", "args": ["{OUT}", "DXCM", "ABT", "BRK.B", "QZXQZ"]},
+  {"id": "comps-badsubject", "script": "skills/model-multiples/scripts/fetch_comps.mjs", "args": ["{OUT}", "QZXQZ", "DXCM"]},
+  {"id": "consensus-dxcm", "script": "skills/model-consensus/scripts/fetch.mjs", "args": ["DXCM", "{OUT}"]},
+  {"id": "consensus-brkb", "script": "skills/model-consensus/scripts/fetch.mjs", "args": ["BRK.B", "{OUT}"]},
+  {"id": "consensus-bad", "script": "skills/model-consensus/scripts/fetch.mjs", "args": ["QZXQZ", "{OUT}"]}
+]
