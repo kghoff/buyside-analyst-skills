@@ -343,3 +343,52 @@ def test_year_columns_widen_only_when_a_number_would_print_as_hashes():
     w = build.year_col_width([107_242.2, 480_380.4, -2_000.0])
     assert w > 11 and w >= len("$480,380.4 ") + 1                                  # "$480,380.4" plus its ")" pad
     assert build.year_col_width([-480_380.4]) >= len("($480,380.4)") + 1
+
+
+def _dcf_charts(path):
+    """[(chart part, anchor-from (col, row) 0-based)] hanging off the DCF tab's drawing."""
+    pkg = Package(path)
+    sheet = next(p for n, _, _, p in pkg.sheets() if n == "DCF")
+    srels = pkg.rels(sheet.replace("worksheets/", "worksheets/_rels/") + ".rels")
+    drw = [t for typ, t in srels.values() if typ.endswith("/drawing")]
+    if not drw:
+        return []
+    dpart = "xl/drawings/" + drw[0].rsplit("/", 1)[1]
+    drels = pkg.rels(dpart.replace("drawings/", "drawings/_rels/") + ".rels")
+    frm = [tuple(map(int, m)) for m in re.findall(r"<xdr:from><xdr:col>(\d+)</xdr:col>.*?<xdr:row>(\d+)</xdr:row>",
+                                                   pkg.text(dpart))]
+    parts = ["xl/charts/" + t.rsplit("/", 1)[1] for typ, t in drels.values() if typ.endswith("/chart")]
+    return [(pkg.text(p), f) for p, f in zip(parts, frm)]
+
+
+def test_ev_share_chart_plots_cumulative_pv_of_ev_for_the_30_years(built):
+    """The course's '% of EV covered by discounted FCF' chart: how much of EV the 30 years of FCF earn, year by year
+    (the rest is the terminal value). It must plot the tab's own Cumulative PV % of EV row, years 1-30, so it moves
+    when the user changes an input, and sit below every line so it never covers a cell they type in."""
+    R = build.layout(built["ctx"])["rows"]
+    charts = _dcf_charts(built["out"])
+    assert len(charts) == 1
+    xml, (col, row) = charts[0]
+    assert "<c:barChart>" in xml
+    assert f"<c:f>DCF!${build.tcol(1)}${R['cum_pv']}:${build.tcol(30)}${R['cum_pv']}</c:f>" in xml
+    assert f"<c:f>DCF!${build.tcol(1)}${R['years']}:${build.tcol(30)}${R['years']}</c:f>" in xml
+    assert f"<c:f>DCF!$B${R['chart']}</c:f>" in xml                 # live title: the P/E moves with the inputs
+    assert row >= R["chart"] > R["mrev"] and col >= 2               # below everything; right of the frozen labels
+    c = dcfmath.prepare(built["ctx"], built["solved"]["inputs"])
+    o = dcfmath.run(dcfmath.to_scn(built["solved"]["inputs"], c), c)
+    cached = [float(v) for v in re.findall(r"<c:v>([^<]+)</c:v>", xml.split("<c:val>")[1])]
+    assert cached == pytest.approx(o["cum_pv_share"], rel=1e-9) and cached[-1] == pytest.approx(1 - o["tv_share"])
+    title = _ws(built["out"])[f"B{R['chart']}"].value
+    pe_value_cells = {f"E{R['eps_hdr'] + i}" for i in range(1, 7)}        # the 'P/E at value' column of the EPS block
+    assert title.startswith("=") and "% of EV covered by discounted FCF" in title
+    assert set(re.findall(r"E\d+", title)) & pe_value_cells
+
+
+def test_rerun_replaces_the_chart_instead_of_adding_another(built):
+    """The tab is rebuilt whole each run; its old chart must go with it, or charts pile up in the user's file."""
+    out2 = str(built["tmp"] / "again.xlsx")
+    _build(built["out"], out2, built["out"] + ".json")
+    assert len(_dcf_charts(out2)) == 1
+    n = lambda p: sum(1 for k in Package(p).parts if k.startswith("xl/charts/chart"))
+    assert n(out2) == n(built["out"]) == n(built["model"]) + 1
+    assert xlverify.bad_parts(out2) == []
