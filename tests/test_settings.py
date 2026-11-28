@@ -27,3 +27,9 @@ def test_xbrl_cli_default_and_file_override(tmp_path, monkeypatch):
     f.write_text(json.dumps({"xbrl_cli": "~/tools/xbrl/bin/cli.js"}))
     monkeypatch.setenv("BUYSIDE_SETTINGS", str(f))
     assert settings.xbrl_cli() == str(tmp_path / "tools" / "xbrl" / "bin" / "cli.js")
+
+
+def test_market_data_provider_defaults_to_free(tmp_path, monkeypatch):
+    # a missing setting must mean the free sources, never a provider the user hasn't set up
+    monkeypatch.setenv("BUYSIDE_SETTINGS", str(tmp_path / "none.json"))
+    assert settings.load()["market_data_provider"] == "free"

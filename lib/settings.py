@@ -9,7 +9,8 @@ import sys
 
 DEFAULTS = {"sec_contact": "", "research_dir": "~/Desktop/Research", "alpha_vantage_keys": [],
             "chrome_path": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-            "xbrl_cli": "~/Desktop/edgar-xbrl-financials/bin/cli.js"}
+            "xbrl_cli": "~/Desktop/edgar-xbrl-financials/bin/cli.js",
+            "market_data_provider": "free"}
 
 
 def path():

@@ -13,3 +13,4 @@ test('secContact returns the configured contact', () => { use({ sec_contact: 'A 
 test('secContact refuses a missing contact', () => { use({}); assert.throws(() => S.secContact(), /sec_contact is not set/); });
 test('secContact refuses "github"', () => { use({ sec_contact: 'me github.com/me' }); assert.throws(() => S.secContact(), /github/); });
 test('defaults fill what the file leaves out', () => { use({ sec_contact: 'x y@z.com' }); assert.deepEqual(S.loadSettings().alpha_vantage_keys, []); assert.match(S.loadSettings().chrome_path, /Google Chrome/); });
+test('market_data_provider defaults to free (no paid provider)', () => { use({ sec_contact: 'x y@z.com' }); assert.equal(S.loadSettings().market_data_provider, 'free'); });
