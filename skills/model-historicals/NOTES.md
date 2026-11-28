@@ -85,6 +85,10 @@ the split adjustment no longer lines up with the current DXCM folder). Not cause
   (/model-kpis) or the user's ALT DATA area.
 - Equity is one row (parent shareholders' equity); common stock / APIC / retained earnings / AOCI / treasury are
   not broken out.
+- Segment changes are read two ways: a stated count ("three reportable segments") and the named list after a colon
+  ("segments ... are: A; B; and C"). Nike never states a count, and ABT kept saying "four" while the names changed, so
+  counts alone missed both. Lists containing a year or a long sentence are dropped (Nike's "operates in one industry:"
+  and "Fiscal 2019 compared to ..." changed every year and would flag every year).
 - MDT's diagnostics flag a segment change. The skill's policy is to stop and ask the user before building a real MDT
   model.
 - Q4 shares depend on the earnings release having a share table; the fallbacks are logged.

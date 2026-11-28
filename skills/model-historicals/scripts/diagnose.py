@@ -31,6 +31,37 @@ def summary(t, k=0):
             "CF": {"CFO": Cc.get("CFO"), "CFI": Cc.get("CFI"), "CFF": Cc.get("CFF")}}
 
 
+SEG_SYN = {"single": "one", "1": "one", "2": "two", "3": "three", "4": "four"}
+# 'reportable operating segments for the NIKE Brand are: A; B; and C' / 'two reportable segments: A and B'
+SEG_LIST = re.compile(r"\b(?:reportable|operating) segments?\b(?:[^.:|]{0,60}?\b(?:are|were|will be|consist of|comprise)\b)?\s*:\s*([^.|]{3,300})", re.I)
+
+
+def seg_names(s):
+    """the normalized names in one listed-segments phrase: parentheticals, quotes and '&' vs 'and' don't count"""
+    s = re.split(r",? and (?:include|includes|are|is|were)\b|,? (?:which|each of which)\b", s, flags=re.I)[0]
+    s = re.sub(r"\([^)]*\)|[\"“”'’]", "", s)
+    parts = s.split(";") if ";" in s else re.split(r",|\band\b", s)     # '&' is inside a name ('Central & Eastern Europe')
+    names = {re.sub(r"\s+", " ", re.sub(r"^\s*and\s+", "", p).replace("&", " and ")).strip().lower() for p in parts}
+    names = frozenset(n for n in names if n)
+    # a year or a sentence is not a segment name ('Fiscal 2019 compared to fiscal 2018 ...'): not a segment list
+    return frozenset() if any(re.search(r"\d", n) or len(n.split()) > 8 for n in names) else names
+
+
+def segments_in(txt):
+    """(stated counts, set of named segment lists, first mention) from one 10-K's text"""
+    txt = re.sub(r"\b([A-Z])\.([A-Z])\.", r"\1\2", txt)      # 'U.S.' would end the sentence
+    hits = re.findall(r"[^.|]{0,120}\b(?:reportable|operating) segments?\b[^.|]{0,80}", txt, re.I)
+    nums = sorted({SEG_SYN.get(m.lower(), m.lower()) for h in hits for m in re.findall(r"\b(one|single|two|three|four|five|six|seven|\d+)\s+(?:reportable\s+|operating\s+)?segments?\b", h, re.I)})
+    lists = {n for m in SEG_LIST.finditer(txt) if len(n := seg_names(m.group(1))) >= 2}
+    return nums, lists, (hits[0].strip()[:160] if hits else "(no segment language found)")
+
+
+def segment_change(seg):
+    """seg: [(year, counts, lists)]. A change = the stated counts or the named lists differ between 10-Ks (a 10-K
+    naming both the old and the announced new segments differs from the years either side of it)"""
+    return len({tuple(n) for _, n, _ in seg if n}) > 1 or len({frozenset(l) for _, _, l in seg if l}) > 1
+
+
 def order(key):
     return (int(key[3:]), 5 if key.startswith("FY") else int(key[1]))
 
@@ -63,12 +94,9 @@ def main():
     files = discover(a.src)
     seg = []
     for k in sorted(x for x in files if x[0] == "10-K"):
-        txt = open(files[k][0], encoding="utf-8", errors="ignore").read()
-        hits = re.findall(r"[^.|]{0,120}\b(?:reportable|operating) segments?\b[^.|]{0,80}", txt, re.I)
-        syn = {"single": "one", "1": "one", "2": "two", "3": "three", "4": "four"}
-        nums = sorted({syn.get(m.lower(), m.lower()) for h in hits for m in re.findall(r"\b(one|single|two|three|four|five|six|seven|\d+)\s+(?:reportable\s+|operating\s+)?segments?\b", h, re.I)})
-        seg.append((k[1], nums, (hits[0].strip()[:160] if hits else "(no segment language found)")))
-    seg_change = len({tuple(n) for _, n, _ in seg if n}) > 1
+        nums, lists, first = segments_in(open(files[k][0], encoding="utf-8", errors="ignore").read())
+        seg.append((k[1], nums, lists, first))
+    seg_change = segment_change([s[:3] for s in seg])
     recasts = os.path.isdir(os.path.join(a.src, "Segment Recasts")) and any(
         f.endswith(".md") for _, _, fs in os.walk(os.path.join(a.src, "Segment Recasts")) for f in fs)
     # accounting standards each 10-K says were adopted
@@ -94,8 +122,10 @@ def main():
     with open(os.path.join(a.work, "diagnostics.md"), "w") as f:
         f.write("# Diagnostics\n\n## A. Segments (any change = STOP and ask the user)\n\n")
         f.write(f"**{'POSSIBLE SEGMENT CHANGE - STOP AND ASK' if seg_change or recasts else 'No change detected'}**"
-                + (" (Segment Recasts folder has files)" if recasts else "") + "\n\n| 10-K | segment counts mentioned | first mention |\n|---|---|---|\n")
-        for y, n, h in seg: f.write(f"| {y} | {', '.join(n) or '-'} | {h} |\n")
+                + (" (Segment Recasts folder has files)" if recasts else "") + "\n\n| 10-K | segment counts mentioned | segments named | first mention |\n|---|---|---|---|\n")
+        for y, n, l, h in seg:
+            named = " / ".join("; ".join(sorted(x)) for x in sorted(l, key=sorted)) or "-"
+            f.write(f"| {y} | {', '.join(n) or '-'} | {named} | {h} |\n")
         f.write("\n## B. Stock splits (share counts restated in later filings)\n\n")
         if not splits: f.write("None detected.\n")
         else:
