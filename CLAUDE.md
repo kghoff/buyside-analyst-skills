@@ -44,7 +44,8 @@ produces a deliverable (write-pitch: the pitch deck). A new skill takes the pref
 - Read Markdown before PDF. The company's own release is the primary source.
 - Decide, keep going, and tell the user every judgment call. A call the user never hears about is the worst outcome.
 - Every report or PDF has a table of contents after the cover.
-- Settings come only from `lib/settings.*`; never hardcode them. The five settings are `sec_contact`, `research_dir`, `alpha_vantage_keys`, `chrome_path` and `xbrl_cli` (the path to the separate edgar-xbrl-financials CLI, which model-industry uses).
+- Settings come only from `lib/settings.*`; never hardcode them. The six settings are `sec_contact`, `research_dir`, `alpha_vantage_keys`, `chrome_path`, `xbrl_cli` (the path to the separate edgar-xbrl-financials CLI, which model-industry uses) and `market_data_provider` (`free` = Yahoo / Nasdaq; a paid provider once its adapter exists in `lib/marketdata`).
+- Market data (prices, quotes, estimates, ratings, options, short data) is fetched only through `lib/marketdata`, never by calling Yahoo or Nasdaq from a skill script (a test enforces it). Shared helpers are copies, with two exceptions, both in `lib/`: settings and marketdata.
 
 ## Adding or changing a skill
 Brainstorm → spec and plan in `docs/` (git-ignored, local only) → build with tests → `bash run-tests.sh --full` → update the
@@ -54,6 +55,7 @@ README skills table and this file's table.
 - `skills/<name>/`: SKILL.md (what Claude follows), scripts/, tests/, references/ (prompts), NOTES.md (why things are the way they are; read it before changing scripts)
 - `agents/`: helper agents the skills dispatch (filings-analyst, street-analyst, street-researcher, forecast-planner, valuation-analyst, short-analyst, earnings-analyst, pitch-analyst)
 - `lib/settings.py|mjs`: the settings file reader
+- `lib/marketdata/`: the one market-data layer: free suppliers (Yahoo, Nasdaq), the provider slot (`provider.mjs`) and the front desk (`index.mjs`). `tests/marketdata-replay.test.mjs` replays recorded Yahoo / Nasdaq answers through every fetch script.
 - `bash run-tests.sh`: every suite plus `check-refs.sh` (no personal paths or names), skipping tests marked `slow`
   (they start LibreOffice); use it while working, and on one skill run only that skill's suite.
   `bash run-tests.sh --full` runs everything; run it before any merge. Both must end ALL PASS.

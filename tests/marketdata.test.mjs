@@ -199,3 +199,24 @@ test('the market_data_provider setting: free by default; an unknown name stops w
   process.env.BUYSIDE_SETTINGS = f;
   try { assert.throws(() => marketData({ yahoo: fakeYahoo() }), /not a known provider/); } finally { process.env.BUYSIDE_SETTINGS = old; }
 });
+
+// A fetch that skips lib/marketdata also skips the provider slot: that skill would quietly stay on Yahoo after a
+// provider is set up. Only the 8 known scripts may load yahoo-finance2, and they may only construct the client.
+test('skill scripts reach Yahoo and Nasdaq only through lib/marketdata', () => {
+  const root = new URL('..', import.meta.url);
+  const ALLOWED = new Set(['model-price-history/scripts/fetch_prices.mjs', 'model-multiples/scripts/fetch_prices.mjs',
+    'model-summary/scripts/fetch_prices.mjs', 'model-multiples/scripts/fetch_comps.mjs', 'model-short/scripts/fetch_short.mjs',
+    'model-earnings-before/scripts/fetch_earnings.mjs', 'model-earnings-after/scripts/fetch_after.mjs',
+    'model-consensus/scripts/fetch.mjs']);
+  const files = fs.globSync('skills/*/scripts/*.mjs', { cwd: root.pathname });
+  assert.ok(files.length > 20, `found only ${files.length} scripts: wrong folder?`);
+  const bad = [];
+  for (const f of files) {
+    const src = fs.readFileSync(new URL(f, root), 'utf8');
+    const rel = f.replace(/^skills\//, '');
+    if (/from 'yahoo-finance2'/.test(src) && !ALLOWED.has(rel)) bad.push(`${rel} imports yahoo-finance2`);
+    if (/\b(yf|YF)\.(quoteSummary|chart|options)\(/.test(src)) bad.push(`${rel} calls Yahoo directly`);
+    if (/api\.nasdaq\.com/.test(src)) bad.push(`${rel} calls Nasdaq directly`);
+  }
+  assert.deepEqual(bad, []);
+});

@@ -123,6 +123,6 @@ prices.py's fill / stale checks are not exercised by them.
   factors on different dividend treatments.
 - **Fallback**: `fetch_prices.mjs` exits 1 when Yahoo fails for any ticker (one try plus one retry, no loops). The
   skill deletes that run's Yahoo files and asks for all four from stooq, telling the user P/E history runs low for a
-  dividend payer. model-multiples keeps copies of the two .mjs files (its test fails if they drift).
+  dividend payer. model-multiples keeps copies of the two .mjs files (its test fails if they drift). Both are thin wrappers over lib/marketdata (2026-11-28); model-summary has the same two files. With a paid provider set, fetch_prices writes <ticker>_us_d.source.json beside the CSV; nothing reads it yet (provenance doesn't reach the workbook).
 - **Tests**: `test_refresh.py` pins the returns to column D by formula (the fixtures pay no dividend, so the values
   of B and D are equal and only the formulas show which one a return reads).
