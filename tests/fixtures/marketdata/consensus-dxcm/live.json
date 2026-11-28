@@ -1,0 +1,11 @@
+{
+ "status": 0,
+ "stdout": "{\n \"file\": \"{OUT}/snapshots/2026-11-28.json\",\n \"actions\": 365,\n \"periods\": [\n  \"0q\",\n  \"+1q\",\n  \"0y\",\n  \"+1y\"\n ],\n \"price\": 85.15,\n \"splits\": [\n  {\n   \"date\": \"2022-06-13\",\n   \"ratio\": 4\n  }\n ],\n \"nasdaq_errors\": [],\n \"warnings\": []\n}\n",
+ "stderr": "",
+ "files": {
+  "snapshots/2026-11-28.json": {
+   "sha256": "a60b181b90e49bc6d68ad2b3d31f7ad34e412cc959b338bc88f0c74b966b8712",
+   "bytes": 101560
+  }
+ }
+}

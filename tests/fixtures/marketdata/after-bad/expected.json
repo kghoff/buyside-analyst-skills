@@ -1,0 +1,12 @@
+{
+ "status": 1,
+ "stdout": "FAILED Yahoo chart QZXQZ: No data found, symbol may be delisted\n",
+ "stderr": "",
+ "files": {
+  "yahoo_after.json": {
+   "sha256": "663e7c86ab6902069c4bc6bda5337d482020a2d4947fece6e2f9e9e13592cc68",
+   "bytes": 92,
+   "text": "{\n \"ticker\": \"QZXQZ\",\n \"error\": \"Yahoo chart QZXQZ: No data found, symbol may be delisted\"\n}"
+  }
+ }
+}

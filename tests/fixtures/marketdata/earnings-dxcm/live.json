@@ -1,0 +1,12 @@
+{
+ "status": 0,
+ "stdout": "ok: DXCM $85.15, earnings date 2027-02-11 (ahead), implied move 0.18614210217263652, 4 surprises\n",
+ "stderr": "",
+ "files": {
+  "earnings.json": {
+   "sha256": "a3ffe797c65b6079b46cc966e712b1406492361c273b7befd38e42747d6e0870",
+   "bytes": 758,
+   "text": "{\n \"ticker\": \"DXCM\",\n \"asof\": \"2026-11-28\",\n \"source\": \"Yahoo Finance quoteSummary (price, calendarEvents, earningsHistory) and options\",\n \"price\": 85.15,\n \"earnings_date\": \"2027-02-11\",\n \"implied_move\": 0.18614210217263652,\n \"straddle\": {\n  \"expiry\": \"2027-03-19\",\n  \"strike\": 85,\n  \"call\": 8.55,\n  \"put\": 7.300000000000001\n },\n \"surprises\": [\n  {\n   \"quarter\": \"2025-12-31\",\n   \"estimate\": 0.6507,\n   \"actual\": 0.68,\n   \"surprise\": 0.045\n  },\n  {\n   \"quarter\": \"2026-03-31\",\n   \"estimate\": 0.47061,\n   \"actual\": 0.56,\n   \"surprise\": 0.1899\n  },\n  {\n   \"quarter\": \"2026-06-30\",\n   \"estimate\": 0.60814,\n   \"actual\": 0.7,\n   \"surprise\": 0.1511\n  },\n  {\n   \"quarter\": \"2026-09-30\",\n   \"estimate\": 0.67398,\n   \"actual\": 0.73,\n   \"surprise\": 0.083100006\n  }\n ]\n}"
+  }
+ }
+}

@@ -1,0 +1,12 @@
+{
+ "status": 1,
+ "stdout": "FAILED no bar for 2026-11-22\n",
+ "stderr": "",
+ "files": {
+  "yahoo_after.json": {
+   "sha256": "99fe0005ce3947e23650ba765101a51f9e7390fb0b8f55ee469918c4993c4d13",
+   "bytes": 56,
+   "text": "{\n \"ticker\": \"DXCM\",\n \"error\": \"no bar for 2026-11-22\"\n}"
+  }
+ }
+}

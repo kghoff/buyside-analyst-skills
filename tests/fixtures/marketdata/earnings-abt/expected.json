@@ -1,0 +1,12 @@
+{
+ "status": 0,
+ "stdout": "ok: ABT $108.07, earnings date 2027-01-28 (ahead), implied move 0.10502452114370317, 4 surprises\n",
+ "stderr": "",
+ "files": {
+  "earnings.json": {
+   "sha256": "ba6604aed94d203f9b2c36dcb0b52aabf21fc9017ff060bbaf40e5ae255d0728",
+   "bytes": 759,
+   "text": "{\n \"ticker\": \"ABT\",\n \"asof\": \"2026-11-28\",\n \"source\": \"Yahoo Finance quoteSummary (price, calendarEvents, earningsHistory) and options\",\n \"price\": 108.07,\n \"earnings_date\": \"2027-01-28\",\n \"implied_move\": 0.10502452114370317,\n \"straddle\": {\n  \"expiry\": \"2027-02-19\",\n  \"strike\": 110,\n  \"call\": 4.95,\n  \"put\": 6.4\n },\n \"surprises\": [\n  {\n   \"quarter\": \"2025-12-31\",\n   \"estimate\": 1.49488,\n   \"actual\": 1.5,\n   \"surprise\": 0.0034\n  },\n  {\n   \"quarter\": \"2026-03-31\",\n   \"estimate\": 1.14622,\n   \"actual\": 1.15,\n   \"surprise\": 0.0033000002\n  },\n  {\n   \"quarter\": \"2026-06-30\",\n   \"estimate\": 1.2767,\n   \"actual\": 1.31,\n   \"surprise\": 0.026099999\n  },\n  {\n   \"quarter\": \"2026-09-30\",\n   \"estimate\": 1.41959,\n   \"actual\": 1.42,\n   \"surprise\": 0.00029999999\n  }\n ]\n}"
+  }
+ }
+}

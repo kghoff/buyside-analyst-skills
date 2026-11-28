@@ -1,0 +1,1 @@
+{"startedAt":1795904808533,"calls":[{"method":"chart","args":["QZXQZ",{"period1":{"$date":"2026-11-10T00:00:00.000Z"},"interval":"1d"}],"error":"No data found, symbol may be delisted"}]}

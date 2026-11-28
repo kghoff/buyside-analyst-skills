@@ -1,0 +1,6 @@
+{
+ "status": 1,
+ "stdout": "",
+ "stderr": "Yahoo quoteSummary failed (Quote not found for symbol: QZXQZ); retrying in 5s\nYahoo quoteSummary failed (Quote not found for symbol: QZXQZ); retrying in 15s\nYahoo quoteSummary failed (Quote not found for symbol: QZXQZ); retrying in 45s\nFAILED: Yahoo quoteSummary: Quote not found for symbol: QZXQZ. Nothing written.\n",
+ "files": {}
+}

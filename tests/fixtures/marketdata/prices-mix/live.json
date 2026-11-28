@@ -1,0 +1,15 @@
+{
+ "status": 1,
+ "stdout": "{\"ticker\":\"DXCM\",\"file\":\"{OUT}/dxcm_us_d.csv\",\"rows\":5441,\"first\":\"2005-04-14\",\"last\":\"2026-11-27\",\"dividends\":0}\n{\"ticker\":\"BRK.B\",\"file\":\"{OUT}/brk.b_us_d.csv\",\"rows\":7688,\"first\":\"1996-05-09\",\"last\":\"2026-11-27\",\"dividends\":0}\n{\"ticker\":\"QZXQZ\",\"error\":\"No data found, symbol may be delisted\"}\n",
+ "stderr": "Yahoo QZXQZ: No data found, symbol may be delisted\n",
+ "files": {
+  "brk.b_us_d.csv": {
+   "sha256": "52641bb06c2a908b3c4394f5c1a8b55eb6e42bf67cf4c0eadcd568d25a58d4ba",
+   "bytes": 804005
+  },
+  "dxcm_us_d.csv": {
+   "sha256": "47a44f344f021ab6e8cd74fe74b4870a0def320f42a3770281a8b823cb3a33a3",
+   "bytes": 577396
+  }
+ }
+}

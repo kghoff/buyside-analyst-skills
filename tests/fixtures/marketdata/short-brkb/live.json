@@ -1,0 +1,12 @@
+{
+ "status": 0,
+ "stdout": "ok: BRK.B $580.79, short 0.0099 of float, 2.67 days to cover\n",
+ "stderr": "",
+ "files": {
+  "short.json": {
+   "sha256": "7759f98c48023821fb792ee01fa7028e142775940f0afe185e74207dc0dde9f2",
+   "bytes": 306,
+   "text": "{\n \"ticker\": \"BRK.B\",\n \"asof\": \"2026-11-28\",\n \"source\": \"Yahoo Finance quoteSummary (price, summaryDetail, defaultKeyStatistics)\",\n \"price\": 580.79,\n \"dividend_yield\": 0,\n \"shares_short\": 12370081,\n \"short_pct_float\": 0.0099,\n \"days_to_cover\": 2.67,\n \"short_date\": \"2026-09-30\",\n \"avg_volume_3m\": 4740030\n}"
+  }
+ }
+}

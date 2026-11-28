@@ -1,0 +1,12 @@
+{
+ "status": 0,
+ "stdout": "ok: DXCM $85.15, short 0.053200003 of float, 3.56 days to cover\n",
+ "stderr": "",
+ "files": {
+  "short.json": {
+   "sha256": "b99c77986f4e861a36d33e5ebb6a3a85267c9f502bc565599616e931f8cb3dcf",
+   "bytes": 309,
+   "text": "{\n \"ticker\": \"DXCM\",\n \"asof\": \"2026-11-28\",\n \"source\": \"Yahoo Finance quoteSummary (price, summaryDetail, defaultKeyStatistics)\",\n \"price\": 85.15,\n \"dividend_yield\": 0,\n \"shares_short\": 17160997,\n \"short_pct_float\": 0.053200003,\n \"days_to_cover\": 3.56,\n \"short_date\": \"2026-11-13\",\n \"avg_volume_3m\": 4152892\n}"
+  }
+ }
+}

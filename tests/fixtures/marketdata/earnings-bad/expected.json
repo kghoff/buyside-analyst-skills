@@ -1,0 +1,12 @@
+{
+ "status": 1,
+ "stdout": "FAILED Yahoo QZXQZ: Quote not found for symbol: QZXQZ\n",
+ "stderr": "",
+ "files": {
+  "earnings.json": {
+   "sha256": "6b5ef1be1c0f43d578b104bb68a4d1548cc08093aac6a28caedaa780af433b18",
+   "bytes": 105,
+   "text": "{\n \"ticker\": \"QZXQZ\",\n \"asof\": \"2026-11-28\",\n \"error\": \"Yahoo QZXQZ: Quote not found for symbol: QZXQZ\"\n}"
+  }
+ }
+}

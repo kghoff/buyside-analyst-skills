@@ -1,0 +1,12 @@
+{
+ "status": 0,
+ "stdout": "ok: ABT $108.07, short 0.0121 of float, 1.97 days to cover\n",
+ "stderr": "",
+ "files": {
+  "short.json": {
+   "sha256": "706833a6dbcfcaaad1c268dc4f8302ba718fd1d0d36de7ee8ee1d5da6f62f792",
+   "bytes": 309,
+   "text": "{\n \"ticker\": \"ABT\",\n \"asof\": \"2026-11-28\",\n \"source\": \"Yahoo Finance quoteSummary (price, summaryDetail, defaultKeyStatistics)\",\n \"price\": 108.07,\n \"dividend_yield\": 0.0233,\n \"shares_short\": 18702568,\n \"short_pct_float\": 0.0121,\n \"days_to_cover\": 1.97,\n \"short_date\": \"2026-11-13\",\n \"avg_volume_3m\": 8877800\n}"
+  }
+ }
+}

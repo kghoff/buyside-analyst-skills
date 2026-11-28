@@ -1,0 +1,12 @@
+{
+ "status": 0,
+ "stdout": "ok: DXCM 2026-11-20 open 80.4800033569336 close 79.31999969482422\n",
+ "stderr": "",
+ "files": {
+  "yahoo_after.json": {
+   "sha256": "7794dc74da98c96b2b7b0add53200b102eb495b88fdc5044c65037c7dd619846",
+   "bytes": 269,
+   "text": "{\n \"ticker\": \"DXCM\",\n \"asof\": \"2026-11-28\",\n \"source\": \"Yahoo Finance chart (daily bars)\",\n \"reaction_day\": \"2026-11-20\",\n \"open\": 80.4800033569336,\n \"close\": 79.31999969482422,\n \"prev_close\": 80.19000244140625,\n \"price\": 85.1500015258789,\n \"price_date\": \"2026-11-27\"\n}"
+  }
+ }
+}
