@@ -16,10 +16,10 @@ if (!work || !t0 || !/^\d{4}-\d\d-\d\d$/.test(day || '')) {
   console.error('usage: node fetch_after.mjs WORK TICKER YYYY-MM-DD');
   process.exit(2);
 }
-const md = marketData({ yahoo: typeof YF === 'function' ? new YF() : YF });
 const t = t0.toUpperCase();
 let out;
 try {
+  const md = marketData({ yahoo: typeof YF === 'function' ? new YF() : YF });   // inside the try: a bad provider setting writes the error file
   const from = new Date(new Date(day).getTime() - 10 * 86400000);
   const res = await retry(() => md.bars(t, from), `Yahoo chart ${t}`, POLICY.quiet);
   const q = (res.data.quotes || []).filter((x) => x.close != null && x.open != null);

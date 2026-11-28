@@ -13,11 +13,11 @@ import { retry, POLICY } from '../../../lib/marketdata/util.mjs';
 
 const [work, t0] = process.argv.slice(2);
 if (!work || !t0) { console.error('usage: node fetch_short.mjs WORK TICKER'); process.exit(2); }
-const md = marketData({ yahoo: typeof YF === 'function' ? new YF() : YF });
 const t = t0.toUpperCase();
 const asof = new Date().toLocaleDateString('en-CA');
 let out;
 try {
+  const md = marketData({ yahoo: typeof YF === 'function' ? new YF() : YF });   // inside the try: a bad provider setting writes the error file
   const res = await retry(() => md.quote(t, ['price', 'summaryDetail', 'defaultKeyStatistics']), `Yahoo ${t}`, POLICY.standard);
   const qs = res.data;
   const k = qs.defaultKeyStatistics || {};

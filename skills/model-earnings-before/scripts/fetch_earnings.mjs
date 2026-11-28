@@ -19,11 +19,11 @@ const SOURCE = 'Yahoo Finance quoteSummary (price, calendarEvents, earningsHisto
 
 const [work, t0] = process.argv.slice(2);
 if (!work || !t0) { console.error('usage: node fetch_earnings.mjs WORK TICKER'); process.exit(2); }
-const md = marketData({ yahoo: typeof YF === 'function' ? new YF() : YF });
 const t = t0.toUpperCase();
 const asof = new Date().toLocaleDateString('en-CA');
 let out;
 try {
+  const md = marketData({ yahoo: typeof YF === 'function' ? new YF() : YF });   // inside the try: a bad provider setting writes the error file
   const qRes = await retry(() => md.quote(t, ['price', 'calendarEvents', 'earningsHistory']), `Yahoo ${t}`, POLICY.standard);
   const used = [qRes];
   const q = qRes.data;

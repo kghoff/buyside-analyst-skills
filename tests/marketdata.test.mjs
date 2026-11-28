@@ -80,6 +80,7 @@ test('toCsv: stooq header plus Adj Close, one row per New York date (last wins),
 });
 import fs from 'node:fs';
 import os from 'node:os';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { marketData, stampSource } from '../lib/marketdata/index.mjs';
 import { loadProvider } from '../lib/marketdata/provider.mjs';
@@ -160,6 +161,32 @@ test('stampSource: free leaves the text alone; a provider answer renames it; a f
   assert.equal(stampSource(T, { source: 'acme', fallback: null }), 'acme quoteSummary (price)');
   assert.equal(stampSource(T, { source: 'yahoo', fallback: { provider: 'acme', reason: 'not_covered' } }),
     `${T} (provider fallback: not_covered)`);
+  const fb = { source: 'yahoo', fallback: { provider: 'acme', reason: 'not_covered' } };
+  assert.equal(stampSource(T, fb, fb), `${T} (provider fallback: not_covered)`);   // said once, not once per call
+});
+
+// WHY: the skills carry on after a fetch exits 1 and read whatever file is in the work folder. A bad provider
+// setting must therefore still clear or overwrite the previous run's output, never leave it to be read as fresh.
+test('a bad market_data_provider setting leaves no stale output (short.json, price CSV)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'md-bad-'));
+  const settings = path.join(dir, 's.json');
+  fs.writeFileSync(settings, JSON.stringify({ market_data_provider: 'factset' }));
+  const env = { ...process.env, BUYSIDE_SETTINGS: settings };
+  const root = new URL('..', import.meta.url).pathname;
+  const work = path.join(dir, 'work');
+  fs.mkdirSync(work);
+  fs.writeFileSync(path.join(work, 'short.json'), '{"ticker":"DXCM","price":1}');
+  const a = spawnSync('node', [path.join(root, 'skills/model-short/scripts/fetch_short.mjs'), work, 'DXCM'], { env, encoding: 'utf8' });
+  assert.equal(a.status, 1, a.stderr);
+  assert.match(JSON.parse(fs.readFileSync(path.join(work, 'short.json'), 'utf8')).error, /not a known provider/);
+  const px = path.join(dir, 'px');
+  fs.mkdirSync(px);
+  fs.writeFileSync(path.join(px, 'dxcm_us_d.csv'), 'stale\n');
+  fs.writeFileSync(path.join(px, 'dxcm_us_d.source.json'), '{}');
+  const b = spawnSync('node', [path.join(root, 'skills/model-price-history/scripts/fetch_prices.mjs'), px, 'DXCM'], { env, encoding: 'utf8' });
+  assert.equal(b.status, 1, b.stderr);
+  assert.ok(!fs.existsSync(path.join(px, 'dxcm_us_d.csv')) && !fs.existsSync(path.join(px, 'dxcm_us_d.source.json')));
+  assert.match(b.stdout, /not a known provider/);
 });
 
 test('the market_data_provider setting: free by default; an unknown name stops with the known list', () => {

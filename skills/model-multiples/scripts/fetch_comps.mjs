@@ -12,13 +12,14 @@ import { retry, POLICY } from '../../../lib/marketdata/util.mjs';
 
 const [work, ...tickers] = process.argv.slice(2);
 if (!work || !tickers.length) { console.error('usage: node fetch_comps.mjs WORK SUBJECT [COMP ...]'); process.exit(2); }
-const md = marketData({ yahoo: typeof YF === 'function' ? new YF() : YF });
+let md;   // built inside the per-ticker try: a bad provider setting gives every ticker its error file
 fs.mkdirSync(path.join(work, 'comps'), { recursive: true });
 const asof = new Date().toLocaleDateString('en-CA');
 let subjectFailed = false;
 for (const [i, t] of tickers.map((x) => x.toUpperCase()).entries()) {
   let out;
   try {
+    md ??= marketData({ yahoo: typeof YF === 'function' ? new YF() : YF });
     const res = await retry(() => md.quote(t, ['price', 'summaryDetail', 'financialData', 'earningsTrend']), `Yahoo ${t}`, POLICY.standard);
     const qs = res.data;
     out = {
