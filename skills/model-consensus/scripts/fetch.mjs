@@ -2,55 +2,35 @@
 // Pull every free analyst data point for one ticker into WORK/snapshots/<asof>.json (one file per day; a rerun on
 // the same day replaces it). Yahoo through the yahoo-finance2 library (its raw crumb endpoint rate-limits), with
 // retries; Nasdaq (Zacks data) is optional. No tab is ever built from a partial Yahoo fetch: on failure nothing is
-// written and the exit code is 1.
+// written and the exit code is 1. Fetched through lib/marketdata: with a provider set, the snapshot gains a `source`
+// key saying who answered each part.
 // usage: node fetch.mjs TICKER WORKDIR [--asof YYYY-MM-DD]
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import YF from 'yahoo-finance2';
-
-const yf = typeof YF === 'function' ? new YF() : YF;
-const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-async function retry(fn, label, waits = [5000, 15000, 45000]) {
-  for (let i = 0; ; i++) {
-    try {
-      return await fn();
-    } catch (e) {
-      if (i >= waits.length) throw new Error(`${label}: ${e.message}`);
-      console.error(`${label} failed (${e.message}); retrying in ${waits[i] / 1000}s`);
-      await sleep(waits[i]);
-    }
-  }
-}
+import { marketData } from '../../../lib/marketdata/index.mjs';
+import { retry, POLICY, yahooSymbol } from '../../../lib/marketdata/util.mjs';
 
 // Share-class tickers: Yahoo wants BRK-B (BRK.B returns an empty object, no error); Nasdaq wants BRK.B. Foreign
-// exchange suffixes (SAP.DE, 7203.T) stay as they are.
-export const yahooSymbol = (t) => (/^[A-Z]+\.[A-Z]$/.test(t) ? t.replace('.', '-') : t);
+// exchange suffixes (SAP.DE, 7203.T) stay as they are. (The one copy is in lib/marketdata/util.mjs.)
+export { yahooSymbol };
 
 // Yahoo knows nothing about the ticker: no price, no rating history and no estimates.
 export const yahooEmpty = (snap) =>
   snap.price?.value == null && !snap.yahoo?.history?.length && !snap.yahoo?.trend?.length;
 
-async function nasdaq(t, what) {
-  const r = await fetch(`https://api.nasdaq.com/api/analyst/${t}/${what}`,
-    { headers: { 'User-Agent': UA, Accept: 'application/json' } });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  const j = await r.json();
-  if (!j.data) throw new Error(JSON.stringify(j.status || j).slice(0, 200));
-  return j.data;
-}
+const describe = (r) => (r.fallback ? `${r.source} (provider fallback: ${r.fallback.reason})` : r.source);
 
-export async function fetchAll(t, asof) {
-  const ys = yahooSymbol(t);
-  const qs = await retry(() => yf.quoteSummary(ys, {
-    modules: ['price', 'upgradeDowngradeHistory', 'earningsTrend', 'recommendationTrend', 'financialData'],
-  }), 'Yahoo quoteSummary');
+export async function fetchAll(t, asof, md = marketData({ yahoo: typeof YF === 'function' ? new YF() : YF })) {
+  const qsRes = await retry(() => md.quote(t,
+    ['price', 'upgradeDowngradeHistory', 'earningsTrend', 'recommendationTrend', 'financialData']),
+  'Yahoo quoteSummary', POLICY.consensus);
+  const qs = qsRes.data;
   const start = new Date(`${asof}T00:00:00Z`);
   start.setUTCFullYear(start.getUTCFullYear() - 6);
-  const ch = await retry(() => yf.chart(ys, { period1: start.toISOString().slice(0, 10), interval: '1mo', events: 'split' }),
-    'Yahoo split history');
+  const chRes = await retry(() => md.splits(t, start.toISOString().slice(0, 10)), 'Yahoo split history', POLICY.consensus);
+  const ch = chRes.data;
   const splits = (ch.events?.splits || []).map((s) => ({
     date: new Date(s.date).toISOString().slice(0, 10), ratio: s.numerator / s.denominator,
   }));
@@ -63,9 +43,15 @@ export async function fetchAll(t, asof) {
     splits,
     nasdaq: { forecast: null, ratings: null, errors: [] },
   };
+  const nasdaqSource = {};
   for (const [k, what] of [['forecast', 'earnings-forecast'], ['ratings', 'ratings']]) {
-    try { out.nasdaq[k] = await nasdaq(t, what); } catch (e) { out.nasdaq.errors.push(`${what}: ${e.message}`); }
+    try {
+      const r = await md.nasdaqAnalyst(t, what);
+      out.nasdaq[k] = r.data;
+      nasdaqSource[k] = describe(r);
+    } catch (e) { out.nasdaq.errors.push(`${what}: ${e.message}`); }
   }
+  if (md.provider !== 'free') out.source = { quote: describe(qsRes), splits: describe(chRes), nasdaq: nasdaqSource };
   return out;
 }
 
