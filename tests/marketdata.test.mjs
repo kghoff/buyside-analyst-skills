@@ -58,3 +58,94 @@ test('toCsv: stooq header plus Adj Close, one row per New York date (last wins),
     { date: new Date('2025-01-06T14:30:00Z'), close: null }]);
   assert.equal(csv, 'Date,Open,High,Low,Close,Adj Close,Volume\n2025-01-02,1,2,0.5,10,10,10\n2025-01-03,1,2,0.5,12,12,10\n');
 });
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { marketData, stampSource } from '../lib/marketdata/index.mjs';
+import { loadProvider } from '../lib/marketdata/provider.mjs';
+
+function fakeYahoo() {
+  const calls = [];
+  const rec = (m) => async (...a) => { calls.push([m, ...a]); return { from: 'yahoo', m }; };
+  return { calls, quoteSummary: rec('quoteSummary'), chart: rec('chart'), options: rec('options') };
+}
+const MODS = ['price', 'summaryDetail'];
+
+test('free: each question goes to Yahoo with the same arguments the scripts used', async () => {
+  const y = fakeYahoo();
+  const md = marketData({ yahoo: y, provider: null });
+  assert.equal(md.provider, 'free');
+  assert.deepEqual(await md.quote('BRK.B', MODS), { data: { from: 'yahoo', m: 'quoteSummary' }, source: 'yahoo', fallback: null });
+  const from = new Date('2026-11-10T00:00:00Z');
+  await md.dailyPrices('DXCM'); await md.bars('DXCM', from); await md.splits('DXCM', '2020-11-12');
+  await md.optionExpiries('DXCM'); await md.optionChain('DXCM', from);
+  assert.deepEqual(y.calls, [
+    ['quoteSummary', 'BRK-B', { modules: MODS }],
+    ['chart', 'DXCM', { period1: '1970-01-01', interval: '1d', events: 'div|split' }],
+    ['chart', 'DXCM', { period1: from, interval: '1d' }],
+    ['chart', 'DXCM', { period1: '2020-11-12', interval: '1mo', events: 'split' }],
+    ['options', 'DXCM'],
+    ['options', 'DXCM', { date: from }],
+  ]);
+});
+
+test('nasdaq: same URL and errors as model-consensus had; keeps BRK.B dotted', async () => {
+  const urls = [];
+  const ok = async (u) => { urls.push(u); return { ok: true, json: async () => ({ data: { x: 1 } }) }; };
+  const md = marketData({ yahoo: fakeYahoo(), fetchImpl: ok, provider: null });
+  assert.deepEqual(await md.nasdaqAnalyst('BRK.B', 'ratings'), { data: { x: 1 }, source: 'nasdaq', fallback: null });
+  assert.deepEqual(urls, ['https://api.nasdaq.com/api/analyst/BRK.B/ratings']);
+  const bad = marketData({ yahoo: fakeYahoo(), fetchImpl: async () => ({ ok: false, status: 500 }), provider: null });
+  await assert.rejects(bad.nasdaqAnalyst('X', 'ratings'), { message: 'HTTP 500' });
+  const empty = marketData({ yahoo: fakeYahoo(), fetchImpl: async () => ({ ok: true, json: async () => ({ status: { code: 'x' } }) }), provider: null });
+  await assert.rejects(empty.nasdaqAnalyst('X', 'ratings'), { message: '{"code":"x"}' });
+});
+
+test('provider: a complete answer is used and Yahoo is never asked', async () => {
+  const y = fakeYahoo();
+  const md = marketData({ yahoo: y, provider: { name: 'acme', quote: async () => ({ data: { price: 1, summaryDetail: 2 } }) } });
+  assert.equal(md.provider, 'acme');
+  assert.deepEqual(await md.quote('DXCM', MODS), { data: { price: 1, summaryDetail: 2 }, source: 'acme', fallback: null });
+  assert.equal(y.calls.length, 0);
+});
+
+for (const reason of ['unsupported', 'not_covered', 'unavailable']) {
+  test(`provider says ${reason}: falls back to Yahoo, stamped, with a FALLBACK line`, async () => {
+    const lines = [];
+    const md = marketData({ yahoo: fakeYahoo(), log: (m) => lines.push(m),
+      provider: { name: 'acme', quote: async () => ({ cannot: reason, detail: 'd' }) } });
+    const r = await md.quote('DXCM', MODS);
+    assert.deepEqual([r.source, r.fallback], ['yahoo', { provider: 'acme', reason }]);
+    assert.deepEqual(lines, [`FALLBACK DXCM quote: acme ${reason} (d); used yahoo`]);
+  });
+}
+
+test('provider without the method = unsupported; a throw = unavailable; a quote missing a module = unavailable', async () => {
+  const lines = [];
+  const mk = (p) => marketData({ yahoo: fakeYahoo(), log: (m) => lines.push(m), provider: { name: 'acme', ...p } });
+  assert.equal((await mk({}).dailyPrices('DXCM')).fallback.reason, 'unsupported');
+  assert.equal((await mk({ quote: async () => { throw new Error('503'); } }).quote('DXCM', MODS)).fallback.reason, 'unavailable');
+  assert.equal((await mk({ quote: async () => ({ data: { price: 1 } }) }).quote('DXCM', MODS)).fallback.reason, 'unavailable');
+  assert.deepEqual(lines, ['FALLBACK DXCM dailyPrices: acme unsupported (no dailyPrices); used yahoo',
+    'FALLBACK DXCM quote: acme unavailable (503); used yahoo',
+    'FALLBACK DXCM quote: acme unavailable (missing modules: summaryDetail); used yahoo']);
+});
+
+test('stampSource: free leaves the text alone; a provider answer renames it; a fallback is suffixed', () => {
+  const T = 'Yahoo Finance quoteSummary (price)';
+  assert.equal(stampSource(T, { source: 'yahoo', fallback: null }), T);
+  assert.equal(stampSource(T, { source: 'acme', fallback: null }), 'acme quoteSummary (price)');
+  assert.equal(stampSource(T, { source: 'yahoo', fallback: { provider: 'acme', reason: 'not_covered' } }),
+    `${T} (provider fallback: not_covered)`);
+});
+
+test('the market_data_provider setting: free by default; an unknown name stops with the known list', () => {
+  assert.equal(loadProvider('free'), null);
+  assert.throws(() => loadProvider('factset', {}), { message: 'market_data_provider "factset" is not a known provider (known: free)' });
+  assert.equal(loadProvider('acme', { acme: () => ({ name: 'acme' }) }).name, 'acme');
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'md-')), 's.json');
+  fs.writeFileSync(f, JSON.stringify({ market_data_provider: 'factset' }));
+  const old = process.env.BUYSIDE_SETTINGS;
+  process.env.BUYSIDE_SETTINGS = f;
+  try { assert.throws(() => marketData({ yahoo: fakeYahoo() }), /not a known provider/); } finally { process.env.BUYSIDE_SETTINGS = old; }
+});
