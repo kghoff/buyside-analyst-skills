@@ -1,1 +1,1 @@
-{"startedAt":1795904807155,"calls":[{"method":"quoteSummary","args":["QZXQZ",{"modules":["price","summaryDetail","defaultKeyStatistics"]}],"error":"Quote not found for symbol: QZXQZ"}]}
+{"startedAt":1795905210008,"calls":[{"method":"new","args":[null]},{"method":"quoteSummary","args":["QZXQZ",{"modules":["price","summaryDetail","defaultKeyStatistics"]}],"error":"Quote not found for symbol: QZXQZ","errorName":"Error"}]}

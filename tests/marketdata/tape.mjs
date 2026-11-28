@@ -11,6 +11,9 @@ export const dec = (s) => JSON.parse(s, (k, v) => (v && typeof v === 'object' &&
 export const log = [];                 // record mode: encoded entries
 export const inYahoo = { depth: 0 };   // record mode: >0 while a yahoo-finance2 method runs (its own fetches aren't ours)
 
+// An error as the tape keeps it: message, plus name and code when the error has them (fetch failures are TypeErrors).
+export const errorEntry = (e) => ({ error: e.message, errorName: e.name, ...(e.code != null ? { errorCode: e.code } : {}) });
+
 export function save(file, startedAt) {
   fs.writeFileSync(file, `{"startedAt":${startedAt},"calls":[${log.join(',')}]}`);
 }
@@ -29,7 +32,13 @@ export const tape = {
     if (!c || c.method !== method || enc(c.args) !== enc(args)) {
       throw new Error(`replay: expected ${c ? c.method + ' ' + enc(c.args) : 'no more calls'}, got ${method} ${enc(args)}`);
     }
-    if ('error' in c) throw new Error(c.error);
+    if ('error' in c) {
+      const e = new Error(c.error);
+      if (c.errorName) e.name = c.errorName;
+      if (c.errorCode != null) e.code = c.errorCode;
+      throw e;
+    }
     return c.result;
   },
+  unused: () => calls.length - i,   // answers the script never asked for: the replay leaves them out of its output
 };

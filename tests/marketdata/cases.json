@@ -15,5 +15,13 @@
   {"id": "comps-badsubject", "script": "skills/model-multiples/scripts/fetch_comps.mjs", "args": ["{OUT}", "QZXQZ", "DXCM"]},
   {"id": "consensus-dxcm", "script": "skills/model-consensus/scripts/fetch.mjs", "args": ["DXCM", "{OUT}"]},
   {"id": "consensus-brkb", "script": "skills/model-consensus/scripts/fetch.mjs", "args": ["BRK.B", "{OUT}"]},
-  {"id": "consensus-bad", "script": "skills/model-consensus/scripts/fetch.mjs", "args": ["QZXQZ", "{OUT}"]}
+  {"id": "consensus-bad", "script": "skills/model-consensus/scripts/fetch.mjs", "args": ["QZXQZ", "{OUT}"]},
+  {"id": "prices-retry", "handmade": true, "script": "skills/model-price-history/scripts/fetch_prices.mjs", "args": ["{OUT}", "DXCM"],
+   "also": ["skills/model-multiples/scripts/fetch_prices.mjs", "skills/model-summary/scripts/fetch_prices.mjs"]},
+  {"id": "short-retry", "handmade": true, "script": "skills/model-short/scripts/fetch_short.mjs", "args": ["{OUT}", "DXCM"]},
+  {"id": "after-retry", "handmade": true, "script": "skills/model-earnings-after/scripts/fetch_after.mjs", "args": ["{OUT}", "DXCM", "2026-11-20"]},
+  {"id": "earnings-retry", "handmade": true, "script": "skills/model-earnings-before/scripts/fetch_earnings.mjs", "args": ["{OUT}", "DXCM"]},
+  {"id": "comps-retry", "handmade": true, "script": "skills/model-multiples/scripts/fetch_comps.mjs", "args": ["{OUT}", "DXCM", "ABT", "BRK.B", "QZXQZ"]},
+  {"id": "consensus-retry", "handmade": true, "script": "skills/model-consensus/scripts/fetch.mjs", "args": ["BRK.B", "{OUT}"]},
+  {"id": "consensus-nasdaq403", "handmade": true, "script": "skills/model-consensus/scripts/fetch.mjs", "args": ["BRK.B", "{OUT}"]}
 ]
