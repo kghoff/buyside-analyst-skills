@@ -198,3 +198,16 @@ def test_column_widths_hidden_flags_and_outline_levels_are_written(tmp_path):
     x = zipfile.ZipFile(out).read(part).decode()
     assert '<col min="2" max="3" width="20" style="0" customWidth="1"/>' in x
     assert "the user text box" in zipfile.ZipFile(out).read("xl/drawings/drawing1.xml").decode()
+
+
+def test_a_row_move_keeps_the_sheet_size_covering_every_row(tmp_path):
+    # Moving the last rows up (a block move) used to map the stored size's last row with them, so <dimension> shrank to
+    # A1:G6 while rows ran to 20; read-only readers (later skills' row maps) then stopped at row 6. Fixed in
+    # model-forecast's copy on 2026-11-18 (ABT); every copy carries it since the 2026-11-28 sync.
+    src = _model(tmp_path)
+    pkg = Package(src)
+    S.remap_rows(pkg, "MOD", S.move_fn(19, 20, 5), strict=True)   # rows 19,20 -> 5,6; rows 5-18 -> 7-20
+    pkg.save(src)
+    ws = openpyxl.load_workbook(src, read_only=True)["MOD"]
+    assert ws.max_row == 20
+    assert [r[0] for r in ws.iter_rows(min_row=20, max_row=20, min_col=2, max_col=2, values_only=True)] == ["line 18"]
