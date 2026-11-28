@@ -7,7 +7,7 @@ Writes <work>/periods.json      every period's mapped values (with filing labels
        <work>/extract_report.md tie-out of every filing to its own subtotals + every non-obvious mapping
 Exit code 1 if any filing fails to tie to its own subtotals (fix that before building)."""
 import argparse, glob, json, os, re, sys
-from mdtables import find_tables, shares_from_release
+from mdtables import find_tables, shares_from_release, parse_row
 
 TOL = 0.15  # $M; filings round to 0.1
 NI_RE = r"net \(?(income|loss|earnings)\)?( \(?(loss|income)\)?)?( attributable to [a-z .,'&-]+)?"
@@ -79,9 +79,10 @@ OPEX_RULES = [
     (r"other operating|other (expense|income|charges|costs)|^other, net|^other$|special (charge|item)", "OTHOPEX", "primary"),
 ]
 COST_RE = r"^(total )?costs? of |^cost of"
+OI_RE = r"(operating (income|loss|profit|earnings))|(income \(loss\) from operations)|(loss from operations)|(income from operations)|((loss|income) from operations)"
 NONOP_RULES = [
-    (r"^interest expense|interest expense, net|^interest and debt expense|^interest, net", "INTEXP"),
-    (r"^interest income(?!.*other)|^investment income|^interest and investment income", "INTINC"),
+    (r"^interest expense|interest expense, net|^interest and debt expense|^interest, net|^interest \((income|expense)\) (expense|income)", "INTEXP"),   # NKE: a net line
+    (r"^interest income(?!.*other)|^interest \(income\)$|^investment income|^interest and investment income", "INTINC"),
     (r"extinguishment", "DEBTEXT"),
     (r"equity in (net )?(earnings|income|loss|losses)|equity method|equity income|(earnings|income) (from|of) (equity|unconsolidated|affiliates)", "EQAFF"),
     (r"(gain|loss).*(investment|securities|equity interests)|investment (gains|losses)|unrealized", "GAININV"),
@@ -124,6 +125,9 @@ def map_is(rows, ov, tol=TOL):
     out, state, chk, sub, share_hd = {}, "REV", {}, None, False
     add = lambda role, lab, v, tag="primary": out.setdefault(role, []).append([lab, v, tag])
     rev_parts, cost_parts, opex, nonop, post, nonop_raw = [], [], [], [], [], []
+    seg = []                                           # opex values (overrides too) since gross profit / the last opex subtotal
+    # NKE: no operating income line; what follows the opex subtotal (interest, other) is non-operating
+    has_oi = any(vals and re.match(OI_RE, norm(lab)) and "before" not in norm(lab) for lab, vals in rows)
     for lab, vals in rows:
         l = norm(lab)
         if not l: continue                             # an unlabeled subtotal
@@ -136,7 +140,9 @@ def map_is(rows, ov, tol=TOL):
         x = vals[0]
         r = apply_overrides("IS", lab, ov)
         if r:
-            add(r, lab, -x if r in OPEX_ROLES + ["COGS"] else x, "override"); continue
+            add(r, lab, -x if r in OPEX_ROLES + ["COGS"] else x, "override")
+            if r in OPEX_ROLES: seg.append(-x)
+            continue
         if l.startswith("shares used") or l.startswith("weighted average") or "shares outstanding" in l or "weighted-average" in l:
             if "basic and diluted" in l:
                 chk.setdefault("SB", x); chk.setdefault("SD", x)
@@ -155,12 +161,13 @@ def map_is(rows, ov, tol=TOL):
                 elif "basic" in l: chk.setdefault("EPSB", x)
             continue
         if l.startswith("gross profit") or l.startswith("gross margin"):
-            chk["GP"] = x; state = "OPEX"; continue
-        if re.match(r"total operating (costs?|expenses)|total costs? and expenses|total expenses", l):      # ABT: 'Total Operating Cost and Expenses'
-            chk["TOPEX"] = x; state = "OPEX"; continue
+            chk["GP"] = x; state = "OPEX"; seg = []; continue
+        if re.match(r"total operating (costs?|expenses)|total costs? and expenses|total expenses", l) \
+                or state == "OPEX" and l.startswith("total") and seg and abs(x + sum(seg)) <= tol:   # ABT: 'Total Operating Cost and Expenses'; NKE: 'Total selling and administrative expense' = the lines above
+            chk["TOPEX"] = x; chk["TOPEX_LABEL"] = lab; state = "OPEX" if has_oi else "NONOP"; seg = []; continue
         if "before income taxes" in l or "before provision for income taxes" in l or "before taxes" in l or "before tax" in l or "pretax" in l or "pre-tax" in l:
             chk["PRETAX"] = x; state = "TAX"; continue
-        if re.match(r"(operating (income|loss|profit|earnings))|(income \(loss\) from operations)|(loss from operations)|(income from operations)|((loss|income) from operations)", l):
+        if re.match(OI_RE, l):
             chk["OI"] = x; state = "NONOP"; continue
         if state in ("REV", "COST", "OPEX"):
             if sub == "COST" and not re.search(COST_RE, l) and not opex_role(l) or re.search(COST_RE, l):
@@ -177,7 +184,7 @@ def map_is(rows, ov, tol=TOL):
                 continue
             state = "OPEX"
             role, tag = o or ("OTHOPEX", "fallback")
-            opex.append([role, lab, -x, tag])            # costs are positive in a cost list; solve_signs fixes the rest
+            opex.append([role, lab, -x, tag]); seg.append(-x)   # costs are positive in a cost list; solve_signs fixes the rest
             continue
         if state == "NONOP":
             if l.startswith("total other") or l.startswith("total non-operating") or l.startswith("other income (expense), net:"):
@@ -238,7 +245,11 @@ def map_is(rows, ov, tol=TOL):
     rev, cogs = tot(out, "REV"), tot(out, "COGS")
     # signs from the company's own subtotals, never from labels alone
     oi = chk.get("OI")
-    opx = solve_signs([[lab, v, t] for _, lab, v, t in opex], rev + cogs, oi, tol)
+    if oi is None and "TOPEX" in chk:                  # no operating income line (NKE): gross profit - the opex subtotal
+        base = rev + cogs + tot(out, *OPEX_ROLES)       # opex placed by label overrides is already in out
+        opx = solve_signs([[lab, v, t] for _, lab, v, t in opex], base, chk.get("GP", rev + cogs) - abs(chk["TOPEX"]), tol)
+        oi = chk["OI"] = round(base + sum(v for _, v, _ in opx), 6); chk["OI_DERIVED"] = True
+    else: opx = solve_signs([[lab, v, t] for _, lab, v, t in opex], rev + cogs, oi, tol)
     for (role, _, _, _), (lab, v, t) in zip(opex, opx): add(role, lab, v, t)
     pre = chk.get("PRETAX")
     if pre is None and "TAX_RAW" not in chk: pre = chk.get("NI")
@@ -271,6 +282,20 @@ def map_is(rows, ov, tol=TOL):
                     out[role] = [[a, -v, t] for a, v, t in out[role]]
     chk["PRETAX_USED"] = pre
     return out, chk
+
+
+def shares_from_note(text):
+    """(basic, diluted) first-column weighted-average shares from the first such rows anywhere in the filing (NKE prints
+    them only in the EPS note); (None, None) unless both are found"""
+    sb = sd = None
+    for line in text.split("\n"):
+        if not line.lstrip().startswith("|"): continue
+        lab, v = parse_row(line)
+        l = norm(lab)
+        if not v or not re.search(r"weighted.average\b.*\bshares outstanding", l): continue
+        if "dilut" in l: sd = sd if sd is not None else v[0]
+        else: sb = sb if sb is not None else v[0]
+    return (sb, sd) if sb is not None and sd is not None else (None, None)
 
 
 OPEX_ROLES = ["RD", "SGA", "SM", "GA", "AMORT", "RESTR", "IMPAIR", "ACQEXP", "LITIG", "GAINOP", "OTHOPEX", "ISDA"]
@@ -377,8 +402,7 @@ def map_cf(rows, ov):
     for lab, vals in rows:
         l = norm(lab); x = vals[0] if vals else None
         if not l: continue                             # an unlabeled subtotal
-        if l.startswith("changes in operating assets") or l.startswith("changes in assets and liabilities") or l.startswith("change in operating assets") \
-                or l.startswith("changes in operating capital") or l.startswith("changes in working capital"):
+        if re.match(r"changes? in (certain )?(working capital|operating assets|assets and liabilities|operating capital)", l):   # NKE: 'certain working capital components'
             sect = "OPWC"; continue
         if l.startswith("net cash") and "operating" in l or l.startswith("cash provided by operating") or l.startswith("cash generated by operating") \
                 or l.startswith("cash flows from operating activities") and x is not None:
@@ -391,6 +415,8 @@ def map_cf(rows, ov):
         if m:                                          # 'Cash flows used in investing activities' (a heading has no value)
             role, sect = {"operating": ("CFO", "INV"), "investing": ("CFI", "FIN"), "financing": ("CFF", "POST")}[m.group(2)]
             chk[role] = x; continue
+        if x is not None and re.match(r"(net )?cash\b.*\boperations$", l) and "discontinued" not in l:   # NKE: 'Cash provided (used) by operations'
+            chk["CFO"] = x; sect = "INV"; continue
         if x is None:
             continue
         if l.startswith("cash") and ("beginning of" in l or "end of" in l): sect = "POST"   # the roll-forward closes the statement
@@ -419,11 +445,12 @@ def map_cf(rows, ov):
             elif "other" in l: add("OTHNC", lab, x)
             else: add("OTHNC", lab, x, "fallback")
         elif sect == "OPWC":
+            l = re.sub(r"^(\(?(increase|decrease)\)? ?)+in ", "", l)   # NKE: '(Increase) decrease in inventories'
             if "receivable" in l and "tax" not in l: add("W_AR", lab, x)
             elif l.startswith("inventor") or "merchandise inventor" in l: add("W_INV", lab, x)
-            elif "right-of-use" in l or "lease liabilit" in l or "operating lease" in l: add("W_ROU", lab, x)
-            elif l.startswith("prepaid"): add("W_PRE", lab, x)
+            elif l.startswith("prepaid"): add("W_PRE", lab, x)      # a combined line is named by its first item (before the lease check)
             elif l.startswith("accounts payable") or l.startswith("trade payable") or l.startswith("trade accounts payable"): add("W_AP", lab, x)
+            elif "right-of-use" in l or "lease liabilit" in l or "operating lease" in l: add("W_ROU", lab, x)
             elif l.startswith("accrued payroll") or "compensation" in l or "employee" in l: add("W_PAY", lab, x)
             elif re.search(r"income tax|taxes payable", l): add("W_TAX", lab, x)
             elif re.search(r"deferred revenue|contract liabilit|unearned revenue|deferred rent|^other liabilities", l): add("W_OTH", lab, x)
@@ -618,6 +645,9 @@ def main():
         unit = max(unit_of(t["IS"]), unit_of(t["BS"]), unit_of(t["CF"])); rtol = 3 * unit + TOL
         I, Ic = map_is(t["IS"], ov, rtol); B, Bc = map_bs(t["BS"], ov); C, Cc = map_cf(t["CF"], ov)
         Ic["ALLOC_COMMON"] = allocated_to_common(text)
+        if "SB" not in Ic or "SD" not in Ic:          # NKE: share counts only in the EPS note
+            sb, sd = shares_from_note(text)
+            if sb is not None: Ic.setdefault("SB", sb); Ic.setdefault("SD", sd); Ic["SHARES_SOURCE"] = "EPS note"
         Cc["_RTOL"] = rtol
         plug_rounding(I, IS_SUM, "OTHOPEX", Ic.get("OI"), unit, "operating income")
         if Ic.get("OI") is not None:
@@ -704,6 +734,16 @@ def main():
             f.write("\n## Two-class EPS (earnings allocated to participating securities)\n\n"
                     f"- filled: {', '.join('20' + y for y in filled) or 'none'}\n")
             for yy, why in two_class_skipped.items(): f.write(f"- **20{yy} left at zero** (EPS = net income / shares): {why}\n")
+        oi_keys = [k for k, p in periods.items() if p["IS_chk"].get("OI_DERIVED")]
+        if oi_keys:
+            f.write("\n## Operating income derived\n\n")
+            for k in oi_keys:
+                f.write(f"- {k}: no operating income line; operating income = gross profit - {periods[k]['IS_chk'].get('TOPEX_LABEL')}; "
+                        "lines below it treated as non-operating\n")
+        sh_keys = [k for k, p in periods.items() if p["IS_chk"].get("SHARES_SOURCE") == "EPS note"]
+        if sh_keys:
+            f.write("\n## Shares from the EPS note\n\n- no share counts on the income statement; basic and diluted taken from the "
+                    "EPS note's first column: " + ", ".join(sh_keys) + "\n")
         rc_keys = [k for k, p in periods.items() if p["CF_chk"].get("RC_COMPONENTS")]
         if rc_keys:
             f.write("\n## Restricted cash derived (not a cash-flow row)\n\n")

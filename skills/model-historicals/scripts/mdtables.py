@@ -9,6 +9,8 @@ HEADS = {
     "IS": r"(condensed )?consolidated statements? of (operations|income|earnings|operations and comprehensive (income|loss))",
     "CF": r"(condensed )?consolidated statements? of cash flows",
 }
+# 'UNAUDITED CONDENSED CONSOLIDATED ...', 'Acme, Inc. Consolidated ...' or 'Acme, Inc. Unaudited ...' (NKE): an optional prefix; a sentence is not a heading
+HEAD_PRE = r"([\w.,&'’ -]{1,60}?\b(inc|corp|corporation|company|co|ltd|plc|llc)\.?( and subsidiaries)? )?(unaudited )?"
 NUM = re.compile(r"^\(?-?[\d,]*\.?\d+\)?$")
 DASH = {"—", "-", "–", "— )", "—)"}
 SKIP_LABEL = re.compile(r"^\(?(in millions|in thousands|unaudited|dollars in)", re.I)
@@ -81,7 +83,7 @@ def find_tables(text, min_rows=12):
     lines = text.split("\n")
     out = {}
     for key, pat in HEADS.items():
-        heads = [i for i, l in enumerate(lines) if re.fullmatch(pat + r"(\s*\(.*\))?", re.sub(r"[|*\s]+", " ", l).strip(), re.I)]
+        heads = [i for i, l in enumerate(lines) if re.fullmatch(HEAD_PRE + pat + r"(\s*\(.*\))?", re.sub(r"[|*\s]+", " ", l).strip(), re.I)]
         for n, i in enumerate(heads):
             j = i + 1
             while j < len(lines) and not lines[j].lstrip().startswith("|"):

@@ -376,3 +376,103 @@ def test_verify_sees_the_same_value_overrides_as_build():
     per = {"Q1 18": {"IS": {"COGS": [["Cost of sales, buying and occupancy", -900.144, "primary"]]}, "BS": {}, "CF": {}}}
     log = apply_value_overrides(per, {"value_overrides": [{"period": "Q1 18", "role": "COGS", "components": [-842.587], "note": "x"}]})
     assert per["Q1 18"]["IS"]["COGS"][0][1] == -842.587 and len(log) == 1
+
+
+# ---- Nike (NKE): no operating-income line, 'Unaudited' / company-name headings, 'Cash provided (used) by operations',
+# shares only in the EPS note. Every NKE filing failed to parse before these rules.
+from mdtables import shares_from_release
+from extract import shares_from_note
+
+
+def test_headings_with_unaudited_or_company_name_prefix_are_found_but_sentences_are_not():
+    body = "\n|  | 2025 |\n| --- | --- |\n" + "".join(f"| Line {i} | {i} |\n" for i in range(15))
+    for head in ("UNAUDITED CONDENSED CONSOLIDATED STATEMENTS OF INCOME", "| NIKE, Inc. Consolidated Statements of Income |\n| --- |",
+                 "| NIKE, Inc. Unaudited Condensed Consolidated Statements of Income |\n| --- |"):
+        assert "IS" in find_tables(head + "\n" + body), head
+    # a sentence that merely ends with the statement's name is not a heading
+    assert "IS" not in find_tables("These items are included in the Consolidated Statements of Income\n" + body)
+
+
+NKE_IS = [("Revenues", [12427.0]), ("Cost of sales", [7382.0]), ("Gross profit", [5045.0]),
+          ("Demand creation expense", [1273.0]), ("Operating overhead expense", [2766.0]),
+          ("Total selling and administrative expense", [4039.0]), ("Interest (income) expense, net", [-9.0]),
+          ("Other (income) expense, net", [16.0]), ("Income before income taxes", [999.0]),
+          ("Income tax expense", [207.0]), ("NET INCOME", [792.0]), ("Earnings per common share:", []),
+          ("Basic", [0.54]), ("Diluted", [0.53]), ("Weighted average common shares outstanding:", []),
+          ("Basic", [1479.5]), ("Diluted", [1481.0])]
+
+
+def test_no_operating_income_line_subtotal_not_double_counted_and_items_below_it_are_non_operating():
+    # The total S&A line is a subtotal of the two lines above it: counting it again doubled opex. With no operating
+    # income line, what follows the opex subtotal (interest, other) is below the operating line, not opex.
+    out, chk = map_is(NKE_IS, [])
+    assert tot(out, *IS_SUM) == 5045 - 4039 and chk["OI"] == 1006 and chk.get("OI_DERIVED")
+    assert tot(out, "SGA") == 0 and tot(out, "OTHOPEX") == -4039
+    assert tot(out, "INTEXP") == 9 and tot(out, "OTHINC") == -16     # net interest income; other expense
+    assert chk["OI"] + tot(out, "INTEXP", "OTHINC", "INTINC") == 999
+    assert chk["SB"] == 1479.5 and chk["SD"] == 1481.0
+
+
+def test_operating_income_line_still_wins_over_the_subtotal_rule():
+    # a company with both a total-opex subtotal and an operating income line keeps its reported operating income
+    rows = [("Revenue", [100.0]), ("Cost of sales", [40.0]), ("Gross profit", [60.0]), ("Selling and marketing", [20.0]),
+            ("General and administrative", [10.0]), ("Total operating expenses", [30.0]), ("Operating income", [30.0]),
+            ("Other (income) expense, net", [-2.0]), ("Income before income taxes", [32.0]), ("Income tax expense", [7.0]),
+            ("Net income", [25.0])]
+    out, chk = map_is(rows, [])
+    assert chk["OI"] == 30 and not chk.get("OI_DERIVED") and tot(out, "OTHINC") == 2 and tot(out, *IS_SUM) == 30
+
+
+def test_cash_provided_used_by_operations_and_certain_working_capital_heading():
+    rows = [("Cash provided (used) by operations:", []), ("Net income", [1519.0]),
+            ("Adjustments to reconcile net income to net cash provided (used) by operations:", []),
+            ("Depreciation and amortization", [369.0]), ("Net foreign currency adjustments", [54.0]),
+            ("Changes in certain working capital components and other assets and liabilities:", []),
+            ("(Increase) decrease in accounts receivable", [-1021.0]), ("(Increase) decrease in inventories", [-257.0]),
+            ("(Increase) decrease in prepaid expenses, operating lease right-of-use assets and other current and non-current assets", [111.0]),
+            ("Increase (decrease) in accounts payable, accrued liabilities, operating lease liabilities and other current and non-current liabilities", [-276.0]),
+            ("Cash provided (used) by operations", [499.0]),
+            ("Cash provided (used) by investing activities:", []), ("Purchases of short-term investments", [-636.0]),
+            ("Additions to property, plant and equipment", [-400.0]), ("Cash provided (used) by investing activities", [-1036.0]),
+            ("Cash used by financing activities:", []), ("Repurchase of common stock", [-146.0]),
+            ("Cash used by financing activities", [-146.0]), ("Effect of exchange rate changes on cash and equivalents", [-6.0]),
+            ("Cash and equivalents, beginning of period", [7464.0]), ("CASH AND EQUIVALENTS, END OF PERIOD", [6775.0])]
+    out, chk = map_cf(rows, [])
+    assert chk["CFO"] == 499 and chk["CFI"] == -1036 and chk["CFF"] == -146
+    assert tot(out, "W_AR") == -1021 and tot(out, "W_INV") == -257
+    assert tot(out, "W_PRE") == 111 and tot(out, "W_AP") == -276 and tot(out, "W_ROU") == 0   # named by their first item
+    assert tot(out, "PURSEC") == -636 and tot(out, "CAPEX") == -400 and tot(out, "BUYBACK") == -146
+
+
+NKE_EPS_NOTE = """| (In millions, except per share data) |  | 2017 |  | 2016 |
+| Determination of shares: |  |  |  |  |
+| Weighted average common shares outstanding |  | 1,657.8 |  |  | 1,697.9 |  |
+| Assumed conversion of dilutive stock options and awards |  | 34.2 |  |  | 44.6 |  |
+| DILUTED WEIGHTED AVERAGE COMMON SHARES OUTSTANDING |  | 1,692.0 |  |  | 1,742.5 |  |
+"""
+
+
+def test_shares_from_the_eps_note_when_the_income_statement_has_none():
+    # older NKE filings print EPS on the income statement but the share counts only in the EPS note
+    assert shares_from_note(NKE_EPS_NOTE) == (1657.8, 1692.0)
+    assert shares_from_note("| Revenues | 10 |\n") == (None, None)
+
+
+def test_no_operating_income_line_with_opex_label_overrides():
+    # the real NKE run names its two opex lines by override; they skip the opex list but still make up the subtotal
+    ov = [{"statement": "IS", "pattern": "^demand creation", "role": "SM"}, {"statement": "IS", "pattern": "^operating overhead", "role": "GA"}]
+    out, chk = map_is(NKE_IS, ov)
+    assert tot(out, "SM") == -1273 and tot(out, "GA") == -2766 and tot(out, "SGA") == 0
+    assert chk["OI"] == 1006 and chk.get("OI_DERIVED") and tot(out, *IS_SUM) == 1006
+    assert tot(out, "INTEXP") == 9 and tot(out, "OTHINC") == -16
+
+
+def test_net_interest_wording_is_interest_expense_but_bare_interest_income_is_interest_income():
+    # NKE 'Interest (income) expense, net' is one net line; ABT prints 'Interest expense' and 'Interest (income)' apart
+    rows = [("Net sales", [100.0]), ("Cost of products sold", [40.0]), ("Operating earnings", [60.0]),
+            ("Interest expense", [58.0]), ("Interest (income)", [-33.0]), ("Earnings before tax", [35.0]),
+            ("Taxes on earnings", [5.0]), ("Net Earnings", [30.0])]
+    out, chk = map_is(rows, [])
+    assert tot(out, "INTEXP") == -58 and tot(out, "INTINC") == 33 and tot(out, "OTHINC") == 0
+    out, chk = map_is(NKE_IS, [])
+    assert tot(out, "INTEXP") == 9 and tot(out, "INTINC") == 0
