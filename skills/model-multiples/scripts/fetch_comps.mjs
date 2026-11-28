@@ -2,37 +2,27 @@
 // One Yahoo snapshot per comp into WORK/comps/<T>.json (price, market cap, 3-month ADV, TTM financialData, earnings
 // and revenue estimates for this year and next). Retries like model-consensus/scripts/fetch.mjs. A comp that fails
 // is written as {ticker, error} and the run continues; the exit code is 1 only when the subject (first ticker) fails.
+// Fetched through lib/marketdata (a provider, when set, answers first; the source string says who answered).
 // usage: node fetch_comps.mjs WORK SUBJECT [COMP ...]
 import fs from 'node:fs';
 import path from 'node:path';
 import YF from 'yahoo-finance2';
-
-const yf = typeof YF === 'function' ? new YF() : YF;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const yahooSymbol = (t) => (/^[A-Z]+\.[A-Z]$/.test(t) ? t.replace('.', '-') : t);   // BRK.B -> BRK-B
-
-async function retry(fn, label, waits = [5000, 15000, 45000]) {
-  for (let i = 0; ; i++) {
-    try { return await fn(); } catch (e) {
-      if (i >= waits.length || /not found|No data|Invalid/i.test(e.message)) throw new Error(`${label}: ${e.message}`);
-      console.error(`${label} failed (${e.message}); retrying in ${waits[i] / 1000}s`);
-      await sleep(waits[i]);
-    }
-  }
-}
+import { marketData, stampSource } from '../../../lib/marketdata/index.mjs';
+import { retry, POLICY } from '../../../lib/marketdata/util.mjs';
 
 const [work, ...tickers] = process.argv.slice(2);
 if (!work || !tickers.length) { console.error('usage: node fetch_comps.mjs WORK SUBJECT [COMP ...]'); process.exit(2); }
+const md = marketData({ yahoo: typeof YF === 'function' ? new YF() : YF });
 fs.mkdirSync(path.join(work, 'comps'), { recursive: true });
 const asof = new Date().toLocaleDateString('en-CA');
 let subjectFailed = false;
 for (const [i, t] of tickers.map((x) => x.toUpperCase()).entries()) {
   let out;
   try {
-    const qs = await retry(() => yf.quoteSummary(yahooSymbol(t), { modules: ['price', 'summaryDetail', 'financialData', 'earningsTrend'] }),
-      `Yahoo ${t}`);
+    const res = await retry(() => md.quote(t, ['price', 'summaryDetail', 'financialData', 'earningsTrend']), `Yahoo ${t}`, POLICY.standard);
+    const qs = res.data;
     out = {
-      ticker: t, asof, source: 'Yahoo Finance quoteSummary (price, summaryDetail, financialData, earningsTrend)',
+      ticker: t, asof, source: stampSource('Yahoo Finance quoteSummary (price, summaryDetail, financialData, earningsTrend)', res),
       price: qs.price?.regularMarketPrice ?? null, currency: qs.price?.currency ?? null,
       marketCap: qs.price?.marketCap ?? null, adv3m: qs.price?.averageDailyVolume3Month ?? qs.summaryDetail?.averageVolume ?? null,
       financial: qs.financialData || {}, trend: qs.earningsTrend?.trend || [],
