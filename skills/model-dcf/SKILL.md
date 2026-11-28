@@ -1,6 +1,6 @@
 ---
 name: model-dcf
-description: Add the user's 30-year key-driver DCF tab (assessing what the market expects) to their company model (TICKER_model.xlsx) - the revenue drivers come from the forecast plan's revenue identity (whatever the key drivers are for that company: e.g. units x price, stores x sales per store, segments), each with its growth per year, plus gross margin; the forecast years link to MOD, each driver fades to its long-run rate after that, cost inputs, WACC and terminal multiple, all as yellow input cells the user owns; value per share, terminal-value share, implied P/E, and a reverse DCF snapshot (what today's price and the 3-year high and low imply for each driver). A rerun keeps every value the user typed. No scenarios, no agent, no approval step. Run after /model-forecast and /model-price-history. Use when the user runs /model-dcf TICKER or asks for a DCF, a reverse DCF or what the price implies.
+description: Add the user's 30-year key-driver DCF tab (assessing what the market expects) to their company model (TICKER_model.xlsx) - the revenue drivers come from the forecast plan's revenue identity (whatever the key drivers are for that company: e.g. units x price, stores x sales per store, segments), each with its growth per year, plus gross margin; the forecast years link to MOD, each driver fades to its long-run rate after that, cost inputs, WACC and terminal multiple, all as yellow input cells the user owns; value per share, terminal-value share, implied P/E, a '% of EV covered by discounted FCF' chart (the cumulative PV of each year's FCF as a share of EV, years 1-30), and a reverse DCF snapshot (what today's price and the 3-year high and low imply for each driver). A rerun keeps every value the user typed. No scenarios, no agent, no approval step. Run after /model-forecast and /model-price-history. Use when the user runs /model-dcf TICKER or asks for a DCF, a reverse DCF or what the price implies.
 ---
 
 # /model-dcf
@@ -110,6 +110,9 @@ Tell the user, in plain English (numbers from `$MW/solved.json` and `$MW/check_r
   <the five years after the forecast> than yours, with your other inputs"; the same for the 3-year high and low;
   any "out of range" (a driver too small to reach the price)
 - the terminal value's share of value (a common rule of thumb is under ~25%; say if it's over)
+- the % of EV chart under the yearly lines: how much of EV the 30 years of FCF cover by each year (the gap to 100%
+  in the last bar is the terminal value); its title carries the P/E at their value on next year's EPS (non-GAAP if MOD has
+  it, else GAAP), from the Implied P/E block
 - which inputs were kept from their tab and which took the defaults
 - the drivers and their long-run rates (from the forecast plan), and any `orphans` or `identity_fallback`
 - every `blank_as_0` cell (context.py also prints a warning for each): a revenue term that starts in the forecast is

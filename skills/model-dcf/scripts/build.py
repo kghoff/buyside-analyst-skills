@@ -13,6 +13,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import charts  # noqa: E402
 from context import find_rows  # noqa: E402
 from dcfmath import label, prepare, run, to_scn  # noqa: E402
 from modmap import ModMap  # noqa: E402
@@ -90,6 +91,7 @@ def layout(ctx):
     rows["mod_hdr"] = first + len(ls) + 1
     for i, n in enumerate(MODL):
         rows[n] = rows["mod_hdr"] + 1 + i
+    rows["chart"] = rows["mod_hdr"] + len(MODL) + 2      # the EV-share chart's title cell; the chart sits under it
     assert len(set(rows.values())) == len(rows), "two DCF lines share a row"
     return {"tab": TAB, "rows": rows, "value_per_share": f"C{rows['vps']}", "tv_col": colname(TVC),
             "year_cols": {t: tcol(t) for t in range(0, 31)}, "reverse_rows": rev_rows}
@@ -243,6 +245,17 @@ def _q(ref):
     return f"{sh}!{cell}" if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", sh) else f"'{sh}'!{cell}"
 
 
+def _saved_value(model, ref):
+    """The value Excel last saved in 'MOD!X12' (read only; None if the file holds none)."""
+    import openpyxl
+    sh, cell = ref.rsplit("!", 1)
+    wb = openpyxl.load_workbook(model, data_only=True, read_only=True)
+    try:
+        return wb[sh.strip("'")][cell].value
+    finally:
+        wb.close()
+
+
 class Tab:
     def __init__(self, st):
         self.sh, self.st, self.notes = Sheet(), st, {}
@@ -367,9 +380,12 @@ def build(model, ctx, solved, out, written_path=None):
     if len(ttm) == 4:
         T.note(f"B{r + 1}", f"TTM = the last four reported quarters in MOD ({ttm[0]} to {ttm[-1]}).")
     T.sh.heights[r] = 17
+    pe_row = None                                # the chart title's P/E: next year's EPS, non-GAAP if MOD has it
     for i, (text, ref) in enumerate(eps_rows, start=r + 1):
         if ref is None:                          # fewer than four reported quarters: no TTM
             continue
+        if text.startswith(lab(1)) and (pe_row is None or "non-GAAP" in text):
+            pe_row, pe_text, pe_ref = i, text[:-len(" EPS")], ref
         T.label(i, text)
         P(f"C{i}", "f", ref, GREEN, "0.00")
         P(f"D{i}", "f", f"$C${R['price']}/C{i}", BLACK, '0.0"x"')
@@ -564,7 +580,25 @@ def build(model, ctx, solved, out, written_path=None):
     for t in range(1, k + 1):
         P(f"{tcol(t)}{R['mrev']}", "f", _q(refs["mod"]["rev"][t - 1]), GREEN, USD)
 
-    write_tab(pkg, T)
+    # ---------------------------------------------------------------- % of EV covered by discounted FCF (chart)
+    base = "% of EV covered by discounted FCF"
+    rc = R["chart"]
+    cached_title = base                          # what the chart shows until the app refreshes it from the title cell
+    if pe_row:                                   # (LibreOffice never does), so it carries the same P/E as the cell
+        eps = _saved_value(model, pe_ref)
+        if isinstance(eps, (int, float)) and eps > 0:
+            cached_title = f"{base} ({o['value_per_share'] / eps:.1f}x {pe_text} P/E at your value)"
+        P(f"B{rc}", "f", f'IF(E{pe_row}>0,"{base} ("&TEXT(E{pe_row},"0.0")&"x {pe_text} P/E at your value)","{base}")',
+          BLACK, b=True)
+    else:
+        T.label(rc, base, True)
+    T.note(f"B{rc}", f"The chart: Cumulative PV % of EV for {lab(1)}-{lab(30)}, how much of the value the 30 years of "
+                     "free cash flow earn by each year. The gap to 100% in the last bar is the terminal value's share.")
+    chart_xml = charts.ev_share_chart(
+        f"{TAB}!$B${rc}", cached_title, f"{TAB}!${first}${R['years']}:${last}${R['years']}", [lab(t) for t in range(1, 31)],
+        f"{TAB}!${first}${R['cum_pv']}:${last}${R['cum_pv']}", o["cum_pv_share"])
+
+    write_tab(pkg, T, chart_xml, rc)
     pkg.put("xl/styles.xml", st.render())
     pkg.finish()
     pkg.save(out)
@@ -574,12 +608,24 @@ def build(model, ctx, solved, out, written_path=None):
     return L
 
 
-def write_tab(pkg, T):
-    """Replace the DCF tab whole (chart-free), put it right after DCF Cheat Sheet, attach the notes."""
+def write_tab(pkg, T, chart_xml, chart_row):
+    """Replace the DCF tab whole (remove_sheet drops its old drawing and chart too), put it right after DCF Cheat
+    Sheet, attach the EV-share chart (from column C, the first scrolling column, under its title cell) and the notes."""
     if TAB in [s[0] for s in pkg.sheets()]:
         pkg.remove_sheet(TAB)
     part = pkg.add_sheet(TAB, "")
     _move_after(pkg, TAB, AFTER)
+    cpart = f"xl/charts/chart{pkg.free('xl/charts/chart{}.xml')}.xml"
+    dpart = f"xl/drawings/drawing{pkg.free('xl/drawings/drawing{}.xml')}.xml"
+    pkg.put(cpart, chart_xml)
+    pkg.content_override(cpart, CT["chart"])
+    rid = pkg.attach(dpart, "chart", cpart)
+    pkg.put(dpart, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+                   '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" '
+                   'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+                   + charts.anchor(2, chart_row, 2, "EV share chart", rid, ncols=16, nrows=22) + "</xdr:wsDr>")
+    pkg.content_override(dpart, CT["drawing"])
+    drid = pkg.attach(part, "drawing", dpart)
     lrid = None
     if T.notes:
         pkg.content_default("vml", "application/vnd.openxmlformats-officedocument.vmlDrawing")
@@ -593,7 +639,7 @@ def write_tab(pkg, T):
         pkg.attach(part, "comments", f"xl/comments{cn}.xml", CT["comments"])
     T.sh.freeze = "C1"
     T.sh.zoom = 115
-    pkg.put(part, T.sh.xml(None, lrid))
+    pkg.put(part, T.sh.xml(drid, lrid))
 
 
 def _move_after(pkg, name, after):
