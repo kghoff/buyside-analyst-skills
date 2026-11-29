@@ -61,8 +61,9 @@ of the plate before you write the plan.
 
 ## 6. Write the plan
 Write `{WORK}/pitch_plan.json` exactly as `plan_schema.md` describes: the ten core slides in order, 10-25 support
-slides (at least one per thesis point and per risk), the appendix slides the brief lists, the pitch sheet, the SUM
-boxes and every judgment call in `notes`. Every number through a `{key}` with an anchor; every quote verbatim with its
+slides (at least one per thesis point and per risk), the appendix slides the brief lists, the catalyst calendar on
+slide 10, the ways to win, the stress test (your pre-mortem), the pitch sheet, the SUM boxes and every judgment call
+in `notes`. Every number through a `{key}` with an anchor; every quote verbatim with its
 line. The PM has not run yet, so attack your own draft: put the hardest questions you expect in
 `pitch_sheet.hard_questions` (with your answers) and the challenges you expect on the "PM challenges" appendix slide;
 you will replace both after the review. Check your own work against the rule list at the end of `plan_schema.md`

@@ -2,8 +2,8 @@
 
 usage: python3 check.py --before M.xlsx --after OUT.xlsx --ctx context.json --solved solved.json --work DIR
 Checks (one LibreOffice recalculation of each file): XML parts valid; every other tab unchanged; the tab's value per
-share at the valuation date and at the price date (to $0.01; the years between to 1e-9) and revenue / operating-income
-rows (to 0.01%) equal dcfmath for the inputs in solved.json; revenue
+share at the valuation date and at the price date (to $0.01; the years between to 1e-9) and revenue / operating-income /
+capex / invested-capital rows (to 0.01%) equal dcfmath for the inputs in solved.json; revenue
 and operating income for the MOD years equal MOD to 0.5%; no error cells; each reverse-DCF row, typed into a copy
 of the tab (its shift added to the driver's yellow cells) and recalculated, gives its price to $0.02; every formula
 the user typed in an input cell recalculates to the value solve.py used (1e-9). Prints a JSON report; exit 1 on any problem."""
@@ -101,7 +101,7 @@ def formula_drift(solved, g, ctx):
     for name, by_year in solved.get("formulas", {}).items():
         for y in by_year:
             if y == "value":
-                r, c, used = R["wacc" if name == "wacc" else "mult"], 3, solved["inputs"][name]
+                r, c, used = R[build.SINGLE[name]], 3, solved["inputs"][name]
             else:
                 r, c, used = input_row(ctx, R, name), 8 + [dcfmath.label(ctx, t) for t in range(0, 31)].index(y), solved["inputs"][name][y]
             v = g.get((r, c))
@@ -120,7 +120,7 @@ def _with_formula_values(solved, g, ctx):
     for name, by_year in solved.get("formulas", {}).items():
         for y in by_year:
             if y == "value":
-                inputs[name] = g.get((R["wacc" if name == "wacc" else "mult"], 3))
+                inputs[name] = g.get((R[build.SINGLE[name]], 3))
             else:
                 inputs[name][y] = g.get((input_row(ctx, R, name), cols[y]))
     return inputs
@@ -154,10 +154,13 @@ def main():
     vps = g.get((R["vps"], 3))
     rev = [g.get((R["rev"], 9 + t)) for t in range(30)]
     oi = [g.get((R["oi"], 9 + t)) for t in range(30)]
+    row = lambda n: [g.get((R[n], 9 + t)) for t in range(30)]
     problems += [m for m in (cmp_value(vps, o["value_per_share"]),
                              cmp_price_date(g.get((R["tau"], 3)), g.get((R["vps_px"], 3)), ctx, o),
                              cmp_rows("revenue", rev, o["rev"]),
-                             cmp_rows("operating income", oi, o["oi"])) if m]
+                             cmp_rows("operating income", oi, o["oi"]),
+                             cmp_rows("capex", row("capex"), o["capex"]),
+                             cmp_rows("invested capital", row("ic"), o["ic"]) if "ic" in o else None) if m]
     k = ctx["k"]
     mod_oi = [gp - ox for gp, ox in zip(ctx["mod"]["gp"], ctx["mod"]["opex"])]
     problems += [m for m in (cmp_mod("revenue", rev[:k], ctx["mod"]["rev"][:k]),

@@ -2,7 +2,9 @@
 """Recalculate the built model once in LibreOffice and check it before it replaces the user's file: every checked
 cell on the Earnings tab (layout.json 'expected') and in the Consensus block ('expected_cons') recalculates to
 earnmath's value (rel 1e-6; text equal; an expected None means #N/A), and no other cell on the Earnings tab shows an
-error.
+error. That includes band 5's Street dispersion and current-guide rows (R-150, R-160): the links to the Consensus
+tab's mean / low / high / count, the range, the implied sigma, the broker STDEV, the guide midpoint, (mean - midpoint)
+/ implied sigma and above / inside / below, each against earnmath.dispersion and earnmath.guide_position.
 
 usage: python3 verify.py --out OUT.xlsx --work W     (prints JSON; exit 1 if any problem)"""
 import argparse

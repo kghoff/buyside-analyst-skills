@@ -33,6 +33,15 @@ GUIDE_VS_MID = [0.02, 0.03, -0.01, 0.04, 0.02]        # fiscal 2021-2025; last f
 VAR_DEFAULT = ["Revenue", "Revenue growth", "Gross margin", "Operating margin", "FCF", "EPS",
                "(key driver)", "(key driver)", "(key driver)"]
 CONS_MEAN = {"J": 0.62, "K": 2.45, "L": 2.75, "M": 140.0, "N": 540.0, "O": 575.0}   # EPS q/fy/fy1, rev q/fy/fy1
+CONS_HIGH = {"J": 0.70, "K": 2.60, "L": 3.00, "M": 140.0, "N": 560.0, "O": 600.0}
+CONS_LOW = {"J": 0.55, "K": 2.30, "L": 2.50, "M": 140.0, "N": 525.0, "O": 550.0}
+CONS_N = {"J": 12, "K": 14, "L": 12, "M": 1, "N": 11, "O": 9}         # revenue next quarter: one estimate
+CONS_HEADS = ["EPS Q4 26", "EPS FY26", "EPS FY27", "Rev Q4 26 ($M)", "Rev FY26 ($M)", "Rev FY27 ($M)", "Estimates from"]
+BROKERS = [  # (firm, typed estimates, "Estimates from"): Gamma's report is stale, so its numbers are left out
+    ("Alpha", {"J": 0.60, "K": 2.40, "M": 138.0, "N": 535.0}, "2026-11-05"),
+    ("Beta", {"J": 0.64, "K": 2.50, "M": 142.0, "N": 545.0}, "2026-11-06"),
+    ("Gamma", {"J": 0.70, "K": 2.55, "M": 150.0, "N": 560.0}, "2026-08-01 (stale)"),
+    ("Delta", {"J": 0.62, "K": 2.45}, "2026-11-07")]                    # no revenue: FY revenue has 2 fresh reports
 
 
 def g(y, q):
@@ -174,9 +183,19 @@ def _px_events(ws):
 def _consensus(wb, variance):
     c = wb.create_sheet("Consensus")
     c["A1"] = "TEST consensus"
-    c["B10"] = "Consensus mean"
-    for col, v in CONS_MEAN.items():
-        c[f"{col}10"] = v
+    heads = dict(zip("JKLMNOP", CONS_HEADS))
+    c["A4"], c["B4"] = "#", "Firm"                     # model-consensus's broker table header (labels, not places)
+    for col, h in heads.items():
+        c[f"{col}4"] = c[f"{col}9"] = h                # repeated right above the consensus rows, as model-consensus does
+    for r, (firm, vals, src) in enumerate(BROKERS, start=5):
+        c[f"B{r}"], c[f"P{r}"] = firm, src
+        for col, v in vals.items():
+            c[f"{col}{r}"] = v
+    for r, (lab, vals) in enumerate((("Consensus mean", CONS_MEAN), ("Consensus high", CONS_HIGH),
+                                     ("Consensus low", CONS_LOW), ("# of estimates", CONS_N)), start=10):
+        c[f"B{r}"] = lab
+        for col, v in vals.items():
+            c[f"{col}{r}"] = v
     if variance != "none":
         c["A20"] = "2. VARIANCE TABLE: consensus vs your own numbers (type them in)"
         c["B21"] = "($M except per share; margins and growth in %)"

@@ -20,8 +20,15 @@ MULT_STUB = [
     ("A7", "P/E median"), ("B7", 34.1), ("C7", 81.755), ("D7", 70.2),
     ("A8", "P/E max"), ("B8", 52.3), ("C8", 344.6), ("D8", 344.6),
     ("A9", "EV/EBITDA median"), ("B9", 22.4), ("C9", 41.0), ("D9", 39.9),
+    # model-multiples' real ranges table (the cross-checks' Equity Bond reads the P/E 10-year median from it)
+    ("A20", "Metric"), ("B20", "Today"), ("C20", "10 years min"), ("D20", "10 years median"), ("E20", "10 years max"),
+    ("A21", "P/E"), ("B21", 30.7), ("C21", 20.1), ("D21", 70.2), ("E21", 344.6),
     ("A40", "WEEKLY DATA"),
 ]
+
+
+TREASURY = {"asof": "2026-11-29", "date": "2026-11-27", "close": 4.935999870300293, "yield": 0.04935999870300293,
+            "source": "Yahoo Finance chart (^TNX, 10-year US Treasury yield)"}
 
 
 # /collect-documents' record of the 10-K period ends, beside the model: model-dcf's valuation date comes from it
@@ -91,6 +98,8 @@ def work_base(fixture_model, tmp_path_factory):
     import json
     w = tmp_path_factory.mktemp("work") / "w"
     w.mkdir()
+    # fetch_treasury.mjs's answer as recorded (tests/fixtures/marketdata/treasury): no network in tests
+    (w / "treasury.json").write_text(json.dumps(TREASURY))
     subprocess.run([sys.executable, "-I", os.path.join(SCRIPTS, "context.py"), "--model", fixture_model, "--work",
                     str(w), "--ticker", "TEST", "--research-dir", str(w.parent / "none")], check=True)
     shutil.copy(os.path.join(FIX, "plan_example.json"), w / "valuation_plan.json")

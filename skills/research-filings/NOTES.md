@@ -42,3 +42,9 @@
   valuation FCF is after SBC. The before-SBC figures stay, labelled "SBC added back", because conversion and the
   bridge are about cash. SBC is taken as its absolute value (models sign it either way). Without an `sbc` metric the
   after-SBC cells show n.a. Streaks and the sensitivity's % FCF are still on FCF before SBC (not asked).
+
+## Quarter guides kept off the annual track (2026-11-29)
+- `handoff.guide_paths` (Filings Charts' guidance vs actual) and `drivers.guidance_record` (the habitual-beat calc) take
+  only full-year guides. A `fiscal_year` naming a quarter or half ("Q4 2026", "4Q26", "H2 2026") was being filed under
+  the year by its 4-digit number, which plotted a quarter's guide as a collapse in the annual one. "FY2026" now parses
+  in guidance_record too (it crashed `int()` before). Found by the earnings-preview builder (G4.2).

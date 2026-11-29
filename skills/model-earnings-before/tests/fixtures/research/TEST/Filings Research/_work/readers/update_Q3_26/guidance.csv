@@ -1,0 +1,5 @@
+fiscal_year,metric,basis,kind,date,low,high,actual,source
+2026,revenue ($M),reported,soft,2026-11-02,521,536,,"TEST 2026 Q3 deck, S5"
+2026,Revenue ($B),reported,hard,2026-11-02,0.52,0.535,,"TEST 2026 Q3 release, Outlook"
+Q4 2026,non-GAAP EPS ($),non-GAAP,hard,2026-11-02,0.60,0.66,,"TEST 2026 Q3 release, Outlook"
+2026,revenue ($M),reported,hard,2026-12-01,530,540,,"dated after today: not yet said"

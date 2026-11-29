@@ -10,6 +10,10 @@
 - dcf: each final DCF scenario typed into a copy of the DCF tab gives the plan's value per share (scenario_eval
   typecheck, in model-dcf's own process);
 - anchors: anchors.check again on W/values, as a guard;
+- crosscheck: section 8's lenses hold their own definitions on the recalculated values, not just Python's numbers:
+  FCF per share is the FCF ratio x GAAP EPS, the payback years repay today's price (whole years, then linearly within
+  the last), the Ten Cap price is ten times owner earnings, and the flag says "cheap on
+  every lens" exactly when every lens with an answer says cheap (R-210);
 - png: the Valuation page as W/valuation.png, for Claude to look at (not a pass/fail check).
 
 usage: python3 verify.py --model M --out OUT --work W [--research-dir D]   (prints JSON; exit 1 unless ok)"""
@@ -28,6 +32,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # run with pyt
 import openpyxl  # noqa: E402
 
 import anchors  # noqa: E402
+import crosscheck as xc  # noqa: E402
 import lo  # noqa: E402
 import valmath  # noqa: E402
 from xlsx import Package, relpath_of, resolve  # noqa: E402
@@ -175,6 +180,37 @@ def anchor_check(work, research_dir=None):
     return anchors.check(plan, ctx["values"], root, ctx)
 
 
+def crosscheck(rec, work):
+    """Problems with section 8 on the recalculated copy `rec` ([] when it holds; a tab without the section has none)."""
+    ref = {k: v.replace("$", "") for k, v in _layout(work)["ref"].items()}
+    if "xc.flag" not in ref:
+        return []
+    ws = openpyxl.load_workbook(rec, data_only=True)[TAB]
+    v = lambda k: ws[ref[k]].value      # noqa: E731
+    num = xc.num
+    probs = []
+    f, g, n, p = v("xc.fcfps"), v("xc.fcf_growth"), v("xc.pb_years"), v("price")
+    if "xc.fcf_ratio" in ref and num(f) and num(v("xc.fcf_ratio")) and num(v("xc.eps_gaap")) and \
+            not math.isclose(f, v("xc.fcf_ratio") * v("xc.eps_gaap"), rel_tol=1e-6):
+        probs.append(f"{ref['xc.fcfps']}: FCF per share {f:.2f} is not the FCF ratio x GAAP diluted EPS")
+    if num(n) and num(f) and num(g):
+        # whole years 1..i-1 in full, then the part of year i's cash still needed (linear within the year)
+        i = max(1, math.ceil(n - 1e-9))
+        cum = sum(f * (1 + g) ** t for t in range(1, i)) + (n - (i - 1)) * f * (1 + g) ** i
+        if n > xc.PAYBACK_CAP or not math.isclose(cum, p, rel_tol=1e-6):
+            probs.append(f"{ref['xc.pb_years']}: {n:.2f} years of FCF per share add up to {cum:.2f}, not today's "
+                         f"price {p:.2f}")
+    if num(v("xc.tencap")) and num(v("xc.oeps")) and not math.isclose(v("xc.tencap"), xc.TEN_CAP * v("xc.oeps"),
+                                                                       rel_tol=1e-6):
+        probs.append(f"{ref['xc.tencap']}: the Ten Cap price is not {xc.TEN_CAP} x owner earnings per share")
+    says = {k: v(f"xc.lens.{k}") for k, _ in xc.LENSES}
+    if any(s not in ("cheap", "not cheap", "n/a") for s in says.values()):
+        probs.append(f"section 8 lenses say {says}: each must be cheap, not cheap or n/a")
+    elif v("xc.flag") != xc.flag(says):
+        probs.append(f"{ref['xc.flag']}: the flag says {v('xc.flag')!r} but the lenses say {says}")
+    return probs
+
+
 def find_page(pdf):
     """PDF page of the Valuation tab: the one whose text has the tab's title (one page per tab)."""
     import fitz
@@ -190,15 +226,16 @@ def run(model, out, work, research_dir=None):
     col, pair = colours(out, work), pairing(work)
     dcf = dcf_retype(out, work)
     anc = anchor_check(work, research_dir)
+    xcp = crosscheck(c["recalculated"], work)
     png = os.path.join(work, "valuation.png")
     try:
         pdf = lo.render_pdf(c["recalculated"], os.path.join(work, "verify"))
         lo.page_png(pdf, find_page(pdf), png)
     except Exception as e:                                # the PNG is for looking, not for passing
         png = f"not rendered: {e}"
-    ok = not (c["failed"] or c["errors"] or changed or col or pair or dcf or anc)
+    ok = not (c["failed"] or c["errors"] or changed or col or pair or dcf or anc or xcp)
     return {"checked": c["checked"], "failed": c["failed"], "errors": c["errors"], "changed_parts": changed,
-            "colours": col[:30], "pairing": pair, "dcf": dcf, "anchors": anc, "png": png,
+            "colours": col[:30], "pairing": pair, "dcf": dcf, "anchors": anc, "crosscheck": xcp, "png": png,
             "recalculated": c["recalculated"], "ok": ok}
 
 

@@ -35,7 +35,15 @@ ROLES = [
     ("da", r"operating activities", r"depreciation", True),
     ("wc", r"operating activities", r"working capital changes, net", True),
     ("capex", r"investing activities", r"capex|purchase of pp&e|property", True),
+    # invested capital's start (G4.5): model-ratios' row, else net PP&E + working capital from the balance sheet
+    ("ic", r"^roic", r"^invested capital \(minus cash\)", False),
+    ("ppe", r"^assets", r"^net pp&e|pp&e,? net|property,? plant,? (and|&) equipment,? net", False),
+    ("tca", r"^assets", r"^total current assets", False),
+    ("tcl", r"liabilities", r"^total current liabilities", False),
 ]
+# Balance-sheet items EV = market cap + net debt leaves out (G4.3, R-342): warned about, not bridged
+EV_ITEMS = r"preferred (stock|shares|equity)|^preferred\b|non-?controlling|minority interest|equity[- ]method|" \
+           r"long[- ]term investments|^investments\b"
 DEBT = r"debt|notes|borrowing|convertible|credit facilit|commercial paper|finance lease|loan"
 NOT_DEBT = r"^total|accounts payable|operating lease|interest payable|accrued|deferred"
 KEYS = {"rev": "INCOME STATEMENT | Revenue:"}     # the fallback driver's key (only when there is no identity)
@@ -198,6 +206,15 @@ def _build(path, orig=None, plan=None):
         v, r = need("capex", lab); mod["capex"].append(-v); mr["capex"].append(r)
         v, r = need("wc", lab); mod["wc"].append(v); mr["wc"].append(r)
     out["mod"], refs["mod"] = mod, mr
+    out["da0"], refs["da0"] = need("da", year0)
+    capex0, refs["capex0"] = need("capex", year0)
+    out["capex0"] = -capex0                                  # capex is stored negative in MOD
+    out["ppe0"] = None
+    if "ppe" in rows:
+        v, r = cell("ppe", year0)
+        out["ppe0"] = {"value": v, "ref": r} if v else None
+    out["ic0"] = _ic0(rows, lambda r, p: (_num(grid[r][openpyxl.utils.column_index_from_string(mm.col(p)) - 1]),
+                                          f"MOD!{mm.col(p)}{r}"), year0)
 
     eps = {"gaap": {}, "non_gaap": {}}
     for nm, n in (("gaap", "eps"), ("non_gaap", "eps_ng")):
@@ -222,6 +239,9 @@ def _build(path, orig=None, plan=None):
     out["cap"] = cap
     out["net_debt"] = cap["debt"] - cap["cash"] - cap["st_securities"]
     out["shares"] = cap["shares"]
+    ev_rows = [(r, l_) for k, r in mm.keys.items() for s_, l_ in [k.split(" | ", 1)]
+               if re.search(r"^assets|liabilities", s_.lower()) and re.search(EV_ITEMS, l_.lower())
+               and not l_.lower().startswith("total")]
 
     hist = []
     for lab in fy:
@@ -254,12 +274,46 @@ def _build(path, orig=None, plan=None):
     hi, lo_ = max(win, key=lambda x: x[1]), min(win, key=lambda x: x[1])
     f = lambda x: {"date": x[0].strftime("%Y-%m-%d"), "value": x[1]}
     out["price"] = {"last": f((ld, lv)), "high3y": f(hi), "low3y": f(lo_)}
+    mcap = lv * cap["shares"]
+    out["ev_warnings"] = []
+    for r, l_ in ev_rows:                    # G4.3: EV stays simple; say when a company needs the full bridge
+        v, ref = _need_row(r)
+        if v:
+            lab_ = re.sub(r" #\d+$", "", l_)
+            out["ev_warnings"].append({"label": lab_, "value": v, "ref": ref, "pct_mcap": v / mcap if mcap else None,
+                                       "text": f"EV uses market cap + net debt; this company has {lab_} of ${v:,.1f}M "
+                                               f"({v / mcap:.1%} of market cap); consider the full bridge (R-342)"})
     out["valuation_date"] = valuation_date(src, year0)
     vd = dt.date.fromisoformat(out["valuation_date"]["date"])
     out["tau"] = (vd - ld.date()).days / 365.25       # price date -> valuation date, years (< 0 once year 0 has ended)
 
     out["source_model"] = os.path.basename(src)
     return out
+
+
+def _ic0(rows, at, year0):
+    """Invested capital at year 0: model-ratios' 'Invested Capital (minus cash)' (cash sits in net debt), else net PP&E
+    + (current assets - cash - securities) - (current liabilities - current debt); None when MOD has neither.
+    at(row, period) -> (value or None, ref)."""
+    if "ic" in rows:
+        v, r = at(rows["ic"], year0)
+        if v is not None:
+            return {"value": v, "refs": [r], "formula": r,
+                    "source": f"MOD's 'Invested Capital (minus cash)' (model-ratios), {year0}"}
+    if not all(n in rows for n in ("ppe", "tca", "tcl")):
+        return None
+    got = {n: at(rows[n], year0) for n in ("ppe", "tca", "tcl")}
+    if any(v is None for v, _ in got.values()):
+        return None
+    less = [at(rows[n], year0) for n in ("cash", "st") if n in rows]         # blank = 0
+    dc = [at(r, year0) for r in rows["debt_current"]]
+    v = (got["ppe"][0] + got["tca"][0] - sum(x or 0.0 for x, _ in less)
+         - (got["tcl"][0] - sum(x or 0.0 for x, _ in dc)))
+    minus = lambda xs: "".join(f"-{r}" for _, r in xs)
+    return {"value": v, "refs": [r for _, r in list(got.values()) + less + dc],
+            "formula": f"{got['ppe'][1]}+{got['tca'][1]}{minus(less)}-({got['tcl'][1]}{minus(dc)})",
+            "source": f"Net PP&E + working capital (current assets - cash - securities - (current liabilities - current "
+                      f"debt)), {year0}; MOD has no 'Invested Capital (minus cash)' row (run /model-ratios to use it)"}
 
 
 MANIFEST = "_manifest.json"

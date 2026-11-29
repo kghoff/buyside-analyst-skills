@@ -36,3 +36,7 @@ The plan is a Long that clears both house hurdles (IRR 21.5% over 20%, R/R 2.1 o
 
 Research line: `Earnings Calls/_md/2026 Q3 XYZ call.md` line 214 must contain `15%` (the `guide_growth` number, shown
 15%) and the quote q1 text, `We expect to grow 15% next year.`
+
+Thesis-content fields: the catalysts slide's `calendar` dates its two events by lines 216 (`February 12, 2027`) and
+217 (`March 18th`) of the same call file; `ways_to_win` cites line 214 and `SUM!J12`; `stress_test` has three items.
+All fall within six months of the plan's `as_of` (2026-11-19).

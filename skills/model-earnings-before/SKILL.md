@@ -135,6 +135,12 @@ Then tell the user, in plain English:
   off the 5-year average, the tax rate against its 20-quarter average), the base
   rates (average and median print move, up / down, move in sigmas) and the implied move (or why there is none).
 - The guidance trail: habitual raiser or not.
+- How spread out the Street is (band 5's Street dispersion; context.md): for the quarter and the year, EPS and
+  revenue, the range and the implied σ (range ÷ 4, approximate) as a % of the mean, the true σ of the broker reports
+  where 3+ are typed, or "n/a: one estimate". The current guide (low / high / midpoint, its date and source, read
+  from `Filings Research/_work/readers/*/guidance.csv` filtered by `model_handoff.json`) and where the consensus mean
+  sits: above, inside or below the range, in implied σs from the midpoint (R-150, R-160). If context.md says "no
+  current guide found", say so (rerun /research-filings, or /model-update after the last print).
 - Where the variance grid went, the EPS basis on each side (and that they differ, when they do), and that the
   forecast for <quarter> is frozen (or the earlier freeze was kept).
 - The print R/R's NTM EPS basis and why (context.json `checks.ntm_eps.basis` / `why`: the valuation EPS, R-110), and

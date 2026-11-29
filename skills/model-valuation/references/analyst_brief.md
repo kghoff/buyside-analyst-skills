@@ -76,12 +76,16 @@ Only when earnings are temporarily high or low. Normal margin: where it has been
 normal (a high margin at an abnormal ROIC is a peak; R-206). Normalized multiple 15–25x by default; be wary above 25x
 (R-207). Discount back at the 15% opportunity cost, not a WACC (R-208).
 
-## 8. The cross-checks (in `notes` until the tab has rows for them)
-Run the ones the data allows and record each in `notes` with its inputs (R-210): Payback Time (the years of FCF per
-share to repay the price; eight or fewer is the standard), the Ten Cap (ten times owner earnings: operating cash flow −
-maintenance capex (about 70% of capex) + the tax provision), the FCF yield against 10% (cheap in absolute terms above
-it). When the lenses disagree, say what the price depends on (usually growth vs current cash). **Cheap on every lens
-means recheck the inputs.**
+## 8. The cross-checks (context.md "Cross-checks"; the tab's section 8)
+Code runs the book's simple lenses on the last actual year and shows them on the tab (R-210): Payback Time (years of
+FCF per share to repay the price; eight or fewer is the standard; FCF per share = the FCF ratio, FCF after SBC to net
+income weighted toward recent years, × GAAP diluted EPS), the Ten Cap (ten times owner earnings, after stock
+compensation because SBC is a cost, R-110), owner earnings (after SBC) against EPS over ten years (75% or more;
+R-211), the Equity Bond, the earnings yield against the 10-year Treasury, and normalized FCF against a 10% yield
+(R-147). Read them before you set the target. Where a lens disagrees
+with your target or verdict, say so in `notes` in a line or two, citing R-210 or R-211: which lens, its number, and what
+the disagreement says the price depends on (usually growth versus current cash). **Cheap on every lens means recheck
+the inputs**: say what you checked. The defaults are the user's to change; do not restate them.
 
 ## 9. The house inputs
 Keep context.json's house values with anchor `house`:

@@ -77,7 +77,8 @@ def decks(tmp_path_factory, model_values):
 
 def test_counts_and_core_subset(tmp_path, model_values):
     long, core = build(tmp_path, model_values)
-    assert len(long.slides) == len(BASE["slides"]) and len(core.slides) == 10
+    # the long deck adds one code-built slide at the end (the pre-mortem from stress_test); the core stays at ten
+    assert len(long.slides) == len(BASE["slides"]) + 1 and len(core.slides) == 10
     t = lambda s: s.shapes.title.text if s.shapes.title else ""  # noqa: E731
     assert [t(s) for s in core.slides] == [t(s) for s in list(long.slides)[:10]]
 
@@ -94,7 +95,7 @@ def test_notes_on_every_slide_and_no_raw_placeholders(tmp_path, model_values):
 def test_each_slide_uses_the_layout_named_after_its_type(decks):
     # the user may restyle the template; the builder finds layouts by name, so the name must carry the type
     long, _, _ = decks
-    assert [s.slide_layout.name for s in long.slides] == [s["type"] for s in BASE["slides"]]
+    assert [s.slide_layout.name for s in long.slides] == [s["type"] for s in BASE["slides"]] + ["table"]
 
 
 def test_no_empty_leftover_placeholders(decks):
@@ -233,3 +234,56 @@ def test_slide_9_shows_max_position_from_the_risk_case(decks):
     long, _, _ = decks
     text = face_text(of_type(long, BASE, "risk_reward"))     # risk_ret -15%: 2% / 15% = 13.3% of the book
     assert "Max position at 2% risk budget (the book's sizing rule, 2% ÷ risk case): 13.3% of the book" in text
+
+
+# why: the six-month catalyst calendar with R/R per catalyst is a thesis-content item (R-249) and belongs on slide 10,
+# the path to getting paid; it must fit the core deck without growing it past ten slides (decision D-B). Up and down
+# are our estimates, not reported numbers, so the table says so; R/R is code's up / |down|, never typed by the agent
+def test_slide_10_holds_the_calendar_in_both_decks(decks):
+    long, core, _ = decks
+    for prs in (long, core):
+        s = list(prs.slides)[9]
+        assert s.slide_layout.name == "catalysts"
+        got = cells(s)
+        assert any("our estimate" in c.lower() for c in got)
+        assert ["2027-02-12", "Q4 26 earnings and the first full-year guide", "+8%", "-5%", "1.6x"] == \
+            [c for c in got if c in ("2027-02-12", "Q4 26 earnings and the first full-year guide", "+8%", "-5%", "1.6x")]
+        assert "1.5x" in got                                  # investor day: 6% / 4%
+        notes = s.notes_slide.notes_text_frame.text
+        assert BASE["slides"][9]["calendar"][0]["reason"] in notes and "216" in notes
+
+
+# why: "only one or two of several ways need to hit" is part of the thesis; it sits under the three points on slide 4
+def test_slide_4_shows_the_ways_to_win(decks):
+    long, core, _ = decks
+    for prs in (long, core):
+        s = list(prs.slides)[3]
+        text = face_text(s)
+        assert "Way to win 1" in text and all(w["how"] in text for w in BASE["ways_to_win"])
+        assert "SUM!J12" in s.notes_slide.notes_text_frame.text          # the evidence, for the presenter
+
+
+# why: the pre-mortem is written before the position and becomes the post-mortem's start; it is an appendix slide in
+# the long deck only, with each probability labelled our estimate and the tell-tale sign we would watch
+def test_long_deck_ends_with_the_pre_mortem(decks):
+    long, core, _ = decks
+    s = list(long.slides)[-1]
+    assert "Pre-mortem" in s.shapes.title.text
+    got = cells(s)
+    assert any("our estimate" in c.lower() for c in got) and "20%" in got
+    assert all(x["what_kills_it"] in got and x["tell_tale"] in got for x in BASE["stress_test"])
+    assert s.notes_slide.notes_text_frame.text.strip()
+    assert all("Pre-mortem" not in (x.shapes.title.text if x.shapes.title else "") for x in core.slides)
+
+
+# why: a calendar date the source line does not print is unproved; the presenter must hear it, on slide 10 only
+def test_calendar_unverified_goes_to_slide_10_notes(tmp_path, model_values):
+    unv = tmp_path / "u.json"
+    unv.write_text(json.dumps([{"item": "calendar 1", "rule": "A6", "problem": "calendar 1: date not on the line"},
+                               {"item": "ways_to_win 2", "rule": "A7", "problem": "ways_to_win 2: empty cell"}]))
+    long, _, _ = run(tmp_path, model_values, BASE, "--unverified", str(unv))
+    for i, s in enumerate(long.slides):
+        notes = s.notes_slide.notes_text_frame.text
+        assert ("UNVERIFIED: calendar 1" in notes) == (i == 9)
+        assert ("UNVERIFIED: ways_to_win 2" in notes) == (i == 3)
+        assert "UNVERIFIED" not in face_text(s)

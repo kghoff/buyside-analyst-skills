@@ -74,14 +74,15 @@ def test_context_matches_dcf_tab(dcf):
     """The bridge reads the same inputs and value the DCF tab shows; the tab's cells are found by layout, not hardcoded."""
     _, c = dcf
     # G0.4 (2026-11-28): the value model-valuation sets against prices is the DCF value at the price date, the year-0-end
-    # value ($67.92 on this fixture) rolled back from 2026-12-31 to the last close (2026-11-04) at the 8% WACC
+    # value ($72.72 on this fixture since G4.5: capex on sales-to-capital; $67.92 before) rolled back from 2026-12-31 to the last close (2026-11-04) at the 8% WACC
     assert c["valuation_date"] == "2026-12-31" and c["tau"] == pytest.approx(57 / 365.25)
-    assert c["value_year_end"] == pytest.approx(67.92, abs=0.05)
+    assert c["value_year_end"] == pytest.approx(72.72, abs=0.05)
     assert c["value_per_share"] == pytest.approx(c["value_year_end"] / (1 + c["inputs"]["wacc"]) ** c["tau"])
-    assert c["value_per_share"] == pytest.approx(67.11, abs=0.05)
+    assert c["value_per_share"] == pytest.approx(71.85, abs=0.05)
     assert "stale" not in c
     assert c["refs"]["vps"].startswith("DCF!$C$") and c["refs"]["price"].startswith("DCF!$C$")
     assert c["names"][-2:] == ["wacc", "tv_mult"] and "dgm" in c["names"]
+    assert "stc" in c["names"] and "capex_pct" not in c["names"]      # G4.5: capital grows with revenue
     assert c["input_years"][-1].startswith(str(int(c["ctx"]["year0"][:4]) + 30))
     assert c["fade_years"] == 10                    # model-dcf's own fade length, passed on (not hardcoded here)
 
@@ -118,17 +119,17 @@ def test_eval_requires_all_three_cases(dcf, tmp_path):
 
 @pytest.mark.slow
 def test_typecheck_types_every_input(fixture_model, dcf, tmp_path):
-    """Each case changes a revenue driver, the gross-margin change and capex (cases never move WACC or the terminal
-    multiple, R-191), with the value eval gives for exactly those inputs: the tab only matches if typecheck really
+    """Each case changes a revenue driver, the gross-margin change and capital (sales-to-capital; cases never move WACC
+    or the terminal multiple, R-191), with the value eval gives for exactly those inputs: the tab only matches if typecheck really
     typed all three rows, so a typecheck that skips one is caught."""
     d, c = dcf
     drv = c["names"][0]
     y0 = c["input_years"][0]
-    capex = c["inputs"]["capex_pct"][y0]
+    stc = c["inputs"]["stc"][y0]           # higher = less capital per growth dollar
     cases = {"base": {"inputs": {}},
-             "bull": {"inputs": {"dgm": 30, "capex_pct": capex - 0.01,
+             "bull": {"inputs": {"dgm": 30, "stc": stc * 1.5,
                                  drv: {"years": {y0: c["inputs"][drv][y0] + 0.05}}}},
-             "bear": {"inputs": {"dgm": -30, "capex_pct": capex + 0.01,
+             "bear": {"inputs": {"dgm": -30, "stc": stc * 0.5,
                                  drv: {"from": c["inputs"][drv][y0] - 0.03, "to": 0.0, "over": 5}}}}
     t = tmp_path / "try.json"
     t.write_text(json.dumps({"cases": cases}))
@@ -163,3 +164,17 @@ def test_typecheck_catches_wrong_value(fixture_model, dcf, tmp_path):
     rep = json.loads(p.stdout)
     assert rep["checked"] == 3 and p.returncode == 1
     assert len(rep["problems"]) == 1 and "bull" in rep["problems"][0]
+
+
+@pytest.mark.slow
+def test_a_dcf_tab_with_the_old_capex_row_stops_the_bridge(tmp_path):
+    """G4.5 replaced 'Capex % of revenue' with sales-to-capital. A tab still carrying the old row would have the
+    scenarios typed into the wrong cells, so the bridge calls it stale and names the row (rerun /model-dcf)."""
+    import shutil
+    from conftest import REFERENCE, put_manifest
+    m = str(tmp_path / "TEST_model.xlsx")
+    shutil.copy(REFERENCE, m)
+    put_manifest(tmp_path)
+    d = str(tmp_path / "dcf.json")
+    _run("context", "--model", m, "--out", d, "--work", str(tmp_path / "w"))
+    assert "Capex % of revenue" in json.load(open(d))["stale"]

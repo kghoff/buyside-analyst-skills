@@ -181,6 +181,8 @@ def test_quote_normalises_quotes_dashes_and_space(tmp_path, model_values):
     p = copy.deepcopy(BASE)
     p["quotes"] = [{"id": "q9", "text": "\"we're growing - fast\"", "file": "a.md", "line": 1}]
     p["numbers"] = {k: v for k, v in p["numbers"].items() if k != "guide_growth"}
+    p["ways_to_win"] = []                                # their anchors cite the fixture call, not this folder
+    next(s for s in p["slides"] if s["type"] == "catalysts")["calendar"] = []
     assert run(tmp_path, p, model_values, research=r)[0] == 0
     p["quotes"][0]["text"] = "We're growing"       # case-sensitive
     assert run(tmp_path, p, model_values, research=r)[0] == 1

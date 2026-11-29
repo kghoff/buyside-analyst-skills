@@ -85,13 +85,13 @@ the core (R-248).
 | 7 | `valuation` | Where the stock trades against its own history, the S&P and its peers | Multiples tab (P/E history chart, ranges, comp sheet) | current multiple, its 5- or 10-year median and percentile, the peer median |
 | 8 | `different` | Our estimates vs the Street on the key lines, and what the price implies per key driver vs what we think | SUM, Consensus, DCF (reverse DCF), Valuation's DCF scenarios | our and Street revenue / margin / EPS for two or three years; implied vs our driver values |
 | 9 | `risk_reward` | Bull / base / bear with probabilities, the 3-year IRR against the hurdle, the three R's, the R/R ladder by entry price | Valuation tab (probability tree, IRR, three R's, ladder); Short Check for a short | each case's EPS, P/E, return and probability; `irr_3y`; the three R's; `rr_12m` |
-| 10 | `catalysts` | The path to getting paid and the trading plan: next print and the preview's stance, other dated events, the incremental buyer, tripwires and what we do at each | Earnings tab and preview note, the filings report's catalysts, the after-print note | the next print date; the preview's implied move; trim and add levels |
+| 10 | `catalysts` | The path to getting paid and the trading plan: next print and the preview's stance, the six-month `calendar` with our up / down per event (code adds R/R), the incremental buyer, tripwires | Earnings tab and preview note, the filings report's catalysts, the after-print note | each event's dating line or cell; the preview's implied move; trim and add levels |
 
 **Support slides** (10 to 25; `section: "support"`, layouts `text_chart`, `table`, `quote`, `two_column`, `image`,
 `checklist`): at least one per thesis point and one per risk, each marked with `supports` (`thesis.1`, `thesis.2`,
 `thesis.3`, `risks.1`, `risks.2`). Good material: the driver math, a Filings Charts or Idio Chart picture, the comp
-scatter of P/E against growth, the consensus revision history, industry share, a variance table, verbatim cited
-quotes from the company or the sell side. A large delta to the Street needs the most backup: show the line items, not
+scatter of P/E against growth, the consensus revision history, industry share, a variance table, cited quotes
+from the company or the sell side. A large delta to the Street needs the most backup: show the line items, not
 just the total.
 
 **Appendix slides** (`section: "appendix"`), the Q&A bank. Always include:
@@ -110,7 +110,7 @@ just the total.
 - bull vs bear, side by side, and which side we are on;
 - management and capital deployment (track record, pay alignment, accounting, buybacks and M&A);
 - Likes / Dislikes, two columns;
-- the pre-mortem: if this loses money, the most likely reason, written now;
+- the pre-mortem: code builds it from `stress_test` (section 13); write none;
 - PM challenges: in the first draft, before the PM has run, the challenges you expect yourself (your own attack on
   the pitch); after the PM review, replace them with every PM challenge left standing after your response (section
   11 and the assignment).
@@ -311,7 +311,7 @@ a recent large acquisition.
   hardest questions with your answers: in the first draft, the ones you expect; after the PM review, the hardest
   challenges left standing. `know_cold` lists the number keys you must recite without
   notes (at least price, base return, risk return, 3-year IRR, our vs Street EPS, buy price).
-- Plain English throughout. No jargon the PM has to decode; define any metric the company invented.
+- Plain English, no jargon; define any metric the company invented.
 
 ## 11. Reading order and the plate file (spec §6)
 **Read in this order** (the assignment's reading list follows it, keeping only files that exist): this brief and
@@ -319,8 +319,8 @@ a recent large acquisition.
 section you need); the street research report; the earlier agents' reasoning (the filings `drivers.md` and its PM
 review with the response; the street `synthesis.md`, PM review and `new_views.md`; the forecast write-up;
 `valuation_plan.json`, `short_plan.json`, `earnings_plan.json`, the after-print plan); the valuation, short, preview
-and after-print notes; the model digest; the tab pictures. Open any source document when you want to check or quote
-it, and cite `file:line`.
+and after-print notes; the model digest; the tab pictures. Open any source to check or quote it, and cite
+`file:line`.
 
 **The plate file** (`plate.md`, in the work folder) is your running notebook, written while you read, not after.
 Thesis writing is then mostly lifting the summaries out of it and cutting them down further. Its shape:
@@ -396,8 +396,8 @@ the appendix and the plate's pre-mortem:
 - **The neighborhood** (R-053): is the stock's group with the thesis or against it? Against it, the thesis names a
   stock-specific catalyst and a date, or the call is "not quite yet". With no group data in the files, say
   "neighborhood unknown".
-- **The pre-mortem** (R-245): "if this doesn't work, why?", written now in the plate's Pre-mortem section and on the
-  appendix slide. It becomes the post-mortem's starting point.
+- **The pre-mortem** (R-245): "if this doesn't work, why?", written now in the plate and as `stress_test`: each way
+  it dies, its probability (our estimate) and the tell-tale sign we'd watch. It starts the post-mortem.
 
 ## 14. The thesis content list
 Every pitch answers these (R-249); map each to a slide and say in `notes` where any is thin:
@@ -405,9 +405,10 @@ Every pitch answers these (R-249); map each to a slide and say in `notes` where 
 2. Our base-case view on them, and why — slides 4 and 8.
 3. **Why the mispricing exists** (a bias, a fear, slow absorption of information) — slide 6.
 4. **When it closes and who closes it** (the incremental buyer) — slide 10.
-5. The ways the idea can win (only one or two of several need to hit) — slide 4 or support.
+5. The ways the idea can win (only one or two need to hit) — `ways_to_win`, shown on slide 4.
 6. Internal estimates against the Street — slides 2 and 8.
 7. The base-case return if right; 8. the risk-case return if wrong — slide 9.
 9. The asymmetry and the entry-price triggers (buy and no-brainer prices, the ladder) — slides 9 and 10.
-10. **A six-month catalyst calendar with a risk / reward per catalyst** — slide 10 (`bullets`, dated).
+10. **A six-month catalyst calendar with a risk / reward per catalyst** — slide 10's `calendar` (each date
+    checkable against its source; up and down our estimates, with reasons).
 11. The baseline three-year IRR from the algorithm and the valuation (the three R's) — slide 9.

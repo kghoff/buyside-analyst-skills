@@ -25,7 +25,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # run with python3 -I
 import earnmath as em  # noqa: E402
 import variance as va  # noqa: E402
-from tabkit import BLACK, GEN, RED, W, _move_after, _n, changed_parts, resolve_values, sheet_part, tab_parts  # noqa: E402,F401
+from tabkit import BLACK, BLUE, GEN, RED, W, _move_after, _n, changed_parts, resolve_values, sheet_part, tab_parts  # noqa: E402,F401
 from xlsx import CT, Package, Styles, colname, comments_parts  # noqa: E402
 
 TAB = "Earnings"
@@ -249,6 +249,85 @@ def accel_shading(w, rows):
         both = f"ISNUMBER({col}{a}),ISNUMBER({prev}{a})"
         w.sh.cf.append((f"{col}{a}:{col}{b}", f"AND({both},{col}{a}>{prev}{a})", w.st.dxf_fill(ACCEL)))
         w.sh.cf.append((f"{col}{a}:{col}{b}", f"AND({both},{col}{a}<{prev}{a})", w.st.dxf_fill(DECEL)))
+
+
+DISP_HEADS = ["Mean", "Low", "High", "# of estimates", "Range (high − low)", "Range ÷ mean",
+              "Implied σ (range ÷ 4), approximate", "σ ÷ mean", "σ from broker reports (n)", "n"]
+GUIDE_HEADS = ["Guide low", "Guide high", "Midpoint", "Consensus mean", "(mean − midpoint) ÷ implied σ",
+               "Mean vs the guided range", "Guided on, source"]
+
+
+def _fmt(key):
+    return MONEY if key.startswith("eps") else MILL
+
+
+def street_block(w, ctx, put):
+    """R-150 / R-160, the end of band 5: how spread out the Street is around each consensus mean (green links to the
+    Consensus tab's mean, low, high and count; black formulas for the range, the implied sigma and, with 3+ fresh
+    broker reports, their STDEV) and where the current guide sits against the mean. Numbers from context.json's
+    'street' (earnmath), so verify.py compares every one."""
+    st = ctx.get("street") or {"dispersion": [], "guide": {"guides": [], "status": "no current guide found"}}
+    x = put("Street dispersion (Consensus tab; R-150, R-160): how spread out the Street is")
+    for k, t in enumerate(DISP_HEADS):
+        w.text(f"{colname(2 + k)}{x}", t, b=True)
+    sig = {}
+    for d in st["dispersion"]:
+        y, m, fmt = put(f"Street dispersion: {d['head']}"), d["math"], _fmt(d["key"])
+        for col, part, f_ in (("B", "mean", fmt), ("C", "low", fmt), ("D", "high", fmt), ("E", "n", INT)):
+            if d[part]:
+                w.link(f"{col}{y}", d[part]["ref"], f_, d[part]["value"])
+            else:
+                w.text(f"{col}{y}", "n/a", i=True)
+        one = em.ONE_ESTIMATE.replace('"', '""')
+        w.formula(f"F{y}", f'IF(IF(ISNUMBER(E{y}),E{y}<2,FALSE),"{one}",IF(AND(ISNUMBER(C{y}),ISNUMBER(D{y})),'
+                           f'D{y}-C{y},NA()))', fmt, em.ONE_ESTIMATE if m["status"] == em.ONE_ESTIMATE else m["range"])
+        w.formula(f"G{y}", f"IF(ISNUMBER(F{y}),IFERROR(F{y}/B{y},NA()),NA())", PCT, m["range_pct"])
+        w.formula(f"H{y}", f"IF(ISNUMBER(F{y}),F{y}/4,NA())", fmt, m["sigma"])
+        w.formula(f"I{y}", f"IF(ISNUMBER(H{y}),IFERROR(H{y}/B{y},NA()),NA())", PCT, m["sigma_pct"])
+        refs = ",".join(b["ref"] for b in d["brokers"])
+        if m["broker_sigma"] is not None:
+            w.formula(f"J{y}", f"STDEV({refs})", fmt, m["broker_sigma"])
+        else:
+            w.text(f"J{y}", em.FEW_BROKERS, i=True)
+        if refs:
+            w.formula(f"K{y}", f"COUNT({refs})", INT, m["broker_n"])
+        else:
+            w.text(f"K{y}", "0")
+        if d["stale"]:
+            w.notes[f"K{y}"] = f"Stale broker reports left out: {', '.join(d['stale'])}."
+        sig[d["key"]] = (f"B{y}", f"H{y}")
+    if not st["dispersion"]:
+        put("No Consensus tab mean / high / low rows: run /model-consensus for the spread.")
+    gd = st["guide"]
+    x = put("Current guide (Filings Research guidance data; R-160): where the guide sits against the Street")
+    for k, t in enumerate(GUIDE_HEADS):
+        w.text(f"{colname(2 + k)}{x}", t, b=True)
+    if not gd["guides"]:
+        put(f"Current guide: {gd['status']}")
+    for g in gd["guides"]:
+        y = put(f"Current guide: {g['title']} {g['period']}")
+        fmt = _fmt(g["cons"]) if g["cons"] else NUM
+        note = (f"{g['source']} ({g['date']}, {'hard' if g['hard'] else 'soft'}; basis {g['basis']}). From "
+                f"{g['file']}.")
+        for col, v, pv in (("B", g["low"], g["printed"][0]), ("C", g["high"], g["printed"][1])):
+            if g["scale"] == 1:
+                w.typed(f"{col}{y}", v, fmt, note)
+            else:                         # the number as printed, times the block's scale (e.g. $B to $M), in blue
+                w.sh.set(f"{col}{y}", "f", f"{pv:g}*{g['scale']:g}", w.style(BLUE, fmt))
+                w.kinds[f"{col}{y}"], w.fmt[f"{col}{y}"], w.expected[f"{col}{y}"] = "typed", fmt, v
+                w.notes[f"{col}{y}"] = f"Printed as {pv:g} ({g['metric']}), times {g['scale']:g}. {note}"
+        w.formula(f"D{y}", f"IFERROR((B{y}+C{y})/2,NA())", fmt, (g["low"] + g["high"]) / 2)
+        p, d = g.get("position"), next((d for d in st["dispersion"] if d["key"] == g["cons"]), None)
+        if p and d and d["mean"]:
+            M, S = sig[g["cons"]]
+            w.formula(f"E{y}", M, fmt, d["mean"]["value"])
+            w.formula(f"F{y}", f"IFERROR((E{y}-D{y})/{S},NA())", NUM, p["z"])
+            w.formula(f"G{y}", f'IF(ISNUMBER(E{y}),IF(E{y}>C{y},"above",IF(E{y}<B{y},"below","inside")),NA())',
+                      GEN, p["where"])
+        else:
+            w.text(f"E{y}", "n/a: no consensus mean to compare" if not g["cons"] else "n/a: no consensus mean",
+                   i=True)
+        w.text(f"H{y}", f"{g['date']}, {g['source']} (basis {g['basis']})")
 
 
 def grid_note(ctx):
@@ -515,6 +594,7 @@ def lay_out(w, ctx, plan, used, users, calc, ticker, unverified, frozen, var, fw
                   bl["habitual"])
     if not ctx["guidance"]:
         put("No 'Guidance vs actual' block on Filings Charts: run /research-filings to add the guidance trail.")
+    street_block(w, ctx, put)
 
     # 6. variance grid
     r += 1

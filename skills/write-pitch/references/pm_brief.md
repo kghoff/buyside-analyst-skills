@@ -121,6 +121,16 @@ Run each and show your arithmetic with the cells you used:
   (revenue, margin, share count), or only at the bottom line?
 - **The multiple**: is the target multiple anchored to the stock's own range, the peers or the S&P (Multiples tab),
   or simply asserted? A target multiple above the 10-year median on peak margins needs a reason.
+- **The catalyst calendar** (slide 10's `calendar`; R-249): are the dates real? Open each `source` and check the
+  event is scheduled for that date, not inferred ("early February" is not 12 February), and that at least two fall in
+  the next six months. Are up and down believable against the stock's past moves on like events (Px Events print and
+  event moves, the earnings preview's implied move), and is down as big as a plausible miss? Is any one catalyst's
+  R/R (up ÷ |down|, our estimate) carrying the pitch: if the whole case rests on one event's 4:1, test that event
+  hardest and say what the pitch is worth if it slips or disappoints.
+- **Ways to win** (`ways_to_win`): are they separate sources of upside, or one bet said twice? Does each one's evidence
+  actually back it?
+- **The pre-mortem** (`stress_test`): is the most likely way it dies on the list, with an honest probability? Is
+  each tell-tale an early sign you could actually watch (a reading, a date, a disclosure), not "the thesis breaks"?
 - **Consistency**: the same number (price, target, IRR) shown the same way everywhere.
 
 ## 7. Overrides of earlier verdicts

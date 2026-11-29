@@ -122,3 +122,5 @@ def test_capacity_geometry():
     assert lay["risk_reward"][16].height >= Inches(2.8)       # five short-pitch lines at 10pt
     assert lay["risks"][14].height >= Inches(1.8)             # four 170-char tripwires
     assert lay["summary"][14].height >= Inches(1.5)           # three 170-char bullets
+    assert lay["catalysts"][14].height >= Inches(7 * 0.27)    # the calendar: a header and six rows
+    assert lay["thesis"][15].height >= Inches(1.3)            # three 170-char ways to win at 11pt

@@ -43,7 +43,7 @@ VAR_ROWS = ["Revenue", "Revenue growth", "Gross margin", "Operating margin", "FC
             "(key driver)", "(key driver)", "(key driver)"]
 BANDS = ["1. BROKER TABLE", "2. VARIANCE TABLE: consensus vs your own numbers (type them in)",
          "3. RATING HISTORY CHART (last 5 years)", "4. RATING HISTORY LOG (last 5 years, newest first)",
-         "5. CONSENSUS SNAPSHOTS (rows added on every run)"]
+         "5. CONSENSUS SNAPSHOTS (rows added on every run)", "6. CONSENSUS REVISIONS (EPS; latest snapshot)"]
 BT = dict(zip(["n", "firm", "type", "rating", "bucket", "pt", "upside", "ldate", "lkind",
                "eq", "efy", "efy1", "rq", "rfy", "rfy1", "src"], "ABCDEFGHIJKLMNOP"))
 TYPE_LABEL = {"bank": "Bank", "independent": "Independent", "specialist": "Specialist", "rating shop": "Rating shop",
@@ -800,15 +800,103 @@ def build(model, work, ticker, out):
 
     if sr > rr + 2:
         header_noted.append(f"A{rr + 2}:P{sr - 1}")
+
+    # ---------------- 6. revisions (R-152: revisions drive prices; track direction, not level). One blank row above:
+    # model-summary, model-short and model-earnings-before walk the snapshot block's column A down to a blank cell.
+    rb = sr + 1
+    band(rb, BANDS[5], "ABCDEFGHIJKL")
+    sfile = f"snapshots/{snap['asof']}.json"
+    notes[f"A{rb}"] = (f"From Yahoo earningsTrend in {sfile} (the latest snapshot): EPS consensus now and 7 / 30 / 60 / "
+                       "90 days ago, and how many analysts revised up or down. EPS only: Yahoo gives no revenue trend. "
+                       "The chart adds each earlier snapshot's EPS consensus, so the history grows with every run; a "
+                       "paid data provider (the lib/marketdata provider slot) can later supply longer point-in-time "
+                       "consensus history, revenue included.")
+    rhdr = ["Period", "EPS consensus now", "7 days ago", "30 days ago", "60 days ago", "90 days ago", "% chg 30d",
+            "% chg 90d", "Up 7d", "Up 30d", "Down 7d", "Down 30d"]
+    for c, h in zip("ABCDEFGHIJKL", rhdr):
+        put(f"{c}{rb + 1}", "s", h, sty["th"])
+    sh.heights[rb + 1] = 34
+    notes[f"G{rb + 1}"] = ("Change in the EPS consensus, divided by the size of the earlier figure (ABS), so the sign is "
+                           "the direction of the revision even when EPS is negative.")
+    notes[f"I{rb + 1}"] = ("Analysts revising up / down, as Yahoo prints them. Its 7-day and 30-day counts are not always "
+                           "nested (a 7-day count can exceed the 30-day one); they are shown as printed, never derived.")
+    hist = {"labels": (None, None), "points": [], "skipped": 0}
+    try:
+        rv_rows = snapshots.revisions(snap, fye) if fye else []
+        if fye:
+            hist = snapshots.revision_history(snaps, fye)
+    except ValueError as e:
+        rv_rows = []
+        warnings.append(f"Revisions band and chart left empty: {e}.")
+    tr_name = {"current": "now", "7daysAgo": "7 days ago", "30daysAgo": "30 days ago", "60daysAgo": "60 days ago",
+               "90daysAgo": "90 days ago"}
+    rv_name = {"upLast7days": "up, last 7 days", "upLast30days": "up, last 30 days",
+               "downLast7Days": "down, last 7 days", "downLast30days": "down, last 30 days"}
+    r_ = rb + 2
+    for x in rv_rows:
+        put(f"A{r_}", "s", x["period"], sty["lab_b"])
+        for c, k in zip("BCDEF", snapshots.TREND):
+            if x[k] is not None:
+                put(f"{c}{r_}", "n", x[k], sty["eps_t"],
+                    note=f"Yahoo earningsTrend epsTrend.{k} ({x['code']} = {x['period']}, EPS consensus "
+                         f"{tr_name[k]}), {sfile}, snapshot {snap['asof']}. " + STREET_EPS)
+        for c, past, k in (("G", "D", "30daysAgo"), ("H", "F", "90daysAgo")):
+            want = (x["current"] - x[k]) / abs(x[k]) if x["current"] is not None and x[k] else None
+            put(f"{c}{r_}", "f", f'IF(OR(B{r_}="",{past}{r_}=""),"",IFERROR((B{r_}-{past}{r_})/ABS({past}{r_}),""))',
+                sty["pct"], want)
+        for c, k in zip("IJKL", snapshots.REVS):
+            if x[k] is not None:
+                put(f"{c}{r_}", "n", x[k], sty["int_t"],
+                    note=f"Yahoo earningsTrend epsRevisions.{k} ({x['code']} = {x['period']}: analysts revising "
+                         f"{rv_name[k]}), {sfile}, snapshot {snap['asof']}.")
+        r_ += 1
+    if not rv_rows:
+        put(f"A{r_}", "s", "Yahoo gave no EPS trend in this snapshot.", sty["note"])
+        r_ += 1
+    # the revision-history chart; its data in X-AA (R-V hold the rating chart's data, which runs far down)
+    rev_chart = None
+    h0 = rb + 1
+    if hist["points"]:
+        l0_, l1_ = hist["labels"]
+        for c, h in zip(["X", "Y", "Z", "AA"], ["Date", f"EPS {l0_ or 'FY'}", f"EPS {l1_ or 'FY+1'}", "Point"]):
+            put(f"{c}{h0}", "s", h, sty["th"])
+        notes[f"X{h0}"] = (f"Revision-history chart data: EPS consensus for {l0_} and {l1_} (Yahoo earningsTrend). "
+                           "'snapshot' = the epsTrend 'current' saved by that run (snapshots/<date>.json); 'n days "
+                           f"before' = the lookback Yahoo printed in {sfile}, dated the snapshot date minus n days. One "
+                           "point per date; an actual snapshot beats a lookback on the same date.")
+        cat, v0s, v1s = [], [], []
+        for i, p_ in enumerate(hist["points"]):
+            hr = h0 + 1 + i
+            d = serial(date.fromisoformat(p_["date"]))
+            put(f"X{hr}", "d", d, sty["date_t"])
+            for c, k, acc in (("Y", "fy0", v0s), ("Z", "fy1", v1s)):
+                if p_[k] is not None:
+                    put(f"{c}{hr}", "n", p_[k], sty["eps_t"])
+                acc.append(p_[k])
+            put(f"AA{hr}", "s", p_["kind"], sty["lab_i"])
+            cat.append(d)
+        e0, e1 = h0 + 1, h0 + len(hist["points"])
+        header_noted.append(f"X{e0}:Z{e1}")
+        ref = lambda c: f"'{TAB}'!${c}${e0}:${c}${e1}"
+        rev_chart = charts.revision_chart(f"{T}: EPS consensus revisions", (ref("X"), cat),
+                                          [{"name": f"EPS {l0_}", "ref": ref("Y"), "vals": v0s, "color": charts.CLOSE},
+                                           {"name": f"EPS {l1_}", "ref": ref("Z"), "vals": v1s, "color": charts.AVG}])
+        put(f"A{r_ + 21}", "s", "EPS consensus by date: every run's snapshot plus the latest run's 7 / 30 / 60 / 90-day "
+                                "lookbacks. Chart data in columns X-AA.", sty["note"])
+    rev_box = (0, r_, 12, 20)          # A-L, under the revisions table (0-based row r_ = the row after the table + 1)
+    sh.widths.update({colnum("X"): 11, colnum("Y"): 10, colnum("Z"): 10, colnum("AA"): 22})
+
     sh.comments = notes
-    write_parts(pkg, st, sh, chart_xml, (0, cb, 16, 23))
+    write_parts(pkg, st, sh, [(c, b, n) for c, b, n in ((chart_xml, (0, cb, 16, 23), "Rating history"),
+                                                         (rev_chart, rev_box, "Revision history")) if c])
     if old_pos is not None:
         put_back(pkg, old_pos, views)
     pkg.save(out)
     import notebox
     notebox.fix(out, out, since=model)
     json.dump({"expected": exp, "preserved": preserved, "header_noted": header_noted, "stale": stale_refs,
-               "user": f"A{vb}:K{vb + 1 + n_rows}", "variance_band": vb, "carried_over": bool(old)}, open(os.path.join(work, "layout.json"), "w"), indent=0, default=str)
+               "user": f"A{vb}:K{vb + 1 + n_rows}", "variance_band": vb, "carried_over": bool(old),
+               "revisions_band": rb, "revision_chart": rev_chart is not None}, open(os.path.join(work, "layout.json"), "w"), indent=0, default=str)
     try:
         changes = snapshots.changes(snaps[-2], snap, fye) if len(snaps) > 1 and fye else []
     except ValueError as e:
@@ -820,6 +908,8 @@ def build(model, work, ticker, out):
                "unknown_grades": sorted({a["to"] for a in rated if a["bucket"] is None}),
                "dropped": [d["firm"] for d in an_dropped], "log_rows": len(lg), "snapshots": len(snaps),
                "chart": chart_xml is not None, "variance_carried_over": bool(old), "warnings": warnings,
+               "revisions": {"periods": len(rv_rows), "chart_points": len(hist["points"]),
+                             "skipped_no_trend": hist["skipped"]},
                "supplement": {"used": supp_used, "pages": (supp or {}).get("pages", []),
                               "consensus": [c["firm"] for c in (supp or {}).get("consensus", [])],
                               "skipped": (supp or {}).get("skipped", [])},
@@ -833,25 +923,29 @@ def build(model, work, ticker, out):
     return summary
 
 
-def write_parts(pkg, st, sh, chart_xml, box):
+def write_parts(pkg, st, sh, chart_list):
+    """chart_list: [(chart xml, (col, row, ncols, nrows), name)], all in one drawing on the tab."""
     pkg.put("xl/styles.xml", st.render())
     pkg.content_default("vml", "application/vnd.openxmlformats-officedocument.vmlDrawing")
     nxt = next_vml_id(pkg)
     part = pkg.add_sheet(TAB, "")
     drid = lrid = None
-    if chart_xml:
+    if chart_list:
         dn = pkg.free("xl/drawings/drawing{}.xml")
         dpart = f"xl/drawings/drawing{dn}.xml"
-        cn = pkg.free("xl/charts/chart{}.xml")
-        cpart = f"xl/charts/chart{cn}.xml"
-        pkg.put(cpart, chart_xml)
-        pkg.content_override(cpart, CT["chart"])
-        rid = pkg.attach(dpart, "chart", cpart)
-        col, row, ncols, nrows = box
+        anchors = []
+        for i, (chart_xml, box, name) in enumerate(chart_list):
+            cn = pkg.free("xl/charts/chart{}.xml")
+            cpart = f"xl/charts/chart{cn}.xml"
+            pkg.put(cpart, chart_xml)
+            pkg.content_override(cpart, CT["chart"])
+            rid = pkg.attach(dpart, "chart", cpart)
+            col, row, ncols, nrows = box
+            anchors.append(anchor(col, row, 2 + i, name, rid, ncols, nrows))
         pkg.put(dpart, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
                        '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" '
                        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
-                       + anchor(col, row, 2, "Rating history", rid, ncols, nrows) + "</xdr:wsDr>")
+                       + "".join(anchors) + "</xdr:wsDr>")
         pkg.content_override(dpart, CT["drawing"])
         drid = pkg.attach(part, "drawing", dpart)
     if sh.comments:

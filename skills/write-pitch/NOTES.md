@@ -80,8 +80,30 @@ Why things are the way they are. Read before changing scripts.
   from the anchored risk_ret (rule 5: code answers), capped at 100% of the book (our choice; the book names no cap),
   not on a Short (its short block carries the VaR size). risk_ret's UNVERIFIED line follows it to slide 9's notes.
 - pitch_brief: the 10-core + support deck is labelled a house extension of the book's fifteen-page deck (decision
-  D-B, R-248); the ten first-look questions (R-042) open section 13. The brief is at about 5,940 words of the 6,000
-  cap.
+  D-B, R-248); the ten first-look questions (R-042) open section 13. The brief is at about 5,990 words of the 6,000
+  cap (2026-11-29): new material goes in plan_schema.md, and any brief addition must be paid for with a cut.
+- 2026-11-29, R-249 / R-245 as plan fields (G4.8). Before, the catalyst calendar, the ways to win and the pre-mortem
+  were prose or skipped and code could not tell. Now:
+  - `calendar` on the catalysts slide [R25]: {date, event, up, down, reason, source}, 2-6 rows, at least 2 within six
+    calendar months after `as_of` (the same day six months on counts), none before it (a past event is not a catalyst;
+    events further out are allowed but do not count: our choice). up > 0 and down < 0 are the agent's estimated moves:
+    judgment, so no anchor, but a reason of at least 12 words (the house floor) and "our estimate" wherever shown.
+    R/R per catalyst = up / |down| is computed by code (common.catalyst_rr), never typed. `source` is file:line or
+    Tab!Cell, and anchors.py [A6] checks the date is printed there (ISO, month-name forms with or without a year, US
+    M/D/YYYY; a cell holding the date): a miss is UNVERIFIED on slide 10's notes, not a stop, like a number.
+  - `ways_to_win` [R26]: 1-3 {how, evidence}; evidence must be file:line or Tab!Cell (a calc proves nothing here) and
+    anchors.py [A7] checks it points at a non-blank line or a non-empty cell.
+  - `stress_test` [R27]: 3-5 {what_kills_it, probability (0-1, our estimate), tell_tale}. pitch_brief section 13's
+    pre-mortem asks only "if this doesn't work, why?", so these three fields cover it; the 25% / 50% drawdown
+    question stays on the risk checklist slide. Five is our cap so the pitch sheet stays two pages.
+  - Where they show (decision D-B: the core deck stays ten slides): the calendar is a table across the bottom of
+    slide 10 (template idx 14; the brief's content list maps it there), so slide 10's bullets dropped from 3-6 to 2-4
+    (the dated events moved into the table; full-budget mocks fit at 13pt). The ways to win are a strip under slide
+    4's three points (idx 15; the thesis boxes shortened to 4.05in, full budget still fits). The pre-mortem is a
+    code-built last slide of the long deck only, on the `table` layout; code-built slides go last so plan.py's slide
+    numbers stay the deck's. The agent no longer writes a pre-mortem appendix slide.
+  - Pitch sheet page 2 adds the calendar (a five-column table), the ways to win and the pre-mortem; to keep the
+    full-budget sheet at two pages, "Know cold" became one run-on line instead of a line per key.
 
 ## SUM boxes
 - XML-only writes (copied from model-summary's xlsx.py); verify.py proves every other part is byte-identical.

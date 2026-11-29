@@ -158,3 +158,15 @@ def test_markdown_labels_fcf_after_sbc_as_the_valuation_basis():
     assert md.count("FCF after SBC") >= 3                     # bridge, capital table, per share
     assert "FCF after SBC per diluted share" in md and "R-110" in md
     assert "Normalized FCF after SBC" in md
+
+
+def test_guidance_record_counts_full_year_guides_only_and_reads_fy_labels():
+    # the habitual-beat calc is about annual guides; a quarter guide with its actual is a different game (and
+    # "Q4 2026" / "FY2026" must not crash the report)
+    rows = GT + [
+        {"fiscal_year": "Q4 2024", "metric": "revenue", "basis": "GAAP", "initial_low": "40", "initial_high": "42",
+         "actual": "30", "vs_initial_mid": "-0.268"},
+        {"fiscal_year": "FY2021", "metric": "revenue", "basis": "GAAP", "initial_low": "90", "initial_high": "100",
+         "actual": "95", "vs_initial_mid": "0.0"}]
+    r = {(x["metric"], x["basis"]): x for x in guidance_record(rows)}[("revenue", "GAAP")]
+    assert r["n"] == 4 and r["years"] == "2021-2024"

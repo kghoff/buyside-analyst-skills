@@ -294,7 +294,8 @@ at(SWEEP_BASE, "risk_reward").update(short={"type": "Alpha short", "borrow": "Ge
                                      lead="Buy below {buy_price}")
 at(SWEEP_BASE, "text_chart").update(image={"png": "Filings_Charts_p1_r1c1.png"})
 at(SWEEP_BASE, "two_column")["caption"] = "A caption"
-SHEET_READS = ("ticker", "call", "action", "numbers", "pitch_20s", "pitch_sheet")    # all build_sheet reads
+SHEET_READS = ("ticker", "call", "action", "numbers", "pitch_20s", "pitch_sheet", "slides", "ways_to_win",
+               "stress_test")    # all build_sheet reads
 
 
 def _paths(x, pre=()):

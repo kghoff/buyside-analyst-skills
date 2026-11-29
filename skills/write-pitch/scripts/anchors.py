@@ -3,8 +3,10 @@
 
 usage: python3 anchors.py --plan pitch_plan.json --values <recalculated model copy> --research <research root>
                           [--json out.json]
-Prints one problem per line, each starting with its rule id ([A1] ... [A5], plan_schema.md section 12), or
-"anchors OK"; exit 1 if any. --json writes [{"key" or "quote", "rule", "problem"}] for the skill's UNVERIFIED list.
+Prints one problem per line, each starting with its rule id ([A1] ... [A7], plan_schema.md section 12), or
+"anchors OK"; exit 1 if any. --json writes [{"key" or "quote" or "item", "rule", "problem"}] for the skill's
+UNVERIFIED list; an item is "calendar <n>" (a catalyst whose date its source does not print, [A6]) or
+"ways_to_win <n>" (evidence that points at nothing, [A7]).
 
 The rounding rule: `shown` sets the tolerance. The shown number's last digit gives a half-unit (0.5 for "28x" or
 "$1,250", 0.005 for "$72.40"); a "%" makes `value` a fraction, so the half-unit is divided by 100 ("+31%" allows 0.005
@@ -16,6 +18,8 @@ section 3), so show "$1,250m" for a cell holding 1250 in millions; a cell that d
 units hint. A cell empty in the values copy but holding a formula in the model means the copy is not recalculated."""
 import argparse
 import ast
+import calendar
+import datetime as dt
 import json
 import os
 import re
@@ -342,8 +346,102 @@ def _calc_cycles(numbers):
     return bad
 
 
+def date_on(text, d):
+    """True if text prints the date d: 2027-02-12; February 12(th)[, 2027]; Feb. 12; 12 February [2027]; 2/12/2027 or
+    02/12/27 (US month first). A year printed beside a month name must be d's year; a day-month form with no year
+    counts (a call says "on February 12th")."""
+    text = " ".join(str(text).split())
+    if re.search(rf"(?<!\d){d:%Y-%m-%d}(?!\d)", text):
+        return True
+    full, abbr = calendar.month_name[d.month], calendar.month_abbr[d.month]
+    mon = rf"(?:{full}|{abbr}{'t' if d.month == 9 else ''}\.?|{abbr}\.?)"
+    day = rf"0?{d.day}(?:st|nd|rd|th)?"
+    year = r"(?:,?\s+(?P<y>\d{4}))?"
+    for pat in (rf"\b{mon}\s+{day}\b{year}", rf"(?<![\d.]){day}\s+(?:of\s+)?{mon}\b{year}"):
+        for m in re.finditer(pat, text, re.I):
+            if m.group("y") in (None, str(d.year)):
+                return True
+    for m in re.finditer(rf"(?<![\d/])0?{d.month}/0?{d.day}/(\d{{4}}|\d{{2}})(?![\d/])", text):
+        if m.group(1) in (str(d.year), f"{d.year % 100:02d}"):
+            return True
+    return False
+
+
+def _excel_serial(d):
+    return (d - dt.date(1899, 12, 30)).days
+
+
+def check_date(source, d, cells, root):
+    """[A6] the catalyst's source (a document line or a cell) prints its date; None if it does, else why not."""
+    cell, ln = CELL.match(str(source)), LINE.match(str(source))
+    if cell:
+        sheet, ref = (cell["q"] or cell["u"]).strip(), f"{cell['col'].upper()}{cell['row']}"
+        try:
+            seen = cells.get(sheet, ref)
+        except KeyError as e:
+            return e.args[0]
+        if isinstance(seen, dt.datetime):
+            seen = seen.date()
+        if seen == d or (_num(seen) and int(seen) == _excel_serial(d)) or (isinstance(seen, str) and date_on(seen, d)):
+            return None
+        return f"{sheet}!{ref} holds {seen!r}, not the date {d}"
+    if ln:
+        n = int(ln["n"])
+        lines, bad = _read_lines(root, ln["path"], n)
+        if bad:
+            return bad
+        if date_on(lines[n - 1], d):
+            return None
+        return f"{ln['path']}:{n} reads {lines[n - 1].strip()[:120]!r}, which does not print the date {d}"
+    return f"source {source!r} is not a document line (file:line) or a cell (Tab!Cell)"
+
+
+def check_evidence(anchor, cells, root):
+    """[A7] a ways-to-win evidence anchor points at something: a non-blank line of a research file, or a non-empty
+    cell. None if it does, else why not."""
+    cell, ln = CELL.match(str(anchor)), LINE.match(str(anchor))
+    if cell and not CALC.match(str(anchor)):
+        sheet, ref = (cell["q"] or cell["u"]).strip(), f"{cell['col'].upper()}{cell['row']}"
+        try:
+            if cells.get(sheet, ref) is None:
+                return f"{sheet}!{ref} is empty"
+        except KeyError as e:
+            return e.args[0]
+        return None
+    if ln and not CALC.match(str(anchor)):
+        n = int(ln["n"])
+        lines, bad = _read_lines(root, ln["path"], n)
+        if bad:
+            return bad
+        return None if lines[n - 1].strip() else f"{ln['path']}:{n} is a blank line"
+    return f"evidence {anchor!r} is not a document line (file:line) or a cell (Tab!Cell)"
+
+
+def _thesis_items(plan, cells, root):
+    """[A6] / [A7] problems as (None, None, rule, problem, item)."""
+    out = []
+    slides = plan.get("slides") if isinstance(plan.get("slides"), list) else []
+    cat = next((s for s in slides if isinstance(s, dict) and s.get("type") == "catalysts"), {})
+    for j, e in enumerate(cat.get("calendar") or [], 1):
+        if not isinstance(e, dict):
+            continue
+        try:
+            d = dt.date.fromisoformat(e.get("date"))
+        except (TypeError, ValueError):
+            continue        # plan.py reports a bad date
+        bad = check_date(e.get("source"), d, cells, root)
+        if bad:
+            out.append((None, None, "A6", f"calendar {j} ({e.get('event')}): {bad}", f"calendar {j}"))
+    for j, w in enumerate(plan.get("ways_to_win") or [], 1):
+        if isinstance(w, dict):
+            bad = check_evidence(w.get("evidence"), cells, root)
+            if bad:
+                out.append((None, None, "A7", f"ways_to_win {j}: {bad}", f"ways_to_win {j}"))
+    return out
+
+
 def check(plan, values_path, research_root):
-    """Problems as [(key or None, quote id or None, rule, problem)]."""
+    """Problems as [(key or None, quote id or None, rule, problem, item or None)]."""
     out = []
     numbers = plan.get("numbers") or {}
     cells = Cells(values_path)
@@ -356,7 +454,7 @@ def check(plan, values_path, research_root):
         x = numbers[k]
         if not isinstance(x, dict):
             failed[k] = "A1"
-            results[k] = (k, None, "A1", f"{k}: must be an object with value, shown and anchor")
+            results[k] = (k, None, "A1", f"{k}: must be an object with value, shown and anchor", None)
             continue
         a, v, shown = x.get("anchor"), x.get("value"), x.get("shown")
         cm, cell, ln = CALC.match(str(a)), CELL.match(str(a)), LINE.match(str(a))
@@ -388,7 +486,7 @@ def check(plan, values_path, research_root):
             bad = "; ".join(([bad] if bad else []) + dep_bad) or None
         if bad:
             failed[k] = rule
-            results[k] = (k, None, rule, f"{k}: {bad}")
+            results[k] = (k, None, rule, f"{k}: {bad}", None)
     out.extend(results[k] for k in numbers if k in results)
     seen = {}
     for k, x in numbers.items():
@@ -396,12 +494,13 @@ def check(plan, values_path, research_root):
             first = seen.setdefault(_norm_anchor(x["anchor"]), k)
             if first != k and str(numbers[first].get("shown")) != str(x.get("shown")):
                 out.append((k, None, "A5", f"{k}: same anchor as {first} but shown {x.get('shown')!r} vs "
-                            f"{numbers[first].get('shown')!r}; show a repeated number the same way"))
+                            f"{numbers[first].get('shown')!r}; show a repeated number the same way", None))
     for i, q in enumerate(plan.get("quotes") or []):
         qid = q.get("id") if isinstance(q, dict) and q.get("id") else f"quotes[{i}]"
         bad = check_quote(q, research_root)
         if bad:
-            out.append((None, qid, "A4", f"{qid}: {bad}"))
+            out.append((None, qid, "A4", f"{qid}: {bad}", None))
+    out.extend(_thesis_items(plan, cells, research_root))
     return out
 
 
@@ -440,12 +539,12 @@ def main(argv=None):
     with open(a.plan, encoding="utf-8") as f:
         plan = json.load(f)
     found = check(plan, a.values, a.research)
-    for _, _, rule, problem in found:
+    for _, _, rule, problem, _ in found:
         print(f"[{rule}] {problem}")
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
-            json.dump([{**({"key": k} if k else {"quote": q}), "rule": r, "problem": p} for k, q, r, p in found], f,
-                      indent=2)
+            json.dump([{**({"key": k} if k else {"quote": q} if q else {"item": it}), "rule": r, "problem": p}
+                       for k, q, r, p, it in found], f, indent=2)
     if not found:
         print("anchors OK")
     return 1 if found else 0

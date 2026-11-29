@@ -39,8 +39,8 @@ def test_blocks_are_in_the_house_order(built):
     _, out, _ = built
     ws = openpyxl.load_workbook(out, read_only=True)["Consensus"]
     bands = [r[0] for r in ws.iter_rows(max_col=1, values_only=True)
-             if isinstance(r[0], str) and r[0][:2] in ("1.", "2.", "3.", "4.", "5.")]
-    assert [b[:2] for b in bands] == ["1.", "2.", "3.", "4.", "5."]
+             if isinstance(r[0], str) and r[0][:2] in ("1.", "2.", "3.", "4.", "5.", "6.")]
+    assert [b[:2] for b in bands] == ["1.", "2.", "3.", "4.", "5.", "6."]
 
 
 def test_layout_has_expected_values_and_every_typed_number_has_a_note(built):
@@ -562,3 +562,76 @@ def test_consensus_eps_says_it_is_the_streets_basis(built):
         assert "usually adjusted" in ws[f"K{r}"].comment.text, lab
     top = find(ws, "5. CONSENSUS SNAPSHOTS")
     assert ws.cell(top + 1, 3).value == "EPS mean" and "usually adjusted" in ws.cell(top + 1, 3).comment.text
+
+
+# ---------------------------------------------------------------- G4.1 (2026-11-29): consensus revisions (R-152)
+def test_revisions_band_sits_below_the_snapshots_in_columns_a_to_l(built):
+    # Revisions drive prices (R-152): one row per period with EPS now and 7 / 30 / 60 / 90 days ago, the % change as
+    # live formulas (black), and Yahoo's up / down counts as printed (blue, each with a note naming the snapshot).
+    w, out, summary = built
+    ws = openpyxl.load_workbook(out)["Consensus"]
+    top = find(ws, "6. CONSENSUS REVISIONS")
+    assert top > find(ws, "5. CONSENSUS SNAPSHOTS")
+    assert "EPS only" in ws.cell(top, 1).comment.text and "provider" in ws.cell(top, 1).comment.text
+    assert [ws.cell(top + 1, c).value for c in range(1, 13)] == [
+        "Period", "EPS consensus now", "7 days ago", "30 days ago", "60 days ago", "90 days ago", "% chg 30d",
+        "% chg 90d", "Up 7d", "Up 30d", "Down 7d", "Down 30d"]
+    rows = {ws.cell(r, 1).value: r for r in range(top + 2, top + 6)}
+    assert list(rows) == ["Q4 26", "Q1 27", "FY 26", "FY 27"]
+    r = rows["FY 26"]
+    assert ws[f"B{r}"].value == 2.70066 and ws[f"D{r}"].value == 2.66466
+    assert ws[f"B{r}"].font.color.rgb == "FF0000FF" and "snapshots/2026-11-12.json" in ws[f"B{r}"].comment.text
+    assert [ws.cell(r, c).value for c in range(9, 13)] == [14, 12, 0, 1]          # as printed, not nested
+    assert ws[f"G{r}"].value.startswith("=") and ws[f"G{r}"].font.color.rgb in (None, "FF000000")
+    L = json.load(open(w / "layout.json"))
+    assert L["expected"][f"G{r}"] == pytest.approx((2.70066 - 2.66466) / 2.66466)
+    assert L["revisions_band"] == top
+    for rr in range(top, top + 6):                       # M-Q empty: R-V hold the rating chart's long helper data
+        assert all(ws.cell(rr, c).value is None for c in range(13, 18)), rr
+
+
+def test_snapshot_readers_stop_before_the_revisions_band(built):
+    # model-summary, model-short and model-earnings-before walk column A down from the snapshot header until a
+    # blank cell, and read "<Metric> mean" headers on the header row: the new band must leave both untouched.
+    _, out, _ = built
+    ws = openpyxl.load_workbook(out)["Consensus"]
+    top = find(ws, "5. CONSENSUS SNAPSHOTS")
+    heads = [ws.cell(top + 1, c).value for c in range(1, 18)]
+    assert len(heads) == len(set(heads))
+    assert [h for h in heads if str(h).endswith(" mean") or " mean (" in str(h)] == ["EPS mean", "Rev mean ($M)"]
+    r = top + 2
+    while ws.cell(r, 1).value is not None:
+        assert not isinstance(ws.cell(r, 1).value, str), ws.cell(r, 1).value     # dates only: no band text
+        r += 1
+    assert find(ws, "6. CONSENSUS REVISIONS") > r
+
+
+def test_revision_history_chart_and_its_helper_columns(built):
+    # The history: every snapshot's EPS now plus the latest's lookbacks, for this year and next, in X-AA (past the
+    # rating chart's R-V data), drawn as a second chart under the revisions table.
+    w, out, summary = built
+    ws = openpyxl.load_workbook(out)["Consensus"]
+    top = find(ws, "6. CONSENSUS REVISIONS")
+    assert [ws.cell(top + 1, c).value for c in range(24, 28)] == ["Date", "EPS FY 26", "EPS FY 27", "Point"]
+    dates = [ws.cell(r, 24).value for r in range(top + 2, top + 7)]
+    assert [d.date().isoformat() for d in dates] == ["2026-08-14", "2026-09-13", "2026-10-13", "2026-11-05", "2026-11-12"]
+    assert ws.cell(top + 6, 25).value == 2.70066 and ws.cell(top + 2, 26).value == 3.12794
+    assert ws.cell(top + 7, 24).value is None
+    z = __import__("zipfile").ZipFile(out)
+    charts_ = [n for n in z.namelist() if n.startswith("xl/charts/chart")]
+    rev = [z.read(n).decode() for n in charts_ if "EPS consensus revisions" in z.read(n).decode()]
+    assert len(rev) == 1 and f"$Y${top + 2}:$Y${top + 6}" in rev[0]
+    assert summary["revisions"] == {"periods": 4, "chart_points": 5, "skipped_no_trend": 0}
+
+
+def test_snapshot_without_eps_trend_is_skipped_in_the_chart_and_counted(tmp_path):
+    w = tmp_path / "w"; os.makedirs(w / "snapshots")
+    s = snap("DXCM")
+    old = json.loads(json.dumps(s)); old["asof"] = "2026-06-01"
+    for t in old["yahoo"]["trend"]:
+        t.pop("epsTrend", None)
+    json.dump(old, open(w / "snapshots" / "2026-06-01.json", "w"))
+    shutil.copy(snap_path("DXCM"), w / "snapshots")
+    summary = build.build(REFERENCE, str(w), "DXCM", str(tmp_path / "b.xlsx"))
+    assert summary["revisions"]["skipped_no_trend"] == 1
+    assert summary["revisions"]["chart_points"] == 5

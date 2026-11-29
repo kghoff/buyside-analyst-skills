@@ -113,6 +113,17 @@ test('free: each question goes to Yahoo with the same arguments the scripts used
   assert.deepEqual(y.calls.map((c) => c[1]), Array(5).fill('BRK-B'));
 });
 
+// WHY: model-valuation's bond comparison (R-210) reads the earnings yield against the 10-year Treasury. The series is
+// named neutrally ('US10Y') at the front desk so a provider adapter can answer it in its own terms; the free path asks
+// Yahoo for ^TNX's daily closes, which yahooSymbol must not rewrite.
+test('treasury10y: the free path asks Yahoo for ^TNX daily closes from the given date', async () => {
+  const y = fakeYahoo();
+  const md = marketData({ yahoo: y, provider: null });
+  const from = new Date('2026-11-15T00:00:00Z');
+  assert.deepEqual(await md.treasury10y('US10Y', from), { data: { from: 'yahoo', m: 'chart' }, source: 'yahoo', fallback: null });
+  assert.deepEqual(y.calls, [['chart', '^TNX', { period1: from, interval: '1d' }]]);
+});
+
 test('nasdaq: same URL and errors as model-consensus had; keeps BRK.B dotted', async () => {
   const urls = [];
   const ok = async (u) => { urls.push(u); return { ok: true, json: async () => ({ data: { x: 1 } }) }; };
@@ -201,13 +212,13 @@ test('the market_data_provider setting: free by default; an unknown name stops w
 });
 
 // A fetch that skips lib/marketdata also skips the provider slot: that skill would quietly stay on Yahoo after a
-// provider is set up. Only the 8 known scripts may load yahoo-finance2, and they may only construct the client.
+// provider is set up. Only the 9 known scripts may load yahoo-finance2, and they may only construct the client.
 test('skill scripts reach Yahoo and Nasdaq only through lib/marketdata', () => {
   const root = new URL('..', import.meta.url);
   const ALLOWED = new Set(['model-price-history/scripts/fetch_prices.mjs', 'model-multiples/scripts/fetch_prices.mjs',
     'model-summary/scripts/fetch_prices.mjs', 'model-multiples/scripts/fetch_comps.mjs', 'model-short/scripts/fetch_short.mjs',
     'model-earnings-before/scripts/fetch_earnings.mjs', 'model-earnings-after/scripts/fetch_after.mjs',
-    'model-consensus/scripts/fetch.mjs']);
+    'model-consensus/scripts/fetch.mjs', 'model-valuation/scripts/fetch_treasury.mjs']);
   const files = fs.globSync('skills/*/scripts/*.mjs', { cwd: root.pathname });
   assert.ok(files.length > 20, `found only ${files.length} scripts: wrong folder?`);
   const bad = [];

@@ -1,6 +1,6 @@
 ---
 name: model-consensus
-description: Add the Consensus tab to a company model (TICKER_model.xlsx) - every covering sell-side broker's rating, price target and last action (free Yahoo data), each broker's own EPS and revenue estimates for next quarter / this year / next year where its report is in Sellside Research (typed by a reader, every number checked against its line), consensus mean / high / low with P/E on the Street high and low, a 5-year rating-history chart (price, average target, upgrades and downgrades) and log, dated consensus snapshots that build a revision history over reruns, and an empty variance-table skeleton the user fills in themselves. Works for any listed company. Run after /research-street; rerun after each earnings print. Use when the user runs /model-consensus TICKER or asks for consensus, analyst ratings, price targets or rating history.
+description: Add the Consensus tab to a company model (TICKER_model.xlsx) - every covering sell-side broker's rating, price target and last action (free Yahoo data), each broker's own EPS and revenue estimates for next quarter / this year / next year where its report is in Sellside Research (typed by a reader, every number checked against its line), consensus mean / high / low with P/E on the Street high and low, a 5-year rating-history chart (price, average target, upgrades and downgrades) and log, dated consensus snapshots that build a revision history over reruns, a revisions band (EPS consensus now vs 7 / 30 / 60 / 90 days ago, analysts revising up / down, a revision-history chart), and an empty variance-table skeleton (the user's or model-earnings-before's to fill). Works for any listed company. Run after /research-street; rerun after each earnings print. Use when the user runs /model-consensus TICKER or asks for consensus, analyst ratings, price targets or rating history.
 ---
 
 # /model-consensus
@@ -95,7 +95,7 @@ row. Tell the user which rows came from a page rather than Yahoo (the build summ
    and rebuild; never hand-edit the output.
 4. Read `$W/consensus_top.png` (the top section; `consensus.png` is the whole tab and very tall because the chart's
    helper data runs about 1,250 rows in columns R-V, so don't Read it): broker table filled, consensus rows, empty yellow variance skeleton, chart lines, log and
-   snapshots.
+   snapshots. The revisions band (6) sits below the snapshots; verify's report gives its row.
 5. `shasum "$M"` again. Changed = the user edited it: stop and rebuild from step 2. If `~$<model file name>` exists next
    to `M` (Excel has it open), ask the user to close Excel and wait. Otherwise `cp "$W/built.xlsx" "$M"`,
    then delete `$W/built.xlsx`, `$W/_recalc` and `$W/_render` (keep no old model versions).
@@ -108,15 +108,19 @@ row. Tell the user which rows came from a page rather than Yahoo (the build summ
 - whose estimates came from reports (and report dates), which are stale; rejected values
 - firms or rating words added to firms.json; firms that may have dropped coverage; unclassified firms
 - what changed since the last snapshot (the build summary's `changes`): consensus moves by period, rating changes
+- revisions (the build summary's `revisions` and band 6): which way EPS consensus moved over 30 and 90 days by period,
+  and up vs down counts; how many points the revision-history chart has, and how many older snapshots it skipped
+  (`skipped_no_trend`: saved before Yahoo's EPS trend was kept). Revenue has no revision trend from Yahoo
 - warnings (no Px Data, period labels, no consensus, price and estimates in different currencies)
 - the verify result, and a reminder to open the file in Excel, where it recalculates
-- that the variance table is the user's to fill (consensus vs their numbers); their entries survive reruns
+- that the variance table is the user's to fill (consensus vs their numbers), or model-earnings-before's preview grid;
+  entries survive reruns
 
 ## Judgment policy
 - Decide, keep going, and tell the user. A call they never hear about is the worst outcome.
 - Fixed (house defaults): banks and independent research firms only in the broker table; 5 years of history;
-  estimates are EPS and revenue for next quarter, this year and next year; the variance table is a skeleton only
-  (never fill it, never link it to MOD).
+  estimates are EPS and revenue for next quarter, this year and next year; model-consensus writes the variance table as a skeleton
+  only and never fills it or links it to MOD; model-earnings-before fills it (asking first if the user typed in it).
 - Plain English always. Never run on the user's live model without the shasum guard (Step 5). Keep no old model versions.
   Working files stay in `_model_work/consensus`.
 - The snapshot block's Buy / Hold / Sell counts (Yahoo recommendation trend, all contributors) differ from the broker

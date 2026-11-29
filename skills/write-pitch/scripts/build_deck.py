@@ -22,6 +22,15 @@ usage: python3 build_deck.py --plan pitch_plan.json --template assets/pitch_temp
   sum_written.json; without it, any number other than the plan's), the summary's notes say so.
 - Speaker notes = the slide's notes plus one "UNVERIFIED: <problem>" line per --unverified item ({"key"|"quote",
   "rule", "problem"}, from anchors.py --json) whose key or quote the slide uses. Never on the slide face.
+- Slide 4 adds the ways to win (plan `ways_to_win`) in a strip under the three points, their evidence in the notes.
+  Slide 10 adds the catalyst calendar (the catalysts slide's `calendar`) as a table: date, event, up, down (both our
+  estimates, labelled so) and R/R = up / |down| computed here (common.catalyst_rr); each entry's reason and source go
+  to the notes. Both sit inside the ten core slides, so the core deck keeps its shape (decision D-B).
+- The long deck ends with one code-built slide, the pre-mortem (plan `stress_test`): what kills it, the probability
+  (our estimate) and the tell-tale sign we watch. The core deck does not carry it. Code-built slides come last so the
+  plan's slide numbers (plan.py's problem lines) stay the deck's.
+- An --unverified item ("calendar <n>" or "ways_to_win <n>", anchors.py's [A6] / [A7]) goes to the notes of slide 10
+  or slide 4, where that entry shows.
 - The core deck is built a second time from the plan's first ten slides (slides are not copied between files).
 - Writes only the two paths given (they must differ); crops go to a temporary folder."""
 import argparse
@@ -50,7 +59,10 @@ from pptx.util import Inches
 from pptx.util import Pt
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # run with python3 -I
+from common import PRE_MORTEM  # noqa: E402
 from common import RISK_BUDGET  # noqa: E402
+from common import catalyst_rr  # noqa: E402
+from common import pct_move  # noqa: E402
 from common import THEME  # noqa: E402
 from common import load  # noqa: E402
 from fill import fill  # noqa: E402
@@ -231,7 +243,7 @@ class Ctx:
     def __init__(self, plan, values, research, tabs, unverified, tmp, record=None):
         self.plan, self.v, self.research, self.tabs, self.tmp = plan, values, research, tabs, tmp
         self.n, self.unverified, self.crops, self.extra_keys = plan["numbers"], unverified, {}, []
-        self.record, self.extra_notes = record, []
+        self.record, self.extra_notes, self.items = record, [], []
         self.T = plan.get("ticker", "")
 
     def f(self, t):
@@ -517,6 +529,11 @@ def fill_slide(ctx, slide, s, i):
     elif t == "thesis":
         for k, pt in zip((12, 13, 14), s.get("points", [])):
             paras(body[k], [(ctx.f(pt.get("head")), 0), (ctx.f(pt.get("body")), 1)])
+        ways = [w for w in ctx.plan.get("ways_to_win") or [] if isinstance(w, dict)]
+        if 15 in body:
+            text_or_drop(body[15], [(ctx.f(w.get("how")), 0, f"Way to win {j}: ") for j, w in enumerate(ways, 1)])
+        ctx.extra_notes = [f"Way to win {j} evidence: {w.get('evidence')}" for j, w in enumerate(ways, 1)]
+        ctx.items = [f"ways_to_win {j}" for j in range(1, len(ways) + 1)]
     elif t == "risks":
         for k, rk in zip((12, 13), s.get("risks", [])):
             p = rk.get("prob")
@@ -543,6 +560,8 @@ def fill_slide(ctx, slide, s, i):
     elif t == "catalysts":
         paras(body[12], bullets(ctx, s.get("bullets")))
         text_or_drop(body[13], [(ctx.f(w), 0, "Tripwire: ") for w in s.get("tripwires") or []])
+        if 14 in body:
+            catalyst_calendar(ctx, slide, body[14], s.get("calendar") or [])
     elif t == "text_chart":
         paras(body[12], bullets(ctx, s.get("bullets")))
         put_picture(ctx, slide, body[13], s.get("image"), where)
@@ -577,26 +596,73 @@ def fill_slide(ctx, slide, s, i):
                                                      and p.placeholder_format.idx >= 10):
             drop(p)
     slide.notes_slide.notes_text_frame.text = notes(ctx, s)
-    ctx.extra_keys, ctx.extra_notes = [], []
+    ctx.extra_keys, ctx.extra_notes, ctx.items = [], [], []
 
 
 def notes(ctx, s):
     out = [ctx.f(s.get("notes", ""))] + ctx.extra_notes
     blob = json.dumps(s) + "".join("{" + k + "}" for k in ctx.extra_keys)
     for u in ctx.unverified:
-        if (u.get("key") and "{" + u["key"] + "}" in blob) or (u.get("quote") and u["quote"] in s.get("quotes", [])):
+        if ((u.get("key") and "{" + u["key"] + "}" in blob) or (u.get("quote") and u["quote"] in s.get("quotes", []))
+                or (u.get("item") and u["item"] in ctx.items)):
             out.append(f"UNVERIFIED: {u.get('problem', '')}")
     return "\n".join(x for x in out if x)
 
 
+def catalyst_calendar(ctx, slide, ph, cal):
+    """Slide 10's calendar: date, event, up, down (our estimates), R/R = up / |down|; reasons and sources to the notes."""
+    cal = [e for e in cal if isinstance(e, dict)]
+    if not cal:
+        warn("catalysts slide: the plan gives no calendar")
+        return drop(ph)
+    rows = [[str(e.get("date", "")), ctx.f(e.get("event")), pct_move(e["up"]), pct_move(e["down"]),
+             f"{catalyst_rr(e['up'], e['down']):.1f}x"] for e in cal]
+    shp = table(slide, frame(ph), ["Date", "Event", "Up (our estimate)", "Down (our estimate)", "R/R"], rows,
+                [1.2, 6.4, 1.7, 1.8, 1.0], size=10, colours={(i, c): k for i in range(len(rows))
+                                                             for c, k in ((2, "good"), (3, "bad"))})
+    for r in shp.table.rows:
+        r.cells[1].text_frame.paragraphs[0].alignment = PP_ALIGN.LEFT
+    drop(ph)
+    ctx.extra_notes += [f"Calendar (up and down are our estimates): {e.get('date')} {ctx.f(e.get('event'))}: up "
+                        f"{pct_move(e['up'])}, down {pct_move(e['down'])}. Why: {ctx.f(e.get('reason'))} Dated by: "
+                        f"{e.get('source')}." for e in cal]
+    ctx.items = [f"calendar {j}" for j in range(1, len(cal) + 1)]
+
+
+def pre_mortem(ctx, prs, layouts):
+    """The long deck's last slide: the stress test (what kills it, probability as our estimate, the tell-tale sign)."""
+    st = [x for x in ctx.plan.get("stress_test") or [] if isinstance(x, dict)]
+    if not st:
+        return warn("no stress_test in the plan: the long deck has no pre-mortem slide")
+    slide = prs.slides.add_slide(layouts["table"])
+    ph = {p.placeholder_format.idx: p for p in slide.placeholders}
+    slide.shapes.title.text = PRE_MORTEM
+    ph[10].text_frame.text = "If this doesn't work, why? Written before the position; each sign is one we watch."
+    ph[11].text_frame.text = "Source: the pitch plan's stress test (probabilities are our estimates)"
+    rows = [[ctx.f(x.get("what_kills_it")), f"{x['probability']:.0%}", ctx.f(x.get("tell_tale"))] for x in st]
+    shp = table(slide, frame(ph[12]), ["What kills it", "Probability (our estimate)", "Tell-tale sign we watch"], rows,
+                [5.2, 1.8, 5.2], size=11, row_h=0.6)
+    for r in shp.table.rows:
+        for c in r.cells:
+            c.text_frame.paragraphs[0].alignment = PP_ALIGN.LEFT
+            c.text_frame.word_wrap = True
+    drop(ph[12])
+    s = {"stress_test": st}
+    slide.notes_slide.notes_text_frame.text = notes(ctx, {"notes": (
+        "The pre-mortem, written now: if this loses money, these are the likely reasons. When a tell-tale sign shows, "
+        "re-underwrite the thesis; materially off course, sell first and ask questions later."), **s})
+
+
 # ------------------------------------------------------------------ the decks
-def build(ctx, template, slides, out):
+def build(ctx, template, slides, out, long=False):
     prs = Presentation(template)
     layouts = {l.name: l for l in prs.slide_layouts}
     for i, s in enumerate(slides, 1):
         if s["type"] not in layouts:
             raise SystemExit(f"the template has no layout named {s['type']!r} (slide {i})")
         fill_slide(ctx, prs.slides.add_slide(layouts[s["type"]]), s, i)
+    if long:                                     # the core deck (slides 1-10) has no pre-mortem slide
+        pre_mortem(ctx, prs, layouts)
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     prs.save(out)
     return out
@@ -618,7 +684,7 @@ def main(argv=None):
     try:
         with tempfile.TemporaryDirectory() as tmp:
             ctx = Ctx(plan, values, a.research, a.tabs, unv, tmp, record)
-            print("wrote", build(ctx, a.template, plan["slides"], a.out_long))
+            print("wrote", build(ctx, a.template, plan["slides"], a.out_long, long=True))
             print("wrote", build(ctx, a.template, plan["slides"][:10], a.out_core))
     finally:
         values.close()

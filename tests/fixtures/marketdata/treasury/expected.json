@@ -1,0 +1,12 @@
+{
+ "status": 0,
+ "stdout": "ok: 10-year Treasury 4.935999870300293% on 2026-11-27\n",
+ "stderr": "",
+ "files": {
+  "treasury.json": {
+   "sha256": "095155dd9747e91aebe1c9c51dfa8b59a9f96bdaf94786f45f0c7377245f597d",
+   "bytes": 176,
+   "text": "{\n \"asof\": \"2026-11-29\",\n \"date\": \"2026-11-27\",\n \"close\": 4.935999870300293,\n \"yield\": 0.04935999870300293,\n \"source\": \"Yahoo Finance chart (^TNX, 10-year US Treasury yield)\"\n}"
+  }
+ }
+}

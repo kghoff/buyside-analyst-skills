@@ -23,6 +23,7 @@ from types import SimpleNamespace
 
 import openpyxl
 
+import crosscheck as xc
 import subject
 import valmath
 from modmap import ModMap
@@ -60,7 +61,7 @@ def _kind_labels():
 # versions keeps the user's values. Each label is unique on the tab.
 LABEL = {**HOUSE_LABEL, **_kind_labels(), "normalization.margin": "Normal net margin",
          "normalization.multiple": "Normal multiple (P/E)", "normalization.years": "Years to normal",
-         "verdict": "Overall verdict (the agent's call: Buy / Hold / Sell)"}
+         "verdict": "Overall verdict (the agent's call: Buy / Hold / Sell)", **xc.INPUTS}
 assert len(set(LABEL.values())) == len(LABEL)
 
 
@@ -198,7 +199,7 @@ def _tab_cells(path, data_only):
     return out
 
 
-def resolve_inputs(model, plan, written, values=None):
+def resolve_inputs(model, plan, written, values=None, extra=None):
     """({key: value used}, {key: (agent value, user value)} for the user's cells, [warnings]).
 
     Inputs are found on the existing Valuation tab by their column-A label (LABEL[key]), so a layout change between
@@ -211,7 +212,7 @@ def resolve_inputs(model, plan, written, values=None):
     A user's formula is used as ("f", formula, its recalculated value from `values`). A formula with no recalculated
     number, or text typed into a number cell, is kept in the cell as written but the math uses the agent's value
     ("f"/"s", content, agent value), with a warning."""
-    agent = {k: x["value"] for k, x in plan_inputs(plan).items()}
+    agent = {k: x["value"] for k, x in {**plan_inputs(plan), **(extra or {})}.items()}   # extra: code's defaults
     used, changed, warns = dict(agent), {}, []
     f_tab = _tab_cells(model, False)
     if not f_tab:
@@ -273,7 +274,7 @@ def val(v):
 
 def input_note(x, changed=None):
     a = f"anchor {x['anchor']}" + (f" = {x['anchor_value']}" if "anchor_value" in x else "")
-    note = f"Agent: {x['value']} | {a} | {x['reason']}"
+    note = f"{x.get('by', 'Agent')}: {x['value']} | {a} | {x['reason']}"
     return f"You typed {changed[1]}. {note}" if changed else note
 
 
@@ -875,7 +876,237 @@ def sec7_tree(b, r):
     return r + 2
 
 
-SECTIONS = (sec0_today, sec1_multiples, sec2_growth, sec3_earnings_power, sec4_rr, sec5_irr, sec6_dcf, sec7_tree)
+def sec8_crosschecks(b, r):
+    """R-210 / R-211 / R-147: the book's simple lenses beside the valuation, on the last actual year's MOD numbers
+    (green links) with the yellow inputs the user owns; crosscheck.results is the value each formula must give."""
+    w = b.w
+    d = b.ctx.get("crosscheck") or {"ok": False, "why": "context.json has no cross-check data (rerun context.py)"}
+    header(b, r, "8. Cross-checks (the book's simple lenses)")
+    w.text(f"H{r}", "Independent lenses on the same forecast (R-210): Payback Time, the Ten Cap, owner earnings vs EPS, "
+                    "the Equity Bond, the bond comparison and normalized FCF. Where they disagree, the disagreement "
+                    "says what the price depends on. Cheap on every lens means recheck the inputs.", wrap=True)
+    r += 1
+    if not d.get("ok"):
+        w.text(f"A{r}", f"Cross-checks not run: {d.get('why')}")
+        return r + 2
+    price, shares_now = b.dcf["price"]["last"]["value"], b.dcf["ctx"]["shares"]
+    res = xc.results(d, {k: val(b.used[k]) for k in xc.INPUTS}, price, b.ctx["metrics"]["eps"]["ntm"]["value"],
+                     val(b.used["hurdle"]), shares_now)
+    P, y, refs, v, eb = b.ref["price"], d["year"], d["refs"], d["vals"], res["bond"]
+    E = eps_name(b)
+    fw = "FCF" if any("'FCF after SBC'" in x for x in b.ctx["metrics"].get("warnings") or []) else "FCF after SBC"
+
+    def row(label, write, key=None):
+        nonlocal r
+        w.text(f"A{r}", label)
+        write(f"B{r}")
+        if key:
+            b.ref[key] = f"$B${r}"
+        r += 1
+        return f"B{r - 1}"
+
+    def put(key, fmt):
+        nonlocal r
+        b.ref[key] = put_input(b, r, key, fmt)
+        r += 1
+        return b.ref[key]
+
+    def bold(t):
+        nonlocal r
+        w.text(f"A{r}", t, b=True)
+        r += 1
+
+    bold("Payback Time (R-210)")
+    w.text(f"A{r}", f"FCF ratio by year ({fw} ÷ net income)", b=True)
+    for j, h in enumerate((f"{fw} ($M)", "Net income ($M)", "Ratio", "Weight")):
+        w.text(f"{'BCDE'[j]}{r}", h, b=True)
+    r += 1
+    first = r
+    fh = d.get("fcf_hist") or []
+    for k, h in enumerate(fh):
+        hr = h["refs"]
+        w.text(f"A{r}", h["year"])
+        w.link(f"B{r}", hr["fcf"], MILL, h["fcf"])
+        w.link(f"C{r}", hr["ni"], MILL, h["ni"])
+        w.formula(f"D{r}", f'IF(C{r}>0,B{r}/C{r},"n/a")', PCT, h["fcf"] / h["ni"] if h["ni"] > 0 else "n/a")
+        w.formula(f"E{r}", f"IF(ISNUMBER(D{r}),COUNT(D${first}:D{r}),0)", INT,
+                  sum(x["ni"] > 0 for x in fh[:k + 1]) if h["ni"] > 0 else 0)
+        r += 1
+    D, Wt = f"D{first}:D{max(first, r - 1)}", f"E{first}:E{max(first, r - 1)}"
+    fr = row("FCF ratio (weighted, recent years heaviest)", lambda c: w.formula(
+        c, f"IFERROR(SUMPRODUCT({D},{Wt})/SUM({Wt}),NA())", PCT, res["fcf_ratio"]), "xc.fcf_ratio")
+    w.notes[fr] = (f"The book: the FCF ratio ({fw} to net income) is a ten-year weighted average that leans on recent "
+                   "years. The years with net income above zero among the last ten actual ones, weighted 1, 2, ... "
+                   "oldest to newest: the weights are a house extension, not in the book (it names no scheme).")
+    if fw == "FCF":
+        w.notes[fr] += " Plain FCF: MOD has no 'FCF after SBC' row, so stock compensation is added back (rerun /model-ratios)."
+    row("Years in the FCF ratio (net income above zero)", lambda c: w.formula(
+        c, f"COUNT({D})", INT, res["fcf_ratio_years"]))
+    eg = row(f"GAAP diluted EPS, {y}", lambda c: w.link(c, refs["eps_gaap"], MONEY, v["eps_gaap"]), "xc.eps_gaap")
+    w.notes[eg] = "GAAP diluted EPS: the EPS that matches net income, the ratio's denominator."
+    sc = row(f"Diluted shares, {y} (M)", lambda c: w.link(c, refs["shares"], MILL, v["shares"]))
+    fp = row(f"{fw} per share, {y} (FCF ratio × GAAP EPS)", lambda c: w.formula(
+        c, f"IFERROR({fr}*{eg},NA())", MONEY, res["fcfps"]), "xc.fcfps")
+    g = put("xc.fcf_growth", PCT)
+    lim = row("Payback limit (years)", lambda c: w.typed_(c, xc.PAYBACK_YEARS, INT, "R-210: the book's standard is "
+                                                         "eight years or fewer; most investors accept 12 to 16"))
+    row(f"Payback Time price (the next {xc.PAYBACK_YEARS} years of FCF per share)", lambda c: w.formula(
+        c, f"IF({g}=0,{fp}*{lim},{fp}*(1+{g})*((1+{g})^{lim}-1)/{g})", MONEY, res["pb_price"]), "xc.pb_price")
+    k = f"1+{P}*{g}/({fp}*(1+{g}))"
+    whole = (f"IF({g}=0,MAX(1,ROUNDUP({P}/{fp},0)),IF({k}<=0,NA(),MAX(1,ROUNDUP(LN({k})/LN(1+{g}),0))))")
+    yi = row(f"Year the running sum reaches today's price (never past {xc.PAYBACK_CAP})", lambda c: w.formula(
+        c, f"IF(NOT(ISNUMBER({fp})),NA(),IF({fp}<=0,NA(),IF({g}<=-1,NA(),IF({whole}>{xc.PAYBACK_CAP},NA(),{whole}))))",
+        INT, res["pb_year"]))
+    before = f"IF({g}=0,{fp}*({yi}-1),{fp}*(1+{g})*((1+{g})^({yi}-1)-1)/{g})"
+    yrs = row("Years to pay back today's price", lambda c: w.formula(
+        c, f"IF(ISNUMBER({yi}),({yi}-1)+({P}-{before})/({fp}*(1+{g})^{yi}),NA())", "0.0", res["pb_years"]),
+        "xc.pb_years")
+    w.notes[yrs] = ("FCF per share added up year by year (growing from year 1); in the year the sum reaches today's "
+                    "price, the part of that year's cash still needed, linearly. No payback within "
+                    f"{xc.PAYBACK_CAP} years = never.")
+    row("Payback Time check", lambda c: w.formula(
+        c, f'IF(NOT(ISNUMBER({fp})),"n/a: no FCF per share",IF(ISNUMBER({yrs}),IF({yrs}<={lim},"within "&{lim}&'
+           f'" years: cheap","over "&{lim}&" years (R-210)"),"never pays back"))', "General", res["pb_check"]))
+    r += 1
+
+    bold("Ten Cap and owner earnings")
+    oc = row(f"Operating cash flow, {y} ($M)", lambda c: w.link(c, refs["ocf"], MILL, v["ocf"]))
+    cx = row(f"Capex, {y} ($M)", lambda c: w.link(c, refs["capex"], MILL, v["capex"]))
+    ms = put("xc.maint_share", PCT)
+    mc = row("Maintenance capex ($M)", lambda c: w.formula(c, f"-{ms}*{cx}", MILL, res["maint_capex"]))
+    tx = row(f"Tax provision, {y} ($M)", lambda c: w.link(c, refs["tax"], MILL, v["tax"]))
+    w.notes[tx] = "As MOD stores it: an expense is negative, so taking it off owner earnings adds the provision back."
+    if "sbc" in refs:
+        sb = row(f"Stock compensation, {y} ($M)", lambda c: w.link(c, refs["sbc"], MILL, res["sbc"]))
+        oe = row("Owner earnings, after stock compensation (R-110) ($M)", lambda c: w.formula(
+            c, f"{oc}-{sb}-{mc}-{tx}", MILL, res["oe"]))
+        w.notes[f"A{r - 1}"] = ("Operating cash flow - stock compensation - maintenance capex + the tax provision. The "
+                                "book's version leaves SBC added back (operating cash flow adds it); the house takes it "
+                                "off because SBC is a cost (R-110; decided 2026-11-29).")
+    else:
+        oe = row("Owner earnings, the book's version ($M)", lambda c: w.formula(c, f"{oc}-{mc}-{tx}", MILL, res["oe"]))
+        w.text(f"C{r - 1}", "MOD has no SBC row: stock compensation is not taken off (R-110); rerun /model-historicals")
+        w.notes[f"A{r - 1}"] = ("The book: operating cash flow - maintenance capex + the tax provision, with stock "
+                                "compensation still added back: MOD has no SBC row in operating cash flow to take off.")
+    oeps = row("Owner earnings per share", lambda c: w.formula(c, f"{oe}/{sc}", MONEY, res["oeps"]), "xc.oeps")
+    tm = row("Ten Cap multiple", lambda c: w.typed_(c, xc.TEN_CAP, X, "The book: a Ten Cap is a 10% owner-earnings "
+                                                                     "yield, so pay ten times owner earnings (R-210)"))
+    tc = row("Ten Cap price", lambda c: w.formula(c, f"{tm}*{oeps}", MONEY, res["tencap"]), "xc.tencap")
+    row("Today's price vs the Ten Cap price", lambda c: w.formula(c, f"IF({tc}>0,{P}/{tc}-1,NA())", PCT,
+                                                                  res["tencap_gap"]))
+    r += 1
+
+    w.text(f"A{r}", f"Owner earnings vs {E}, by year (R-211)", b=True)
+    for j, h in enumerate(("Owner earnings / share" + (" (after SBC)" if "sbc" in refs else ""), E, "Ratio")):
+        w.text(f"{'BCD'[j]}{r}", h, b=True)
+    r += 1
+    first = r
+    for h, x in zip(d["history"], res["history"]):
+        hr = h["refs"]
+        w.text(f"A{r}", h["year"])
+        less = f"-{hr['sbc']}" if "sbc" in hr else ""
+        w.formula(f"B{r}", f"({hr['ocf']}{less}+{ms}*{hr['capex']}-{hr['tax']})/{hr['shares']}", MONEY, x["oeps"])
+        w.link(f"C{r}", hr["eps"], MONEY, h["eps"])
+        w.formula(f"D{r}", f'IF(C{r}>0,B{r}/C{r},"n/a")', PCT, x["ratio"])
+        r += 1
+    fl = row("Owner earnings floor (share of EPS)", lambda c: w.typed_(
+        c, xc.OE_FLOOR, "0%", "R-211: owner earnings should run at 75% or more of EPS consistently over ten years"))
+    if d["history"]:
+        D = f"D{first}:D{r - 2}"
+        w.text(f"A{r}", "Years under the floor (B) of years with a ratio (C)")
+        w.formula(f"B{r}", f'COUNTIF({D},"<"&{fl})', INT, res["oe_under"])
+        w.formula(f"C{r}", f"COUNT({D})", INT, res["oe_count"])
+        u = r
+        r += 1
+        row("Owner earnings vs EPS check", lambda c: w.formula(
+            c, f'IF(C{u}=0,"n/a",IF(B{u}=0,TEXT({fl},"0%")&" or more every year","under "&TEXT({fl},"0%")&" in "'
+               f'&B{u}&" of "&C{u}&" years (R-211)"))', "General", res["oe_check"]))
+    else:
+        row("Owner earnings vs EPS check", lambda c: w.text(c, "n/a: no year in MOD has every number"))
+    r += 1
+
+    bold("Equity Bond")
+    eq = row(f"Book value, {y} ($M)", lambda c: w.link(c, refs["equity"], MILL, v["equity"]))
+    bv = row("Book value per share", lambda c: w.formula(c, f"{eq}/{sc}", MONEY, res["bvps"]))
+    roe = put("xc.roe", PCT)
+    ret = put("xc.retained", PCT)
+    ru = row("Retained share used (clamped to 0-100%)", lambda c: w.formula(
+        c, f"IF(ISNUMBER({ret}),MIN(1,MAX(0,{ret})),NA())", PCT, eb["retained"]))
+    w.notes[ru] = ("A company cannot retain less than nothing or more than all it earns: a retained share outside "
+                   "0-100% counts as its nearest end (the reference implementation clamps the same way).")
+    gr = row("Equity growth a year (retained share × ROE)", lambda c: w.formula(
+        c, f"IFERROR({ru}*{roe},NA())", PCT, eb["growth"]))
+    n = row("Equity Bond years", lambda c: w.typed_(c, xc.BOND_YEARS, INT, "The book: the horizon is five years "
+                                                                           "where the method allows it"))
+    fb = row("Future book value per share", lambda c: w.formula(c, f"IFERROR({bv}*(1+{gr})^{n},NA())", MONEY,
+                                                                eb["future_bvps"]))
+    fe = row("Future EPS (future book value × ROE)", lambda c: w.formula(c, f"IFERROR({fb}*{roe},NA())", MONEY,
+                                                                         eb["future_eps"]))
+    pe = put("xc.hist_pe", X)
+    fpx = row("Future price (future EPS × historical P/E)", lambda c: w.formula(
+        c, f"IFERROR({fe}*{pe},NA())", MONEY, eb["future_price"]))
+    st = row("Sticker price (future price discounted at the IRR hurdle)", lambda c: w.formula(
+        c, f"IFERROR({fpx}/(1+{b.ref['hurdle']})^{n},NA())", MONEY, eb["sticker"]), "xc.sticker")
+    row("Equity Bond: return a year from today's price", lambda c: w.formula(
+        c, f"IF({fpx}>0,({fpx}/{P})^(1/{n})-1,NA())", PCT, eb["ret"]))
+    r += 1
+
+    bold("Bond comparison")
+    ey = row(f"Earnings yield (NTM {E} ÷ price)", lambda c: w.formula(c, f"{b.ref['ntm_eps_growth']}/{P}", "0.00%",
+                                                                       res["ey"]))
+    t = d.get("treasury") or {"error": "fetch_treasury.mjs was not run"}
+
+    def tsy(c):
+        if res["treasury"] is not None:
+            w.typed_(c, res["treasury"], "0.00%", f"{t.get('source', 'Yahoo ^TNX')}: the close on {t.get('date')}, "
+                                                  f"fetched {t.get('asof')}")
+        else:
+            w.typed_(c, f"not fetched: {t.get('error')}", "General", f"No 10-year Treasury yield ({t.get('asof')}); "
+                                                                     "rerun fetch_treasury.mjs, then the build", kind="s")
+    T = row("10-year US Treasury yield", tsy)
+    sp = row("Earnings yield less the Treasury", lambda c: w.formula(c, f"IF(ISNUMBER({T}),{ey}-{T},NA())", "0.00%",
+                                                                     res["spread"]))
+    r += 1
+
+    bold("Normalized FCF (R-147)")
+    nr = put("xc.normal_rev", MILL)
+    cm = put("xc.cash_margin", PCT)
+    cp = put("xc.capex_pct", PCT)
+    mp = row("Maintenance capex, % of revenue (maintenance share × capex %)", lambda c: w.formula(
+        c, f"IFERROR({ms}*{cp},NA())", PCT, res["maint_pct"]))
+    nf = row("Normalized FCF ($M)", lambda c: w.formula(c, f"IFERROR({nr}*({cm}-{mp}),NA())", MILL, res["nfcf"]))
+    nps = row("Normalized FCF per share", lambda c: w.formula(c, f"IFERROR({nf}/{b.ref['sh']},NA())", MONEY,
+                                                              res["nfcf_ps"]))
+    ny = row("Normalized FCF yield", lambda c: w.formula(c, f"IFERROR({nps}/{P},NA())", PCT, res["nfcf_yield"]))
+    cy = row("Absolute-cheapness FCF yield", lambda c: w.typed_(
+        c, xc.CHEAP_YIELD, "0%", "Checklists › Thresholds: absolute cheapness is an FCF yield above 10%"))
+    r += 1
+
+    w.text(f"A{r}", "Cross-check summary", b=True)
+    w.text(f"B{r}", "Says", b=True)
+    r += 1
+    first = r
+    tests = {"payback": f'IF(NOT(ISNUMBER({fp})),"n/a",IF(ISNUMBER({yrs}),IF({yrs}<={lim},"cheap","not cheap"),'
+                        '"not cheap"))',
+             "tencap": f'IF(ISNUMBER({tc}),IF({P}<={tc},"cheap","not cheap"),"n/a")',
+             "bond": f'IF(ISNUMBER({st}),IF({P}<={st},"cheap","not cheap"),"n/a")',
+             "treasury": f'IF(ISNUMBER({sp}),IF({sp}>0,"cheap","not cheap"),"n/a")',
+             "nfcf": f'IF(ISNUMBER({ny}),IF({ny}>={cy},"cheap","not cheap"),"n/a")'}
+    for key, lab in xc.LENSES:
+        row(lab, lambda c, key=key: w.formula(c, tests[key], "General", res["says"][key]), f"xc.lens.{key}")
+    S = f"B{first}:B{r - 1}"
+    w.text(f"A{r}", "Lenses that say cheap (B) of lenses with an answer (C)")
+    w.formula(f"B{r}", f'COUNTIF({S},"cheap")', INT, res["cheap"])
+    w.formula(f"C{r}", f'COUNTIF({S},"cheap")+COUNTIF({S},"not cheap")', INT, res["answered"])
+    cnt = r
+    r += 1
+    row("Cross-check flag", lambda c: w.formula(
+        c, f'IF(AND(C{cnt}>0,B{cnt}=C{cnt}),"{xc.EVERY}","{xc.NOT_EVERY}")', "General", res["flag"]), "xc.flag")
+    return r + 1
+
+
+SECTIONS = (sec0_today, sec1_multiples, sec2_growth, sec3_earnings_power, sec4_rr, sec5_irr, sec6_dcf, sec7_tree,
+            sec8_crosschecks)
 
 
 # ---------------------------------------------------------------- the workbook
@@ -945,14 +1176,16 @@ def build(model, work, ticker, out):
     wp = os.path.join(work, "inputs_written.json")
     written = json.load(open(wp)) if os.path.exists(wp) else None
     values = _values_path(model, work, ctx)
-    used, changed, warnings = resolve_inputs(model, plan, written, values)
+    xpins = xc.default_inputs(ctx.get("crosscheck") or {}, pins=True)     # section 8's defaults, the user's to change
+    used, changed, warnings = resolve_inputs(model, plan, written, values, extra=xpins)
+    warnings += (ctx.get("crosscheck") or {}).get("warnings") or []    # e.g. no SBC row: the book's owner earnings
 
     pkg = Package(model)
     st = Styles(pkg.text("xl/styles.xml"))
     w = W(st)
     mm = ModMap(model)
     by_col = {c: p for p, c in mm.labels.items()}
-    b = SimpleNamespace(w=w, ctx=ctx, dcf=dcf, plan=plan, pin=plan_inputs(plan), used=used, changed=changed,
+    b = SimpleNamespace(w=w, ctx=ctx, dcf=dcf, plan=plan, pin={**plan_inputs(plan), **xpins}, used=used, changed=changed,
                         ticker=ticker, ref={}, mm=mm, values=values, result=result, round=rnd, work=work, later=[],
                         year_of=lambda ref: by_col.get(re.search(r"\$?([A-Z]+)\$?\d+$", ref).group(1), "?"))
     r = sec_title(b, 1)

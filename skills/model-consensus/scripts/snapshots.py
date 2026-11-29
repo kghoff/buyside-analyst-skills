@@ -5,12 +5,15 @@ import calendar
 import glob
 import json
 import os
-from datetime import date
+from datetime import date, timedelta
 
 import periods
 
 CODES = {"q": "0q", "fy": "0y", "fy1": "+1y"}
 MONTHS = {m: i for i, m in enumerate(calendar.month_abbr) if m}
+TREND = ("current", "7daysAgo", "30daysAgo", "60daysAgo", "90daysAgo")           # Yahoo epsTrend
+REVS = ("upLast7days", "upLast30days", "downLast7Days", "downLast30days")         # Yahoo epsRevisions (its spelling)
+LOOKBACK = {"7daysAgo": 7, "30daysAgo": 30, "60daysAgo": 60, "90daysAgo": 90}
 
 
 def load_all(work):
@@ -123,3 +126,60 @@ def changes(prev, cur, fye):
     if a and b and abs(a - b) > 1e-9:
         out.append(f"mean price target: {a:.2f} → {b:.2f} since {prev['asof']}")
     return out
+
+
+def revisions(snap, fye):
+    """The revisions band (R-152: direction, not level), one row per period of this snapshot (0q, +1q, 0y, +1y; Yahoo's
+    +1q can share 0q's label: the first is kept): EPS consensus now and 7 / 30 / 60 / 90 days ago (epsTrend) and the
+    analysts revising up / down over 7 and 30 days (epsRevisions), as printed. Yahoo's counts are not always nested
+    (up 14 in 7 days, 12 in 30): never derive one from another. Yahoo has no revenue trend."""
+    out = []
+    for t in snap["yahoo"]["trend"]:
+        if not t.get("endDate") or not fye or t["period"] not in ("0q", "+1q", "0y", "+1y"):
+            continue
+        lab = _label(t, fye)
+        if lab in {r["period"] for r in out}:
+            continue
+        tr, rv = t.get("epsTrend") or {}, t.get("epsRevisions") or {}
+        out.append({"period": lab, "code": t["period"], **{k: num(tr.get(k)) for k in TREND},
+                    **{k: num(rv.get(k)) for k in REVS}})
+    return out
+
+
+def _has_trend(snap):
+    return any(num((t.get("epsTrend") or {}).get("current")) is not None for t in snap["yahoo"].get("trend") or [])
+
+
+def revision_history(snaps, fye):
+    """The revision-history chart: EPS consensus for this year and next (the latest snapshot's 0y and +1y labels) by
+    date. Points: every snapshot's epsTrend.current, plus the latest snapshot's 7 / 30 / 60 / 90-days-ago lookbacks
+    dated snapshot date - n days. One point per date; an actual snapshot beats a lookback on the same date. A
+    snapshot is matched by fiscal LABEL, not Yahoo's period code, so a line stays one fiscal year across the year
+    roll. Snapshots without epsTrend (or with unreadable periods) are skipped and counted.
+    {"labels": (fy0, fy1), "points": [{"date", "fy0", "fy1", "kind"}] oldest first, "skipped": n}"""
+    latest = snaps[-1]
+    by_code = {r["code"]: r for r in revisions(latest, fye)} if fye else {}
+    labels = (by_code.get("0y", {}).get("period"), by_code.get("+1y", {}).get("period"))
+    pts, skipped = {}, 0
+    if not any(labels):
+        return {"labels": labels, "points": [], "skipped": sum(not _has_trend(s) for s in snaps)}
+    asof = date.fromisoformat(latest["asof"])
+    for key, n in LOOKBACK.items():
+        v0, v1 = (by_code.get(c, {}).get(key) for c in ("0y", "+1y"))
+        if v0 is not None or v1 is not None:
+            pts[(asof - timedelta(days=n)).isoformat()] = {"fy0": v0, "fy1": v1, "kind": f"{n} days before {latest['asof']}"}
+    for s in snaps:
+        if not _has_trend(s):
+            skipped += 1
+            continue
+        try:
+            f = periods.fye_month(s) or fye
+            cur = {_label(t, f): num((t.get("epsTrend") or {}).get("current"))
+                   for t in s["yahoo"]["trend"] if t.get("endDate") and t.get("period") in ("0y", "+1y")}
+        except ValueError:
+            skipped += 1
+            continue
+        v0, v1 = cur.get(labels[0]), cur.get(labels[1])
+        if v0 is not None or v1 is not None:
+            pts[s["asof"]] = {"fy0": v0, "fy1": v1, "kind": "snapshot"}
+    return {"labels": labels, "points": [{"date": d, **pts[d]} for d in sorted(pts)], "skipped": skipped}

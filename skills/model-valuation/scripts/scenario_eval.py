@@ -83,9 +83,12 @@ def _layout_problems(model, ctx, orphans):
     want_px = build.VPS_PX_LABEL
     why = [] if norm(at(R["vps_px"], 1)) == want_px else [
         f"row {R['vps_px']} should be '{want_px}' (a tab built before the value was rolled back to the price date)"]
-    why += [f"it has a '{o['row_label']}' row that the current forecast plan does not" for o in orphans]
+    why += [f"it still has the old '{o['row_label']}' row, replaced by sales-to-capital"
+            for o in orphans if o.get("replaced_by")]
+    why += [f"it has a '{o['row_label']}' row that the current forecast plan does not"
+            for o in orphans if not o.get("replaced_by")]
     for name in build.input_cells(ctx):
-        row = (build.driver_row(ctx, R, name) if name in factors else R["mult"] if name == "tv_mult" else R[name])
+        row = build.driver_row(ctx, R, name) if name in factors else R[build.SINGLE.get(name, name)]
         want = " ".join(build.input_label(name, ctx).split())
         if norm(at(row, 1)) != want:
             why.append(f"row {row} should be '{want}' but holds {norm(at(row, 1))!r}")
@@ -157,7 +160,7 @@ def cmd_typecheck(a):
         inputs = scenarios.expand(final[name].get("inputs"), dcf["inputs"], dcf["input_years"], dcf["names"])
         cells = {f"C{R['wacc']}": ("n", inputs["wacc"], 0), f"C{R['mult']}": ("n", inputs["tv_mult"], 0)}
         for inp, years in build.input_cells(ctx).items():
-            if inp in scenarios.SINGLE:
+            if years == [None]:          # single cells: WACC and the multiple (typed above), the market check's cells
                 continue
             row = R[inp] if inp in R else build.driver_row(ctx, R, inp)
             for y in years:

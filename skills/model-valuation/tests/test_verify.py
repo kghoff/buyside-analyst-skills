@@ -22,8 +22,8 @@ def built(model, work, tmp_path):  # noqa: F811
 def test_good_build_passes(built):
     r = verify.run(*built)
     assert r["ok"], r
-    assert set(r) == {"checked", "failed", "errors", "changed_parts", "colours", "pairing", "dcf", "anchors", "png",
-                      "recalculated", "ok"}
+    assert set(r) == {"checked", "failed", "errors", "changed_parts", "colours", "pairing", "dcf", "anchors",
+                      "crosscheck", "png", "recalculated", "ok"}
     assert r["png"].endswith("valuation.png") and os.path.exists(r["png"])
 
 

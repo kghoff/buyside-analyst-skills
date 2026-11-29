@@ -38,21 +38,22 @@ def _ser(i, s, cat):
     else:
         dash = '<a:prstDash val="dash"/>' if s.get("dash") else ""
         sp = f'<c:spPr><a:ln w="{19050 if s.get("dash") else 22225}" cap="rnd">{fill}{dash}<a:round/></a:ln></c:spPr>'
-        mk = '<c:marker><c:symbol val="none"/></c:marker>'
+        mk = (f'<c:marker><c:symbol val="circle"/><c:size val="5"/><c:spPr>{fill}<a:ln><a:noFill/></a:ln></c:spPr>'
+              '</c:marker>') if s.get("points") else '<c:marker><c:symbol val="none"/></c:marker>'
     return (f'<c:ser><c:idx val="{i}"/><c:order val="{i}"/><c:tx><c:v>{esc(s["name"])}</c:v></c:tx>{sp}{mk}'
             f'<c:cat><c:numRef><c:f>{esc(cat[0])}</c:f>{_cache(cat[1], "yyyy-mm-dd")}</c:numRef></c:cat>'
             f'<c:val><c:numRef><c:f>{esc(s["ref"])}</c:f>{_cache(s["vals"], "#,##0.00")}</c:numRef></c:val>'
             '<c:smooth val="0"/></c:ser>')
 
 
-def rating_chart(title, cat, series, yfmt="$#,##0"):
+def rating_chart(title, cat, series, yfmt="$#,##0", major_months=6):
     sers = "".join(_ser(i, s, cat) for i, s in enumerate(series))
     axes = ('<c:dateAx><c:axId val="501"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/>'
             '<c:axPos val="b"/><c:numFmt formatCode="mmm yy" sourceLinked="0"/><c:majorTickMark val="out"/>'
             '<c:minorTickMark val="none"/><c:tickLblPos val="low"/><c:spPr><a:ln w="9525"><a:solidFill>'
             f'<a:srgbClr val="BFBFBF"/></a:solidFill></a:ln></c:spPr>{_txt(900)}<c:crossAx val="502"/>'
             '<c:crosses val="autoZero"/><c:auto val="0"/><c:lblOffset val="100"/><c:baseTimeUnit val="days"/>'
-            '<c:majorUnit val="6"/><c:majorTimeUnit val="months"/></c:dateAx>'
+            f'<c:majorUnit val="{major_months}"/><c:majorTimeUnit val="months"/></c:dateAx>'
             '<c:valAx><c:axId val="502"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/>'
             '<c:axPos val="l"/><c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="E0E0E0"/>'
             f'</a:solidFill></a:ln></c:spPr></c:majorGridlines><c:numFmt formatCode="{esc(yfmt)}" sourceLinked="0"/>'
@@ -69,3 +70,9 @@ def rating_chart(title, cat, series, yfmt="$#,##0"):
             '<a:ln w="9525"><a:solidFill><a:srgbClr val="D9D9D9"/></a:solidFill></a:ln></c:spPr>'
             '<c:printSettings><c:headerFooter/><c:pageMargins b="0.75" l="0.7" r="0.7" t="0.75" header="0.3" '
             'footer="0.3"/><c:pageSetup/></c:printSettings></c:chartSpace>')
+
+
+def revision_chart(title, cat, series):
+    """EPS consensus by date for this year and next: a few dated points (one per run plus the latest run's four
+    lookbacks), so each line carries point markers and the axis is labelled monthly."""
+    return rating_chart(title, cat, [{**x, "points": True} for x in series], yfmt="$0.00", major_months=1)

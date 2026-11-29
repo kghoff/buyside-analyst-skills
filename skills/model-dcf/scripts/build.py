@@ -15,7 +15,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import charts  # noqa: E402
 from context import find_rows  # noqa: E402
-from dcfmath import TV_MULT_DEFAULT, WACC_DEFAULT, label, prepare, run, to_scn  # noqa: E402
+from dcfmath import SHARE_CAP_DEFAULT, TV_MULT_DEFAULT, WACC_DEFAULT, label, prepare, run, stc_default, to_scn  # noqa: E402
 from modmap import ModMap  # noqa: E402
 from xlsx import CT, Package, Sheet, Styles, colname, comments_parts, esc  # noqa: E402
 from openpyxl.utils import column_index_from_string as openpyxl_col  # noqa: E402
@@ -37,13 +37,20 @@ HOUSE_NOTE = {
     "tv_mult": f"{TV_MULT_DEFAULT:.1f}x is the house default (R-907); the user's input: type over it. About what a "
                "business with no growth left is worth. model-valuation's bear / base / bull cases never move it."}
 INPUT_LABELS = {"dgm": "   Gross margin change, bps yoy", "opex_inc": "   Incremental opex per $ of new revenue",
-                "tax": "Tax rate", "da_pct": "   D&A % of revenue", "capex_pct": "   Capex % of revenue",
-                "wc_inc": "   Working capital per $ of new revenue"}
+                "tax": "Tax rate", "da_pct": "   D&A % of revenue",
+                "stc": "   Sales-to-capital (new revenue per $ net capex)",
+                "wc_inc": "   Working capital per $ of new revenue",
+                "mkt_size": "Market size, year 0 ($M; blank = no check)", "mkt_growth": "Market growth, % a year",
+                "share_cap": "Market share ceiling (flag above)"}
+SINGLE = {"wacc": "wacc", "tv_mult": "mult", "mkt_size": "mkt_size", "mkt_growth": "mkt_growth",
+          "share_cap": "share_cap"}          # single-cell inputs (column C) -> their layout row
+LEGACY_CAPEX = "Capex % of revenue"         # the input row sales-to-capital replaced (G4.5, 2026-11-29)
 LEGACY_WRITTEN = {"Installed Base growth, % yoy": "gc", "Average customer growth, % yoy": "gc",
                   "Revenue per customer growth, % yoy": "gp"}   # the previous version's fixed driver rows (one-time migration)
 REST = ["rev", "rev_yoy", None, "gm", "dgm", None, "gross", "opex", "opex_pct", "opex_inc", None, "oi", "oi_margin",
-        "inc_margin", "tax", None, "nopat", "da", "da_pct", "capex", "capex_pct", "wc", "wc_inc", None, "ufcf",
-        "ufcf_margin", None, "pv", "cum_pv"]            # None = a blank spacer row (the user's layout)
+        "inc_margin", "tax", None, "nopat", "da", "da_pct", "capex", "stc", "wc", "wc_inc", None, "ufcf",
+        "ufcf_margin", None, "pv", "cum_pv", None, "ic", "roic", None, "rev_add", "dbl", None, "mkt_size",
+        "mkt_growth", "share_cap", "share"]            # None = a blank spacer row (the user's layout)
 MODL = ["mrev"]
 PRICES = [("last", "Last close"), ("high3y", "3-year high"), ("low3y", "3-year low")]
 
@@ -109,8 +116,8 @@ def input_cells(ctx):
     k = ctx["k"]
     yrs = [label(ctx, t) for t in range(k + 1, 31)]
     out = {f["name"]: list(yrs) for f in ctx["factors"]}
-    out.update({n: list(yrs) for n in ("dgm", "opex_inc", "tax", "da_pct", "capex_pct", "wc_inc")})
-    out.update(wacc=[None], tv_mult=[None])
+    out.update({n: list(yrs) for n in ("dgm", "opex_inc", "tax", "da_pct", "stc", "wc_inc")})
+    out.update({n: [None] for n in SINGLE})
     return out
 
 
@@ -200,6 +207,14 @@ def read_inputs(model, ctx, written=None):
             rec = (w or {}).get(LEGACY_WRITTEN.get(text, text[:-len(" growth, % yoy")]), {})
             mine = [y for y, c in col.items() if y in inputs_yrs and _num(at(r, c)) and not _same(float(at(r, c)), rec.get(y))]
             orphans.append({"row_label": text, "typed_years": mine if w is not None else "unknown (no build record)"})
+    if LEGACY_CAPEX in by_label:                 # G4.5: sales-to-capital replaced capex % of revenue; say what goes
+        r = by_label[LEGACY_CAPEX]
+        inputs_yrs = [label(ctx, t) for t in range(ctx["k"] + 1, 31)]
+        rec = (w or {}).get("capex_pct", {})
+        vals = {y: float(at(r, col[y])) for y in inputs_yrs if y in col and _num(at(r, col[y]))}
+        mine = [y for y, v in vals.items() if not _same(v, rec.get(y))]
+        orphans.append({"row_label": LEGACY_CAPEX, "replaced_by": "stc", "values": vals,
+                        "typed_years": mine if w is not None else "unknown (no build record)"})
     kept, formulas, need = {}, {}, []
     for (name, y), (r, c) in cells.items():
         v = at(r, c)
@@ -321,7 +336,7 @@ def build(model, ctx, solved, out, written_path=None):
     pc = prepare(ctx, inputs)                # the tab's numbers (dcfmath.run = the tab's math, as check.py proves)
     o = run(to_scn(inputs, pc), pc)
     shown = [v for key in ("rev", "gp", "opex", "oi", "nopat", "da", "capex", "wc", "ufcf", "pv") for v in o[key]]
-    shown += [v for lv in o["levels"] for v in lv] + [o["tv"]]
+    shown += [v for lv in o["levels"] for v in lv] + [o["tv"]] + o.get("ic", [])
     w = year_col_width(shown)
     T.sh.widths.update({col: w for col in range(3, TVC + 1)})
 
@@ -380,6 +395,8 @@ def build(model, ctx, solved, out, written_path=None):
     for key, text, f, color, fmt in rows_v:
         T.label(R[key], text, key in ("vps", "vps_px", "ev", "equity"))
         P(f"C{R[key]}", "f", f, color, fmt, b=key in ("vps", "vps_px", "equity"))
+    if ctx.get("ev_warnings"):                 # G4.3: EV stays simple; say when this company needs the full bridge
+        T.note(f"C{R['net_debt']}", "\n".join(w["text"] for w in ctx["ev_warnings"]))
     T.label(R["val_date"], f"Valuation date (end of fiscal {y0[:4]}, year 0)")
     import datetime as dt
     P(f"C{R['val_date']}", "n", (dt.date.fromisoformat(vdate) - dt.date(1899, 12, 30)).days, BLUE, "yyyy-mm-dd")
@@ -474,9 +491,13 @@ def build(model, ctx, solved, out, written_path=None):
               "opex": "Opex (all operating expenses)", "opex_pct": "   % of revenue", "oi": "Operating income",
               "oi_margin": "   % margin", "inc_margin": "   incremental margin", "nopat": "NOPAT", "da": "(+) D&A",
               "capex": "(-) Capex", "wc": "(+/-) Working capital change", "ufcf": "UNLEVERED FCF",
-              "ufcf_margin": "   % margin", "pv": "PV of FCF", "cum_pv": "Cumulative PV % of EV", **INPUT_LABELS}
-    fmts = {"gm": PCT, "tax": PCT, "cum_pv": PCT, "dgm": BPS, "opex_inc": PCT, "da_pct": PCT, "capex_pct": PCT,
-            "wc_inc": PCT}
+              "ufcf_margin": "   % margin", "pv": "PV of FCF", "cum_pv": "Cumulative PV % of EV",
+              "ic": "Invested capital (rolled forward)", "roic": "   ROIC (NOPAT / average invested capital)",
+              "rev_add": "Revenue added, $M", "dbl": "   Years to double at this year's growth",
+              "share": "   Implied market share", **INPUT_LABELS}
+    fmts = {"gm": PCT, "tax": PCT, "cum_pv": PCT, "dgm": BPS, "opex_inc": PCT, "da_pct": PCT, "stc": "0.00",
+            "wc_inc": PCT, "roic": PCT, "dbl": "0.0", "mkt_size": USD, "mkt_growth": PCT, "share_cap": PCT,
+            "share": PCT}
     for j, f in enumerate(F):
         unit = f.get("unit") or ""
         labels[f"lv{j}"] = f["name"] + (f" ({unit})" if unit else "")
@@ -486,8 +507,8 @@ def build(model, ctx, solved, out, written_path=None):
     gnames = {f"g{j}": f["name"] for j, f in enumerate(F)}       # growth row -> its input name
     bold = ("rev", "oi", "nopat", "ufcf", "pv")                     # values in bold
     bold_lab = tuple(f"lv{j}" for j in range(len(F))) + ("rev", "gm", "oi", "nopat", "ufcf")
-    ital = tuple(gnames) + ("da_pct", "capex_pct", "wc_inc", "ufcf_margin")
-    indent = tuple(gnames) + ("da", "da_pct", "capex", "capex_pct", "wc", "wc_inc")
+    ital = tuple(gnames) + ("da_pct", "stc", "wc_inc", "ufcf_margin")
+    indent = tuple(gnames) + ("da", "da_pct", "capex", "stc", "wc", "wc_inc")
     ls = [n for n in lines(ctx) if n]
     for n in ls:
         T.label(R[n], labels[n], n in bold_lab, n in ital, 1 if n in indent else 0)
@@ -536,7 +557,6 @@ def build(model, ctx, solved, out, written_path=None):
         put("wc", c, mref("wc", yl), GREEN)
         put("gm", c, f"{cell('gross', c)}/{cell('rev', c)}")
         put("da_pct", c, f"{cell('da', c)}/{cell('rev', c)}")
-        put("capex_pct", c, f"{cell('capex', c)}/{cell('rev', c)}")
     lc = [c for c, _ in linked]
     for i in range(1, len(lc)):
         c, p = lc[i], lc[i - 1]
@@ -545,6 +565,7 @@ def build(model, ctx, solved, out, written_path=None):
         put("dgm", c, f"({cell('gm', c)}-{cell('gm', p)})*10000")
         put("opex_inc", c, f'IFERROR(({cell("opex", c)}-{cell("opex", p)})/({cell("rev", c)}-{cell("rev", p)}),"")')
         put("wc_inc", c, f'IFERROR(-{cell("wc", c)}/({cell("rev", c)}-{cell("rev", p)}),"")')
+        put("stc", c, f'IFERROR(({cell("rev", c)}-{cell("rev", p)})/({cell("capex", c)}-{cell("da", c)}),"")')
 
     # years after MOD: The user's inputs
     W, M = f"$C${R['wacc']}", f"$C${R['mult']}"
@@ -564,9 +585,9 @@ def build(model, ctx, solved, out, written_path=None):
         put("opex", c, f"{cell('opex', p)}+{cell('opex_inc', c)}*({cell('rev', c)}-{cell('rev', p)})")
         inp("tax", t)
         inp("da_pct", t)
-        inp("capex_pct", t)
+        inp("stc", t)
         put("da", c, f"{cell('da_pct', c)}*{cell('rev', c)}")
-        put("capex", c, f"{cell('capex_pct', c)}*{cell('rev', c)}")
+        put("capex", c, f"MAX(0,{cell('da', c)}+({cell('rev', c)}-{cell('rev', p)})/{cell('stc', c)})")
         put("wc", c, f"-{cell('wc_inc', c)}*({cell('rev', c)}-{cell('rev', p)})")
     for j, f in enumerate(F):
         T.note(cell(f"g{j}", tcol(k + 1)), f"Default: fades in a straight line from the {lab(k)} growth to the long-run "
@@ -594,6 +615,14 @@ def build(model, ctx, solved, out, written_path=None):
         put("rev_yoy", c, f'IFERROR({cell("rev", c)}/{cell("rev", p)}-1,"")')
         put("inc_margin", c, f'IFERROR(({cell("oi", c)}-{cell("oi", p)})/({cell("rev", c)}-{cell("rev", p)}),"")')
     put("pv", c0, f"{cell('ufcf', c0)}/(1+{W})^{cell('period', c0)}", border="ltb")   # year 0: shown, not in the sum
+    try:
+        stc_note = stc_default(ctx)[1]
+    except ValueError as e:                  # only reached when the user typed every cell (else solve stopped)
+        stc_note = f"Your values. No default could be computed: {e}"
+    T.note(cell("stc", tcol(k + 1)), stc_note + " Capex after the forecast = D&A + new revenue / sales-to-capital, "
+                                     "never below 0, so invested capital grows with revenue (R-168).")
+    capital_rows(T, ctx, R, put, cell, st, lab, k)
+    ceiling_rows(T, R, put, cell, st, inputs, formulas, kept, written)
     put("ufcf", tvc, f"{M}*{cell('ufcf', tcol(30))}")
     T.note(cell("ufcf", tvc), "Terminal value = terminal multiple x year-30 unlevered FCF (ex-growth multiple).")
 
@@ -629,6 +658,77 @@ def build(model, ctx, solved, out, written_path=None):
     if written_path:
         json.dump(written, open(written_path, "w"), indent=1)
     return L
+
+
+def capital_rows(T, ctx, R, put, cell, st, lab, k):
+    """Invested capital from year 0 (MOD's model-ratios row, else net PP&E + working capital), rolled forward on capex -
+    D&A + the increase in working capital (-wc, the cash-flow line); ROIC on average IC; terminal ROIC below the WACC
+    flagged (growth destroying value). No starting IC in MOD = the rows stay blank and say why."""
+    ic0, tvc = ctx.get("ic0"), colname(TVC)
+    if not ic0:
+        T.note(f"B{R['ic']}", "No invested capital at year 0 in MOD (no 'Invested Capital (minus cash)' row from "
+                              "/model-ratios, and no Net PP&E + Total Current Assets / Liabilities rows), so invested "
+                              "capital and ROIC are left blank. Run /model-ratios and rerun /model-dcf.")
+        return
+    put("ic", tcol(0), ic0["formula"], GREEN)
+    T.note(cell("ic", tcol(0)), f"Year 0's invested capital: {ic0['source']}.")
+    for t in range(1, 31):
+        c, p = tcol(t), tcol(t - 1)
+        put("ic", c, f"{cell('ic', p)}+{cell('capex', c)}-{cell('da', c)}-{cell('wc', c)}")
+        put("roic", c, f"{cell('nopat', c)}/(({cell('ic', c)}+{cell('ic', p)})/2)")
+    last, wacc = cell("roic", tcol(30)), f"$C${R['wacc']}"
+    T.put(cell("roic", tvc), "f", f'IF({last}<{wacc},"below WACC: growth destroys value","ok")', BLACK)
+    T.note(cell("roic", tvc), f"Terminal-year ({lab(30)}) ROIC against the WACC: below it, each dollar of growth "
+                              "earns less than it costs, so faster growth lowers the value (R-168).")
+    T.sh.cf.append((f"{tcol(30)}{R['roic']}:{tvc}{R['roic']}", f"${tcol(30)}${R['roic']}<{wacc}", st.dxf_font(RED)))
+
+
+def ceiling_rows(T, R, put, cell, st, inputs, formulas, kept, written):
+    """R-138: revenue dollars added and years to double each year; with a market size (yellow, blank = no check), the
+    implied share of a market growing at the yellow rate (blank = 0%), flagged above the yellow ceiling."""
+    tvc, first, last = colname(TVC), tcol(1), tcol(30)
+    for t in range(1, 31):
+        c, p = tcol(t), tcol(t - 1)
+        put("rev_add", c, f"{cell('rev', c)}-{cell('rev', p)}")
+        put("dbl", c, f'IF({cell("rev", c)}>{cell("rev", p)},LN(2)/LN({cell("rev", c)}/{cell("rev", p)}),"")')
+    ms, mg, cap = (f"$C${R[n]}" for n in ("mkt_size", "mkt_growth", "share_cap"))
+    notes = {"mkt_size": "Your input: the market this company sells into, in $M at year 0 (e.g. from the filings or "
+                         "street research). Blank = no ceiling check.",
+             "mkt_growth": "Your input: the market's growth a year from year 0. Blank counts as 0%.",
+             "share_cap": f"{SHARE_CAP_DEFAULT:.0%} is a house extension (not a book number): the share of its market "
+                          "above which the tab flags the forecast as hitting its ceiling (R-138). Type over it."}
+    for n in ("mkt_size", "mkt_growth", "share_cap"):
+        f, v = formulas.get(n, {}).get("value"), inputs.get(n)
+        if f or v is not None:
+            T.inp(f"C{R[n]}", v, fmt=USD if n == "mkt_size" else PCT, formula=f)
+        else:
+            T.sh.set(f"C{R[n]}", "blank", None, T.st.xf(BLUE, USD if n == "mkt_size" else PCT, fill=YELLOW))
+        T.note(f"C{R[n]}", notes[n])
+        if not f and v is not None and n not in kept:
+            written[n] = float(v)
+    for t in range(1, 31):
+        c = tcol(t)
+        put("share", c, f'IF({ms}="","",{cell("rev", c)}/({ms}*(1+N({mg}))^{cell("period", c)}))')
+    rng = f"{first}{R['share']}:{last}{R['share']}"
+    T.put(cell("share", tvc), "f", f'IF({ms}="","",IF(MAX({rng})>{cap},"above the share ceiling: check","ok"))', BLACK)
+    T.sh.cf.append((f"{rng} {tvc}{R['share']}", f'AND({ms}<>"",MAX(${first}${R["share"]}:${last}${R["share"]})>{cap})',
+                    st.dxf_font(RED)))
+
+
+def summary(ctx, solved):
+    """What the user must hear from this build beyond the numbers: EV items left out of the simple bridge (G4.3) and
+    old capex % values that sales-to-capital replaced (G4.5)."""
+    out = [w["text"] for w in ctx.get("ev_warnings") or []]
+    for o in solved.get("orphans") or []:
+        if o.get("replaced_by"):
+            typed = o["typed_years"]
+            vals = ", ".join(f"{y} {v:.1%}" for y, v in o["values"].items())
+            out.append(f"The old '{o['row_label']}' row was replaced by Sales-to-capital (capital now grows with "
+                       f"revenue, R-168) at its default; the values it held were {vals}" +
+                       (f" (you had typed {', '.join(typed)})" if isinstance(typed, list) and typed else
+                        " (no build record, so some may have been yours)" if not isinstance(typed, list) else "") +
+                       ". Retype a sales-to-capital value if you had set capex on purpose.")
+    return out
 
 
 def write_tab(pkg, T, chart_xml, chart_row):
@@ -688,9 +788,10 @@ def main():
     a = ap.parse_args()
     if os.path.abspath(a.out) == os.path.abspath(a.model):
         raise SystemExit("model-dcf: --out must be a copy, not the model itself.")
-    L = build(a.model, json.load(open(a.ctx)), json.load(open(a.solved)), a.out, a.written)
+    ctx, solved = json.load(open(a.ctx)), json.load(open(a.solved))
+    L = build(a.model, ctx, solved, a.out, a.written)
     print(json.dumps({"wrote": a.out, "tab": TAB, "value_per_share": L["value_per_share"],
-                      "rows": L["rows"], "year_cols": L["year_cols"]}, indent=1))
+                      "warnings": summary(ctx, solved), "rows": L["rows"], "year_cols": L["year_cols"]}, indent=1))
 
 
 if __name__ == "__main__":

@@ -127,7 +127,7 @@
   "rounds": [
    {
     "round": 1,
-    "why": "Started from the user's DCF inputs, which give $67.92, well below the $88.48 price, because revenue growth fades to zero.",
+    "why": "Started from the user's DCF inputs, which give $72.72, well below the $88.48 price, because revenue growth fades to zero.",
     "rejected": "Revenue fading to zero growth by 2040 is harsher than the filings research's mid-single-digit long-run view."
    },
    {
@@ -138,7 +138,7 @@
   ],
   "final": {
    "base": {
-    "value_per_share": 82.79283417140792,
+    "value_per_share": 87.57101234369982,
     "story": "Growth slows from 9% to a 3% long-run rate; margins hold.",
     "inputs": {
      "Revenue": {
@@ -149,7 +149,7 @@
     }
    },
    "bull": {
-    "value_per_share": 102.02885124275646,
+    "value_per_share": 106.94781627381649,
     "story": "New products keep growth at 12% early and gross margin expands with scale.",
     "inputs": {
      "Revenue": {
@@ -165,7 +165,7 @@
     }
    },
    "bear": {
-    "value_per_share": 66.34821620554156,
+    "value_per_share": 70.91565605801597,
     "story": "Competition slows growth to 6% fading to 2% and pricing costs gross margin.",
     "inputs": {
      "Revenue": {
@@ -251,7 +251,7 @@
   "P/E is the primary multiple and EV/EBITDA the secondary, weighted 60/40, because the stock is priced on earnings and EBITDA checks the net cash.",
   "The risk case cuts NTM EPS and 2026E EBITDA by about 5% and puts the multiples below their recent troughs, because a miss would reset the growth story.",
   "The fixture's Multiples tab has no EV/EBITDA trough, so the EV/EBITDA risk multiple is the 1-year median cut by about 30%.",
-  "The base DCF replaces the user's fade to zero revenue growth with a fade to 3%, which lifts value per share at the price date from $67.11 to $82.79.",
+  "The base DCF replaces the user's fade to zero revenue growth with a fade to 3%, which lifts value per share at the price date from $71.85 to $87.57.",
   "No Consensus tab, so there are no Street EPS links."
  ]
 }

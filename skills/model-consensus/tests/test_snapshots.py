@@ -78,3 +78,62 @@ def test_changes_survives_a_zero_previous_value():
 def test_num_reads_bracket_negatives():
     assert snapshots.num("($0.42)") == -0.42
     assert snapshots.num("(0.42)") == -0.42
+
+
+# ---------------------------------------------------------------- G4.1 (2026-11-29): consensus revisions (R-152)
+def _trend_snap(asof, fy0, fy1, lookback=True):
+    """A snapshot with epsTrend on 0y / +1y: fy0 / fy1 = (current, 7, 30, 60, 90 days ago)."""
+    s = json.loads(json.dumps(SNAP)); s["asof"] = asof
+    for t, v in ((s["yahoo"]["trend"][2], fy0), (s["yahoo"]["trend"][3], fy1)):
+        t["epsTrend"] = dict(zip(("current", "7daysAgo", "30daysAgo", "60daysAgo", "90daysAgo"), v))
+        if not lookback:
+            t["epsTrend"] = {"current": v[0]}
+    return s
+
+
+def test_revisions_show_yahoos_counts_as_printed_never_derived():
+    # Revisions drive prices (R-152): the band shows direction (now vs 7 / 30 / 60 / 90 days ago) and how many
+    # analysts moved up or down. Yahoo's 7-day and 30-day counts are not always nested (DXCM FY 26: up 14 in 7 days,
+    # 12 in 30): showing them as printed is honest; deriving one from the other would invent a number.
+    s = snap("DXCM")
+    rv = {r["period"]: r for r in snapshots.revisions(s, 12)}
+    assert list(rv) == ["Q4 26", "Q1 27", "FY 26", "FY 27"]
+    fy = rv["FY 26"]
+    assert fy["current"] == 2.70066 and fy["30daysAgo"] == 2.66466 and fy["90daysAgo"] == 2.66535
+    assert (fy["upLast7days"], fy["upLast30days"], fy["downLast7Days"], fy["downLast30days"]) == (14, 12, 0, 1)
+    assert fy["code"] == "0y" and rv["FY 27"]["code"] == "+1y"
+
+
+def test_revision_history_dedupes_by_date_actual_snapshot_beats_lookback():
+    # The latest snapshot's lookback points are dated snapshot date - n days; an actual snapshot on that same date is
+    # what the Street printed that day, so it wins over Yahoo's later recollection of it.
+    old = _trend_snap("2026-10-13", (2.60, 9, 9, 9, 9), (3.00, 9, 9, 9, 9))      # = 2026-11-12 minus 30 days
+    new = _trend_snap("2026-11-12", (2.70, 2.69, 2.66, 2.65, 2.64), (3.10, 3.09, 3.05, 3.04, 3.03))
+    h = snapshots.revision_history([old, new], 12)
+    assert h["labels"] == ("FY 26", "FY 27") and h["skipped"] == 0
+    pts = {p["date"]: p for p in h["points"]}
+    assert list(pts) == sorted(pts)                                              # oldest first
+    assert pts["2026-10-13"]["fy0"] == 2.60 and pts["2026-10-13"]["kind"] == "snapshot"
+    assert pts["2026-11-05"]["fy0"] == 2.69 and pts["2026-11-05"]["kind"] == "7 days before 2026-11-12"
+    assert pts["2026-08-14"]["fy1"] == 3.03                                     # 90 days back
+    assert pts["2026-11-12"]["fy0"] == 2.70 and pts["2026-11-12"]["kind"] == "snapshot"
+    assert len(pts) == 5                                                         # 2 snapshots + 4 lookbacks, one date shared
+
+
+def test_revision_history_skips_snapshots_without_eps_trend_and_counts_them():
+    bare = json.loads(json.dumps(SNAP)); bare["asof"] = "2026-06-01"            # an early fetch: no epsTrend
+    new = _trend_snap("2026-11-12", (2.70, 2.69, 2.66, 2.65, 2.64), (3.10, 3.09, 3.05, 3.04, 3.03))
+    h = snapshots.revision_history([bare, new], 12)
+    assert h["skipped"] == 1 and "2026-06-01" not in {p["date"] for p in h["points"]}
+
+
+def test_revision_history_follows_one_fiscal_year_across_the_year_roll():
+    # A revision is a change in the SAME year's number. A snapshot taken before the year rolled has this year's
+    # FY 27 as its +1y: plotting by Yahoo's period code would splice FY 26 into the FY 27 line at year-end.
+    before = _trend_snap("2025-11-12", (2.40, 0, 0, 0, 0), (2.90, 0, 0, 0, 0), lookback=False)
+    for t, end in zip(before["yahoo"]["trend"], ("2025-12-31", "2026-03-31", "2025-12-31", "2026-12-31")):
+        t["endDate"] = end
+    new = _trend_snap("2026-11-12", (2.70, 2.69, 2.66, 2.65, 2.64), (3.10, 3.09, 3.05, 3.04, 3.03))
+    h = snapshots.revision_history([before, new], 12)
+    p = next(x for x in h["points"] if x["date"] == "2025-11-12")
+    assert p["fy0"] == 2.90 and p["fy1"] is None                                # FY 26 was then the +1y

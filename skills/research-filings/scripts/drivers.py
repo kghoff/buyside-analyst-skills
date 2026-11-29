@@ -269,6 +269,9 @@ def _num(x):
         return None
 
 
+_PART_YEAR = re.compile(r"\b(Q[1-4]|[1-4]Q\d*|H[12]|[12]H\d*)\b", re.I)   # as handoff.py
+
+
 def guidance_record(rows):
     """By (metric, basis): every year with an actual and a first guide. 'above / inside / below' place the actual
     against the FIRST range; hit rate = share of years at or above the first guide's low (for a cost or tax-rate
@@ -276,10 +279,11 @@ def guidance_record(rows):
     groups = {}
     for r in rows:
         beat, a, lo, hi = _num(r.get("vs_initial_mid")), _num(r.get("actual")), _num(r.get("initial_low")), _num(r.get("initial_high"))
-        if beat is None or a is None:
+        y4 = re.search(r"\d{4}", r.get("fiscal_year") or "")       # 2018 or FY2018; a quarter or half guide is not annual
+        if beat is None or a is None or not y4 or _PART_YEAR.search(r["fiscal_year"]):
             continue
         lo, hi = (lo if lo is not None else hi), (hi if hi is not None else lo)
-        groups.setdefault((r["metric"], r["basis"]), []).append((int(r["fiscal_year"]), beat, a, lo, hi))
+        groups.setdefault((r["metric"], r["basis"]), []).append((int(y4.group(0)), beat, a, lo, hi))
     out = []
     for (metric, basis), g in sorted(groups.items()):
         g.sort()

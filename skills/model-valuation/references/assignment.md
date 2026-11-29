@@ -68,11 +68,13 @@ share and what today's price implies.
      "base": {"inputs": {}, "story": "..."},
      "bull": {"inputs": {"<factor name>": {"from": 0.16, "to": 0.05, "over": 10}, "dgm": 50},
               "story": "..."},
-     "bear": {"inputs": {"<factor name>": {"years": {"2031E": 0.06}}, "capex_pct": 0.09}, "story": "..."}}}
+     "bear": {"inputs": {"<factor name>": {"years": {"2031E": 0.06}}, "stc": 3.0}, "story": "..."}}}
   ```
 - Allowed input names are context.json `dcf.names` except `wacc` and `tv_mult`: each revenue factor's name (its
   growth, 0.05 = 5%), then `dgm` (gross-margin change per year, in bps), `opex_inc` (opex as a share of each new
-  revenue dollar), `tax`, `da_pct`, `capex_pct` (shares of revenue) and `wc_inc` (working capital per new revenue
+  revenue dollar), `tax`, `da_pct` (D&A as a share of revenue), `stc` (sales-to-capital: new revenue dollars per
+  dollar of net investment; capex = D&A + new revenue / stc, so a higher `stc` means less capital per growth dollar
+  and more free cash flow, a lower one more) and `wc_inc` (working capital per new revenue
   dollar). Any other name is rejected. **Cases move the drivers; WACC and the terminal multiple are the user's DCF
   inputs** and stay the same in all three cases (R-191): a case that sets `wacc` or `tv_mult` is refused.
 - A case's inputs override the user's current inputs; anything you leave out keeps the user's value. Every input takes:

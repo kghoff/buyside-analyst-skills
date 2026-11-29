@@ -102,7 +102,8 @@ def collect(model, values):
     g = subject.grid(values, max(r for rs in rows.values() for r in rs) + 5)
     Y = min(3, len(fq) // 4 - 1)
     out = {"basis": basis, "years3": Y, "vol": _vol(model), "growth": _growth(mm, g, rows), "warnings": warnings,
-           "eps_text": texts["eps"], "ebitda_text": texts["ebitda"], "basis_why": subject.basis_notes(basis, vb)[:2]}
+           "eps_text": texts["eps"], "ebitda_text": texts["ebitda"], "basis_why": subject.basis_notes(basis, vb)[:2],
+           "rows": {"eps": rows["eps"][0], "fcf": rows["fcf"][0]}}     # MOD rows the cross-checks read by year
     for k in valmath.METRIC.values():
         out[k] = {"ntm": _block(mm, g, rows[k], fq[0:4]), "ntm1": _block(mm, g, rows[k], fq[4:8]),
                   "y3": _block(mm, g, rows[k], fq[4 * Y:4 * Y + 4])}

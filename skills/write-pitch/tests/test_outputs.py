@@ -34,6 +34,12 @@ def _full_budget_plan():
         p["numbers"][k] = {"value": 1, "shown": "$1,204m", "anchor": "SUM!A1"}
     sh["know_cold"] = sh["know_cold"] + ["k1", "k2", "k3"]
     assert len(sh["know_cold"]) == 10
+    # page 2 also carries the compact calendar (six rows, 90-char events), three ways to win and five pre-mortem items
+    cal = next(s for s in p["slides"] if s["type"] == "catalysts")["calendar"]
+    cal[:] = [dict(cal[0], event=("event " * 20)[:90], reason=("because " * 30)[:170]) for _ in range(6)]
+    p["ways_to_win"] = [{"how": ("way " * 50)[:170], "evidence": "SUM!J12"} for _ in range(3)]
+    p["stress_test"] = [{"what_kills_it": ("kill " * 40)[:170], "probability": 0.2, "tell_tale": ("tell " * 40)[:170]}
+                        for _ in range(5)]
     return p
 
 

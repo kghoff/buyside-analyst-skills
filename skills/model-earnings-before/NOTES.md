@@ -77,7 +77,8 @@ Why things are the way they are. Read before changing scripts.
   shows #N/A and says so; the preview never stops for it.
 - **Hockey stick on the consensus quarter (R-272).** The same three flags on the Consensus mean's next-quarter
   revenue, on the row right below ours. Revenue only: Yahoo's EPS mean is usually adjusted while MOD's EPS history is
-  GAAP diluted, so an EPS row would test the basis gap, not the bar. The guide midpoint is not in context yet (U2).
+  GAAP diluted, so an EPS row would test the basis gap, not the bar. The guide midpoint is now in context (U2, below)
+  but the hockey test does not use it.
 - **Acceleration shading (R-143).** Conditional fills over band 4's B (yoy vs C) and D (2-year stack vs E): green
   accelerating, red decelerating. xlsx.py gained Styles.dxf_fill (the copy now differs from model-multiples by that).
 - **Variance grid (R-154, R-905).** On the Earnings tab grid, level rows (not margins) get a fill at |variance| ≥ 5%
@@ -88,6 +89,36 @@ Why things are the way they are. Read before changing scripts.
   "unknown", and the grid note, the Consensus block's note and the preview note say the bases may differ. The grid
   still compares GAAP diluted (switching the grid's basis is B3 / U2 work). The Consensus tab's block is not shaded:
   its variance formulas are model-consensus's.
+- **Street dispersion and the current guide (R-150, R-160; U2, 2026-11-29).** The brief told the agent to read the
+  Consensus tab's low, high and count, but the agent has no shell and context.md held only the mean. Now:
+  - links.dispersion reads, for the quarter and this fiscal year (EPS and revenue), the mean / high / low /
+    "# of estimates" cells (rows by their column-B label under "Consensus mean", columns by the header text
+    model-consensus repeats right above it; links.consensus now finds its columns the same way, falling back to
+    MEAN_COLS) and each broker's typed estimate from the broker table (rows under "Firm" until a blank firm). A
+    report whose "Estimates from" says "(stale)" is left out: it is not today's Street.
+  - earnmath.dispersion: range = high − low, implied σ = range ÷ 4 (labelled "approximate": the user wanted the
+    disparity, not a precise σ; a dozen estimates' high and low sit roughly two σ either side), each over the mean;
+    with 3+ fresh broker reports the sample standard deviation (Excel STDEV, statistics.stdev). Fewer than 2
+    estimates: "n/a: one estimate"; no high / low: NO_SPREAD; fewer than 3 broker reports: FEW_BROKERS text.
+  - guide.py reads the current guide from `<research>/Filings Research/_work/readers/*/guidance.csv`, filtered by
+    model_handoff.json's guidance specs (names, basis, scale): the files and filter behind Filings Charts' "Guidance
+    vs actual" blocks, and model-update appends `readers/update_<quarter>/guidance.csv` after each print, so they
+    hold the latest guide. Chosen over Filings Charts (completed years only) and over model_handoff.json alone (no
+    numbers). Logic copied in idea from research-filings handoff.guide_paths, not imported. Only rows dated by
+    today count; the latest date wins and a hard guide beats a soft one the same day. A fiscal_year like "Q4 2026"
+    is the quarter guide (matched to MOD's quarter being reported); "2026" / "FY2026" the year. Revenue compares
+    with the Consensus mean only when the block's unit is in millions; EPS by "eps" / "per share" in the spec. Other
+    guided metrics (margins) are listed with "no consensus mean to compare". No folder / no match: "no current guide
+    found", never invented. A scaled guide (e.g. "Revenue ($B)" × 1000) is written as the printed number times the
+    scale, in blue with a source note, so no number appears that the document did not print.
+  - The tab block sits at the end of band 5, after the guidance trail, not in band 6: model-earnings-after reads
+    band 6's rows with a number in column C as the grid, so a dispersion table there would be read as consensus.
+    Labels "Street dispersion: <Consensus header>" and "Current guide: <block title> <period>" are unique in column A.
+    Means, lows, highs and counts are green links to the Consensus tab; like band 4's consensus-quarter row, they go
+    stale if /model-consensus reruns with a different broker count before this preview is rebuilt.
+  - Not done: the hockey test and the variance grid do not use the guide; a guide withdrawn later (model-update
+    writes no low / high) is not detected, so the last numeric guide still shows. research-filings guide_paths reads
+    any 4-digit year in fiscal_year, so a "Q4 2026" quarter guide would land in its FY2026 path (its bug, flagged).
 - **Points of maximum risk (R-295)** are a checklist in earnings_brief.md section 14; the agent names the ones that
   apply in judgment_calls (not checked by code).
 

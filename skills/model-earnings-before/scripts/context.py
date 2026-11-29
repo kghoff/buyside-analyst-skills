@@ -4,7 +4,7 @@ context.md (the same for the agent, in one pass) and rowmap.md (MOD's row keys, 
 
 Facts only: the quarter being reported and its report date (Yahoo's when the print is still ahead, else estimated),
 the model checks (checks.py), base rates and sigma (rates.py), links to Multiples / Consensus / Filings Charts
-(links.py), Yahoo's implied move and last 4 surprises, code's answers (the valuation-and-performance set-up row, the
+(links.py), the Street's spread and the current guide (links.dispersion, guide.py; R-150, R-160), Yahoo's implied move and last 4 surprises, code's answers (the valuation-and-performance set-up row, the
 blow-up flags), the documents since the last print (docs.py) and the forecast to freeze.
 
 usage: python3 context.py --model M --work W --ticker T [--values RECALCULATED.xlsx] [--research DIR]
@@ -26,6 +26,7 @@ import checks  # noqa: E402
 import valbasis  # noqa: E402
 import docs  # noqa: E402
 import earnmath as em  # noqa: E402
+import guide  # noqa: E402
 import links  # noqa: E402
 import rates  # noqa: E402
 from modmap import ModMap  # noqa: E402
@@ -131,6 +132,24 @@ def eps_basis(mm, g, rows, fy, cons):
                                                                     "fy": fy}}
 
 
+def street(disp, gd):
+    """R-150 / R-160: the spread around each consensus mean (earnmath.dispersion on links.dispersion's cells) and
+    where each current guide sits against the matching mean (earnmath.guide_position, in implied sigmas)."""
+    val = lambda x: (x or {}).get("value")   # noqa: E731
+    rows = []
+    for k in links.SPREAD_KEYS:
+        d = disp.get(k)
+        if d:
+            rows.append({"key": k, **d, "math": em.dispersion(val(d["mean"]), val(d["low"]), val(d["high"]),
+                                                              val(d["n"]), [b["value"] for b in d["brokers"]])})
+    by = {r["key"]: r for r in rows}
+    for g in gd["guides"]:
+        d = by.get(g["cons"])
+        g["position"] = (em.guide_position(val(d["mean"]), g["low"], g["high"], d["math"]["sigma"]) if d
+                         else None)
+    return {"dispersion": rows, "guide": gd}
+
+
 def _earn(work):
     p = os.path.join(work, "earnings.json")
     return json.load(open(p)) if os.path.exists(p) else {"error": "fetch_earnings.mjs was not run"}
@@ -182,7 +201,7 @@ def run(model, work, ticker, values=None, research=None, forecast_plan=None, tod
           "rel": rates.rel_since(P, last), "close_range": rates.rng(P, "close"), "date_range": rates.rng(P, "date")}
     lk = {"multiples": links.multiples(g["Multiples"]),
           "consensus": links.consensus(g["Consensus"]) if "Consensus" in g else {}}
-    guide = links.guidance(g["Filings Charts"]) if "Filings Charts" in g else []
+    guide_trail = links.guidance(g["Filings Charts"]) if "Filings Charts" in g else []
     ck["consensus_hockey"] = None
     rq = lk["consensus"].get("rev_q")
     h = checks.consensus_quarter(mm, g["MOD"], rows, ck["quarter"], rq)
@@ -224,15 +243,17 @@ def run(model, work, ticker, values=None, research=None, forecast_plan=None, tod
             "blowups": em.blowups(b["margin_range"]["value"], b["ttm_ni"]["value"], b["ttm_fcf"]["value"],
                                   b["cash"]["value"], pe_pct, H)}
     root = _research(ticker, research)
+    st = street(links.dispersion(g["Consensus"]) if "Consensus" in g else {},
+                guide.current(root, ck["fy"], ck["quarter"], today))
     new_docs = docs.since(root, last["event_date"]) if last else []      # from the release day, not the reaction
     if not new_docs:
         warnings.append("No documents dated on or after the last print: rerun /collect-documents, or drop the "
                         "latest broker previews into Sellside Research, then rerun this step.")
     ctx = {"ticker": ticker, "today": today, "values": os.path.abspath(values), "research": root,
            "price": price, "quarter": ck["quarter"], "fy": ck["fy"], "report_date": report, "days_to_print": days,
-           "checks": ck, "mod": mod_block(mm, g["MOD"], rows, ck, drv), "rates": rt, "links": lk, "guidance": guide,
+           "checks": ck, "mod": mod_block(mm, g["MOD"], rows, ck, drv), "rates": rt, "links": lk, "guidance": guide_trail,
            "yahoo": {"implied_move": implied, "surprises": y.get("surprises") or [], "straddle": y.get("straddle")},
-           "code": code, "house": H, "house_from_tab": from_tab, "orientation": orient, "eps_basis": basis,"last_print": last["date"] if last else None,
+           "code": code, "street": st, "house": H, "house_from_tab": from_tab, "orientation": orient, "eps_basis": basis,"last_print": last["date"] if last else None,
            "last_release": last["event_date"] if last else None, "new_docs": new_docs,
            "frozen": frozen(mm, g["MOD"], ck["quarter"], ck["fy"]), "missing": missing, "warnings": warnings}
     json.dump(ctx, open(os.path.join(work, "context.json"), "w"), indent=1, default=str)
@@ -285,10 +306,60 @@ def _md(c):
     for bl in c["guidance"]:
         L.append(f"- {bl['title']}: habitual raiser {bl['habitual']}; " +
                  "; ".join(f"{r['year']} {r['vs_mid']['value']} ({r['vs_mid']['ref']})" for r in bl["rows"]))
+    L += _street_md(c)
     L += ["", "## Code's answers", json.dumps(c["code"]), "", "## House thresholds", json.dumps(c["house"]), "",
           "## Documents since the last print (read them all; cite file.md:line, relative to the research folder)"]
     L += [f"- {d['date']} | {d['category']} | {d['label']} | {d['md']}" for d in c["new_docs"]] or ["- none"]
     return "\n".join(L) + "\n"
+
+
+def _f(v, nd=4):
+    return f"{v:.{nd}g}" if em._n(v) else "n/a"
+
+
+def _street_md(c):
+    """The spread around each consensus mean and where the current guide sits (R-150, R-160)."""
+    st = c.get("street") or {"dispersion": [], "guide": {"guides": [], "status": guide.NONE, "source": None}}
+    L = ["", "## Street dispersion (Consensus tab; R-150, R-160: consensus is an average of a distribution)"]
+    if not st["dispersion"]:
+        L.append("- No Consensus tab mean / high / low rows: run /model-consensus.")
+    for d in st["dispersion"]:
+        m, ref = d["math"], lambda x: f"{x['value']} ({x['ref']})" if x else "n/a"   # noqa: E731
+        L.append(f"- {d['head']}: mean {ref(d['mean'])}, low {ref(d['low'])}, high {ref(d['high'])}, "
+                 f"# of estimates {ref(d['n'])}")
+        if m["status"] != "ok":
+            L.append(f"  - spread: {m['status']}")
+        else:
+            pc = lambda v: f"{v:.1%}" if em._n(v) else "n/a"   # noqa: E731
+            L.append(f"  - range (high − low) {_f(m['range'])} = {pc(m['range_pct'])} of the mean; implied σ "
+                     f"(range ÷ 4), approximate {_f(m['sigma'])} = {pc(m['sigma_pct'])} of the mean")
+        bs = ", ".join(f"{b['firm']} {b['value']} ({b['ref']})" for b in d["brokers"]) or "none"
+        L.append(f"  - σ from broker reports ({m['broker_n']}): " + (_f(m["broker_sigma"]) if m["broker_sigma"] is not None
+                                                                     else em.FEW_BROKERS) + f"; reports: {bs}"
+                 + (f"; stale, left out: {', '.join(d['stale'])}" if d["stale"] else ""))
+    gd = st["guide"]
+    L += ["", "## Current guide (latest range said by today; R-160)"]
+    if not gd["guides"]:
+        L.append(f"- {gd['status']}")
+    else:
+        L.append(f"- Source: {gd['source']}/*/guidance.csv (research-filings' readers and model-update's "
+                 "update_<quarter> folders, filtered by model_handoff.json's guidance blocks)")
+    for g in gd["guides"]:
+        pr = f" (printed {g['printed'][0]}-{g['printed'][1]}, × {g['scale']})" if g["scale"] != 1 else ""
+        line = (f"- {g['title']} {g['period']} ({g['basis']}): {g['low']:g}-{g['high']:g}{pr}, midpoint "
+                f"{(g['low'] + g['high']) / 2:g}; {g['date']}, {'hard' if g['hard'] else 'soft'}, {g['source']} "
+                f"[{g['file']}]")
+        p = g.get("position")
+        if not g["cons"]:
+            line += "; no consensus mean to compare on the Consensus tab"
+        elif not p:
+            line += "; no consensus mean on the Consensus tab"
+        else:
+            mean = next(d["mean"]["value"] for d in st["dispersion"] if d["key"] == g["cons"])
+            line += (f"; consensus mean {mean} is {p['where']} the guided range; (mean − midpoint) ÷ implied σ = "
+                     f"{_f(p['z'], 3)}")
+        L.append(line)
+    return L
 
 
 def main():

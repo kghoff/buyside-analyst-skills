@@ -55,9 +55,15 @@ visibility: collapse).
 ## 5. Expectations: where the bar really is
 Six dimensions: guidance, sell-side consensus, the narrative, price-implied expectations (reverse DCF, reverse P/E), the
 buy-side whisper and positioning (R-160).
-- **Consensus is an average of a distribution.** Read the Consensus tab's low, high and broker count: a tight Street
-  that clusters on the guide is a different bar from a wide one. Where the guide midpoint sits in that range says
-  whether the Street believes it. Sell-side estimates are a proxy for the bar, not the bar.
+- **Consensus is an average of a distribution** (R-150, R-160). context.md's "Street dispersion" section gives, for
+  the quarter and the year (EPS and revenue), the mean, low, high and number of estimates, the range and an implied σ
+  (range ÷ 4, approximate), each also over the mean, and the true σ of the broker reports when 3 or more are typed;
+  "n/a: one estimate" means there is no spread to read. Its "Current guide" section gives the latest guided range,
+  its midpoint and where the mean sits: above, inside or below the range, and (mean − midpoint) ÷ implied σ. A
+  tight Street clustered on the guide is a different bar from a wide one, and a mean a sigma or more above the
+  midpoint says the Street does not believe the guide. Cite these from context.md; "no current guide found" means
+  none was recorded, so do not invent one. Mind the basis: a non-GAAP EPS guide against the Street's EPS (R-905).
+  Sell-side estimates are a proxy for the bar, not the bar.
 - **The whisper** has to be divined: write your estimate of the buy-side bar and label it as yours. A beat against
   consensus can be a miss against the whisper.
 - **The two-year stack** tests a guide against the trend: a 5% guide that breaks a 14–15% stack is a low bar.

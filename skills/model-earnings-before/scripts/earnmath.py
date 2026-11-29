@@ -174,6 +174,37 @@ def checkpoint_first(orientation):
     return str(orientation or HOUSE_ORIENTATION).strip().lower() != "offense"
 
 
+ONE_ESTIMATE = "n/a: one estimate"
+NO_SPREAD = "n/a: no high / low on the Consensus tab"
+FEW_BROKERS = "n/a: fewer than 3 broker reports"
+BROKER_MIN = 3
+
+
+def dispersion(mean, low, high, n, brokers):
+    """R-150 / R-160: how spread out the Street is around its mean. range = high - low; implied sigma = range / 4
+    (an approximation: the high and low of a dozen estimates sit about two sigmas either side); both also over the
+    mean. With 3 or more broker reports typed on the Consensus tab, the sample standard deviation of those (Excel's
+    STDEV). Fewer than 2 estimates: no spread (status ONE_ESTIMATE)."""
+    bs = [b for b in brokers if _n(b)]
+    out = {"status": "ok", "range": None, "range_pct": None, "sigma": None, "sigma_pct": None,
+           "broker_sigma": statistics.stdev(bs) if len(bs) >= BROKER_MIN else None, "broker_n": len(bs)}
+    if _n(n) and n < 2:
+        return {**out, "status": ONE_ESTIMATE}
+    if not (_n(low) and _n(high)):
+        return {**out, "status": NO_SPREAD}
+    rng = high - low
+    return {**out, "range": rng, "range_pct": div(rng, mean), "sigma": rng / 4, "sigma_pct": div(rng / 4, mean)}
+
+
+def guide_position(mean, low, high, sigma):
+    """Where the Street sits against the guide: midpoint, (mean - midpoint) / implied sigma, and whether the mean is
+    above, inside or below the guided range."""
+    mid = (low + high) / 2
+    where = None if not _n(mean) else "above" if mean > high else "below" if mean < low else "inside"
+    return {"mid": mid, "z": div(mean - mid, sigma) if _n(mean) and _n(sigma) and sigma > 0 else None,
+            "where": where}
+
+
 def base_stats(moves):
     m = [x for x in moves if _n(x)]
     if not m:

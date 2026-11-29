@@ -5,13 +5,13 @@ import pytest
 
 import solve as S
 from dcfmath import defaults, prepare, to_scn, value_at_price_date, value_only
-from test_dcfmath import _ctx2
+from test_dcfmath import _ctx2, _with_history
 
 TAU = 0.4                     # price date to the end of year 0, in years (a Q2-ish price date)
 
 
 def _ctx(last=60.0):
-    c = _ctx2()
+    c = _with_history(_ctx2())          # history for the sales-to-capital default
     c["tau"], c["valuation_date"] = TAU, {"date": "2026-12-31", "source": "test"}
     c["price"] = {"last": {"date": "2026-11-06", "value": last}, "high3y": {"date": "2024-06-03", "value": 90.0},
                   "low3y": {"date": "2025-03-03", "value": 20.0}}
@@ -104,3 +104,14 @@ def test_the_reverse_dcf_solves_the_value_at_the_price_date_not_the_year_end_val
         assert r[d]["shift"] == pytest.approx(0.0, abs=1e-6 if d != "dgm" else 1e-3)
     r = S.reverse(out["value_per_share"], out["inputs"], ctx)
     assert r["Units"]["shift"] > 0                       # the year-end value is higher than the value today
+
+
+def test_stc_flag_sets_sales_to_capital_when_no_default_can_be_computed():
+    """A first build on a model with no capex history and no net PP&E stops (no invented constant) and asks for the
+    number; --stc is how the user gives it before a tab exists. It counts as theirs, so later reruns keep it."""
+    ctx = _ctx()
+    ctx.pop("history"), ctx.pop("capex0"), ctx.pop("da0")
+    with pytest.raises(ValueError, match="--stc"):
+        S.solve(ctx)
+    out = S.solve(ctx, kept=S.stc_kept(ctx, 3.0))
+    assert set(out["inputs"]["stc"].values()) == {3.0} and len(out["kept"]["stc"]) == 28

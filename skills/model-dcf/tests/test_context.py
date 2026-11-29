@@ -316,3 +316,66 @@ def test_manifest_found_in_the_research_folder_when_the_model_lives_elsewhere(mo
     c = context.build(str(moved))
     assert c["valuation_date"]["date"] == "2026-12-31"
     assert str(research / "TEST") in c["valuation_date"]["source"] or "research" in c["valuation_date"]["source"]
+
+
+# ---------------------------------------------------------------- G4.5: capital that grows with revenue (R-168)
+def _add_rows(model, rows):
+    """rows: {row: (section or None, label, {col: value})} added to the synthetic MOD (a test file, never a user's)."""
+    wb = openpyxl.load_workbook(model)
+    ws = wb["MOD"]
+    for r, (sec, lab, vals) in rows.items():
+        if sec:
+            ws[f"A{r}"] = sec
+        ws[f"B{r}"] = lab
+        for c, v in vals.items():
+            ws[f"{c}{r}"] = v
+    wb.save(model)
+
+
+def test_year_0_capex_and_da_are_read_for_the_sales_to_capital_default(model):
+    """The default's window runs through year 0, so its capex and D&A come from MOD too (capex positive)."""
+    c = context.build(model)
+    assert c["capex0"] == 350 and c["da0"] == 250
+    assert [h["capex"] for h in c["history"]] == [350, 350, 350] and [h["da"] for h in c["history"]] == [250] * 3
+    assert c.get("ppe0") is None and c["ic0"] is None
+
+
+def test_invested_capital_starts_from_model_ratios_minus_cash_row(model):
+    """model-ratios writes 'Invested Capital (minus cash)' under ROIC, ROE, ROA: operating assets less non-interest-
+    bearing liabilities, without cash, which the DCF holds in net debt. Year 0's value starts the roll-forward."""
+    _add_rows(model, {400: ("ROIC, ROE, ROA", "Invested Capital (asset based)", {"I": 9000}),
+                      401: (None, "Invested Capital (minus cash)", {"I": 4200.5})})
+    c = context.build(model)
+    assert c["ic0"]["value"] == 4200.5 and c["ic0"]["refs"] == ["MOD!I401"]
+    assert "Invested Capital (minus cash)" in c["ic0"]["source"]
+
+
+def test_without_a_roic_section_invested_capital_is_net_ppe_plus_working_capital(model):
+    """Fallback: net PP&E + (current assets - cash - securities) - (current liabilities - current debt)."""
+    _add_rows(model, {245: (None, "Net PP&E", {"I": 1500}), 246: (None, "Total Current Assets:", {"I": 3000}),
+                      273: (None, "Total Current Liabilities:", {"I": 700})})
+    c = context.build(model)
+    # year-0 column I: cash and securities blank there in this fixture (cap table is at Q4 26E) = 0
+    assert c["ppe0"] == {"value": 1500, "ref": "MOD!I245"}
+    assert c["ic0"]["value"] == pytest.approx(1500 + 3000 - 700)
+    assert "Net PP&E" in c["ic0"]["source"]
+
+
+# ---------------------------------------------------------------- G4.3: EV stays simple, but says when it shouldn't
+def test_ev_warns_when_the_balance_sheet_carries_noncontrolling_interest(model):
+    """The user kept EV = market cap + net debt (decided G4.3). A company with NCI, preferred or long-term investments
+    needs the full bridge (R-342), so the run must say so with the size of the item against market cap."""
+    _add_rows(model, {280: (None, "Noncontrolling interests", {"H": 456.0})})
+    c = context.build(model)
+    w = c["ev_warnings"]
+    assert len(w) == 1 and w[0]["label"] == "Noncontrolling interests" and w[0]["value"] == 456.0
+    assert w[0]["ref"] == "MOD!H280"
+    assert w[0]["pct_mcap"] == pytest.approx(456.0 / (60.0 * 380))
+    assert w[0]["text"].startswith("EV uses market cap + net debt; this company has Noncontrolling interests of $456.0M")
+    assert "(R-342)" in w[0]["text"] and "2.0% of market cap" in w[0]["text"]
+
+
+def test_no_ev_warning_without_such_rows_or_when_they_are_zero(model):
+    assert context.build(model)["ev_warnings"] == []
+    _add_rows(model, {280: (None, "Preferred stock", {"H": 0})})
+    assert context.build(model)["ev_warnings"] == []

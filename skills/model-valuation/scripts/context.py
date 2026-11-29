@@ -15,6 +15,7 @@ import openpyxl
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # run with python3 -I
 import brief  # noqa: E402
+import crosscheck  # noqa: E402
 import lo  # noqa: E402
 import metrics  # noqa: E402
 import valmath  # noqa: E402
@@ -112,7 +113,7 @@ def _mod_metrics(m, mm, ws):
     return L
 
 
-def _md(ticker, m, dcf, dumps, b, reports, last_plan, mod_lines):
+def _md(ticker, m, dcf, dumps, b, reports, last_plan, mod_lines, xc_lines=()):
     def num(x, f="{:,.2f}"):
         return f.format(x) if isinstance(x, (int, float)) else "n/a"
     px = {k: f"${num(v['value'])} on {v['date']}" for k, v in dcf["price"].items()}
@@ -135,7 +136,7 @@ def _md(ticker, m, dcf, dumps, b, reports, last_plan, mod_lines):
     for k, g in m["growth"].items():
         L.append(f"- {k}: {num(g['start'])} → {num(g['end'])} over {g['years']} years = {num(g['cagr'], '{:.1%}')} "
                  f"({g['start_ref']} → {g['end_ref']})")
-    L += [""] + mod_lines
+    L += [""] + mod_lines + list(xc_lines)
     L += ["## DCF (model-dcf's math, the user's current inputs)", "",
           f"- Value per share at the price date ${num(dcf['value_per_share'])} ({dcf['refs']['vps']}): the value at "
           f"the valuation date {dcf.get('valuation_date')} (year 0's fiscal year end), "
@@ -156,6 +157,17 @@ def _md(ticker, m, dcf, dumps, b, reports, last_plan, mod_lines):
           "Your previous valuation_plan.json is in context.json (`last_plan`); start from it." if last_plan
           else "None: first run."]
     return "\n".join(L) + "\n"
+
+
+def _treasury(work):
+    """W/treasury.json from fetch_treasury.mjs (the 10-year Treasury for the bond comparison), or why there is none."""
+    p = os.path.join(work, "treasury.json")
+    if not os.path.exists(p):
+        return {"error": "fetch_treasury.mjs was not run"}
+    try:
+        return json.load(open(p))
+    except ValueError as e:
+        return {"error": f"treasury.json is not readable ({e})"}
 
 
 def run(model, work, ticker, research_dir=None):
@@ -193,11 +205,15 @@ def run(model, work, ticker, research_dir=None):
     lp = os.path.join(work, "valuation_plan.json")
     last_plan = json.load(open(lp)) if os.path.exists(lp) else None
 
+    xd = crosscheck.collect(model, values, ModMap(model), m["rows"]["eps"], m["rows"]["fcf"])
+    xd["treasury"] = _treasury(work)
+    xr = crosscheck.results(xd, crosscheck.default_inputs(xd), dcf["price"]["last"]["value"], m["eps"]["ntm"]["value"],
+                            HOUSE["hurdle"], dcf["shares"])
     ctx = {"ticker": ticker, "metrics": m, "dcf": dcf, "dumps": dumps, "brief": b, "reports": reports,
-           "house": HOUSE, "last_plan": last_plan, "values": values}
+           "house": HOUSE, "last_plan": last_plan, "values": values, "crosscheck": xd, "crosscheck_results": xr}
     json.dump(ctx, open(os.path.join(work, "context.json"), "w"), indent=1, default=str)
     open(os.path.join(work, "context.md"), "w", encoding="utf-8").write(
-        _md(ticker, m, dcf, dumps, b, reports, last_plan, mod_lines))
+        _md(ticker, m, dcf, dumps, b, reports, last_plan, mod_lines, crosscheck.md_lines(xd, xr)))
     return ctx
 
 
@@ -209,8 +225,13 @@ def main():
     ap.add_argument("--research-dir")
     a = ap.parse_args()
     ctx = run(a.model, a.work, a.ticker.upper(), a.research_dir)
+    xd = ctx["crosscheck"]
+    warns = ctx["metrics"]["warnings"] + (xd.get("warnings") or []) + \
+        ([f"Cross-checks not run: {xd['why']}"] if not xd.get("ok") else []) + \
+        ([f"No 10-year Treasury yield: {xd['treasury']['error']}"] if xd["treasury"].get("error") else [])
     print(json.dumps({"wrote": os.path.join(a.work, "context.json"), "values": ctx["values"],
-                      "brief_missing": ctx["brief"]["missing"], "warnings": ctx["metrics"]["warnings"]}, indent=1))
+                      "brief_missing": ctx["brief"]["missing"], "warnings": warns,
+                      "crosscheck_flag": ctx["crosscheck_results"].get("flag")}, indent=1))
 
 
 if __name__ == "__main__":

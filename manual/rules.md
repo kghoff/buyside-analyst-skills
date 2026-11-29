@@ -367,7 +367,7 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, all = e
 |---|---|---|---|---|
 | R-340 | FCF = operating cash flow − capex | Management › Cash Burners; Checklists › Formula Sheet | rat | N |
 | R-341 | UFCF = NOPAT + non-cash ± ΔWC − capex; deduct full lease expense; never add back SBC | Accounting › Equity Value, Enterprise Value and UFCF | dcf | N |
-| R-342 | EV = equity value + debt + preferred + NCI − cash and investments; match numerators and denominators | Accounting › Equity Value, Enterprise Value | dcf, mul, val, sum | N |
+| R-342 | EV = equity value + debt + preferred + NCI − cash and investments; match numerators and denominators. House choice (decided G4.3): models use EV = market cap + net debt (debt − cash − short-term securities), which covers most companies; model-dcf warns when the balance sheet carries preferred, NCI or long-term investments, and the full bridge is built when a company needs it | Accounting › Equity Value, Enterprise Value | dcf, mul, val, sum | N |
 | R-343 | Leases: compare peers on EBITDAR or FCF less lease principal; keep EV and EBITDA consistent on leases | Accounting › Long-Term Items | mul, val | P |
 | R-344 | Strip interest income and investment gains from core business judgments | Accounting › Long-Term Items | fil, val | P |
 | R-345 | Valuation-allowance releases are stripped from EPS | Accounting › Taxes and Non-Cash Items | kpi, fil | P |

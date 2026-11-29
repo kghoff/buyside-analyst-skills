@@ -1,0 +1,7 @@
+fiscal_year,metric,basis,kind,date,low,high,actual,source
+2025,revenue ($M),reported,hard,2025-02-10,480,500,,"TEST 2024 Q4 release, Outlook"
+2026,revenue ($M),reported,hard,2026-02-10,520,540,,"TEST 2025 Q4 release, Outlook"
+2026,revenue ($M),reported,soft,2026-08-05,525,545,,"TEST 2026 Q2 deck, S4"
+2026,gross margin (%),reported,hard,2026-02-10,40,42,,"TEST 2025 Q4 release, Outlook"
+2026,revenue ($M),organic,hard,2026-11-10,600,610,,"TEST 2026-11-10 conference, a different basis"
+2026,Operating cash flow ($M),reported,hard,2026-11-02,90,95,,"TEST 2026 Q3 release, Outlook (not a guided block)"

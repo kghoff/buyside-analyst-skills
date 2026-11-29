@@ -92,6 +92,11 @@ def reverse(price, inputs, ctx):
     return out
 
 
+def stc_kept(ctx, v):
+    """--stc: the user's sales-to-capital for every input year (kept, so later reruns keep it as theirs)."""
+    return {"stc": {label(ctx, t): float(v) for t in range(ctx["k"] + 1, 31)}}
+
+
 def solve(ctx, kept=None, kept_from=None, as_of=None, formulas=None):
     """formulas: {input: {year: formula}} the user typed as formulas (their values are in kept); build writes them back."""
     inputs = defaults(ctx, kept)
@@ -123,17 +128,25 @@ def main():
     ap.add_argument("--ctx", required=True)
     ap.add_argument("--written", required=True, help="inputs_written.json of the last build (need not exist yet)")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--stc", type=float, help="sales-to-capital for every input year, when no default can be computed")
     a = ap.parse_args()
     import build
     ctx = json.load(open(a.ctx))
     kept, formulas, kind, orphans = build.read_inputs(a.model, ctx, a.written)
-    out = solve(ctx, kept, kind, formulas=formulas)
+    if a.stc is not None:
+        kept.update(stc_kept(ctx, a.stc))
+        formulas.pop("stc", None)
+    try:
+        out = solve(ctx, kept, kind, formulas=formulas)
+    except ValueError as e:
+        raise SystemExit(f"model-dcf: {e}")
     out["orphans"] = orphans
     json.dump(out, open(a.out, "w"), indent=1)
     print(json.dumps({"wrote": a.out, "value_per_share": round(out["value_per_share"], 2),
                       "valuation_date": out["valuation_date"], "tau": round(out["tau"], 3),
                       "value_at_price_date": round(out["value_at_price_date"], 2),
                       "tv_share": round(out["tv_share"], 3), "existing_tab": kind, "orphans": orphans,
+                      "warnings": build.summary(ctx, out),
                       "identity_fallback": ctx.get("identity_fallback"),
                       "kept": {n: build.span(v) for n, v in out["kept"].items()},
                       "defaulted": {n: build.span(v) for n, v in out["defaulted"].items()}}, indent=1))

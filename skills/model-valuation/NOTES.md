@@ -16,6 +16,8 @@ brief, §5 testing, §6 judgment calls); plan: docs/2026-11-17-model-valuation-p
 | `build.py` | the Valuation tab by raw-XML editing; keeps the user's yellow cells; writes `layout.json` |
 | `verify.py` | recalculate, compare, errors, byte-identity, colours, pairing, DCF re-type, anchors, PNG |
 | `note.py` | the valuation note, MD + PDF (research-filings' `render.py`) |
+| `crosscheck.py` | section 8, the book's cross-checks: MOD rows by label, the defaults, the math (pure), context.md lines |
+| `fetch_treasury.mjs` | the 10-year Treasury (Yahoo ^TNX through `lib/marketdata`'s `treasury10y`) into `W/treasury.json` |
 | `xlsx.py lo.py modmap.py notebox.py brief.py subject.py` | copied from model-multiples; keep in sync |
 
 ## Decisions (2026-11-17, with the user)
@@ -181,3 +183,92 @@ the DCF tab was rebuilt with /model-dcf because the forecast plan had gained a r
 - analyst_brief.md section 2 no longer says the EPS still adds SBC back; it says code picks the basis and what to do
   when context.md warns. subject.py stays in sync with model-multiples' (the FCF lines already differed before this).
 - Tests: `tests/test_sbc_basis.py` (incl. the DXCM reference model: non-GAAP EPS, Adjusted EBITDA with a warning).
+
+## 2026-11-29: capital grows with revenue (G4.5 in model-dcf's NOTES)
+- model-dcf's `capex_pct` input is now `stc` (sales-to-capital: capex = D&A + new revenue / stc after MOD). It comes
+  through `dcfmath.COST`, so `dcf.names` carries it with no code change here; cases may still move it (D-A: cases
+  move drivers, margins, costs and capital). The assignment explains it (higher stc = less capital per growth dollar).
+- model-dcf's tab gained single-cell inputs (market size, market growth, share ceiling). `typecheck` skips every
+  single cell (`years == [None]`) except WACC and the multiple, which it types itself; `_layout_problems` finds a
+  single input's row through `build.SINGLE`.
+- A DCF tab that still has "Capex % of revenue" is stale (`read_inputs` returns it in `orphans` with `replaced_by`);
+  the stale message names it first. Test: `test_a_dcf_tab_with_the_old_capex_row_stops_the_bridge`.
+- Fixture numbers moved (the fixture's DCF tab keeps the reference model's old inputs, except capex, which is now
+  stc at its default 4.44): user-input DCF $72.72 at year end, $71.85 at the price date (were $67.92 / $67.11); the
+  example plan's final cases are now bear $70.92, base $87.57, bull $106.95 (were $66.35 / $82.79 / $102.03).
+- build.py's section 6 has no capex label, so nothing there changed.
+
+## Book alignment: the cross-checks on the tab (2026-11-29, G4.6; R-210, R-211, R-147)
+The book's simpler lenses used to live only as words in the brief, so nothing showed a target they would reject. They
+are now section 8 of the Valuation tab ("8. Cross-checks (the book's simple lenses)"), after the tree, so no row other
+skills read moves (model-summary reads the tree between its header and "Probability-weighted").
+- **What it shows** (on MOD's last actual fiscal year, green links; formulas live; `crosscheck.results` is the value
+  verify demands):
+  - Payback Time: FCF per share = the FCF ratio × the last actual year's GAAP diluted EPS (see the 2026-11-29 fixes
+    below), the book's sum of the next 8 years at the FCF growth rate, the years to repay today's price (year by year,
+    linear within the last year, never past 50), "over 8 years (R-210)".
+  - Ten Cap: owner earnings = operating cash flow - SBC - maintenance capex + the tax provision (after SBC: see the
+    decision below), × 10 ÷ diluted shares of the same year; today's price vs it.
+  - Owner earnings (after SBC) ÷ EPS for each of up to ten actual years (the valuation EPS row,
+    `metrics.rows["eps"]`), the years under 75% and "under 75% in n of N years (R-211)". The book says "consistently"; code names the count rather
+    than invent a "persistent" cut-off.
+  - Equity Bond: BVPS, retained (clamped to 0-100%) × ROE, 5 years (the book's horizon), future EPS × historical P/E, discounted at the
+    IRR hurdle cell (the book's 15-20% opportunity cost; the hurdle is the house's 20%), and the return a year.
+  - Bond comparison: NTM EPS (valuation basis) ÷ price against the 10-year Treasury (typed blue, note with the close's
+    date and the fetch date; "not fetched: ..." when the fetch failed). The book also names T-bills and corporate
+    bonds: only the 10-year is fetched.
+  - Normalized FCF (R-147): normal revenue × (cash margin before working capital, after SBC per R-110 - maintenance
+    share × capex %), per today's diluted share, yield against the 10% absolute-cheapness line.
+  - A summary: each lens says cheap / not cheap / n/a; "cheap on every lens: recheck inputs (R-210)" when every lens
+    with an answer says cheap (a lens without data does not block the flag; the count row shows how many answered).
+- **Yellow inputs, code's defaults** (`crosscheck.INPUTS`; note "Default: ... | anchor book" or "anchor house
+  extension, not in the book"). They go through `resolve_inputs(extra=...)`, so a user's value survives reruns like
+  the agent's inputs. The book's: maintenance share 70% of capex. House extensions (the user decides; listed in the
+  report): FCF growth = MOD's FCF CAGR from the last actual year to FY+3 (0% when it has none); ROE = the median of
+  MOD's ROE over up to ten actual years; retained share = 1 - dividends / net income, clamped to 0-100% (100% with no dividend row);
+  historical P/E = the Multiples tab's 10-year median P/E; normal revenue = the last actual year's; cash margin and
+  capex % = medians of the last 5 actual years.
+- Typed constants (blue, with the rule in the note): 8 years, 10x, 75%, 5 years, 10%.
+- MOD stores '(-)' rows negative (capex, the tax provision), as model-dcf assumes; the formulas rely on it.
+- A model missing operating cash flow, capex, tax, net income or equity rows gets a one-line "Cross-checks not run"
+  and a context warning; the build goes on.
+- verify's `crosscheck` reads the recalculated tab and checks the lenses' own definitions (FCF per share = FCF ratio
+  × GAAP EPS, payback years repay the price, Ten Cap = 10 × owner earnings per share, the flag matches the lenses), on top of the usual compare.
+- The agent reads context.md's "Cross-checks" lines and says in `notes` where a lens disagrees with its target
+  (analyst_brief.md section 8).
+- Tests: `tests/test_crosscheck.py` (fast: the book's formulas, MOD collection on the reference model, the section,
+  the Treasury row and its failure, verify's guard); `test_build.test_users_cross_check_input_survives_rerun` (slow).
+  The Multiples stub in conftest gained the real ranges table rows (A20:E21) and work_base a recorded treasury.json.
+
+### Section 8 fixes against the book and the reference implementation (2026-11-29)
+The user checked section 8 against the book (Valuation › The Cross-Checks) and their reference implementation
+(the user's own reference implementation of these calculators; its 10-year Equity Bond horizon is superseded by the
+book's 5, kept). Four changes, each in `crosscheck.py` and in the tab's formulas (verify demands both agree):
+1. **Payback FCF per share = FCF ratio × GAAP diluted EPS.** The book: "The FCF ratio (free cash flow to net income)
+   uses a ten-year weighted average that leans on recent years". FCF ratio = FCF after SBC ÷ net income over the
+   years with net income > 0 among the last ten actual years, weighted 1..n oldest to newest. The linear weights are a
+   house extension (the book names no scheme; the cell note says so). EPS = MOD's GAAP diluted EPS row
+   (`subject.find_rows` "eps_gaap", by label), the EPS that matches net income, not the valuation EPS. The tab shows
+   the year table (FCF, net income, ratio, weight = COUNT of ratios so far) and the ratio as SUMPRODUCT ÷ SUM, the
+   years used, and the EPS link. Plain FCF where MOD has no "FCF after SBC" row, as before, noted on the ratio.
+   Was: one year's FCF after SBC ÷ diluted shares.
+2. **Years to payback**: the reference implementation's convention, not the continuous log solution: add up FCF per
+   share × (1+g)^i year by year (i from 1, up to 50); in year i where the sum reaches the price, years = (i - 1) +
+   (price - sum before year i) ÷ year i's FCF. None within 50 = "never pays back". Excel: a helper row finds i in
+   closed form (ROUNDUP of the log solution, NA past 50), then the linear step. No FCF per share = "n/a" (lens n/a).
+3. **Retained share clamped to 0-100%** (the reference clamps): the default (1 - dividends ÷ net income; its note says
+   when it was clamped) and, simpler than rejecting, any typed value: a "Retained share used (clamped to 0-100%)" row
+   the growth reads, so a user's 150% visibly shows as 100%.
+4. **Owner earnings deduct stock compensation (decision, replaces the earlier flag for the user).** The book's owner
+   earnings keep SBC added back (operating cash flow adds it). The user decided on 2026-11-29, consistent with R-110
+   and decision C9 (SBC is a cost), that owner earnings = operating cash flow - SBC - maintenance capex + tax
+   provision, in the Ten Cap and every year of the owner-earnings-vs-EPS history (R-211). SBC is MOD's operating
+   activities add-back row (positive). A model with no SBC row keeps the book's version: the row is labelled "the
+   book's version", column C says so on the tab, and the warning reaches context.py's and build's warnings.
+- verify's crosscheck now also checks FCF per share = ratio × GAAP EPS and the payback years under the linear
+  convention.
+- DXCM fixture (price $88.48, defaults), before → after: FCF per share $2.66 → $2.02 (ratio 97.7% over the 7
+  profitable years 2019-2025 × GAAP EPS $2.06); Payback price $33.89 → $25.72; years 14.4 → 16.6 (the linear
+  convention alone moves 16.61 to 16.60); owner earnings $1,438M → $1,279M, Ten Cap price $35.47 → $31.54; owner
+  earnings vs EPS under 75% in 1 → 2 of 7 years; Equity Bond sticker $49.91 unchanged (retained 100%, no clamp).
+

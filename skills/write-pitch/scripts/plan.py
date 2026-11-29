@@ -10,6 +10,7 @@ output, [{"key" or "quote", "rule", "problem"}]: a Long whose irr_3y, base_ret, 
 nobrainer_price is in it gets [R20], since the hurdle check would rest on unproved numbers; so run anchors.py first.
 Prints the problems, or "plan OK"; exit 1 if any)"""
 import argparse
+import calendar
 import datetime
 import math
 import os
@@ -18,6 +19,9 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # run with python3 -I
 from common import BUDGET  # noqa: E402
+from common import CALENDAR  # noqa: E402
+from common import STRESS_TEST  # noqa: E402
+from common import WAYS_TO_WIN  # noqa: E402
 from common import CALLS  # noqa: E402
 from common import CORE_TYPES  # noqa: E402
 from common import HURDLES  # noqa: E402
@@ -25,7 +29,7 @@ from common import ILLEGAL  # noqa: E402
 from common import SUM_BOXES  # noqa: E402
 from common import SUPPORT_LAYOUTS  # noqa: E402
 from common import load  # noqa: E402
-from anchors import _tolerance, parse_shown  # noqa: E402
+from anchors import CALC, CELL, LINE, _tolerance, parse_shown  # noqa: E402
 
 HOLDER = re.compile(r"\{(\w+)\}")
 VERDICT_CALL = {"buy": "Long", "sell": "Short", "hold": "Watch"}
@@ -33,7 +37,7 @@ REQUIRED = ("price", "base_ret", "risk_ret", "irr_3y", "target_3y", "buy_price",
 KNOW_COLD = ("price", "base_ret", "risk_ret", "irr_3y", "buy_price")
 HURDLE_KEYS = ("irr_3y", "base_ret", "risk_ret", "target_3y", "buy_price", "nobrainer_price")    # the call check's
 BULLETS = {"summary": (0, 3), "setup": (3, 5), "why_now": (3, 5), "valuation": (2, 4), "different": (2, 4),
-           "catalysts": (3, 6), "text_chart": (2, 5)}       # bullets per slide type; summary's are optional (0-3)
+           "catalysts": (2, 4), "text_chart": (2, 5)}       # bullets per slide type; summary's are optional (0-3)
 SUPPORTS = ("thesis.1", "thesis.2", "thesis.3", "risks.1", "risks.2")
 SUPPORT_COUNT = (10, 25)                                     # support slides in the long deck
 CHECKLIST_ITEMS = (3, 15)
@@ -120,6 +124,10 @@ def _fields(slide, quotes):
     for q in _as_list(slide.get("quotes")):
         if isinstance(q, str) and q in quotes:
             yield f"quote {q}", "quote", quotes[q]
+    for i, e in enumerate(_as_list(slide.get("calendar")), 1):
+        if isinstance(e, dict):
+            yield f"calendar {i} event", "row", e.get("event")
+            yield f"calendar {i} reason", "bullet", e.get("reason")
 
 
 def _holders(plan):
@@ -127,7 +135,7 @@ def _holders(plan):
     slides = plan.get("slides") if isinstance(plan.get("slides"), list) else []
     parts = [("slide %d" % i, s) for i, s in enumerate(slides, 1)]
     parts += [(k, plan.get(k)) for k in ("action", "pitch_20s", "most_important_thing", "override", "hurdle_override",
-                                         "pitch_sheet", "sum_boxes", "notes")]
+                                         "ways_to_win", "stress_test", "pitch_sheet", "sum_boxes", "notes")]
     for where, part in parts:
         for s in _strings(part):
             for m in HOLDER.findall(s):
@@ -358,6 +366,13 @@ def _text_checks(plan, slides, nums, out):
     boxes = plan.get("sum_boxes") if isinstance(plan.get("sum_boxes"), dict) else {}
     for name, t in boxes.items():
         _budget(f"sum_boxes {name}", "box", t, nums, out)
+    for n, w in enumerate(_as_list(plan.get("ways_to_win")), 1):
+        if isinstance(w, dict):
+            _budget(f"ways_to_win {n} how", "bullet", w.get("how"), nums, out)
+    for n, x in enumerate(_as_list(plan.get("stress_test")), 1):
+        if isinstance(x, dict):
+            for k in ("what_kills_it", "tell_tale"):
+                _budget(f"stress_test {n} {k}", "bullet", x.get(k), nums, out)
     for i, s in slides:     # event labels print on the setup chart and in the Markdown copy (no budget, R14 only)
         for j, ev in enumerate(_as_list(s.get("events")), 1):
             if isinstance(ev, dict) and isinstance(ev.get("label"), str):
@@ -556,6 +571,115 @@ def _irr(nums, years, out):
                    f"anchor it as calc: (target_3y/price)^(1/{years:g})-1")
 
 
+def _anchor_form(a):
+    """A document line or a cell: the two anchors a date or a piece of evidence can be checked against."""
+    return isinstance(a, str) and not CALC.match(a) and bool(CELL.match(a) or LINE.match(a))
+
+
+def _plus_months(d, n):
+    y, m = divmod(d.month - 1 + n, 12)
+    year, month = d.year + y, m + 1
+    return datetime.date(year, month, min(d.day, calendar.monthrange(year, month)[1]))
+
+
+def _calendar(plan, slides, out):
+    """[R25] the six-month catalyst calendar with R/R per catalyst (R-249), on the catalysts slide."""
+    for i, s in slides:
+        if s.get("calendar") is not None and s.get("type") != "catalysts":
+            out.append(f"[R25] slide {i} ({s.get('type')}): calendar goes only on the catalysts slide")
+    cat = next((s for _, s in slides if s.get("type") == "catalysts"), None)
+    if cat is None:
+        return              # R5 reports the missing slide
+    cal, lo, hi, months = cat.get("calendar"), CALENDAR["min"], CALENDAR["max"], CALENDAR["months"]
+    if not isinstance(cal, list):
+        out.append(f"[R25] catalysts calendar: missing; list {lo} to {hi} dated catalysts, at least {lo} within "
+                   f"{months} months after as_of, each {{date, event, up, down, reason, source}}")
+        return
+    if len(cal) > hi:
+        out.append(f"[R25] catalysts calendar: at most {hi} entries (the slide's table holds {hi}), has {len(cal)}")
+    try:
+        start = datetime.date.fromisoformat(plan.get("as_of"))
+    except (TypeError, ValueError):
+        start = None
+        out.append(f"[R25] catalysts calendar: as_of must be YYYY-MM-DD so the calendar's {months} months can be "
+                   f"counted, got {plan.get('as_of')!r}")
+    end = _plus_months(start, months) if start else None
+    inside = 0
+    for j, e in enumerate(cal, 1):
+        where = f"[R25] catalysts calendar {j}"
+        if not isinstance(e, dict):
+            out.append(f"{where}: must be an object with date, event, up, down, reason and source")
+            continue
+        for k in ("event", "reason", "source"):
+            if not _text(e.get(k)):
+                out.append(f"{where}: needs a non-empty {k}")
+        try:
+            d = datetime.date.fromisoformat(e.get("date")) if isinstance(e.get("date"), str) else None
+        except ValueError:
+            d = None
+        if d is None:
+            out.append(f"{where}: date must be YYYY-MM-DD, got {e.get('date')!r}")
+        elif start and d < start:
+            out.append(f"{where}: dated {d} before as_of {start}; a past event is not a catalyst ahead")
+        elif start and d <= end:
+            inside += 1
+        up, down = e.get("up"), e.get("down")
+        if not (_num(up) and math.isfinite(up) and up > 0):
+            out.append(f"{where}: up (our estimated move if it goes our way, a fraction: 0.08 for +8%) must be a "
+                       f"number above 0, got {up!r}")
+        if not (_num(down) and math.isfinite(down) and down < 0):
+            out.append(f"{where}: down (our estimated move if it goes against us, a fraction: -0.05 for -5%) must be "
+                       f"a number below 0, got {down!r}")
+        if _text(e.get("reason")) and len(e["reason"].split()) < REASON_WORDS:
+            out.append(f"{where}: reason needs at least {REASON_WORDS} words: why the stock moves up or down that "
+                       f"much on this event (up and down are our estimates)")
+        if _text(e.get("source")) and not _anchor_form(e["source"]):
+            out.append(f"{where}: source {e['source']!r} must be the document line (file:line) or cell (Tab!Cell) "
+                       f"that dates the event")
+    if start and inside < lo:
+        out.append(f"[R25] catalysts calendar: needs at least {lo} catalysts dated within {months} months after "
+                   f"as_of ({start} to {end}), has {inside}")
+
+
+def _ways(plan, out):
+    """[R26] the ways the idea can win (R-249): 1-3 {how, evidence}, evidence a document line or a cell."""
+    ways, (lo, hi) = plan.get("ways_to_win"), WAYS_TO_WIN
+    if not isinstance(ways, list) or not lo <= len(ways) <= hi:
+        n = len(ways) if isinstance(ways, list) else "none"
+        out.append(f"[R26] ways_to_win: needs a list of {lo} to {hi} {{how, evidence}}, has {n}")
+        return
+    for j, w in enumerate(ways, 1):
+        if not isinstance(w, dict):
+            out.append(f"[R26] ways_to_win {j}: must be an object with how and evidence")
+            continue
+        if not _text(w.get("how")):
+            out.append(f"[R26] ways_to_win {j}: needs a non-empty how")
+        if not _anchor_form(w.get("evidence")):
+            out.append(f"[R26] ways_to_win {j}: evidence {w.get('evidence')!r} must be a document line (file:line) "
+                       f"or a cell (Tab!Cell)")
+
+
+def _stress(plan, out):
+    """[R27] the stress test, the pre-mortem written now (R-245): 3-5 {what_kills_it, probability, tell_tale}."""
+    st, (lo, hi) = plan.get("stress_test"), STRESS_TEST
+    if not isinstance(st, list) or not lo <= len(st) <= hi:
+        n = len(st) if isinstance(st, list) else "none"
+        out.append(f"[R27] stress_test: needs a list of {lo} to {hi} {{what_kills_it, probability, tell_tale}}, "
+                   f"has {n}")
+        return
+    for j, x in enumerate(st, 1):
+        if not isinstance(x, dict):
+            out.append(f"[R27] stress_test {j}: must be an object with what_kills_it, probability and tell_tale")
+            continue
+        for k in ("what_kills_it", "tell_tale"):
+            if not _text(x.get(k)):
+                out.append(f"[R27] stress_test {j}: needs a non-empty {k}")
+        p = x.get("probability")
+        if not (_num(p) and 0 < p < 1):
+            out.append(f"[R27] stress_test {j}: probability (our estimate) must be a number between 0 and 1, "
+                       f"got {p!r}")
+
+
 def _verdict(x):
     return x if isinstance(x, str) else None
 
@@ -574,6 +698,9 @@ def check(plan, valuation_verdict=None, short_verdict=None, hurdles=None, unveri
     _shapes(slides, out)
     _text_checks(plan, slides, nums, out)
     _sheet(plan, nums, out)
+    _calendar(plan, slides, out)
+    _ways(plan, out)
+    _stress(plan, out)
     sv = plan.get("starting_verdicts") if isinstance(plan.get("starting_verdicts"), dict) else {}
     _call(plan, nums, valuation_verdict or _verdict(sv.get("valuation")),
           short_verdict or _verdict(sv.get("short")), h, out, set(unverified))

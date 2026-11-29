@@ -1,0 +1,10 @@
+{
+ "guidance": [
+  {"key": "revenue", "title": "Revenue ($M)", "unit": "$M", "names": ["revenue ($M)", "Revenue ($B)"],
+   "scale": {"Revenue ($B)": 1000}, "basis": ["reported"], "actual": {"metric": "INCOME STATEMENT | Revenue"}},
+  {"key": "eps", "title": "Non-GAAP EPS", "unit": "$", "names": ["non-GAAP EPS ($)"], "basis": ["non-GAAP"],
+   "actual": {"metric": "NON-GAAP METRICS | Non-GAAP EPS"}},
+  {"key": "gm", "title": "Gross margin", "unit": "%", "names": ["gross margin (%)"], "basis": ["reported"],
+   "actual": {"ratio": ["INCOME STATEMENT | Gross Profit", "INCOME STATEMENT | Revenue"]}}
+ ]
+}

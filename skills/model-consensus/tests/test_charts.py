@@ -25,3 +25,14 @@ def test_cache_skips_non_finite_numbers():
     c = charts._cache([1.0, float("nan"), float("inf"), 2.0], "0")
     assert "nan" not in c and "inf" not in c
     assert '<c:pt idx="0">' in c and '<c:pt idx="3">' in c and '<c:pt idx="1">' not in c
+
+
+def test_revision_chart_draws_lines_with_point_markers_on_a_monthly_date_axis():
+    # Revision history is a handful of dated points (one per run plus four lookbacks): markers show each point even
+    # where a gap leaves it alone, and a monthly axis labels a span of a few months.
+    x = charts.revision_chart("DXCM: EPS consensus revisions", ("'Consensus'!$X$5:$X$6", [46000, 46030]),
+                              [{"name": "FY 26", "ref": "'Consensus'!$Y$5:$Y$6", "vals": [2.6, 2.7], "color": charts.CLOSE},
+                               {"name": "FY 27", "ref": "'Consensus'!$Z$5:$Z$6", "vals": [None, 3.1], "color": charts.AVG}])
+    xml.dom.minidom.parseString(x)
+    assert x.count("<c:ser>") == 2 and x.count('<c:symbol val="circle"/>') == 2
+    assert '<c:majorUnit val="1"/>' in x and 'formatCode="$0.00"' in x

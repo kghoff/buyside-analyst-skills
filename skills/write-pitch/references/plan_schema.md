@@ -57,9 +57,16 @@ hurdles themselves are the user's inputs on the Valuation tab (section 12, R20).
      "notes": "...", "source": "..."},
     {"type": "quote", "section": "appendix", "title": "...", "takeaway": "...", "quotes": ["q1"],
      "notes": "...", "source": "..."},
+    {"type": "catalysts", "title": "Path to Getting Paid", "takeaway": "...", "bullets": ["...", "..."],
+     "calendar": [{"date": "2027-02-12", "event": "Q4 26 earnings and the full-year guide", "up": 0.08, "down": -0.05,
+                   "reason": "at least twelve words on why the stock moves that much each way on this event",
+                   "source": "Earnings Calls/_md/2026 Q3 XYZ call.md:216"}],
+     "notes": "...", "source": "..."},
     {"type": "checklist", "section": "appendix", "title": "Stock-Selection Checklist", "takeaway": "...",
      "items": [{"q": "Business momentum positive or improving?", "a": "Yes"}], "notes": "...", "source": "..."}
   ],
+  "ways_to_win": [{"how": "...", "evidence": "SUM!J12"}],
+  "stress_test": [{"what_kills_it": "...", "probability": 0.2, "tell_tale": "..."}],
   "pitch_sheet": {"script_3min": ["12 short paragraphs, the 3-minute script's steps"], "napkin": ["3-5 bullets"],
                   "hard_questions": [{"q": "...", "a": "..."}], "know_cold": ["price", "base_ret", "irr_3y"]},
   "sum_boxes": {"Thesis Summary": "...", "Trading Plan": "...", "Valuation Thoughts": "...",
@@ -68,7 +75,8 @@ hurdles themselves are the user's inputs on the Valuation tab (section 12, R20).
 }
 ```
 The example is cut down: a real plan has all ten core slides, three risk_reward cases, 10-25 support slides and the
-appendix slides `pitch_brief.md` section 3 lists (the two checklists among them).
+appendix slides `pitch_brief.md` section 3 lists (the two checklists among them), at least two calendar entries,
+and three to five stress-test items.
 
 ## 2. Top-level fields
 | Field | What goes in it |
@@ -85,6 +93,8 @@ appendix slides `pitch_brief.md` section 3 lists (the two checklists among them)
 | `numbers` | Every number the plan shows (section 3). |
 | `quotes` | Every verbatim quote the plan uses (section 5). |
 | `slides` | The ten core slides in order, then support, then appendix (sections 6-7). |
+| `ways_to_win` | 1-3 `{"how", "evidence"}` (R-249): the separate ways the idea can pay off, only one or two of which need to hit. `how` is one sentence (bullet budget, `{key}`s for numbers); `evidence` is a document line (`file:line`) or a cell (`Tab!Cell`) that backs it, never a `calc:`. Code shows them under the three thesis points on slide 4 (evidence in the notes). |
+| `stress_test` | 3-5 `{"what_kills_it", "probability", "tell_tale"}`: your pre-mortem (R-245), written now. `what_kills_it`: if this loses money, why (bullet budget); `probability`: a number strictly between 0 and 1, our estimate, typed plain with no anchor (like a risk's `prob`); `tell_tale`: the early sign we would watch for it, a reading, a date or a disclosure (bullet budget). Code builds the long deck's last slide ("Pre-mortem: what kills it") from it; don't write a separate pre-mortem slide. |
 | `pitch_sheet` | The 2-page pitch sheet's text (section 8). |
 | `sum_boxes` | Text for the SUM tab's write-pitch boxes (section 9). |
 | `notes` | Every judgment call (section 10). |
@@ -170,13 +180,13 @@ Core slides carry no `section`.
 | `title` | `image` (optional): `{"pdf": "<file>", "page": n, "crop": [x0, y0, x1, y1]}`, the crop as fractions of page width and height from the top-left; or `{"png": "<file in the tabs folder>"}`. The `title` carries the call: "LONG XYZ", "SHORT XYZ", "WATCH XYZ". | the picture |
 | `summary` | `takeaway`: the 20-second pitch cut to 160 characters; `bullets` (optional, 0-3) | the cap table and our-vs-Street grid from SUM |
 | `setup` | `bullets` (3-5): the set-up story; `events` (optional): `[{"date": "YYYY-MM-DD", "label": "..."}]` for the big moves to label | the price chart with Px Events markers |
-| `thesis` | `points`: exactly 3 `{"head", "body"}` | |
+| `thesis` | `points`: exactly 3 `{"head", "body"}` | the plan's `ways_to_win` in a strip under the points |
 | `risks` | `risks`: exactly 2 `{"head", "prob", "if_hits", "mitigant"}`, `prob` a number strictly between 0 and 1: your own judgment, not a model number, so it needs no `{key}` or anchor (it is a structured field, not text); `tripwires`: 2-4 strings | each `prob` as a percent labelled "our estimate" |
 | `why_now` | `bucket`: the alpha bucket's name (pitch_brief.md section 8); `bullets` (3-5) | |
 | `valuation` | `bullets` (2-4) | the P/E history chart from Multiples |
 | `different` | `table` (`header`, `rows`): ours vs Street on the key lines; `bullets` (2-4): implied vs ours per key driver | |
 | `risk_reward` | `cases`: three entries named `Bull`, `Base`, `Bear`, each `{"name", "eps", "pe", "ret", "prob"}` as `{key}` strings; `ladder`: `"Valuation"` (the R/R ladder by entry price is read from that tab); `irr`: `"{irr_3y}"`; `three_rs`: `{"roll", "revisions", "rerating"}` as `{key}` strings. A short adds `short`: `{"type", "crowding", "borrow", "var_size", "takeout"}`, each a line of text (bullet budget) from Short Check that may hold `{key}`s. `lead` (optional; the Watch call's opening line): the buy price, the no-brainer price and today's 3-year IRR, as text with `{key}`s (bullet budget). | the cases table, the ladder and its chart; on a Long or Watch, code adds "Max position at 2% risk budget" (2% ÷ \|`risk_ret`\|, the book's sizing rule): don't write it |
-| `catalysts` | `bullets` (3-6): dated events, the next print and the preview's stance, the incremental buyer; `tripwires` (optional) | |
+| `catalysts` | `bullets` (2-4): the next print and the preview's stance, the incremental buyer, the trading plan (the dated events go in `calendar`); `tripwires` (optional); `calendar` (only on this slide): 2-6 `{"date", "event", "up", "down", "reason", "source"}`, the six-month catalyst calendar (R-249). `date` is `YYYY-MM-DD`, not before `as_of`, and at least two fall within six months after it. `up` (above 0) and `down` (below 0) are your estimated stock move if the event goes our way or against us, as fractions (0.08 for +8%): judgment, not reported numbers, so they need no anchor, but `reason` (at least 12 words) says why. `source` is the document line or cell that dates the event (`file:line` or `Tab!Cell`): anchors.py checks the date is printed there (2027-02-12, February 12, Feb. 12th, 12 February, 2/12/2027 all count). | the calendar table (date, event, up, down, R/R = up ÷ \|down\|), up and down labelled "our estimate"; each reason and source in the notes. Don't type R/R |
 
 ## 7. slides: support and appendix
 Every slide after the tenth carries `"section": "support"` or `"section": "appendix"` and a `type` from
@@ -218,11 +228,11 @@ Characters, counted after each `{key}` is replaced by its `shown` (common.BUDGET
 |---|---|---|
 | title | 70 | every slide `title` |
 | takeaway | 160 | every slide `takeaway` |
-| bullet | 170 | thesis `head`; risk `head`, `if_hits`, `mitigant`; each item of `bullets` and `tripwires`; each `napkin` item; each `hard_questions` `q`; two_column `head`s and `bullets`; `caption`; `bucket`; risk_reward `lead` and each `short` field |
+| bullet | 170 | thesis `head`; risk `head`, `if_hits`, `mitigant`; each item of `bullets` and `tripwires`; each `napkin` item; each `hard_questions` `q`; two_column `head`s and `bullets`; `caption`; `bucket`; risk_reward `lead` and each `short` field; each calendar `reason`; each `ways_to_win` `how`; each `stress_test` `what_kills_it` and `tell_tale` |
 | box | 420 | thesis `body`; `most_important_thing`; `pitch_20s`; each `script_3min` paragraph; each `hard_questions` `a`; each text value of `sum_boxes` |
 | note | 1500 | every slide `notes` |
 | quote | 400 | each quote `text` |
-| row | 90 | each checklist `q` (15 rows must fit one slide) |
+| row | 90 | each checklist `q` (15 rows must fit one slide); each calendar `event` |
 | cell | 24 | each table `header` and `rows` cell; each risk_reward case field; `irr`; each `three_rs` field; each checklist `a` |
 
 ## 12. Every rule the code enforces
@@ -242,7 +252,7 @@ Structure (`plan.py`):
   `two_column`, `image`, `checklist`.
 - **[R7]** Every slide is an object with non-empty `title`, `takeaway`, `notes` and `source`.
 - **[R8]** Counts and shapes by slide type. `bullets`: `summary` 0-3; `setup` and `why_now` 3-5; `valuation`
-  and `different` 2-4; `catalysts` 3-6; `text_chart` 2-5. `tripwires`: `risks` 2-4; `catalysts` 0-4. `bullets` and
+  and `different` 2-4; `catalysts` 2-4; `text_chart` 2-5. `tripwires`: `risks` 2-4; `catalysts` 0-4. `bullets` and
   `tripwires` are lists of non-empty strings; `caption`, `bucket`, `lead` and `irr` are text. A `quote` slide names 1-3 quote ids. A `two_column` slide's `left` and
   `right` are each an object with a non-empty `head` and a `bullets` list. A `checklist` slide has 3-15 `items`, a list
   of objects with non-empty `q` and `a`. A `table` is an object with a non-empty `header` list and a `rows` list whose
@@ -258,7 +268,7 @@ Structure (`plan.py`):
 - **[R12]** There are 10 to 25 slides with `section` `support`; each has `supports` set to `thesis.1`, `thesis.2`,
   `thesis.3`, `risks.1` or `risks.2`; each of those five is supported at least once.
 - **[R13]** Every `{key}` written in `action`, `pitch_20s`, `most_important_thing`, `override`, `hurdle_override`, any slide field,
-  `pitch_sheet`, `sum_boxes` or `notes` exists in `numbers`.
+  `ways_to_win`, `stress_test`, `pitch_sheet`, `sum_boxes` or `notes` exists in `numbers`.
 - **[R14]** No typed numbers in the budgeted text fields (section 11; quote `text` is exempt), nor in `action`, the
   `reason` and `evidence` of `override` and `hurdle_override`, each `events` `label` or each top-level `notes` line.
   How the check works: it takes out the `{key}`s, splits the text on spaces, trims surrounding punctuation from each word, and flags a word that starts with a digit (after
@@ -299,6 +309,14 @@ Structure (`plan.py`):
   wider; the IRR hurdle is the one R20 uses.
 - **[R24]** `irr_3y` is (`target_3y` / `price`)^(1/N) − 1, N the Valuation tab's "IRR: years" (3 when the tab has
   none), within the rounding the three `shown` numbers imply. Anchor it as `calc: (target_3y/price)^(1/3)-1`.
+- **[R25]** The catalysts slide has a `calendar` list of at most 6 objects, each with a `YYYY-MM-DD` `date` not before
+  `as_of` (itself `YYYY-MM-DD`), a non-empty `event`, a number `up` above 0, a number `down` below 0, a `reason` of
+  at least 12 words and a `source` that is `file:line` or `Tab!Cell`; at least 2 are dated within 6 months after
+  `as_of` (the same day six months on counts). `calendar` appears on no other slide.
+- **[R26]** `ways_to_win` is a list of 1 to 3 objects, each with a non-empty `how` and an `evidence` that is
+  `file:line` or `Tab!Cell`.
+- **[R27]** `stress_test` is a list of 3 to 5 objects, each with non-empty `what_kills_it` and `tell_tale` and a
+  `probability` that is a number strictly between 0 and 1.
 
 Truth (`anchors.py`; the skill runs it before `plan.py` and passes its problems to R20):
 - **[A1]** A `Tab!Cell` anchor's value equals the recalculated cell at the rounding `shown` implies.
@@ -308,6 +326,9 @@ Truth (`anchors.py`; the skill runs it before `plan.py` and passes its problems 
   numbers, `+ - * / ^ ( )`, `abs`, `min`, `max`; it uses at least one key, and none of its keys failed.
 - **[A4]** A quote's `text` is verbatim on its `line` of its `file`.
 - **[A5]** Two keys with the same anchor have the same `shown`.
+- **[A6]** Each calendar `source` prints its entry's date: the line holds it (ISO, "February 12", "Feb. 12th", "12
+  February", "2/12/2027"; a year printed beside a month name must match), or the cell holds that date.
+- **[A7]** Each `ways_to_win` `evidence` points at something: a non-blank line of a research file, or a non-empty cell.
 
-Problems come back to you as one line each; fix every one. A number still failing after two rounds is printed as
-UNVERIFIED in the speaker notes and the report, so anchor carefully the first time.
+Problems come back to you as one line each; fix every one. A number, date or evidence still failing after two rounds
+is printed as UNVERIFIED in the speaker notes and the report, so anchor carefully the first time.
