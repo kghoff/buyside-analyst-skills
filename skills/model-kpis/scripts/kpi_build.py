@@ -15,7 +15,7 @@ import argparse, json, os
 from copy import copy
 import openpyxl
 from openpyxl.utils import get_column_letter as L
-from xlmodel import PeriodMap, find_row, section_bounds, insert_rows, delete_rows, note, set_font_color, color_for, PCT_FMT
+from xlmodel import mod_sheet, PeriodMap, find_row, section_bounds, insert_rows, delete_rows, note, set_font_color, color_for, PCT_FMT
 
 TITLE = "KEY OPERATING METRICS"
 IS = "INCOME STATEMENT"
@@ -31,7 +31,7 @@ def main():
     ap.add_argument("--out", required=True); ap.add_argument("--replace", action="store_true")
     a = ap.parse_args()
     plan = json.load(open(a.plan)); vals = json.load(open(os.path.join(a.work, "kpi_values.json")))
-    wb = openpyxl.load_workbook(a.model); ws = wb["MOD"] if "MOD" in wb.sheetnames else wb.worksheets[0]
+    wb = openpyxl.load_workbook(a.model); ws = mod_sheet(wb)
     log = []
     old = section_bounds(ws, TITLE)
     if old:

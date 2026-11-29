@@ -34,6 +34,11 @@ BLUE, GREEN, GREY, NAVY, WHITE = "FF0000FF", "FF008000", "FF808080", "FF002060",
 MNY, PCT, MULT, PX, EPS, DATE = '#,##0.0_);\\(#,##0.0\\);"–"', "0.0%", '0.0"x"', "$#,##0.00", "$0.00", "yyyy-mm-dd"
 BPS = '#,##0" bps";\\(#,##0\\)" bps"'
 YELLOW, CONS = "FFFFFF99", "FFFFF2CC"
+# Street variance shading on LEVEL rows (the house rule SUM uses): |variance| >= BAND shaded by sign, > FLAG flagged
+# apart (a gap that wide needs the most backup). bps rows (margins, growth, rates) are never shaded.
+VAR_BAND, VAR_FLAG = 0.05, 0.2
+STREET_EPS = ("EPS on the Street's basis: each analyst's own, usually adjusted (non-GAAP, SBC added back); Yahoo "
+              "does not say which.")
 VAR_ROWS = ["Revenue", "Revenue growth", "Gross margin", "Operating margin", "FCF", "EPS",
             "(key driver)", "(key driver)", "(key driver)"]
 BANDS = ["1. BROKER TABLE", "2. VARIANCE TABLE: consensus vs your own numbers (type them in)",
@@ -64,6 +69,18 @@ def var_formula(label, cc, ic, rv):
     if is_bps(label):
         return f'IF(OR({cc}{rv}="",{ic}{rv}=""),"",IFERROR(({ic}{rv}-{cc}{rv})*10000,""))', True
     return f'IF(OR({cc}{rv}="",{ic}{rv}=""),"",IFERROR({ic}{rv}/{cc}{rv}-1,""))', False
+
+
+def var_shading(sh, st, rv):
+    """Conditional formats on a level row's variance cells I:K: the flag first (it wins where both hold), then the
+    band, each by sign. Thresholds are VAR_FLAG / VAR_BAND."""
+    def dxf(fill, font):
+        return st._add("dxfs", f'<dxf><font><color rgb="{font}"/></font><fill><patternFill patternType="solid">'
+                               f'<bgColor rgb="{fill}"/></patternFill></fill></dxf>')
+    x = f"I{rv}"
+    for f, fill, font in ((f"{x}>{VAR_FLAG}", "FF006100", "FFFFFFFF"), (f"{x}<-{VAR_FLAG}", "FF9C0006", "FFFFFFFF"),
+                          (f"{x}>={VAR_BAND}", "FFC6EFCE", "FF006100"), (f"{x}<=-{VAR_BAND}", "FFFFC7CE", "FF9C0006")):
+        sh.cf.append((f"I{rv}:K{rv}", f"AND(ISNUMBER({x}),{f})", dxf(fill, font)))
 
 
 def generated_variants(cc, ic, rv):
@@ -498,7 +515,8 @@ def build(model, work, ticker, out):
             if v is not None:
                 s_ = "int_t" if key == "n" else ("eps_t" if metric == "eps" else "mny_t")
                 put(f"{BT[colkey]}{rr}", "n", v, sty[s_],
-                    note=f"{src}: {'EPS' if metric == 'eps' else f'revenue ({cm})'} {lab.get(pkey)} {key}.")
+                    note=f"{src}: {'EPS' if metric == 'eps' else f'revenue ({cm})'} {lab.get(pkey)} {key}."
+                    + (" " + STREET_EPS if metric == "eps" and key != "n" else ""))
         rr += 1
     put(f"B{rr}", "s", "Street low vs high", sty["lab_b"])
     for colkey in ("pt", "eq", "efy", "efy1", "rq", "rfy", "rfy1"):
@@ -593,6 +611,9 @@ def build(model, work, ticker, out):
         for c, key in zip(cols, ("q", "fy", "fy1")):
             put(f"{c}{vh}", "s", f"{grp} {lab.get(key) or key.upper()}", sty["th"])
     sh.heights[vh] = 32
+    notes[f"I{vh}"] = (f"Level rows: {VAR_BAND:.0%} or more from consensus is shaded green (above) or red (below); "
+                       f"beyond {VAR_FLAG:.0%} the fill turns dark: a gap that wide needs the most backup. Margin and "
+                       "growth rows are in bps and unshaded.")
     if old:
         cells, ik = dict(old["cells"]), dict(old["ik"])
         n_rows = max([off for off, _ in list(cells) + list(ik)] + [1 + len(VAR_ROWS)]) - 1
@@ -633,6 +654,8 @@ def build(model, work, ticker, out):
                     sh.set(ref, "blank", None, style)
                 continue
             kinds[c] = keep(ref, v, style)
+        if label is not None and not is_bps(label):
+            var_shading(sh, st, rv)
         for cc, ic, vc in zip("CDE", "FGH", "IJK"):
             ref = f"{vc}{rv}"
             f, bps = var_formula(label, cc, ic, rv)
@@ -754,6 +777,7 @@ def build(model, work, ticker, out):
         put(f"{c}{rr + 1}", "s", h, sty["th"])
     sh.heights[rr + 1] = 51                                # three-line wrapped headers
     notes[f"A{rr + 1}"] = "One block per run, from W/snapshots/<date>.json (Yahoo; Nasdaq/Zacks only for periods Yahoo lacks)."
+    notes[f"C{rr + 1}"] = STREET_EPS
     sr = rr + 2
     keys = ["eps_mean", "eps_low", "eps_high", "eps_n", "rev_mean", "rev_low", "rev_high", "rev_n", "up30", "down30",
             "mean_pt", "buy", "hold", "sell"]

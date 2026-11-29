@@ -27,6 +27,7 @@ ROLES = [  # (name, section regex, label regex, required): the same anchors as m
 DEBT = r"debt|notes|borrowing|convertible|credit facilit|commercial paper|finance lease|loan"
 NOT_DEBT = r"^total|accounts payable|operating lease|interest payable|accrued|deferred"
 FCF = r"free cash flow$"                      # the last match: the FREE CASH FLOW section sits lowest in MOD
+FCF_SBC = r"^fcf after sbc$"                  # FCF - SBC (model-ratios, 2026-11-28): the FCF a yield is judged on
 METRICS = ("rev", "gp", "ebitda", "eps", "fcf")
 MILLIONS = r"(?i)\b(\$\s*)?(m|mm|mn|mil|millions?)\b"                    # MOD's unit column (C) for revenue and shares should say millions
 
@@ -58,11 +59,19 @@ def find_rows(mm):
         out["fcf"] = fcf[-1]
     else:
         missing.append("fcf")
+    sbc = [r for r, s, l in lines if re.search(FCF_SBC, l)]
+    if sbc:
+        out["fcf_sbc"] = sbc[-1]
     out["debt"] = [r for r, s, l in lines if "liabilities" in s and re.search(DEBT, l) and not re.search(NOT_DEBT, l)]
     if missing:
         raise SystemExit("model-multiples: MOD has no row for " + ", ".join(missing) + ". It looks for these by label "
                          "within their statement section (as model-dcf does). Check the row labels in the model.")
     return out
+
+
+def fcf_row(R):
+    """MOD's "FCF after SBC" row when the model has it; else the plain FCF row (SBC added back; build.py warns)."""
+    return R.get("fcf_sbc", R["fcf"])
 
 
 def _wb(x, data_only=True):
@@ -152,7 +161,7 @@ def quarters(model, values):
         out.append({"label": p, "date": rel[p][0], "pxe_row": rel[p][1],
                     "rev": ttm([R["rev"]]), "gp": ttm([R["gp"]]), "ebitda": ttm(ebitda_rows), "eps": ttm([eps_row]),
                     "eps_gaap": ttm([R["eps_gaap"]]),
-                    "fcf": ttm([R["fcf"]]),
+                    "fcf": ttm([fcf_row(R)]),
                     "shares": (num(g, R["shares"], mm.col(p)), ref(p, R["shares"])),
                     "net_debt": (debt - (cash[0] or 0) - (cash[1] or 0) if cash[0] is not None else None, nd_f)})
     return sorted(out, key=lambda q: q["date"]), notes

@@ -221,3 +221,15 @@ def test_same_out_path_for_both_decks_is_refused(tmp_path, model_values):
                         "--out-long", str(tmp_path / "x.pptx"), "--out-core", str(tmp_path / "x.pptx")],
                        capture_output=True, text=True)
     assert r.returncode != 0 and not (tmp_path / "x.pptx").exists()
+
+
+# why: the book sizes a long as risk budget / risk case (never lose more than 2% of the book on one idea); it is code
+# math on the anchored risk_ret, so the deck computes it rather than the agent typing it, and caps it at the whole book
+def test_slide_9_shows_max_position_from_the_risk_case(decks):
+    import build_deck
+    assert build_deck.max_position(-0.15) == pytest.approx(0.02 / 0.15)
+    assert build_deck.max_position(-0.01) == 1.0 and build_deck.max_position(0) is None
+    assert build_deck.max_position(None) is None
+    long, _, _ = decks
+    text = face_text(of_type(long, BASE, "risk_reward"))     # risk_ret -15%: 2% / 15% = 13.3% of the book
+    assert "Max position at 2% risk budget (the book's sizing rule, 2% ÷ risk case): 13.3% of the book" in text

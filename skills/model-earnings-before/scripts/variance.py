@@ -133,7 +133,15 @@ def note_text(ctx):
     snap = ((ctx.get("links") or {}).get("consensus") or {}).get("snapshot") or "?"
     return (f"Filled by /model-earnings-before on {ctx['today']}: consensus (C-E) typed from this tab's Consensus mean "
             f"row (Yahoo snapshot {snap}); internal (F-H) links to MOD. Gross margin, operating margin, FCF and the "
-            "key drivers have no free consensus, so C-E are blank there.")
+            "key drivers have no free consensus, so C-E are blank there. " + basis(ctx))
+
+
+def basis(ctx):
+    """R-905: each side's EPS basis (context.json eps_basis), and whether they differ. build.basis_text's twin."""
+    b = ctx.get("eps_basis") or {}
+    t = f"EPS basis: ours {b.get('ours', 'GAAP diluted')} (MOD), the Street's {b.get('street', 'unknown')}"
+    return t + {"differ": ": the bases differ, so the EPS variance is partly the GAAP / non-GAAP gap, not a view.",
+                "same": ": the same basis."}.get(b.get("status"), ": they may differ (no non-GAAP EPS row to tell).")
 
 
 def _has_content(c):

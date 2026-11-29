@@ -747,6 +747,11 @@ and the losses contained. **Group overlay** (after selection, never in place of 
 price and revisions confirm, half when mixed, wait or pair when all are against; a group flip is a yellow light and a
 re-underwrite, not a sell. A book that owns only confirmed neighborhoods is a momentum bet; cap each group's net share.
 
+**Points of maximum risk** (R-295): avoid them on a long, or short into them: a high-expectations print in a crowded
+name; the second print after a big acquisition; hockey-stick consensus in a turnaround; a long-term guidance update; a
+potential dividend cut; legislative change; new news on a secular or competitive threat; an earnings and downgrade
+cycle.
+
 ### When the thesis is wrong, and when to sell
 **Doubling down into a broken thesis is one of the worst errors.** When a position goes against the thesis,
 **re-underwrite** from scratch (every line, the risk case from here, fresh evidence, a counter-pitch), or trim and put

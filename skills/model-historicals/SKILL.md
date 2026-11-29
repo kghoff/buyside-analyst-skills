@@ -170,6 +170,10 @@ Period keys look like `Q1 22` and `FY 22`.
   values, YTD differences (`=85.3-D72`), Q4 plugs (`=FY-Q3-Q2-Q1`), balance-sheet Q4 (`=FY`) and split-adjusted
   shares (`=97.2*4`), because they are all reported facts. Summations, subtotals and ratios are **black**.
   Links between sections (CF net income `=D25`, beginning cash `=prior ending cash`) are **green**.
+  **Orange** (with a note starting "derived, not printed:") marks the two kinds of number no filing prints: a Q4
+  share count derived as 4 x FY − (Q1 + Q2 + Q3) when no Q4 release prints one, and a cell carrying a rounding plug
+  that makes the filing's lines add to its own printed subtotal. The values stay; the colour and note say how they
+  were made (R-900; decided 2026-11-28).
 - Quarters: income statement Q1–Q3 come from the 10-Q 3-month column; Q4 = `=FY-Q3-Q2-Q1`.
 - Balance sheet Q4 = `=FY`.
 - Cash flow is reported year-to-date, so Q2 = `=YTD6M-Q1`, Q3 = `=YTD9M-Q2-Q1` (blue), and Q4 = `=FY-SUM(Q1:Q3)`.

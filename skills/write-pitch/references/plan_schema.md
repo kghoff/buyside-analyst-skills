@@ -78,8 +78,8 @@ appendix slides `pitch_brief.md` section 3 lists (the two checklists among them)
 | `call` | One of `Long`, `Short`, `Watch` (common.CALLS). |
 | `action` | The size of the conviction in a few words: "Small buy", "Buy", "Pound the table", "Short", "Wait for {buy_price}". `{key}`s are allowed and checked. "Pound" needs the pound R/R (R21). |
 | `starting_verdicts` | `valuation`: the value of the Valuation tab row labelled "Overall verdict (the agent's call: Buy / Hold / Sell)" (`Buy`, `Hold` or `Sell`); if that cell is empty (the valuation plan had no verdict), write `Hold` and say so in `notes`. `short`: the Short Check row "Verdict (agent's call)" (the user's own input) as the tab shows it (`Alpha short`, `Filler short`, `Watchlist`, `No short`); if that cell is empty, the row "Verdict (the rule)" (cell B5). `null` when there is no Short Check tab. Verdicts are compared ignoring case. |
-| `override` | `null` when `call` follows the mapping (Buy → Long, Sell → Short, Hold → Watch). Otherwise `{"reason": "...", "evidence": "..."}`; `evidence` cites `file:line` or `Tab!Cell`. It covers the call only, never the hurdles. |
-| `hurdle_override` | `null` unless a `Long` misses the IRR hurdle or the buy R/R (R20). Then `{"reason": "...", "evidence": "..."}`, cited the same way: why it is still a Long. It is the only thing that waives the hurdle check. |
+| `override` | `null` when `call` follows the mapping (Buy → Long, Sell → Short, Hold → Watch). Otherwise `{"reason": "...", "evidence": "..."}`; `reason` is at least 12 words; `evidence` cites `file:line` or `Tab!Cell`. It covers the call only, never the hurdles. |
+| `hurdle_override` | `null` unless a `Long` misses the IRR hurdle or the buy R/R (R20). Then `{"reason": "...", "evidence": "..."}` (a `reason` of at least 12 words), cited the same way: why it is still a Long. It is the only thing that waives the hurdle check. |
 | `most_important_thing` | One sentence: the differentiated view on where a number in the statements is heading. |
 | `pitch_20s` | The full 20-second pitch (box budget, 420): position, why mispriced, what's changing, the number that matters, the valuation gap, the ask. It opens the pitch sheet; slide 2's `takeaway` is a version of it cut to 160 characters. |
 | `numbers` | Every number the plan shows (section 3). |
@@ -172,7 +172,7 @@ Core slides carry no `section`.
 | `why_now` | `bucket`: the alpha bucket's name (pitch_brief.md section 8); `bullets` (3-5) | |
 | `valuation` | `bullets` (2-4) | the P/E history chart from Multiples |
 | `different` | `table` (`header`, `rows`): ours vs Street on the key lines; `bullets` (2-4): implied vs ours per key driver | |
-| `risk_reward` | `cases`: three entries named `Bull`, `Base`, `Bear`, each `{"name", "eps", "pe", "ret", "prob"}` as `{key}` strings; `ladder`: `"Valuation"` (the R/R ladder by entry price is read from that tab); `irr`: `"{irr_3y}"`; `three_rs`: `{"roll", "revisions", "rerating"}` as `{key}` strings. A short adds `short`: `{"type", "crowding", "borrow", "var_size", "takeout"}`, each a line of text (bullet budget) from Short Check that may hold `{key}`s. `lead` (optional; the Watch call's opening line): the buy price, the no-brainer price and today's 3-year IRR, as text with `{key}`s (bullet budget). | the cases table, the ladder and its chart |
+| `risk_reward` | `cases`: three entries named `Bull`, `Base`, `Bear`, each `{"name", "eps", "pe", "ret", "prob"}` as `{key}` strings; `ladder`: `"Valuation"` (the R/R ladder by entry price is read from that tab); `irr`: `"{irr_3y}"`; `three_rs`: `{"roll", "revisions", "rerating"}` as `{key}` strings. A short adds `short`: `{"type", "crowding", "borrow", "var_size", "takeout"}`, each a line of text (bullet budget) from Short Check that may hold `{key}`s. `lead` (optional; the Watch call's opening line): the buy price, the no-brainer price and today's 3-year IRR, as text with `{key}`s (bullet budget). | the cases table, the ladder and its chart; on a Long or Watch, code adds "Max position at 2% risk budget" (2% ÷ \|`risk_ret`\|, the book's sizing rule): don't write it |
 | `catalysts` | `bullets` (3-6): dated events, the next print and the preview's stance, the incremental buyer; `tripwires` (optional) | |
 
 ## 7. slides: support and appendix
@@ -206,7 +206,8 @@ a contact. Code writes a box only if it is empty or still holds what the last ru
 ## 10. notes
 A list of plain-English sentences, one per judgment call: the call and any override, the bucket, each probability,
 which multiple or case you leaned on, how you set the buy and no-brainer prices, any number you could not anchor and
-left out, any PM challenge you conceded or defended. The user reads these in the report.
+left out, any PM challenge you conceded or defended. The user reads these in the report. Numbers go in as `{key}`s,
+as everywhere else (R14).
 
 ## 11. Text budgets
 Characters, counted after each `{key}` is replaced by its `shown` (common.BUDGET):
@@ -255,9 +256,9 @@ Structure (`plan.py`):
   `thesis.3`, `risks.1` or `risks.2`; each of those five is supported at least once.
 - **[R13]** Every `{key}` written in `action`, `pitch_20s`, `most_important_thing`, `override`, `hurdle_override`, any slide field,
   `pitch_sheet`, `sum_boxes` or `notes` exists in `numbers`.
-- **[R14]** No typed numbers in the budgeted text fields (section 11; quote `text` is exempt), nor in `action` or the
-  `reason` and `evidence` of `override` and `hurdle_override`. How the check works: it takes out the `{key}`s, splits
-  the text on spaces, trims surrounding punctuation from each word, and flags a word that starts with a digit (after
+- **[R14]** No typed numbers in the budgeted text fields (section 11; quote `text` is exempt), nor in `action`, the
+  `reason` and `evidence` of `override` and `hurdle_override`, each `events` `label` or each top-level `notes` line.
+  How the check works: it takes out the `{key}`s, splits the text on spaces, trims surrounding punctuation from each word, and flags a word that starts with a digit (after
   any sign or currency): `$72.40`, `15%`, `12x`, `40bps`, `$1.2bn`, `31m`, `5k`, `1,250`, and a plain `40` or `4`.
   Labels pass: years (`2027`, `2027E`, `2025-27`), quarter, half and fiscal labels (`Q3 26`, `3Q26`, `1H26`,
   `FY 27`), filings (`10-K`), dates (`2026-02-03`, `March 3`, `12 May`), a number after slide, step, section or page,
@@ -276,11 +277,12 @@ Structure (`plan.py`):
 - **[R19]** The call against the verdicts (the skill reads them from the tabs; failing that, `starting_verdicts`;
   case and surrounding spaces ignored). A Valuation verdict that is not empty and not Buy, Hold or Sell is a problem
   (fix the cell). If the Valuation verdict is Buy, Sell or Hold, a call other than its mapping (Buy → Long,
-  Sell → Short, Hold → Watch) needs `override` with a non-empty `reason` and `evidence`. `Short` needs the short
+  Sell → Short, Hold → Watch) needs `override` with a `reason` of at least 12 words and a non-empty `evidence`. `Short` needs the short
   verdict `alpha short`, override or not; with no Short Check tab a Short is impossible.
 - **[R20]** A `Long` needs numeric `irr_3y`, `base_ret` and `risk_ret`, and must clear both the IRR hurdle and the
   buy R/R: if `irr_3y` is below the IRR hurdle *or* `base_ret` / |`risk_ret`| is below the buy R/R, it needs
-  `hurdle_override` with a non-empty `reason` and `evidence`, or the call `Watch` (`override` does not waive it). A
+  `hurdle_override` with a `reason` of at least 12 words (the floor Valuation puts on its exception reasons) and a
+  non-empty `evidence`, or the call `Watch` (`override` does not waive it). A
   `risk_ret` of 0 counts as infinite R/R when `base_ret` is above 0, and as missing the R/R when it is not. A `Long`
   also fails while any of `irr_3y`, `base_ret`, `risk_ret`, `target_3y`, `buy_price` or `nobrainer_price` failed its
   anchor check (the skill passes anchors.py's problems in). The hurdles are the Valuation tab's "IRR hurdle" and "Buy
@@ -291,6 +293,8 @@ Structure (`plan.py`):
   present, is a list of sentences.
 - **[R23]** `buy_price` is `target_3y` / (1 + IRR hurdle)^3 and `nobrainer_price` is `target_3y` / (1 + 30%)^3, within
   0.5% or the rounding `shown` implies, whichever is wider; the IRR hurdle is the one R20 uses.
+- **[R24]** `irr_3y` is (`target_3y` / `price`)^(1/N) − 1, N the Valuation tab's "IRR: years" (3 when the tab has
+  none), within the rounding the three `shown` numbers imply. Anchor it as `calc: (target_3y/price)^(1/3)-1`.
 
 Truth (`anchors.py`; the skill runs it before `plan.py` and passes its problems to R20):
 - **[A1]** A `Tab!Cell` anchor's value equals the recalculated cell at the rounding `shown` implies.

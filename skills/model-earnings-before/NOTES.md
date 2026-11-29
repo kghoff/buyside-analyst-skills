@@ -60,3 +60,33 @@ Why things are the way they are. Read before changing scripts.
   have not been entered yet.
 - Rel. performance, the fallback price and NTM EPS use only complete data (last row with both closes; 4 forecast
   quarters), so Python and the formulas agree.
+
+## Book alignment, 2026-11-28
+- **Orientation (B10, decided C17, R-262).** Band 8 has a yellow "Orientation (offense / defense / neither)" cell,
+  default neither (the three-year holder). The stance rule is unchanged. Under neither / defense the note opens on
+  "What this print will tell us about the thesis" (points.checkpoint); on offense it opens on the net and the
+  checkpoint follows the risk / reward. Band 1 has an "Orientation check" formula under the stance: an add under
+  neither / defense shows earnmath.OFFENSE_FLAG, else "none" (it reads the stance cell, the user's, not the rule's).
+  The label lives in earnmath.ORIENT_LABEL because model-earnings-after reads it by that label. Rerun-safe through
+  resolve_values like every yellow cell; context.py reads the user's word into context.md, a word that is not one of
+  the three falls back to neither with a warning.
+- **Multiple leg (R-007).** plan.py: down_pe at or above today's P/E on our NTM EPS is a problem unless its reason has
+  12+ words saying why the multiple holds.
+- **Tax-rate row (R-149).** Band 4: -taxes ÷ pre-tax income for the quarter against the average of the last 20 actual
+  quarters (the house template stores taxes negative). MOD without "Pre-Tax Income" / "Income Taxes" rows: the row
+  shows #N/A and says so; the preview never stops for it.
+- **Hockey stick on the consensus quarter (R-272).** The same three flags on the Consensus mean's next-quarter
+  revenue, on the row right below ours. Revenue only: Yahoo's EPS mean is usually adjusted while MOD's EPS history is
+  GAAP diluted, so an EPS row would test the basis gap, not the bar. The guide midpoint is not in context yet (U2).
+- **Acceleration shading (R-143).** Conditional fills over band 4's B (yoy vs C) and D (2-year stack vs E): green
+  accelerating, red decelerating. xlsx.py gained Styles.dxf_fill (the copy now differs from model-multiples by that).
+- **Variance grid (R-154, R-905).** On the Earnings tab grid, level rows (not margins) get a fill at |variance| ≥ 5%
+  and red over 20% (the >20% rule comes first so it wins). A note row now sits between the band 6 title and the grid
+  header: the legend and the EPS basis; model-earnings-after finds the header by "Consensus" in column C rather than
+  assuming the next row. The EPS basis is decided by evidence (context.eps_basis): the Street's current-year mean
+  against MOD's GAAP and NON-GAAP METRICS EPS for that year, whichever is closer; with no non-GAAP EPS row it is
+  "unknown", and the grid note, the Consensus block's note and the preview note say the bases may differ. The grid
+  still compares GAAP diluted (switching the grid's basis is B3 / U2 work). The Consensus tab's block is not shaded:
+  its variance formulas are model-consensus's.
+- **Points of maximum risk (R-295)** are a checklist in earnings_brief.md section 14; the agent names the ones that
+  apply in judgment_calls (not checked by code).

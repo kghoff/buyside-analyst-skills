@@ -12,7 +12,7 @@ Writes <work>/sources.json, <work>/candidates.json, <work>/inventory.md"""
 import argparse, json, os, re, glob
 import openpyxl
 from mdtable import table_rows, page_of, restatement_bridges
-from xlmodel import PeriodMap, Evaluator, find_row, norm
+from xlmodel import mod_sheet, PeriodMap, Evaluator, find_row, norm
 
 FOOT = re.compile(r"\s*(\(\d+\)|\*+|\(\d+\)\s*\(\d+\))\s*")
 
@@ -477,7 +477,7 @@ def main():
     a = ap.parse_args(); os.makedirs(a.work, exist_ok=True)
     srcs, pdf_only = discover(a.src)
     json.dump({"sources": srcs, "pdf_only": pdf_only}, open(os.path.join(a.work, "sources.json"), "w"), indent=1)
-    wb = openpyxl.load_workbook(a.model); ws = wb[wb.sheetnames[0]]; ev = Evaluator(ws); pm = PeriodMap(ws)
+    wb = openpyxl.load_workbook(a.model); ws = mod_sheet(wb); ev = Evaluator(ws); pm = PeriodMap(ws)
     gaap = {}
     for m, pat in json.loads(a.gaap_rows).items():
         r = find_row(ws, pat, "INCOME STATEMENT")

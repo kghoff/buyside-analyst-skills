@@ -120,5 +120,38 @@ the DCF tab was rebuilt with /model-dcf because the forecast plan had gained a r
   above section 0, so no row below moves and model-short's label lookups are unaffected.
 - **Agent only, no code rule** (the user's choice). The per-multiple and blended R/R verdicts (`valmath.verdict`)
   stay as they were. plan.py is the only guard: one of the three words, and a reason of at least 12 words.
+  Superseded in part 2026-11-28 (B9, below): a Buy must clear both hurdles or name its exception.
 - It is a `judgment` input like any other (`plan_inputs` adds it), so the user's own verdict survives a rerun.
 - It leads the note's cover.
+
+## Book alignment (2026-11-28)
+- **House market growth (B1, decided C1, R-192):** `context.HOUSE` has `mkt_rev` 0.05, `mkt_oi` 0.06, `mkt_eps` 0.07
+  (the market grows revenue about 5% and EPS 6-8%). The brief's §9 hand override is gone; the code matches.
+- **Buy needs both hurdles (B9, decided C2, R-231):** `plan.py` prices the agent's own plan the way build does
+  (`plan.headline`: valmath on NTM+1, the risk metric and the year-3 metric; net debt and shares from context.json's
+  `dcf`, which context.py now keeps) and refuses a **Buy** whose 3-year IRR is below the hurdle or whose blended R/R
+  is below `buy_rr`, unless the reason is at least 12 words and uses "exception", "catalyst" or "runway". A keyword
+  check is crude but explainable, and the agent's reason is still read by the user. It checks the agent's values, not
+  the user's later edits (the user's verdict cell is theirs). A Buy that cannot be priced (numbers missing) is a
+  problem, not a pass. The baseline's verdict was the agent's call alone (2026-11-18); this is the book's rule on top.
+- **Cases never move WACC or the terminal multiple (D-A, R-191):** `scenarios.expand` refuses `wacc` and `tv_mult`
+  ("cases move the drivers; WACC and the terminal multiple are the user's DCF inputs"). The assignment's example and
+  the brief say so; the fixture plan's bull (12x exit) and bear (9% WACC) were re-run without them (bull $103.26,
+  bear $67.15). The section-6 WACC and terminal-multiple rows stay and now show the user's values in all three cases.
+  The DXCM baseline above (base at an 8.5% WACC) predates this.
+- **Prices set in advance (R-214, R-215, R-291):** section 5 has "Buy price" (= the 3-year target ÷ (1 + hurdle)^N)
+  and "No-brainer price" (= target ÷ 1.3^N, `valmath.NO_BRAINER_IRR`), after "IRR vs hurdle". A new block
+  "4d. Ladder levels set in advance (blended)" follows the ±15% grid with "Trim (0.5:1 rung)", "Buy (2:1 rung)" and
+  "Tactical no-brainer (3:1 rung)" (`valmath.LEVELS`): the entry where blended reward / risk is exactly k,
+  (reward + k × risk) ÷ (1 + k) (a short: (risk + k × reward) ÷ (1 + k)). Other skills link these labels; keep them.
+  The levels sit in their own block after a blank row, so model-summary's rung reader (numeric column A under 4c)
+  is unaffected. The k values are the book's, fixed, not `buy_rr` / `pound_rr`. The note quotes both prices and the
+  levels.
+- **EPS labels name the basis (R-905):** every non-input label with EPS says "non-GAAP EPS" or "GAAP EPS" (Px Data's
+  basis, `build.eps_name`); input labels ("P/E: risk EPS") stay as they were, because a rerun finds the user's values
+  by them. The note's section 2 says which EPS it is and that non-GAAP usually adds SBC back. B3 (EPS with SBC as a
+  cost) will change `build.BASIS`'s words. The brief §2 no longer says the model's EPS is "GAAP diluted".
+- **FCF after SBC (B2 consumer):** `metrics.fcf_row` takes MOD's "FCF after SBC" row under FREE CASH FLOW, by label;
+  without it, plain FCF (SBC added back) and a warning in context.md and context.py's printed `warnings`.
+- Fast tests for the new rows build sections 2, 4c/4d and 5 into a `W` without LibreOffice (`test_levels.py`); the
+  slow `test_note` checks the note quotes them.

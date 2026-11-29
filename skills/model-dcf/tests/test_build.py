@@ -162,6 +162,18 @@ def test_mod_years_link_every_driver_to_mod_so_nothing_is_split_only(built):
     assert "long-run 3.0%" in ws[f"{build.tcol(3)}{R['g0']}"].comment.text
 
 
+def test_wacc_and_terminal_multiple_say_they_are_house_defaults_the_user_owns(built):
+    """R-900: a number nobody printed must say where it came from. WACC 8% and the 10x exit are house defaults (R-907),
+    not facts from a filing, and the user owns them (model-valuation's cases never move them, R-191)."""
+    ws = _ws(built["out"])
+    R = build.layout(built["ctx"])["rows"]
+    for key, default in (("wacc", "8.0%"), ("mult", "10.0x")):
+        c = ws[f"C{R[key]}"]
+        assert c.fill.fgColor.rgb == YELLOW
+        assert c.comment is not None and "house default (R-907); the user's input" in c.comment.text
+        assert default in c.comment.text
+
+
 def test_reverse_table_says_one_driver_shift_on_first_five_input_years(built):
     ws = _ws(built["out"])
     R = build.layout(built["ctx"])["rows"]

@@ -15,7 +15,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import charts  # noqa: E402
 from context import find_rows  # noqa: E402
-from dcfmath import label, prepare, run, to_scn  # noqa: E402
+from dcfmath import TV_MULT_DEFAULT, WACC_DEFAULT, label, prepare, run, to_scn  # noqa: E402
 from modmap import ModMap  # noqa: E402
 from xlsx import CT, Package, Sheet, Styles, colname, comments_parts, esc  # noqa: E402
 from openpyxl.utils import column_index_from_string as openpyxl_col  # noqa: E402
@@ -30,6 +30,11 @@ HIST0, Y0C, TVC = 3, 8, 39            # history C..G (5 years), year 0 in H, t =
 PXB = "'Px Data'!$B:$B"
 YEARS_LABEL = "$M, fiscal years"
 WACC_LABEL, MULT_LABEL = "WACC", "Terminal multiple (x year-30 unlevered FCF)"
+HOUSE_NOTE = {
+    "wacc": f"{WACC_DEFAULT:.1%} is the house default (R-907); the user's input: type over it. About the cost of capital "
+            "the market's ~16x multiple implies (R-192). model-valuation's bear / base / bull cases never move it.",
+    "tv_mult": f"{TV_MULT_DEFAULT:.1f}x is the house default (R-907); the user's input: type over it. About what a "
+               "business with no growth left is worth. model-valuation's bear / base / bull cases never move it."}
 INPUT_LABELS = {"dgm": "   Gross margin change, bps yoy", "opex_inc": "   Incremental opex per $ of new revenue",
                 "tax": "Tax rate", "da_pct": "   D&A % of revenue", "capex_pct": "   Capex % of revenue",
                 "wc_inc": "   Working capital per $ of new revenue"}
@@ -361,6 +366,7 @@ def build(model, ctx, solved, out, written_path=None):
         T.label(r, text)
         f = formulas.get(key, {}).get("value")
         T.inp(f"C{r}", inputs[key], fmt, f)
+        T.note(f"C{r}", HOUSE_NOTE[key])         # R-900: say where an unprinted number comes from
         if not f and key not in kept:
             written[key] = float(inputs[key])
     for key, text, f, color, fmt in rows_v:

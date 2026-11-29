@@ -19,6 +19,7 @@ MOD_ROWS = [  # (row, section in A or None, label in B, series key or None)
     (15, "CASH FLOWS FROM INVESTING ACTIVITIES:", "(-) Acquisitions", "acq"),
     (17, "FREE CASH FLOW", "(+/-) Net Cash Provided by Operating Activities", "cfo"),
     (18, None, "(-) Capital Expenditure", "capex"), (19, None, "(+/-) Free Cash Flow", "fcf"),
+    (20, None, "FCF after SBC", "fcf_sbc"),                 # model-ratios' row (R-110): FCF - SBC
 ]
 
 
@@ -28,7 +29,7 @@ def growth(y):
 
 def series():
     """{'q': [quarter labels], key: [values per quarter]} in period order."""
-    out = {k: [] for k in ("q", "y", "rev", "oi", "ni", "ni_adj", "shares", "eps", "da", "cfo", "acq", "capex", "fcf")}
+    out = {k: [] for k in ("q", "y", "rev", "oi", "ni", "ni_adj", "shares", "eps", "da", "cfo", "acq", "capex", "fcf", "fcf_sbc")}
     rev = 100.0
     for y in YEARS:
         for qn in range(1, 5):
@@ -40,7 +41,7 @@ def series():
             capex = -rev * 0.09                                                     # capex / D&A = 1.8x
             vals = dict(q=f"Q{qn} {y % 100:02d}" + ("E" if y > LAST_ACTUAL else ""), y=y, rev=rev, oi=oi, ni=ni,
                         ni_adj=ni * 1.1, shares=50.0, eps=ni / 50.0, da=rev * 0.05, cfo=cfo, acq=-cfo * 0.10,
-                        capex=capex, fcf=cfo + capex)
+                        capex=capex, fcf=cfo + capex, fcf_sbc=cfo + capex - rev * 0.02)
             for k, v in vals.items():
                 out[k].append(v)
     return out

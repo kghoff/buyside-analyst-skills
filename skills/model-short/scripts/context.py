@@ -36,6 +36,7 @@ ROLES = [  # (name, section regex, label regex, required, take the last match)
     ("acq", r"investing activities", r"acquisition", False, False),
     ("capex", r"free cash flow|investing activities", r"capital expenditure|purchases? of property", True, True),
     ("fcf", r".", r"free cash flow$", True, True),
+    ("fcf_sbc", r".", r"^fcf after sbc$", False, True),   # model-ratios' row (R-110); without it: plain FCF + warning
 ]
 
 
@@ -137,10 +138,11 @@ def mod_metrics(mm, g, rows):
     if "acq" in rows and F20:
         put("acq_cfo", f"ABS({sf(F20, rows['acq'])})/{sf(F20, rows['cfo'])}",
             sm.div(abs(sv(F20, rows["acq"])), sv(F20, rows["cfo"])))
-    ni = rows.get("ni_adj") or rows["ni"]
+    # FCF conversion on one SBC basis (R-110): FCF after SBC over GAAP net income (SBC a cost on both sides); without
+    # that row, FCF before SBC over non-GAAP net income (SBC added back on both sides), else GAAP net income.
+    fcf, ni = (rows["fcf_sbc"], rows["ni"]) if rows.get("fcf_sbc") else (rows["fcf"], rows.get("ni_adj") or rows["ni"])
     if F20:
-        put("fcf_conv", f"IF({sf(F20, ni)}>0,{sf(F20, rows['fcf'])}/{sf(F20, ni)},NA())",
-            over(sv(F20, rows["fcf"]), sv(F20, ni)))
+        put("fcf_conv", f"IF({sf(F20, ni)}>0,{sf(F20, fcf)}/{sf(F20, ni)},NA())", over(sv(F20, fcf), sv(F20, ni)))
     if len(fq) >= 4:
         put("ntm_eps", sf(fq[:4], eps), sv(fq[:4], eps))
     if len(fq) >= 8:
@@ -149,9 +151,14 @@ def mod_metrics(mm, g, rows):
         ratio = sm.div(sv(fq[12:16], eps), sv(fq[:4], eps))
         put("eps_cagr3", f"({sf(fq[12:16], eps)}/{sf(fq[:4], eps)})^(1/3)-1",
             ratio ** (1 / 3) - 1 if ratio is not None and ratio > 0 else None)
+        ratio = sm.div(sv(fq[12:16], rev), sv(fq[:4], rev))     # the growth R-173's pairs read (revenue)
+        put("rev_cagr3", f"({sf(fq[12:16], rev)}/{sf(fq[:4], rev)})^(1/3)-1",
+            ratio ** (1 / 3) - 1 if ratio is not None and ratio > 0 else None)
     periods = {"last4": Lq, "prior4": Pq, "prior8": PPq, "last20": F20, "ntm": fq[:4], "ntm1": fq[4:8],
                "y3": fq[12:16], "fy10": fys}
-    basis = {"fcf_conv_ni": "non-GAAP net income" if rows.get("ni_adj") else "GAAP net income", "eps": "GAAP diluted"}
+    basis = {"fcf_conv": "FCF after SBC ÷ GAAP net income" if rows.get("fcf_sbc") else
+             "FCF before SBC ÷ " + ("non-GAAP net income" if rows.get("ni_adj") else "GAAP net income"),
+             "eps": "GAAP diluted"}
     return out, periods, basis
 
 
@@ -257,6 +264,7 @@ def _md(ticker, c):
     lines += [f"- {k}: {v['ref']} = {v['value']}" for k, v in c["links"].items()]
     lines += ["", "## Yahoo short data", json.dumps(c["short"]), "", "## Code's ticks on the computed rows"]
     lines += [f"- {k}: {v}" for k, v in c["code_ticks"].items()]
+    lines += ["", "## Warnings"] + [f"- {w}" for w in c["warnings"]] if c["warnings"] else []
     lines += ["", "## House defaults", json.dumps(c["house"]), "",
               "MOD row keys (to cite a cell, use its column from the periods above): see rowmap.md"]
     return "\n".join(lines) + "\n"
@@ -299,6 +307,9 @@ def run(model, work, ticker, values=None):
            "stale": {"valuation_price": vp, "diff": diff, "flag": diff is not None and abs(diff) > sm.STALE_TOL},
            "mod": {"rows": rows, "periods": periods, "basis": basis}, "metrics": metrics, "links": links,
            "missing": missing, "house": dict(sm.HOUSE), "thresholds": dict(sm.THRESH)}
+    ctx["warnings"] = [] if rows.get("fcf_sbc") else [
+        "MOD has no 'FCF after SBC' row (/model-ratios adds it under FREE CASH FLOW): FCF conversion and P/FCF use "
+        f"{basis['fcf_conv']}, with stock compensation added back. Rerun /model-ratios, then this skill."]
     ctx["code_ticks"] = sm.code_ticks(sm.flat(ctx, sm.HOUSE["hurdle"]))
     json.dump(ctx, open(os.path.join(work, "context.json"), "w"), indent=1, default=str)
     open(os.path.join(work, "context.md"), "w").write(_md(ticker, ctx))

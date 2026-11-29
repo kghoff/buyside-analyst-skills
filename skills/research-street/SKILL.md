@@ -31,9 +31,9 @@ The scripts do everything code can answer, and the agents do the judgment. Expla
 - **Only what's different.** Report only what differs from the filings research, adds to it, or closes a filings research gap. Agreement
   goes in one table.
 - **No consensus compiling:** no averaging of estimates, targets or ratings.
-- **Source tiers:** outside views are weighted by the Sellside Research folder order: 1 broker research > 2
-  independent research > 3 independent analysis > 4 news and trade press. Web sources map to the same tiers by
-  holder type. The synthesis, writer and PM-review prompts carry the rule.
+- **Source tiers (facts vs views):** facts and industry data rank by source tier (1 broker research > 2 independent research > 3 independent analysis > 4 news and trade press); views on direction, value or the stock are weighed by reasoning, evidence and track record, with no tier winning by default (house rule R-163, decided 2026-11-28). Buy-side letters and short reports are the whisper and
+  the bear case, not a lower tier. The synthesis, writer and PM-review prompts carry the rule; `street_brief.md`
+  explains it.
 - **You, the main agent,** never search the web and never read the sell-side reports yourself. You read the agents'
   outputs and the scripts' output. Even the web check in step 0 is a researcher dispatch.
 - **Paywalls and logins:** never get around them.
@@ -100,11 +100,13 @@ If `sellside` is 0, tell the user the report will use web sources only. The cove
    - **`rg`: gaps.** Rows: every G row. If there are more than 20, split them in two (`rg1`, `rg2`) along gaps.json
      `group`.
      Focus: "For each gap, find the fact. Prefer primary sources, then secondary; an outside estimate counts only as
-     opinion. 'No outside source covers it' is a valid answer."
+     opinion. An outside data series counts as a fact only if it has tracked the company's later-reported results
+     (correlated, with any lag stated). 'No outside source covers it' is a valid answer."
      `{EXTRA_READS}`: `$W/gaps.json`.
    - **`rt`: turning points.** Rows: every T row.
      Focus: "For each move, what did outsiders say in the weeks before it and right after, dated? Was the Street
-     right? Mark hindsight pieces."
+     right? Mark hindsight pieces. Where a move was an event, find what the analysts who moved to Hold or Sell said, and
+     how estimates moved over the three, six and nine months around it."
      `{EXTRA_READS}`: `$W/turning_points.json`.
 3. **Check each agent as it returns:** `python3 $R/scripts/p2check.py --src "$SRC" check <id>`. Send any problems back
    to the same agent, and repeat until it passes.

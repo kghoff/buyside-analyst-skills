@@ -60,7 +60,9 @@ def page(changes, old_head, new_head, guide):
     for c in order:
         k = f"**{c['key']}**" if c["thesis"] == "undercuts" else c["key"]
         L.append(f"| {k} | {c['was']} | {c['now']} | {c['thesis']} | {c['reason']} ({c['anchor']}) |")
-    L += ["", "## Guidance the forecast must land inside", "", guide, "", "## Headlines before the roll", "", old_head,
+    L += ["", "## New guidance (a check, not the target)", "",
+          "The forecast is built from the evidence; it lands inside the new guide or the roll says why not.", "",
+          guide, "", "## Headlines before the roll", "", old_head,
           "", "## Headlines after the roll", "", new_head, ""]
     return "\n".join(L)
 

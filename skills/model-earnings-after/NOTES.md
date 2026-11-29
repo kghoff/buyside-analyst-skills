@@ -91,3 +91,29 @@ Why things are the way they are. Read before changing scripts.
   earnings_tab.py here matches any prefix.
 - model-valuation note.py hardcodes the label "IRR: price in 3 years"; a different IRR horizon on the tab would
   break that line of its note.
+
+## Book alignment, 2026-11-28
+- **Orientation (B10, R-262).** earnings_tab.LABELS reads band 8's "Orientation (offense / defense / neither)" cell;
+  context.json `orientation` (a preview without the cell, or another word, gives the house default neither with a
+  warning). Under neither / defense the note's headline opens on the thesis checkpoint; on offense it stays in the
+  react bullet.
+- **No doubling down (R-299).** plan.py: react.call add with checkpoint red is a problem unless react.reason contains
+  "re-underwrit" and has 12+ words.
+- **Twelve quarters of Call Notes (R-106).** context.HISTORY_QUARTERS = 12 (was 4): the book's language baseline.
+- **Idio sigmas (R-175).** Band 11 leads with "Idio move in daily idio sigmas": the idio move over the stdev of
+  Px Data's daily idio column ("Idio return  (<T> − β×SPY)", the 252 days before the reaction day); the total move in
+  total sigmas stays below it, labelled. An older Px Data without the idio column falls back to the total-return
+  sigma, says so in column D and warns. The test fixture now writes that column (stock return − SPY return, β 1).
+- **Thesis documents (R-255).** context.json `thesis_docs`: the newest Pitch/*.md (by the date in its name, else
+  mtime), Pitch/_work/plate.md and the latest Valuation Note; context.md lists them and the assignment has the agent
+  read them before the checkpoint and name any tripwire. A tripwire is named in words: free-text figures must still
+  come from context.md (anchors.py), so a pitch's numbers are not quotable in the checkpoint reason. No pitch and no
+  plate: a warning that the checkpoint has no written thesis.
+- **Exit-plan triggers (R-301).** Band 15 rows, formulas over the tab's own cells, shown and never acted on: blended
+  reward / risk after ≤ 0.5x → "trim level" (band 13's after cell; "?" without a Valuation tab); checkpoint red and
+  any guidance item "cut" → "second miss?"; any guidance item "withdrawn" → "exit trigger" (any item, not only a
+  long-term one: the agent's guidance items carry no long-term marker, and pulled guidance of any horizon is the
+  book's tell). The note lists them under React.
+- **Rows derived, not hard-coded, in tests.** The fixture's Earnings tab comes from model-earnings-before, whose
+  layout grew (orientation check, consensus-quarter and tax rows, the grid note); the tests now find band 7, band 9's
+  start and the frozen rows through earnings_tab.read.

@@ -38,7 +38,9 @@ def test_fundamentals_match_an_independent_recompute(ctx):
     assert m["opm"]["value"] == A(_sum(s, "oi", L) / _sum(s, "rev", L))
     assert m["capex_da"]["value"] == A(abs(_sum(s, "capex", L)) / _sum(s, "da", L))
     assert m["acq_cfo"]["value"] == A(abs(_sum(s, "acq", F20)) / _sum(s, "cfo", F20))
-    assert m["fcf_conv"]["value"] == A(_sum(s, "fcf", F20) / _sum(s, "ni_adj", F20))   # the non-GAAP row wins
+    # R-110: FCF after SBC over GAAP net income (SBC a cost on both sides), not FCF over non-GAAP net income
+    assert m["fcf_conv"]["value"] == A(_sum(s, "fcf_sbc", F20) / _sum(s, "ni", F20))
+    assert m["rev_cagr3"]["value"] == A((_sum(s, "rev", fq[12:16]) / _sum(s, "rev", fq[:4])) ** (1 / 3) - 1)
     assert m["ntm_eps"]["value"] == A(_sum(s, "eps", fq[:4]))
     assert m["ntm_growth"]["value"] == A(_sum(s, "eps", fq[4:8]) / _sum(s, "eps", fq[:4]) - 1)
     assert m["eps_cagr3"]["value"] == A((_sum(s, "eps", fq[12:16]) / _sum(s, "eps", fq[:4])) ** (1 / 3) - 1)
@@ -167,7 +169,7 @@ def test_loss_makers_and_shrinkers_get_a_question_mark_not_a_tick(fixture_model,
     def edit(wb, cols):
         ws = wb["MOD"]
         for c in cols.values():
-            for r in (5, 10):                                     # operating income and non-GAAP net income
+            for r in (5, 6, 10):                                  # operating income, net income, non-GAAP NI
                 if isinstance(ws.cell(r, c).value, float):
                     ws.cell(r, c).value = -abs(ws.cell(r, c).value)
         for q in ("Q1 25", "Q2 25", "Q3 25", "Q4 25"):            # TTM revenue below the year before
@@ -176,7 +178,7 @@ def test_loss_makers_and_shrinkers_get_a_question_mark_not_a_tick(fixture_model,
     m = c["metrics"]
     assert m["fcf_conv"]["value"] is None and m["incr"]["value"] is None and m["peak_ratio"]["value"] is None
     assert c["code_ticks"]["fcf"] == "unknown" and c["code_ticks"]["incr_margin"] == "unknown"
-    assert re.fullmatch(r"IFERROR\(IF\(SUM\([^)]*\$10[^)]*\)>0,.*,NA\(\)\),NA\(\)\)", m["fcf_conv"]["formula"])
+    assert re.fullmatch(r"IFERROR\(IF\(SUM\([^)]*\$6[^)]*\)>0,.*,NA\(\)\),NA\(\)\)", m["fcf_conv"]["formula"])
     assert m["incr"]["formula"].startswith("IFERROR(IF((SUM(") and ">0," in m["incr"]["formula"]
     assert m["peak_ratio"]["formula"].startswith("IFERROR(IF(MAX(") and ">0," in m["peak_ratio"]["formula"]
 
@@ -229,3 +231,24 @@ def test_revisions_use_next_year_even_when_brokers_add_later_years():
     rows[-3] = ("2026-11-12", "FY 27", 3.05)
     L = context.consensus_links(_consensus(rows))
     assert L["rev_first"]["period"] == "FY 27" and (L["rev_first"]["value"], L["rev_last"]["value"]) == (3.13, 3.05)
+
+
+def test_fcf_conversion_falls_back_to_plain_fcf_with_a_warning(fixture_model, tmp_path):
+    """Until /model-ratios adds the "FCF after SBC" row, conversion uses FCF before SBC over non-GAAP net income (SBC
+    added back on both sides, the same basis), and the user is told: a silent basis switch is a call never heard."""
+    def edit(wb, cols):
+        wb["MOD"].delete_rows(20)
+    c = _variant(fixture_model, tmp_path, edit)
+    s = mf.series()
+    F20 = [i for i, q in enumerate(s["q"]) if not q.endswith("E")][-20:]
+    assert c["metrics"]["fcf_conv"]["value"] == A(_sum(s, "fcf", F20) / _sum(s, "ni_adj", F20))
+    assert "before SBC" in c["mod"]["basis"]["fcf_conv"]
+    assert any("FCF after SBC" in w and "/model-ratios" in w for w in c["warnings"])
+    assert "FCF after SBC" in open(os.path.join(str(tmp_path), "context.md")).read()
+
+
+def test_the_bases_are_named_for_the_tab_and_the_note(ctx):
+    """R-905: say which E every time. The EPS and FCF bases travel in context so the tab and the note can say them."""
+    assert ctx["mod"]["basis"]["eps"] == "GAAP diluted"
+    assert ctx["mod"]["basis"]["fcf_conv"] == "FCF after SBC ÷ GAAP net income"
+    assert ctx["warnings"] == []

@@ -55,14 +55,21 @@ def write_md(work, ticker, out_dir, date):
         return fmt(E.get(ref, U.get(LABEL.get(key, ""))), F.get(ref, ""))
 
     s = lay["summary"]
+    basis = ctx["mod"].get("basis") or {}
+    eb = basis.get("eps", "GAAP diluted")
     n_rows = {d: sum(1 for _, dim, _, _ in sm.ROWS if dim == d) for d in sm.NEED}
     L = [f'<div class="cover"><h1>{ticker} short check</h1><p>{date} · FEV screen · price '
          f'{fmt(ctx["price"]["value"], MONEY)} ({ctx["price"]["source"]})</p></div>', "",
          "## Verdict", "",
          f"**{U[LABEL['verdict']]}** (the rule says **{s['verdict']}**) · type: {U[LABEL['type']]} · bucket: "
          f"{U[LABEL['bucket']]}", "", plan["why"], "", f"> [!KEY] {plan['verdict']['reason']}", "",
-         f"Reward / risk {val('rr')} · wedge {val('wedge')} · max position ${val('max_pos')}M "
-         f"({val('pct_book')} of the short book) · catalyst within two prints: {U[LABEL['catalyst_soon']]}", "",
+         f"Reward / risk {val('rr')} (Alpha-short R/R line (house, not the book's): {val('rr_line')}) · wedge "
+         f"{val('wedge')} · max position ${val('max_pos')}M ({val('pct_book')} of the short book) · catalyst within "
+         f"two prints: {U[LABEL['catalyst_soon']]}", "",
+         f"Neighborhood: {U.get(LABEL['neighborhood'], 'unknown')} (a confirmed group with no dated catalyst turns a "
+         "filler short to Watchlist, R-056).", "",
+         f"EPS basis: {eb} (NTM EPS, P/E, EPS CAGR, print move). FCF conversion: "
+         f"{basis.get('fcf_conv', 'n/a')}.", "",
          "## FEV scorecard", "", "| Row | Tick | Reason |", "|---|---|---|"]
     for rid, dim, lab, _ in sm.ROWS:
         L.append(f"| {dim}: {cell(lab)} | {sm.TICK[s['ticks'][rid]]} | {cell(plan['ticks'][rid]['reason'])} |")
@@ -73,14 +80,18 @@ def write_md(work, ticker, out_dir, date):
     if not plan.get("smoke"):
         L.append(f"Smoke: none found. {plan['smoke_checked']}")
     L += ["", "## Subpar-algorithm IRR wedge", "",
-          "What the stock returns if the P/E just rolls forward, against the hurdle.", "", "| | |", "|---|---|",
-          f"| NTM P/E | {val('ntm_pe')} |", f"| 3-year EPS CAGR | {val('cagr')} |", f"| Dividend yield | {val('dy')} |",
-          f"| IRR if the P/E rolls forward | {val('irr')} |", f"| Hurdle | {val('hurdle')} |",
-          f"| **Wedge** | **{val('wedge')}** |", "",
+          "What the stock returns if the P/E just rolls forward, against the market return (the wedge line), and "
+          "whether its P/E is above what its revenue growth earns (R-173).", "", "| | |", "|---|---|",
+          f"| NTM P/E ({eb}) | {val('ntm_pe')} |", f"| 3-year EPS CAGR | {val('cagr')} |",
+          f"| Dividend yield | {val('dy')} |",
+          f"| IRR if the P/E rolls forward | {val('irr')} |", f"| Market return (wedge line) | {val('hurdle')} |",
+          f"| **Wedge** | **{val('wedge')}** |", f"| 3-year revenue CAGR | {val('rev_cagr')} |",
+          f"| P/E its revenue growth earns (R-173) | {val('pe_line')} |", "",
           "## Risk, sizing and borrow", "", "| | |", "|---|---|",
           f"| Reward price / reward | {val('reward_price')} / {val('reward')} |",
           f"| Dream case / NTM roll-forward / takeout | {val('dream_move')} / {val('roll')} / {val('takeout_premium')} |",
           f"| **Risk case** | **{val('risk')}** |", f"| Reward / risk | {val('rr')} |",
+          f"| Alpha-short R/R line (house, not the book's) | {val('rr_line')} |",
           f"| Print move | {val('print_move')} |"]
     if "earn_move" in R:
         L.append(f"| Median earnings-day idio move | {val('earn_move')} |")
@@ -97,7 +108,7 @@ def write_md(work, ticker, out_dir, date):
     for o in lay.get("overrides") or []:
         who = "the agent" if o["who"] == "agent" else "you"
         L.append(f"- Tick overridden by {who}: {o['row']}: code says {o['code']}, the tab uses {o['used']}.")
-    for k in ("verdict", "type", "bucket", "catalyst_soon", "takeout_prone"):
+    for k in ("verdict", "type", "bucket", "catalyst_soon", "takeout_prone", "neighborhood"):
         if LABEL[k] in lay["users"]:
             L.append(f"- {LABEL[k]}: {U[LABEL[k]]}. **You changed this.**")
     L.append(f"- Takeout candidate: {U[LABEL['takeout_prone']]}. {plan['takeout_prone']['reason']}"

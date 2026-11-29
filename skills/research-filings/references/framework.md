@@ -62,6 +62,8 @@ total addressable market; LSD / MSD / HSD / LDD = low-single / mid-single / high
   respond quickly.
 - Unit economics where disclosed (per store, per customer, per trip, per hospital); the most granular unit of demand
   (R-081). Trends can show pressure others miss.
+- Occupancy rule of thumb for restaurants and stores (R-079): rent and occupancy at or below 10% of sales is healthy;
+  15% is a problem.
 - How management uses margin upside: does it drop to profit or get reinvested?
 
 ### Cash, capital intensity and working capital
@@ -147,6 +149,8 @@ total addressable market; LSD / MSD / HSD / LDD = low-single / mid-single / high
 ### Business quality
 - Quantitative: organic growth, ROIC (the house definition, with tangible ROIC beside it for acquirers), FCF margin,
   ROIC over the cost of capital; **all judged relative to peers in the sub-industry and to the market** (R-070).
+  This report reads only the company's own documents: judge each metric against the company's own history here and
+  leave the peer-relative judgment to the street research (Part 4), naming it as a gap in section 08.
 - Margin level alone doesn't matter; cash production and ROIC above the cost of capital do.
 - Qualitative: an emotional hold on customers, special sauce, criticality.
 - The four checks: criticality, self-funding, externality, moat (R-073).
@@ -157,6 +161,8 @@ total addressable market; LSD / MSD / HSD / LDD = low-single / mid-single / high
 - Normalize FCF: normal revenue, normal cash margin, no working-capital swing, maintenance capex (about 70% of capex
   when not split) (R-147). One bad year doesn't cut the value of the farm.
 - Statement roles: the P&L gives the forecast metrics; the balance sheet is risk; the cash flow statement is value.
+- Leverage rule of thumb (R-083): debt under 2–3x EBITDA is conservative; 5x and above is LBO territory; a cyclical
+  should carry less.
 - A leverage spike may just be depressed EBITDA: check maturities and whether equity must be raised.
 - Viability: can revenue, margin and build-out costs support a return above the cost of capital? Unviable, or merely
   immature?
@@ -166,6 +172,8 @@ total addressable market; LSD / MSD / HSD / LDD = low-single / mid-single / high
   execution (R-102). The right manager for the company's stage (R-103). Promotional management is a red flag.
 - Every report answers: is it self-funding; what is the FCF-per-share trajectory; where does each FCF dollar go, at
   what return, and does that match the company's life-cycle stage? (R-117)
+- A balanced payout (R-114): a modest dividend yield of about 1–2.5%, most remaining cash to buybacks and other smart
+  uses.
 
 ### Value drivers
 - Valuation rests on four forecast metrics: revenue, EBITDA, EPS, FCF.

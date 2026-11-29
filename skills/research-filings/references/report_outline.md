@@ -58,7 +58,10 @@ the WATCH items from the sections, one line each.
 ### How the market works (what it is, who pays, regulation, how it got here) · ### Competitors and the industry map
 (winners vs losers, as the company describes them) · ### The company in eras (a table: era, years, key decisions and
 management's stated reasons, what it did to the numbers; then short text) · ### Products (one table of generations
-and launches) · ### The business today (three-lens scorecard, five core drivers, current vs future state). Say where the
+and launches) · ### The business today (three-lens scorecard, five core drivers, current vs future state) ·
+### Quality: the four checks and the moat (named, with durability) (required: criticality, self-funding,
+externality, and the moat named as brand, secrets, toll bridge, switching, price or network, with how long it lasts and
+the evidence; quality judged against the company's own history, peers left to the street research). Say where the
 company's documents run out.
 ## 03 Revenue, profit and cash
 ### Revenue anatomy (each disclosed split as % of revenue and % of growth, seasonality, 2-year stack) · ### Price vs

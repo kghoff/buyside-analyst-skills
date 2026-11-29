@@ -26,7 +26,8 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # run with pyt
 import openpyxl  # noqa: E402
 
 import callnotes  # noqa: E402
-from build import CHECKPOINT, PLACEHOLDER, PLAYED, REACT, SFOT, T7_ASK, TAB, guidance_labels  # noqa: E402
+from build import (CHECKPOINT, EXIT_LABELS, IDIO_SIGMAS, PLACEHOLDER, PLAYED, REACT, SFOT, T7_ASK, TAB, TOTAL_SIGMAS,  # noqa: E402
+                   guidance_labels)
 from context import IN_LINE_LABEL  # noqa: E402
 
 RENDER = os.path.abspath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "research-filings",
@@ -173,14 +174,20 @@ def write_md(work, ticker, out_dir, date, values):
     L += [f"{i}. [{s}](#{i}-{s.lower().replace(' ', '-')})" for i, s in enumerate(SECTIONS, start=1)]
     L += [TOC_END, ""]
 
-    # 1 Headline
-    L += ["## 1 Headline", "", plan["headline"], "",
-          f"- The move: {t.v('Day move (Px Events)')} on {t.v('Reaction day')}, {t.v('Move in daily sigmas')} daily "
-          f"sigmas (idio {t.v('Idio move (Px Events)')}).",
+    # 1 Headline: the three-year holder (neither / defense) leads with the thesis checkpoint (R-262)
+    orient = (ctx.get("orientation") or {}).get("value") or "neither"
+    first = orient != "offense"
+    L += ["## 1 Headline", ""]
+    if first:
+        L += [f"**Thesis checkpoint: {t.v(CHECKPOINT)}**{mine(CHECKPOINT)} (orientation {orient}: the three-year "
+              f"holder judges the thesis before the day's move, R-262). {reason(CHECKPOINT)}", ""]
+    L += [plan["headline"], "",
+          f"- The move: idio {t.v('Idio move (Px Events)')} on {t.v('Reaction day')}, {t.v(IDIO_SIGMAS)} idio daily "
+          f"sigmas (the total day move {t.v('Day move (Px Events)')} is {t.v(TOTAL_SIGMAS)} total daily sigmas).",
           "- Against the frozen forecast: " + ("; ".join(results) or "no line has a result yet") + ".",
           "- Guidance: " + ("; ".join(f"{lab.split(': ', 1)[1]} {t.v(lab)}" for lab in gl) or "none in the plan")
           + ".",
-          f"- React: **{t.v(call)}**; thesis checkpoint **{t.v(CHECKPOINT)}**.", ""]
+          f"- React: **{t.v(call)}**" + ("." if first else f"; thesis checkpoint **{t.v(CHECKPOINT)}**."), ""]
 
     # 2 Reaction
     L += ["## 2 Reaction", "", f"Actual against the forecast frozen {ctx['frozen']['date']} (Earnings tab band 9; "
@@ -213,7 +220,7 @@ def write_md(work, ticker, out_dir, date, values):
         L.append(f"| {k} | {t.v(lab)}{mine(lab)} | {cell_text(reason(lab))} |")
     L += ["", "**The move against what we expected:**", "", "| | |", "|---|---|"]
     for lab in ("Day move (Px Events)", "Idio move (Px Events)", "Gap at the open (Yahoo)", "Open to close (Yahoo)",
-                *t.labels("Daily sigma"), "Move in daily sigmas", "Expected move (preview, band 1)",
+                *t.labels("Daily sigma"), IDIO_SIGMAS, TOTAL_SIGMAS, "Expected move (preview, band 1)",
                 "Day move minus expected (|day move| - expected)", "Options-implied move (preview, band 5)",
                 "Preview's upside move (band 2)", "Preview's downside move (band 2)", "Run-up, T-8 to T-1 (Px Data)",
                 "Drift, reaction-day close to T+7 (Px Data)"):
@@ -305,6 +312,11 @@ def write_md(work, ticker, out_dir, date, values):
         L.append(f"- Played out by T+7: **{t.v(PLAYED)}**{mine(PLAYED)} (drift {t.v(drift)}). {reason(PLAYED)}")
     else:
         L.append(f"- Played out by T+7: {T7_ASK} (drift: {t.v(drift)}).")
+
+    ex = [lab for lab in EXIT_LABELS if t.has(lab)]
+    if ex:
+        L += ["", "Exit plan triggers (R-301; shown, not acted on):", ""]
+        L += [f"- {lab.split(': ', 1)[1]}: **{t.v(lab)}**" for lab in ex]
 
     # 6 Placeholders and gaps
     L += ["", "## 6 Placeholders and gaps", ""]

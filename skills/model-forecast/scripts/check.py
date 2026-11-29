@@ -1,7 +1,9 @@
 """Prove a built forecast: recalculate before and after in LibreOffice, then check that
   - the XML is valid, the balance sheet balances and cash ties (|check| < 0.1) in every forecast column,
   - no forecast cell is an error, annual flow = sum of quarters, annual balance = Q4,
-  - each plan `guidance` item lands inside its range (or the plan says why not),
+  - guidance is a check, not the target: each plan `guidance` item landed inside its range, or is outside with the
+    evidence named in its `outside` reason (a miss without one fails),
+  - the forecast has five explicit years (R-010),
   - revenue is built from the key drivers: each plan `drivers` row feeds its line, no typed growth rate drives
     revenue (unless the plan sets `revenue_engine: "growth"` with a `growth_reason`), and each filings research check in
     `checks` has a number in every forecast year, inside its bounds (house default: a growth-rate engine is the
@@ -10,7 +12,11 @@
     (directly or through other changed cells) a MOD forecast column - "downstream of the forecast".
 
 usage: python3 check.py --before MODEL.xlsx --after BUILT.xlsx --plan forecast_plan.json --work DIR [--report build_report.json]
-Prints JSON; exit 1 on any problem. Writes DIR/forecast_headlines.md (revenue, growth, margins, EPS, FCF per forecast year)."""
+Prints JSON; exit 1 on any problem. Writes DIR/forecast_headlines.md (revenue, growth, margins, EBITDA, EPS, FCF per
+forecast year), then the forecast beside its history (`discipline`): growth in % and in dollars, the incremental
+operating margin beside the best of the last five years, the ceiling check on the plan's `market` row and the Rule of
+72. Where the forecast asks for more than the history ever delivered it is a NOTE (with the plan's reason, or "no
+reason in the plan"), never a failure: the planner may be right, but the user must see the question."""
 import argparse
 import json
 import os
@@ -27,6 +33,12 @@ import xlverify                                                       # noqa: E4
 from modmap import ModMap                                             # noqa: E402
 
 TOL = 0.1
+MIN_YEARS = 5            # R-010: five explicit forecast years
+HISTORY_YEARS = 5        # R-141 / R-129: the forecast beside five years of history
+DOLLAR_YEARS = 10        # R-136: the largest dollar gain in the last ten years
+SHARE_GAIN_MAX = 1.5     # R-138: implied share up by more than half (NOTES.md: why 1.5x)
+HOCKEY_STEP = 0.02       # R-129: growth stepping up more than 2 points after the first forecast year (NOTES.md)
+LONG_RUN_YEARS = 30      # R-138: the DCF's thirty-year taper
 
 
 def _row_of(m, label):
@@ -210,9 +222,10 @@ def _revenue_key(m, plan):
     return next(k for k in m.keys if k.startswith("INCOME STATEMENT | ") and k.split(" | ")[1].lower().startswith("revenue"))
 
 
-def identity_value(m, grid, ident, fy):
+def identity_value(m, grid, ident, fy, years_out=0):
     """Revenue the identity gives at FY column `fy`: sum over terms of the product of their factors (an `average`
-    factor is (this FY + prior FY) / 2). None if a factor has no number."""
+    factor is (this FY + prior FY) / 2). None if a factor has no number. `years_out` > 0 grows each factor at its
+    `long_run` rate for that many years (the DCF's taper, for the ceiling check)."""
     from methods import prior_fy
     total = 0.0
     for term in ident["terms"]:
@@ -225,6 +238,10 @@ def identity_value(m, grid, ident, fy):
                 v = (v + p) / 2 if isinstance(v, (int, float)) and isinstance(p, (int, float)) else None
             if not isinstance(v, (int, float)) or isinstance(v, bool):
                 return None
+            if years_out:
+                if not isinstance(f.get("long_run"), (int, float)):
+                    return None
+                v *= (1 + f["long_run"]) ** years_out
             prod *= v
         total += prod
     return total
@@ -414,10 +431,15 @@ def headlines(m, grid):
     except KeyError:
         gr = None
     eps = _eps_row(m)
+    oi, da = _oi_row(m), _find(m, "CASH FLOW", r"depreciation|^\W*d&a\b")
+
+    def ebitda(y):                                       # R-120; D&A is an add-back, whatever sign the model gives it
+        return val(oi, y) + abs(val(da, y)) if val(oi, y) is not None and val(da, y) is not None else None
     items = [("Revenue", lambda y: val(rev, y), "{:,.1f}"),
              ("Revenue growth", lambda y: val(gr, y), "{:.1%}"),
              ("Non-GAAP gross margin", ratio(_line(m, "NON-GAAP", "Non-GAAP Gross Profit"), rev), "{:.1%}"),
              ("Non-GAAP operating margin", ratio(_line(m, "NON-GAAP", "Non-GAAP Operating Income"), rev), "{:.1%}"),
+             ("EBITDA (GAAP operating income + D&A)", ebitda, "{:,.1f}"),
              ("GAAP EPS, diluted", lambda y: val(eps, y), "{:.2f}"),
              ("Free cash flow", lambda y: val(fcf, y), "{:,.1f}"),
              ("FCF conversion (FCF / GAAP net income)", ratio(fcf, ni), "{:.1%}")]
@@ -427,6 +449,161 @@ def headlines(m, grid):
         cells = [fmt.format(fn(y)) if fn(y) is not None else "n/a" for y in years]
         lines.append(f"| {name} | " + " | ".join(cells) + " |")
     return "\n".join(lines) + "\n"
+
+
+# ---- the forecast beside its history (notes, never failures) ---------------------------------------------------
+def check_horizon(m):
+    """R-010: five explicit forecast years (the DCF links them and the 3-year IRR reads them)."""
+    ys = m.forecast_years()
+    if len(ys) >= MIN_YEARS:
+        return []
+    return [f"only {len(ys)} forecast year(s) ({', '.join(ys) or 'none'}): the house forecasts {MIN_YEARS} explicit years "
+            "(R-010); add the missing years with add_quarters.py (SKILL.md step 1)"]
+
+
+def _oi_row(m):
+    """GAAP operating income: the line model-ratios writes its incremental margin under."""
+    return _line(m, "INCOME STATEMENT", "Operating Income") or \
+        _find(m, r"^INCOME STATEMENT$", r"^\W*(income \(loss\) from operations|income from operations|operating (profit|loss))")
+
+
+def _pct(x):
+    return "n/a" if x is None else f"{x:.1%}"
+
+
+def discipline(m, grid, plan):
+    """(notes, markdown). The forecast years beside the last HISTORY_YEARS actual years: revenue growth and dollars
+    added, incremental operating margin (model-ratios' row under operating income when it has a number, else
+    Δ operating income / Δ revenue), the ceiling check on plan['market'] and the Rule of 72."""
+    def v(r, p):
+        x = grid.get((r, m.col(p))) if r and p in m.labels else None
+        return x if isinstance(x, (int, float)) and not isinstance(x, bool) else None
+
+    from methods import prior_fy
+    reasons = plan.get("reasons") or {}
+
+    def why(k):
+        return f"plan says: {reasons[k]}" if reasons.get(k) else "no reason in the plan"
+    rev = _line(m, "INCOME STATEMENT", "Revenue")
+    fys = m.forecast_years()
+    hist_all = [p for p in m.order if re.fullmatch(r"\d{4}", p)]
+    hist = hist_all[-HISTORY_YEARS:]
+    cols = hist + fys
+    notes = []
+
+    def growth(p):
+        a, b = v(rev, p), v(rev, prior_fy(m, p))
+        return a / b - 1 if a is not None and b else None
+
+    def added(p):
+        a, b = v(rev, p), v(rev, prior_fy(m, p))
+        return a - b if a is not None and b is not None else None
+
+    def incremental(r, p):
+        a, b = v(r, p), v(r, prior_fy(m, p))
+        d = added(p)
+        return (a - b) / d if a is not None and b is not None and d else None
+
+    def best(vals):                                      # [(year, value)] -> the highest, or (None, None)
+        vals = [(p, x) for p, x in vals if x is not None]
+        return max(vals, key=lambda t: t[1]) if vals else (None, None)
+
+    lines = ["", "## The forecast beside its history", "",
+             "Notes, not failures: where the forecast asks for more than the history delivered, the plan names why.", "",
+             "| | " + " | ".join(cols) + " |", "|---|" + "---|" * len(cols)]
+    g = {p: growth(p) for p in cols}
+    d = {p: added(p) for p in hist_all + fys}
+    lines.append("| Revenue growth | " + " | ".join(_pct(g[p]) for p in cols) + " |")
+    lines.append("| Revenue added ($) | " + " | ".join("n/a" if d[p] is None else f"{d[p]:,.1f}" for p in cols) + " |")
+
+    inc_rows = []
+    oi = _oi_row(m)
+    if oi:
+        key = next(k for k, r in m.keys.items() if r == oi)
+        try:
+            mod_inc = m.analysis(key, "incremental margin")
+        except KeyError:
+            mod_inc = None
+        inc_rows.append(("Incremental operating margin (GAAP)", oi, mod_inc))
+    ng = _line(m, "NON-GAAP", "Non-GAAP Operating Income")
+    if ng and any(v(ng, p) is not None for p in hist):  # shown only where the model has non-GAAP history
+        inc_rows.append(("Incremental operating margin (non-GAAP)", ng, None))
+    after = [""]                                         # lines under the table
+    for name, r, mod_row in inc_rows:
+        inc = {p: (v(mod_row, p) if v(mod_row, p) is not None else incremental(r, p)) for p in cols}
+        lines.append(f"| {name} | " + " | ".join(_pct(inc[p]) for p in cols) + " |")
+        by, bv = best([(p, inc[p]) for p in hist if (d[p] or 0) > 0])
+        if bv is None:
+            notes.append(f"{name}: no history year with revenue growth to compare the forecast with")
+            continue
+        after.append(f"- {name}: best of the last {HISTORY_YEARS} years {_pct(bv)} ({by}).")
+        for p in fys:
+            if inc[p] is not None and (d[p] or 0) > 0 and inc[p] > bv + 1e-9:
+                notes.append(f"{name} {p}: {_pct(inc[p])} is above the best of the last {HISTORY_YEARS} years "
+                             f"({_pct(bv)}, {by}) (R-141; {why('incremental_margin')})")
+    lines += after
+
+    dy, dv = best([(p, d[p]) for p in hist_all[-DOLLAR_YEARS:]])
+    if dv is not None:
+        lines.append(f"- Revenue added: largest in the last {DOLLAR_YEARS} years: {dv:,.1f} ({dy}); forecast years add "
+                     + ", ".join(f"{p} {d[p]:,.1f}" for p in fys if d[p] is not None) + " (R-136).")
+
+    hg = [g[p] for p in hist if g[p] is not None]
+    if len(hg) >= 2:
+        lo_, hi_ = min(hg), max(hg)
+        lines.append(f"- Revenue growth band, last {len(hg)} years: {_pct(lo_)} to {_pct(hi_)} (R-129).")
+        for p in fys:
+            if g[p] is not None and not lo_ - 1e-9 <= g[p] <= hi_ + 1e-9:
+                notes.append(f"revenue growth {p}: {_pct(g[p])} is outside the five-year band {_pct(lo_)} to "
+                             f"{_pct(hi_)} (R-129; {why('growth_band')})")
+    for a, b in zip(fys, fys[1:]):
+        if g[a] is not None and g[b] is not None and g[b] - g[a] > HOCKEY_STEP:
+            notes.append(f"hockey stick: revenue growth steps up from {_pct(g[a])} in {a} to {_pct(g[b])} in {b} "
+                         f"(R-129; {why('hockey_stick')})")
+
+    last_h, last_f = (hist_all[-1] if hist_all else None), (fys[-1] if fys else None)
+    r0, rn = v(rev, last_h), v(rev, last_f)
+    n = len([p for p in fys if int(p[:4]) > int(last_h)]) if last_h else 0
+    if r0 and rn and n and rn > 0 and r0 > 0:
+        cagr = (rn / r0) ** (1 / n) - 1
+        dbl = f"doubling about every {72 / (cagr * 100):.1f} years" if cagr > 0 else "not doubling"
+        lines.append(f"- Rule of 72: revenue compounds {cagr:.1%} a year from {last_h} to {last_f}, {dbl} (R-138).")
+
+    mk = plan.get("market") or {}
+    mrow = m.keys.get(mk.get("key")) if mk.get("key") else None
+    if not mk.get("key"):
+        notes.append("ceiling check not run: the plan names no total-market row (`market`), so the implied share "
+                     "can't be seen (R-138)")
+    elif not mrow:
+        notes.append(f"ceiling check not run: the plan's market row '{mk['key']}' is not in MOD")
+    else:
+        m0, mn = v(mrow, last_h), v(mrow, last_f)
+        if not (m0 and mn and r0 is not None and rn is not None):
+            notes.append(f"ceiling check not run: the market row has no number in {last_h} or {last_f}")
+        else:
+            s0, sn = r0 / m0, rn / mn
+            lines.append(f"- Ceiling check: implied share of the market {_pct(s0)} in {last_h}, {_pct(sn)} in {last_f}.")
+            if sn > 1:
+                notes.append(f"implied share {_pct(sn)} in {last_f} is over 100% of the market (R-138; {why('market_share')})")
+            elif sn > SHARE_GAIN_MAX * s0:
+                notes.append(f"implied share rises from {_pct(s0)} ({last_h}) to {_pct(sn)} ({last_f}), more than "
+                             f"{SHARE_GAIN_MAX}x: is that share gain plausible? (R-138; {why('market_share')})")
+            ident, mlr = plan.get("revenue_identity"), mk.get("long_run")
+            r30 = identity_value(m, grid, ident, last_f, LONG_RUN_YEARS) if ident and ident.get("terms") else None
+            if r30 is not None and isinstance(mlr, (int, float)):
+                s30 = r30 / (mn * (1 + mlr) ** LONG_RUN_YEARS)
+                lines.append(f"- Thirty-year taper: the revenue identity's long_run rates give a share of {_pct(s30)} "
+                             f"{LONG_RUN_YEARS} years after {last_f}, the market growing {mlr:.1%} a year.")
+                if s30 > 1 or s30 > SHARE_GAIN_MAX * sn:
+                    notes.append(f"the long_run rates over {LONG_RUN_YEARS} years take the implied share from "
+                                 f"{_pct(sn)} to {_pct(s30)} of a market growing {mlr:.1%} a year (R-138; "
+                                 f"{why('market_share')})")
+            elif ident:
+                notes.append("thirty-year ceiling not run: needs `market.long_run` and a long_run on every "
+                             "revenue_identity factor")
+    if notes:
+        lines += ["", "### Notes", ""] + [f"- {x}" for x in notes]
+    return notes, "\n".join(lines) + "\n"
 
 
 # ---- the whole check -----------------------------------------------------------------------------------------
@@ -503,8 +680,11 @@ def main(before, after, plan, work, inserts=()):
     problems += [f"fill convention: {x}" for x in modfill.summary(modfill.check(after))]   # quarters plain, years grey
     import notebox; problems += [f"squashed note box: {x}" for x in notebox.check(after)[:12]]
     problems += [f"unexpected change {t}: {x}" for t, x in diffs[:30]]
+    problems += check_horizon(m)
+    dnotes, dmd = discipline(m, grid, plan)
+    notes += dnotes
     os.makedirs(work, exist_ok=True)
-    open(os.path.join(work, "forecast_headlines.md"), "w", encoding="utf-8").write(headlines(m, grid))
+    open(os.path.join(work, "forecast_headlines.md"), "w", encoding="utf-8").write(headlines(m, grid) + dmd)
     return {"problems": problems, "notes": notes, "downstream_of_the_forecast": counts,
             "values_compared": sum(len(g) for g in gb.values())}
 

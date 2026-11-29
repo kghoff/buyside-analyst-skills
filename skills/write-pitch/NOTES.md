@@ -55,10 +55,30 @@ Why things are the way they are. Read before changing scripts.
   `override` (call vs the Valuation verdict) and `hurdle_override` (waives the hurdle check) are separate fields, so
   one cannot quietly do the other's job. A Valuation verdict outside Buy / Hold / Sell is a problem, not skipped.
 - plan.py --anchor-problems takes anchors.py's --json: a Long whose hurdle numbers failed their anchors gets [R20].
-- plan.py rule ids [R1]-[R23] are kept in sync with plan_schema section 12 by a test.
+- plan.py rule ids [R1]-[R24] are kept in sync with plan_schema section 12 by a test.
 - plan.py rejects every plan the builders cannot build: a field's shape is checked on any slide that carries it
   (build_md prints any field wherever it is), and a test feeds single-field breakages of the example plan through
   plan.py and builds every one it accepts. plan.py runs before the build; anchors.py problems do not stop it.
+
+## Book alignment, 2026-11-28 (phase-two audit)
+- R14 now also scans each setup `events` label and each top-level `notes` line: both print (chart, Markdown copy,
+  report), and typed numbers there had slipped past the check (audit G0.2). The example plan's notes were rewritten
+  with words and `{key}`s.
+- [R24] ties `irr_3y` to the plan's own `target_3y` and `price`: (target / price)^(1/N) - 1 within the rounding the
+  three shown numbers imply (G0.3). N is the Valuation tab's "IRR: years" (labels.py reads it; model-valuation uses
+  fewer than 3 when the forecast is short), else 3. R23 still discounts the buy and no-brainer prices over 3 years;
+  on a short-horizon tab the two rules disagree, left as is (not asked).
+- `override.reason` and `hurdle_override.reason` need at least 12 words (R19 / R20), the floor model-valuation puts on
+  its Buy exception reason (B9, R-231).
+- Slide 2's Street grid colours a level delta (Expected Delta, Revenue delta) only at 5% or more, by sign; over 20% it
+  is amber (the book: needs the most backup); margin (bps) rows are never coloured (R-154, mirrors SUM's B4). The
+  bands are constants in model_reads.py, not read from SUM's band input.
+- Slide 9 shows "Max position at 2% risk budget" = common.RISK_BUDGET / |risk_ret| (R-293), computed by build_deck
+  from the anchored risk_ret (rule 5: code answers), capped at 100% of the book (our choice; the book names no cap),
+  not on a Short (its short block carries the VaR size). risk_ret's UNVERIFIED line follows it to slide 9's notes.
+- pitch_brief: the 10-core + support deck is labelled a house extension of the book's fifteen-page deck (decision
+  D-B, R-248); the ten first-look questions (R-042) open section 13. The brief is at about 5,940 words of the 6,000
+  cap.
 
 ## SUM boxes
 - XML-only writes (copied from model-summary's xlsx.py); verify.py proves every other part is byte-identical.

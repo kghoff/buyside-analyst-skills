@@ -87,3 +87,20 @@ def test_malformed_plan_is_a_problem_not_a_crash(p, ctx, edit, needle):
     edit(q)
     msgs = plan.check(q, ctx)
     assert any(needle in m for m in msgs), msgs
+
+
+def test_downside_case_carries_a_multiple_leg(p, ctx):
+    """Every risk case has a multiple-compression leg as well as an earnings leg (R-007): a downside P/E at or above
+    today's P/E on our NTM EPS puts the whole downside on earnings, so it is a problem unless a 12-word reason says
+    why the multiple holds."""
+    pe_now = ctx["price"]["value"] / ctx["checks"]["ntm_eps"]["value"]          # 16.6x in the fixture
+    q = copy.deepcopy(p)
+    q["inputs"]["down_pe"].update(value=round(pe_now + 0.5, 1), anchor="judgment",
+                                  reason="The multiple holds where it is.")
+    q["inputs"]["down_eps"]["value"] = 2.5                       # still below today's price: only the leg is missing
+    probs = plan.check(q, ctx)
+    assert any(m.startswith("inputs.down_pe: the downside case needs a multiple leg") for m in probs), probs
+    q["inputs"]["down_pe"]["reason"] = ("The multiple already sits at its five-year trough, so a miss cannot compress "
+                                        "it further and the whole downside is on earnings.")
+    assert not any(m.startswith("inputs.down_pe: the downside case needs") for m in plan.check(q, ctx))
+    assert not any("multiple leg" in m for m in plan.check(p, ctx))            # 15x < 16.6x: the example passes

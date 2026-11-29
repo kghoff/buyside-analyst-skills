@@ -9,12 +9,13 @@ Checks every reported period:
   - CFO / CFI / CFF: quarters summed year-to-date vs each 10-Q, FY vs 10-K; ending cash vs the filing
   - Q4 net income (FY - 9M) vs the Q4 press release
   - each input row: Q1+Q2+Q3+Q4 = FY
-  - colour convention: every core-financial input row blue (incl. YTD differences and Q4 plugs); other links green, formulas black
+  - colour convention: every core-financial input row blue (incl. YTD differences and Q4 plugs); other links green, formulas black;
+    a number no filing prints (derived Q4 share count, rounding plug) orange with a "derived, not printed:" note
 Writes <work>/verify_report.md; exit code 1 on any failure."""
 import argparse, json, os, re, sys
 import openpyxl
 from openpyxl.utils import get_column_letter as L, column_index_from_string as CI
-from build import ROLE_PATTERNS, IS_IN, CF_IN, BS_IN, INPUT_ROLES, norm, color_for, apply_value_overrides
+from build import ROLE_PATTERNS, IS_IN, CF_IN, BS_IN, INPUT_ROLES, norm, apply_value_overrides, cell_color, derived_note, DERIVED
 
 TOL = 0.11
 
@@ -47,6 +48,22 @@ class Sheet:
 def _safe(f, alt):
     try: return f()
     except Exception: return alt
+
+
+def colour_exceptions(ws, cols, row, per, q4):
+    """cells whose font colour breaks the house convention (blue = printed in a filing, orange + note = derived)"""
+    bad = []
+    blue_rows = {row[k] for k in INPUT_ROLES if k in row}
+    role_of = {r: k for k, r in row.items() if k in INPUT_ROLES}
+    for key, c in cols.items():
+        for r in range(3, ws.max_row + 1):
+            cell = ws.cell(r, c); v = cell.value
+            note = derived_note(per, q4, key, role_of[r]) if r in role_of and v is not None else None
+            want = cell_color(v, r in blue_rows, note)
+            got = cell.font.color.rgb if cell.font.color is not None else None
+            if (want and got != want) or (note and not (cell.comment and cell.comment.text.startswith(DERIVED))):
+                bad.append(f"{L(c)}{r}")
+    return bad
 
 
 def main():
@@ -127,13 +144,7 @@ def main():
             if role in row:
                 chk(f"{key} {role} Q1-Q4 sum", sum(val(role, f"Q{k} {y}") or 0 for k in range(1, 5)), val(role, key))
     # colour convention
-    bad_col = []
-    blue_rows = {row[k] for k in INPUT_ROLES if k in row}
-    for key, c in cols.items():
-        for r in range(3, ws.max_row + 1):
-            v = ws.cell(r, c).value; want = color_for(v, r in blue_rows)
-            got = ws.cell(r, c).font.color.rgb if ws.cell(r, c).font.color is not None else None
-            if want and got != want: bad_col.append(f"{L(c)}{r}")
+    bad_col = colour_exceptions(ws, cols, row, per, q4)
     with open(os.path.join(a.work, "verify_report.md"), "w") as f:
         f.write(f"# Verification\n\n{n} checks, {len(fails)} failed; colour-convention exceptions: {len(bad_col)}\n\n")
         for x in fails: f.write(f"- FAIL {x}\n")

@@ -43,3 +43,48 @@ def test_skill_stops_without_a_model_and_every_stop_deletes_the_copies():
     step3, step6, step7, step8 = (s.split(f"## Step {n}:")[1].split("## Step")[0] for n in (3, 6, 7, 8))
     assert rm in step3 and rm in step6 and rm in step7
     assert step8.count(rm) >= 2                                   # the shasum stop and the normal end
+
+
+def _brief_sections():
+    """{number: heading text} of short_brief.md's numbered sections."""
+    import re
+    return {int(m[1]): m[2] for m in re.finditer(r"^## (\d+)\. (.+)$", _read(SK, "references", "short_brief.md"), re.M)}
+
+
+def test_assignment_cites_the_brief_sections_that_hold_what_it_sends_the_agent_for():
+    """The agent follows "short_brief.md, section N" literally; a stale number sends it to the wrong rules (the
+    rewrite moved the rows to 3, types and buckets to 5, the verdict rule and house inputs to 13)."""
+    import re
+    a, sec = _read(SK, "references", "assignment.md"), _brief_sections()
+    want = {"scorecard rows": "FEV", "Short type and alpha bucket": "types of shorts", "house value": "house inputs",
+            "The rule": "verdict rule", "neighborhood": "neighborhood"}
+    for line in a.splitlines():
+        for n in re.findall(r"short_brief\.md, section (\d+)", line):
+            assert int(n) in sec, (n, line)
+            for k, head in want.items():
+                if k in line:
+                    assert head.lower() in sec[int(n)].lower(), (k, n, sec[int(n)])
+    assert len(re.findall(r"short_brief\.md, section \d+", a)) >= 5
+
+
+def test_brief_no_longer_says_the_code_lags_and_names_the_house_lines():
+    """B5 / B6 are built: the brief must not tell the agent to override for them, and must carry the decided lines."""
+    b = _read(SK, "references", "short_brief.md")
+    for stale in ("does not apply yet", "still named", "in code today", "< 70%"):
+        assert stale not in b, stale
+    for line in ("75%", "FCF after SBC", "Market return (wedge line)", "Alpha-short R/R line (house, not the book's)",
+                 "R-173", "neighborhood"):
+        assert line in b, line
+
+
+def test_brief_carries_the_points_of_maximum_risk_and_the_leverage_rule():
+    """R-295 (the eight points of maximum risk) and R-083 (the leverage rule of thumb) were in nothing the agent read."""
+    b = _read(SK, "references", "short_brief.md")
+    cat = b.split("## 11. Catalysts")[1].split("## 12.")[0]
+    assert "R-295" in cat and "points of maximum risk" in cat.lower()
+    for item in ("crowded name", "second earnings print after a large acquisition", "hockey-stick",
+                 "long-term guidance", "dividend cut", "legislative", "secular or competitive threat",
+                 "downgrade cycle"):
+        assert item in cat, item
+    risk = b.split("## 10. The risk case")[1].split("## 11.")[0]
+    assert "R-083" in risk and "LBO" in risk

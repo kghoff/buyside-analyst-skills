@@ -38,6 +38,13 @@ and 6 only. Chart style = Idio Chart.
 - Estimated taxes / net income use the parent's revenue share, not the segment's profit share.
 - XBRL values are the engine's (latest-filed comparatives), not each year's as originally reported.
 - ROIC is the condensed approximation: cash + receivables + inventory + PP&E + G&I − payables & accrued.
+  Since 2026-11-28 two rows follow it on every company and the industry (R-069): "ROIC ex cash" (cash & short-term
+  securities out) and "ROIC tangible, ex goodwill & intangibles" (G&I out), each on the averaged capital like ROIC.
+  The condensed lines allow both: cash and G&I are their own lines. Formulas take the line out of the invested-capital
+  row inline (no extra IC rows). The ROIC chart and the peer table still show the house ROIC only.
+  `compute.py` carries `ic_xc` / `ic_t` (no rows) and `roic_xc` / `roic_t`; tests in test_compute / test_build. The
+  slow LibreOffice recalc-vs-prototype tests were not run in that build round (shared LibreOffice); run
+  `bash run-tests.sh --full` before merging.
 - Industry gross / EBITDA / FCF margins divide by total industry revenue; a company missing COGS (or D&A, CFO) adds revenue but no profit, which understates the margin.
 - Charts use twoCellAnchor (9 columns x 20 rows each): LibreOffice draws empty rows shorter than 16 pt, so fixed-size anchors overlapped the notes.
 

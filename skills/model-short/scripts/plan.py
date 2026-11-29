@@ -1,5 +1,5 @@
 # skills/model-short/scripts/plan.py
-"""Shape and rule check of the agent's short_plan.json (chapter 12's discipline). anchors.py then checks that each
+"""Shape and rule check of the agent's short_plan.json (the house short discipline). anchors.py then checks that each
 anchored number and quote is really where it says.
 
 check(plan, context) returns plain-English problems; [] means the plan may be built.
@@ -94,6 +94,12 @@ def check(plan, ctx):
         out.append("catalyst: needs soon (true / false), text and anchor")
     elif c["soon"] and not (LINE.match(str(c["anchor"])) and str(c.get("quote") or "").strip()):
         out.append("catalyst: soon = true needs a file.md:line anchor and the quote that dates the event")
+    nb = plan.get("neighborhood") or {"value": "unknown"}        # R-056: no group data yet, so absent = unknown
+    if nb.get("value") not in sm.NEIGHBORHOODS:
+        out.append(f"neighborhood: {nb.get('value')!r} is not one of {', '.join(sm.NEIGHBORHOODS)}")
+    elif nb["value"] != "unknown" and words(nb.get("reason")) < REASON:
+        out.append(f"neighborhood: {nb['value']!r} needs a reason of at least {REASON} words (what shows it)")
+    vals["neighborhood"] = nb.get("value")
     if not isinstance((plan.get("takeout_prone") or {}).get("value"), bool):
         out.append("takeout_prone: value must be true or false")
     for i, s in enumerate(plan.get("smoke") or []):

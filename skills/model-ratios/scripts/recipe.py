@@ -61,6 +61,7 @@ SUB_ROWS = {"NOPAT_TTM", "FCF_TTM", "KM_NI_TTM", "EBITDA_TTM", "FCF_CONV"}   # i
 INDENTED = set()
 SECTIONS = ("ROIC, ROE, ROA", "LEVERAGE & CASH CONVERSION", "FREE CASH FLOW")
 CASH_ROLES = ("CASH", "STSEC")
+INTANGIBLE_ROLES = ("GWI",)     # model-historicals's one "Goodwill & Intangibles" row; tangible ROIC leaves it out (R-069)
 # the DXCM example invested capital (2026-11-06): operating assets - non-interest-bearing current liabilities.
 # Which lines are "operating" is a per-company call (analyze_decisions.json "invested_capital").
 IC_DEFAULT = {"operating_assets": ["CASH", "STSEC", "AR", "INV", "PRE", "OCA", "PPE", "ROU", "GWI"],
@@ -160,12 +161,16 @@ def roic_rows(ic):
         Row("blank"),
         K("IC_A", "Invested Capital (asset based)", _ic(assets, nibcl), bold=True),
         K("IC_M", "Invested Capital (minus cash)", _ic([k for k in assets if k not in CASH_ROLES], nibcl), bold=True),
+        K("IC_T", "Invested Capital (tangible, ex goodwill & intangibles)",
+          _ic([k for k in assets if k not in INTANGIBLE_ROLES], nibcl), bold=True),
         Row("blank"),
         K("ICAVG_A", "Invested Cap Avg (asset based)", _avg("IC_A", "ttm")),
         K("ICAVG_M", "Invested Cap Avg (minus cash)", _avg("IC_M", "ttm")),
+        K("ICAVG_T", "Invested Cap Avg (tangible)", _avg("IC_T", "ttm")),
         Row("blank"),
         K("ROIC_A", "ROIC asset (Invested Cap Avg) TTM", roic("NOPAT_TTM", "ICAVG_A"), "pct1", True, "%"),
         K("ROIC_M", "ROIC minus cash (Invested Cap Avg) TTM", roic("NOPAT_TTM", "ICAVG_M"), "pct1", True, "%"),
+        K("ROIC_T", "ROIC tangible (Invested Cap Avg) TTM", roic("NOPAT_TTM", "ICAVG_T"), "pct1", True, "%"),
         Row("blank"),
         K("ROE", "Return on Equity (ROE, avg equity) TTM", _needs(HAS_TTM, HAS_YOY)(lambda x, c:
           f"={a(x, c, 'KM_NI_TTM')}/(({a(x, c, 'EQ')}+{x.a('EQ', x.p.yoy(c))})/2)"), "pct1", units="%"),
@@ -186,6 +191,17 @@ def fcf_rows(adj_labels):
         *metric_rows("FCF", ["margin", "bps", "incr", "yoy", "2yr", "qoq"]),
         K("FCF_TTM", "FCF TTM", _ttm("FCF")),
         K("FCF_CONV", "FCF Conversion % (FCF / net income)", lambda x, c: f"={x.a('FCF', c)}/{x.a('NI', c)}", "pct1", units="%"),
+        Row("blank"),
+        # other skills look these rows up by label (shared contract, 2026-11-28): keep the labels exactly
+        # FCF after SBC (R-110): CFO adds SBC back as non-cash; the house counts it as a cost in any valuation FCF.
+        # The cash-flow SBC row is the add-back as filed (positive), so it is subtracted.
+        K("FCF_SBC", "FCF after SBC", lambda x, c: f"={x.a('FCF', c)}-{x.a('SBC', c)}", bold=True),
+        *metric_rows("FCF_SBC", ["margin"]),
+        # Capex / D&A (R-087): capex is stored negative, so the sign is flipped to give a positive ratio
+        K("CAPEX_DA", "Capex / D&A", lambda x, c: f"=-{x.a('FCF_CAPEX', c)}/{x.a('DA', c)}", "x", units="0.0x"),
+        # net share change (R-111): buybacks judged by the diluted share count after SBC, not by dollars spent
+        K("SD_CHG", "Net share change (diluted shares, % yoy)",
+          _needs(HAS_YOY)(lambda x, c: f"={x.a('SD', c)}/{x.a('SD', x.p.yoy(c))}-1"), "pct1", units="%"),
     ]
 
 

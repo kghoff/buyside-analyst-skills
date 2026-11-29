@@ -20,6 +20,11 @@ HOUSE_LABEL = {
     "pe_high": "Set-up short: P/E 5-year percentile at or above",
     "rel_perf": "Set-up: move against SPY since the last print, at least",
 }
+ORIENTATIONS = ("offense", "defense", "neither")   # R-262: how the seat plays the print
+HOUSE_ORIENTATION = "neither"                       # the three-year holder (decided C17): checkpoint first
+ORIENT_LABEL = "Orientation (offense / defense / neither)"   # band 8's yellow cell; model-earnings-after reads it
+OFFENSE_FLAG = ("add needs the offense case (counter-trend, surprise, print R/R ≥ 2:1): the orientation is neither "
+                "/ defense")
 STANCES = ("add", "hold", "trim", "hedge")
 SIDES = ("long", "short", "neutral", "unknown")
 SETUP = [  # (id, label on the tab, long set-up, short set-up, code answers it) -- section 13.4's table
@@ -155,6 +160,18 @@ def stance(rr_, edge, net_, nblow, down, implied, H=HOUSE):
     if (_n(implied) and _n(down) and abs(down) >= H["hedge_mult"] * implied - 1e-9) or nblow >= 2:
         return "hedge"
     return "hold"
+
+
+def orientation_flag(stance_, orientation):
+    """R-262: the stance rule is unchanged, but an add under neither / defense needs the book's offense case (a
+    counter-trend bet with a surprise factor and a print R/R of at least 2:1). The flag text, or None."""
+    s, o = str(stance_ or "").strip().lower(), str(orientation or "").strip().lower()
+    return OFFENSE_FLAG if s == "add" and o in ("neither", "defense") else None
+
+
+def checkpoint_first(orientation):
+    """The note leads with the thesis checkpoint unless the seat plays the print on offense (R-262)."""
+    return str(orientation or HOUSE_ORIENTATION).strip().lower() != "offense"
 
 
 def base_stats(moves):

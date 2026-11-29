@@ -8,6 +8,7 @@
   run.json every run and would drop them.
 - p2check lets an agent cite only the peer documents fetched for it, as readers may cite only their group's reports.
 - Weighting: a peer's facts about its own business are facts (`official`, like a regulator); its claims about the
-  market or the subject are an interested party's opinion, below tier 1 (the ABT PM review, challenge R1).
+  market or the subject are an interested party's opinion (the ABT PM review, challenge R1); since 2026-11-28 (R-163)
+  views of any source are weighed by reasoning, not tier, and tiers rank facts only.
 - render.py can't tell a peer's call (`2026 Q3 DXCM call`) from a company document by its label, so step 8 passes the
   peer labels with `--outside-labels`.

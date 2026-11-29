@@ -522,3 +522,43 @@ def test_layout_follows_house_formatting(built):
     assert ws.row_dimensions[bands["3."] + 1].height == 34      # chart data headers (R-V)
     assert ws.row_dimensions[bands["4."] + 1].height == 17      # log header
     assert ws.row_dimensions[bands["5."] + 1].height == 51      # snapshot header
+
+
+# ---------------------------------------------------------------- phase 2 (2026-11-28): variance shading, which E
+def _cf_rules(out):
+    z = __import__("zipfile").ZipFile(out)
+    wbx = z.read("xl/workbook.xml").decode()
+    rid = re.search(r'<sheet name="Consensus"[^>]*r:id="([^"]+)"', wbx).group(1)
+    tgt = re.search(rf'Id="{rid}"[^>]*Target="([^"]+)"', z.read("xl/_rels/workbook.xml.rels").decode()).group(1)
+    x = z.read("xl/" + tgt.lstrip("/").replace("xl/", "")).decode()
+    return [(m.group(1), m.group(2)) for m in
+            re.finditer(r'<conditionalFormatting sqref="([^"]+)">.*?<formula>(.*?)</formula>', x)]
+
+
+def test_variance_levels_shade_at_5pct_and_flag_beyond_20pct_bps_rows_unshaded(built):
+    # The house rule SUM uses: a level (revenue, FCF, EPS) 5% or more from consensus is worth a look and is shaded by
+    # sign; beyond 20% it is flagged apart (it needs the most backup). Margins and growth are in bps: never shaded.
+    _, out, _ = built
+    ws = openpyxl.load_workbook(out)["Consensus"]
+    band = find(ws, "2. VARIANCE")
+    rules = _cf_rules(out)
+    for lab in ("Revenue", "FCF", "EPS"):
+        r = next(band + k for k in range(2, 12) if ws.cell(band + k, 2).value == lab)
+        assert [f for s, f in rules if s == f"I{r}:K{r}"] == [
+            f"AND(ISNUMBER(I{r}),I{r}&gt;0.2)", f"AND(ISNUMBER(I{r}),I{r}&lt;-0.2)",
+            f"AND(ISNUMBER(I{r}),I{r}&gt;=0.05)", f"AND(ISNUMBER(I{r}),I{r}&lt;=-0.05)"], lab
+    for lab in ("Revenue growth", "Gross margin", "Operating margin"):
+        r = next(band + k for k in range(2, 12) if ws.cell(band + k, 2).value == lab)
+        assert not [s for s, _ in rules if s == f"I{r}:K{r}"], lab
+
+
+def test_consensus_eps_says_it_is_the_streets_basis(built):
+    # Which E: Yahoo's consensus EPS is each analyst's own basis, mostly adjusted; a reader comparing it with GAAP EPS
+    # must be told, on the consensus rows and on the snapshot header.
+    _, out, _ = built
+    ws = openpyxl.load_workbook(out)["Consensus"]
+    for lab in ("Consensus mean", "Consensus high", "Consensus low"):
+        r = find(ws, lab, col=2)
+        assert "usually adjusted" in ws[f"K{r}"].comment.text, lab
+    top = find(ws, "5. CONSENSUS SNAPSHOTS")
+    assert ws.cell(top + 1, 3).value == "EPS mean" and "usually adjusted" in ws.cell(top + 1, 3).comment.text

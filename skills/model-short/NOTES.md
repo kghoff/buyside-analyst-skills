@@ -38,9 +38,12 @@ Why things are the way they are. Read before changing scripts.
   does, so a changed hurdle that flips the IRR-wedge row needs no override reason, and the old tick does. A judgment
   ✓ on a cell needs anchor_value, and catalyst soon = true needs a file.md:line anchor with its quote, so anchors.py
   checks both (soon = true moves the verdict toward an alpha short).
-- The tick formulas (build.TICKF) take their lines from shortmath.THRESH; at today's values the formula text is the
-  same as before, so tabs built earlier still read back as code's own formulas on a rerun. RULE (column F's text)
-  is still written by hand: change it with THRESH.
+- The tick formulas (build.TICKF) take their lines from shortmath.THRESH. Changing a line or a tick formula changes
+  the formula text, so an older tab's formula would read back as the user's and be kept forever: put the old text in
+  build.LEGACY_TICKF (it then reads as code's). RULE (column F's text) is written by hand except the FCF line, which
+  comes from THRESH: change the rest with THRESH.
+- Renaming an input or tick label (column A) needs an entry in build.LEGACY_LABELS (old -> new), or a rerun loses the
+  user's value under the old label; read_tab and the inputs_written.json record both go through it.
 - Rerun limits (the tab is replaced whole each build):
   - only column B's inputs and ticks are read back; anything else typed on the tab (notes in other columns, extra
     rows, formatting) is dropped;
@@ -51,12 +54,13 @@ Why things are the way they are. Read before changing scripts.
     agent's value (type a value there to keep it different).
 - earn_move (median absolute idio move on earnings days) uses every earnings day in Px Events (every row whose Type
   contains "earn"), not just the last few. It frames the print move; it is not a tick.
-- EPS basis is GAAP diluted (MOD's "EPS, diluted"), as model-valuation uses. FCF conversion uses MOD's non-GAAP net
-  income row when there is one (context.json mod.basis says which).
+- EPS basis is GAAP diluted (MOD's "EPS, diluted"); the tab's EPS / P/E labels and the note say so from
+  context.json mod.basis (R-905), so B3 can change it in one place.
 - A link to a blank cell on another tab is n/a (no link, the tick is `?`), not a 0: Excel shows a blank as 0, which
   would have ticked or unticked a row on nothing (commit 0f9ebc9).
 - Verdict rule and house defaults: shortmath.verdict and shortmath.HOUSE; the brief (references/short_brief.md,
-  section 11) copies both, and test_docs checks the brief names every row, type, bucket and verdict.
+  section 13) copies both, and test_docs checks the brief names every row, type, bucket and verdict, and that the
+  assignment's "short_brief.md, section N" references land on the right sections.
 
 ## Deviations from the plan's code (found by comparing the plan with what was merged; commit bodies carry no detail)
 - build.py formulas changed so the tab shows #N/A (or a fallback) exactly where shortmath returns None, which
@@ -93,3 +97,34 @@ Why things are the way they are. Read before changing scripts.
 ## The user's review changes (2026-11-18)
 - The tab title no longer cites the chapter ("(Chapter 12, FEV)" dropped from A1). The note's cover still does.
 - Yellow input cells are FFFFFF99, the same as the Valuation tab (was FFFFFF00).
+
+## Book alignment changes (2026-11-28)
+Decided in docs/phase2/audit-summary.md ("Decided"); evidence in docs/phase2/audit-short.md.
+- FCF tick line 0.70 -> 0.75 (B6, R-085). The old `<0.7` formula is in LEGACY_TICKF so an old tab's tick is still
+  code's on a rerun (the audit's rerun trap), and is replaced by today's formula.
+- The wedge line input is labelled "Market return (wedge line)" (B5, R-317); value still 8%, plan key still `hurdle`.
+  "IRR hurdle" is in LEGACY_LABELS, for the tab and for inputs_written.json, so a typed value under the old label is
+  kept and reported in users_kept.
+- The 1.4x alpha-short line is shown as a blue typed cell "Alpha-short R/R line (house, not the book's)" (B7, R-326)
+  and the verdict formula reads that cell.
+- `vs_algo` is a valuation test (R-173): ✓ only when the wedge > 0 AND the NTM P/E (GAAP diluted) is above
+  shortmath.pe_line(3-year forward revenue CAGR from MOD). The book's pairs are on revenue growth, so a new
+  rev_cagr3 metric; the forward CAGR matches the forward algorithm the wedge uses. pe_line is the top of the band the
+  growth sits in (flat / declining 10x, 4-6% 17x, 8-10% 30x), straight between band tops in the gaps (0-4%, 6-8%),
+  and None above 10% (the book's "30x+" has no top), which leaves the row `?` when the wedge is > 0. Band tops, not
+  midpoints: a short calls a stock expensive only above everything its growth earns. The tab's formula is generated
+  from PE_BANDS (build.pe_line_formula). The row shows the wedge (C), the P/E (D) and the line (E). The old
+  wedge-only formula is in LEGACY_TICKF and the old label in LEGACY_LABELS.
+- FCF conversion (B2, R-110): MOD's "FCF after SBC" row (model-ratios, found by label anywhere in MOD) over GAAP net
+  income, so SBC is a cost on both sides. Without that row: FCF before SBC over non-GAAP net income (SBC added back on
+  both sides; GAAP when there is no non-GAAP row), plus a context warning that build passes on in `warnings`. The fcf
+  row is renamed "Weak FCF: FCF after SBC ÷ net income (5 years)" (old label aliased); column F names the basis used.
+- R-905: NTM EPS, NTM P/E, the EPS CAGR and the print move labels name the EPS basis; the note has a basis line.
+- R-056 minimal hook: plan field `neighborhood` (rolling over / confirmed / mixed / unknown; absent = unknown; any
+  other value needs an 8-word reason), a yellow cell at row 12. The rule: a short verdict in a `confirmed`
+  neighborhood with no dated catalyst becomes Watchlist. Alpha short already needs the dated catalyst, so in
+  practice this turns a Filler short into Watchlist. The tab's formula only wraps the filler branch for that reason;
+  shortmath.verdict states the general rule. No group data yet: the agent fills it from documents, else unknown.
+- Brief: the stale "code lags" lines are gone; the points of maximum risk (R-295, the eight from the book's wrap-up
+  chapter, which manual/core.md does not carry) are in the catalysts section; the leverage rule of thumb (R-083) is in
+  the risk case. assignment.md cites sections 3, 5, 9, 11 and 13 of the rewritten brief.

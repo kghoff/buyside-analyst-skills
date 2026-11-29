@@ -68,7 +68,7 @@ Write one row for each pair of (source, ledger row) where the source speaks to t
   
   Someone repeating management's guidance `agrees`.
 - **claim_id:** the ledger id, or `NEW` for a view no row covers.
-- **view:** what they think, in one or two sentences, with their numbers. On turning-point rows, add "(hindsight)" if
+- **view:** what they think, in one or two sentences, with their numbers. For an EPS figure, say its basis (GAAP, adjusted / non-GAAP, or not stated). On turning-point rows, add "(hindsight)" if
   the piece was written after the move.
 - **reasoning:** why they think it, in their terms. Write `no reason given` if they give none.
 - **holder:** the person and firm as printed.
@@ -110,7 +110,7 @@ documents are in the filings research).
 Finish your work, then say "requested N peer documents" in your reply. You'll be sent the files to read. Cite each by
 its label exactly as sent (a transcript has no pages: `[2026 Q3 DXCM call]`). Mark the holder `official`. A peer's
 figures about its own business are facts; its claims about the market or about {COMPANY} are an interested party's
-opinion, weighted below tier 1.
+opinion, weighed like any view (by its reasoning, and knowing who gains from it).
 
 ## Rules
 - Cite web sources `[<Author or Firm>, <YYYY-MM-DD or undated>, <url>]`, and the filings research as `[Filings research, §10.2]`.

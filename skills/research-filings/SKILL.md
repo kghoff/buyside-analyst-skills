@@ -112,7 +112,7 @@ digests, not the reader notes.
     "splits": {"<split name, e.g. Geography>": ["<metric>", "..."]},
     "units": [{"name": "<e.g. Revenue per user>", "revenue": "<metric>", "units": "<metric>"}],
     "net_income": "<metric>", "da": "<metric>", "sbc": "<metric>", "wc": "<metric>", "cfo": "<metric>",
-    "capex": "<metric>"}
+    "capex": "<metric>", "diluted_shares": "<metric>"}
    ```
    Choose:
    - the revenue, cost of revenue, opex and operating-income rows; `last_year` = the last full fiscal year
@@ -120,6 +120,11 @@ digests, not the reader notes.
    - every revenue split the coverage matrix shows the company disclosing
    - unit metrics, if any
    - the six cash-flow rows (net income, D&A, SBC, working capital change, CFO, capex); the FCF bridge needs all six
+   - `diluted_shares`: the diluted weighted-average share count (FCF per share and the net share change need it)
+   The run also writes, as Calc the writers cite: incremental operating margin by year with the best and average of
+   five years, revenue added in dollars and its ten-year high, capex ÷ D&A, FCF per diluted share, net diluted share
+   change, normalized FCF (an estimate, labelled so), years of consecutive net income and FCF growth, and the beat
+   record against the first guide by metric (from guidance_track.csv).
 4. `python3 $R/scripts/drivers.py --src "$SRC" run`. If it names a metric not in series.csv, fix the config. If the
    anatomy shows a split differing from revenue by more than 1%, fix the config (wrong rows) or say why in the
    judgment calls.

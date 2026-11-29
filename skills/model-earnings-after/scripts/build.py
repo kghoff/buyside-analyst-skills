@@ -42,7 +42,14 @@ REACT = (("call", "React: the call"), ("pattern", "React: the pattern"),
 PLAYED = "Played out by T+7?"
 CHECKPOINT = "Checkpoint: is the thesis on track? (green / yellow / red)"
 OURS = (PLACEHOLDER, T7_FILL, T7_ASK, "?")   # texts build.py writes in cells that are not inputs
-TARGET = "Blended reward price"          # the blended target band 13's "target change minus the day's move" reads
+IDIO_SIGMAS = "Idio move in daily idio sigmas (judge the print on this; R-175)"
+TOTAL_SIGMAS = "Total day move in daily sigmas (total returns, market included)"
+TARGET = "Blended reward price"
+TRIM_RR = 0.5                            # R-301: trim at the ladder's trim level, R/R at or below about 0.5x
+EXIT_LABELS = ("Exit plan: blended reward / risk after the print at or below 0.5x (trim level)",
+               "Exit plan: checkpoint red with a guide cut (second miss?)",
+               "Exit plan: guidance withdrawn (pulled long-term guidance is an exit trigger)")
+EXIT_NOTE = "Shown, not acted on: the written exit plan's trigger (R-301); the react call stays yours."          # the blended target band 13's "target change minus the day's move" reads
 
 
 def _stop(msg):
@@ -142,6 +149,35 @@ def mod_values(values, keys, years, periods):
 
 def year_col(periods, y):
     return periods.get(str(y)) or periods.get(f"{y}E")
+
+
+def _low(v):
+    return str(v or "").strip().lower()
+
+
+def exit_rows(w, put, rows13, R, gl, used):
+    """R-301's exit-plan triggers, as formulas over the tab's own cells (band 13's blended R/R after, the checkpoint,
+    band 14's guidance changes) with code's twin values; shown, never acted on."""
+    trim, miss, pulled = (put(lab) for lab in EXIT_LABELS)
+    rr = rows13.get("Blended reward / risk")
+    if rr and rr[2]:
+        c, v = f"$C${rr[0]}", rr[4]
+        w.formula(f"B{trim}", f'IF(ISNUMBER({c}),IF({c}<={TRIM_RR},"trim level","no"),"?")', GEN,
+                  ("trim level" if v <= TRIM_RR else "no") if _n(v) else "?", check=_n(v))
+    else:
+        w.text(f"B{trim}", "?", i=True)
+    ch = [R[lab] for lab in gl]
+    cp = R[CHECKPOINT]
+
+    def any_of(word):
+        return "OR(" + (",".join(f'LOWER(TRIM({x}))="{word}"' for x in ch) or "FALSE") + ")"
+    changes = [_low(used[lab]) for lab in gl]
+    w.formula(f"B{miss}", f'IF(AND(LOWER(TRIM({cp}))="red",{any_of("cut")}),"second miss?","no")', GEN,
+              "second miss?" if _low(used[CHECKPOINT]) == "red" and "cut" in changes else "no")
+    w.formula(f"B{pulled}", f'IF({any_of("withdrawn")},"exit trigger","no")', GEN,
+              "exit trigger" if "withdrawn" in changes else "no")
+    for y in (trim, miss, pulled):
+        w.text(f"D{y}", EXIT_NOTE, i=True)
 
 
 def lay_out(w, ctx, plan, used, users, unverified, ticker, mod):
@@ -260,11 +296,27 @@ def lay_out(w, ctx, plan, used, users, unverified, ticker, mod):
     DAY = f"$B${x}"
     x = put("Idio move (Px Events)")
     w.link(f"B{x}", mv["idio_ref"], PCT, mv["idio"], check=check_or_skip("Idio move (Px Events)", mv["idio"]))
+    IDIO = f"$B${x}"
     lab = f"Daily sigma, {mv['sigma_n']} trading days before the print (Px Data)"
     x = put(lab)
     w.formula(f"B{x}", mv["sigma_formula"], PCT, mv["daily_sigma"], check=check_or_skip(lab, mv["daily_sigma"]))
     SIG = f"$B${x}"
-    x = put("Move in daily sigmas")
+    isg = mv.get("idio_sigma_basis")
+    if isg == "idio":
+        lab = f"Daily sigma of idio returns, {mv['idio_sigma_n']} trading days before the print (Px Data)"
+        x = put(lab)
+        w.formula(f"B{x}", mv["idio_sigma_formula"], PCT, mv["idio_sigma"],
+                  check=check_or_skip(lab, mv["idio_sigma"]))
+        ISIG = f"$B${x}"
+    else:                                         # an older Px Data: no idio column (context.py warned)
+        ISIG = SIG
+    x = put(IDIO_SIGMAS)
+    w.formula(f"B{x}", f"IFERROR({IDIO}/{ISIG},NA())", NUM, am.sigmas(mv["idio"], mv.get("idio_sigma")),
+              check=mv["idio"] is not None and mv.get("idio_sigma") is not None)
+    if isg != "idio":
+        w.text(f"D{x}", "Px Data has no daily idio column: divided by the total-return sigma. Rerun "
+                        "/model-price-history.", i=True)
+    x = put(TOTAL_SIGMAS)
     w.formula(f"B{x}", f"IFERROR({DAY}/{SIG},NA())", NUM, am.sigmas(mv["day"], mv["daily_sigma"]),
               check=mv["day"] is not None and mv["daily_sigma"] is not None)
     for key, lab, how in (("gap", "Gap at the open (Yahoo)", "open over the previous close"),
@@ -512,6 +564,7 @@ def lay_out(w, ctx, plan, used, users, unverified, ticker, mod):
         inp(PLAYED, GEN, plan.get("played_out") or {}, ("played_out",))
     else:
         w.text(f"B{put(PLAYED)}", T7_ASK, i=True)
+    exit_rows(w, put, rows13, R, gl, used)
     for c in plan.get("catalysts") or []:
         w.text(f"B{put('Catalyst: ' + str(c.get('when') or 'no date given'))}", c.get("text", ""))
     for i, c in enumerate(plan.get("controversies") or [], start=1):

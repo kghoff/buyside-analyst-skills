@@ -57,7 +57,7 @@ your judgment.
 | `incr_margin` *(code)* | Weak incremental margin, or margin at its peak | Incrementals below the base margin, or margins at a peak with only one way to go |
 | `capex` *(code)* | Capex step-up just to hold profit | Weak incremental ROIC: more capital for the same profit |
 | `leaky` *(code)* | Leaky bucket | Bolt-on M&A needed just to keep profit flat; the organic business is shrinking |
-| `fcf` *(code)* | Weak FCF | "Cash tomorrow": earnings that never become cash. Free cash flow is the arbiter of value |
+| `fcf` *(code)* | Weak FCF | "Cash tomorrow": earnings that never become cash. Free cash flow (after stock compensation) is the arbiter of value |
 
 **EXPECTATIONS**: fundamentals are necessary, not sufficient.
 | id | Row | What to look for |
@@ -75,7 +75,7 @@ Misses and negative revisions are usually the catalysts that move a short.
 | `vs_dcf` *(code)* | Expensive vs intrinsic value | Price above the DCF base value |
 | `vs_peers` *(code)* | Expensive vs closest peers | Near the historical peak premium to peers |
 | `vs_history` *(code)* | Expensive vs its own history | High in its own range (say whether the range is TTM or NTM) |
-| `vs_algo` *(code)* | Expensive vs its growth algorithm | A multiple its growth doesn't earn (R-173: 4–6% growers earn about 14–17x) |
+| `vs_algo` *(code)* | Expensive vs its growth algorithm | Returns less than the market (wedge > 0) **and** a multiple its growth doesn't earn (R-173: flat / declining revenue 8–10x, 4–6% 14–17x, 8–10% 22–30x, 10%+ 30x+). A 3% grower on 8x is not this row |
 
 ## 4. Current vs future state, peak on peak, cyclical vs secular, temporary tailwinds
 - **Short when the facts look most terrifying** (R-313): fast growth, expanding margins, a strong narrative, a
@@ -155,9 +155,10 @@ the multiple goes from 25–35x to 10–15x). Map them to the nearest type above
 - If the P/E rolls forward, the return is EPS growth plus the dividend (which the short pays). EPS +3% a year at a fixed
   25x returns about 3% a year: no room for it in the long book, room for it in the short book.
 - On the tab: IRR = 3-year forward EPS CAGR + dividend yield; **wedge = the wedge line − IRR**. **The wedge line is
-  the market return, about 8%** (decided, R-317), not the 20% long hurdle. Code's input is still named `hurdle`; read
-  it as "Market return (wedge line)" and say so in the note. A wedge above 0 means the stock returns less than the
-  market if nothing changes. Good filler: high valuation + subpar algorithm + subpar IRR.
+  the market return, about 8%** (decided, R-317), not the 20% long hurdle; the tab labels it "Market return (wedge
+  line)" (the plan's input key is `hurdle`). A wedge above 0 means the stock returns less than the market if nothing
+  changes. Good filler: high valuation + subpar algorithm + subpar IRR, which is why the `vs_algo` row also needs the
+  P/E above what the revenue growth earns (R-173).
 
 ## 8. Where to be careful
 - **Pure valuation shorts**: a good, accelerating business can get more expensive.
@@ -172,9 +173,13 @@ the multiple goes from 25–35x to 10–15x). Map them to the nearest type above
 ## 9. The neighborhood
 A stock in a **confirmed neighborhood** (its sub-industry's price momentum and revisions both rising) is **not shorted
 on valuation alone, however rich**: the group has to be rolling over, or the stock-specific catalyst has to be dated
-(R-056). "Shoot it in the back": wait for the stock, and its group, to roll over. Say in `why` or the verdict reason
-whether the group is rolling over. The model has no group data yet: unless a document or the user's notes give it,
-write "neighborhood unknown" and let it weigh against an alpha short with no dated catalyst.
+(R-056). "Shoot it in the back": wait for the stock, and its group, to roll over.
+
+Write `neighborhood` in the plan: `rolling over`, `confirmed`, `mixed` or `unknown` (the default), with a reason of
+≥ 8 words saying what shows it (a document line, the street research, the user's notes). The model has no group data
+yet, so without evidence write `unknown`. It is a yellow cell on the tab. **The rule: a short in a `confirmed`
+neighborhood with no dated catalyst is Watchlist** (in practice this stops a filler short; an alpha short already
+needs the dated catalyst).
 
 ## 10. The risk case
 - **The dream case**: what a semi-rational bull believes; how big and profitable it could get → `dream_eps`,
@@ -184,6 +189,9 @@ write "neighborhood unknown" and let it weigh against an alpha short with no dat
   sells first. Takeout-prone shorts stay small → `takeout_prone`, `takeout_premium` (anchor to a deal premium in the
   documents when there is one).
 - **Restructuring candidate?** Could a board or an activist unlock value?
+- **Leverage** (R-083): net debt ÷ EBITDA under 2–3x is conservative; somewhere around 3–4x the market starts to worry;
+  5x-plus is LBO territory; cyclicals should carry less. High leverage cuts both ways for a short: a liquidity pothole
+  can fall far, but a deleveraging story (debt paid down, P/E re-rating) is a risk case. Cite MOD's leverage row.
 - **The NTM roll-forward**: a 30% grower at a constant multiple is a short down 30% in a year. The tab uses next year's
   EPS growth at today's P/E.
 - The tab's risk is the largest of the dream move, the roll-forward and the takeout premium.
@@ -203,6 +211,16 @@ write "neighborhood unknown" and let it weigh against an alpha short with no dat
   stock going off the menu. Anticipate it.
 - `catalyst.soon` is true only if a dated or clearly expected event falls within **the next two prints**, cited to the
   line (file.md:N) and the quote that dates it.
+- **Points of maximum risk** (R-295): periods when downside is more probable than normal. A long avoids them; a short
+  leans into them, so look for one inside the next two prints:
+  1. a high-expectations earnings print in a crowded name;
+  2. the second earnings print after a large acquisition, where blow-ups tend to happen;
+  3. hockey-stick consensus expectations in a turnaround (the improvement not yet seen, but already assumed);
+  4. an update to long-term guidance;
+  5. a potential dividend cut;
+  6. legislative changes;
+  7. incremental news flow on a secular or competitive threat;
+  8. an earnings and sell-side downgrade cycle.
 
 ## 12. Smoke
 Where there's smoke there's usually fire. Signs of obfuscation that lower win rates and raise the odds of disaster:
@@ -220,12 +238,12 @@ rule's verdict on the tab and in the note):
 | Verdict | When |
 |---|---|
 | Alpha short | FEV confluence (all three pass), a catalyst within the next two prints, R/R ≥ 1.4x |
-| Filler short | wedge > 0 (IRR below the wedge line), valuation passes, at least one fundamentals ✓ |
+| Filler short | wedge > 0 (IRR below the wedge line), valuation passes, at least one fundamentals ✓; but Watchlist when the neighborhood is `confirmed` and there is no dated catalyst (R-056) |
 | Watchlist | two of the three dimensions pass |
 | No short | otherwise |
 
-The 1.4x line is **a house line, not the book's** (the book's 1.4x is a sizing example) (decided, R-326). Say so if it
-decides the verdict.
+The 1.4x line is **a house line, not the book's** (the book's 1.4x is a sizing example) (decided, R-326); the tab
+shows it as "Alpha-short R/R line (house, not the book's)". Say so if it decides the verdict.
 
 **When code ticks** (`?` when the number can't be computed):
 | id | Number (from context.md) | ✓ when |
@@ -234,23 +252,23 @@ decides the verdict.
 | `incr_margin` | incremental operating margin (TTM vs prior TTM) and TTM margin ÷ the 10-year FY peak | incremental < TTM margin, or TTM at ≥ 95% of the peak |
 | `capex` | TTM capex ÷ D&A | ≥ 1.5x |
 | `leaky` | acquisitions ÷ cash from operations, last 20 quarters | ≥ 25% |
-| `fcf` | FCF ÷ net income (non-GAAP when MOD has it), last 20 quarters | < 70% in code today |
+| `fcf` | FCF after SBC ÷ GAAP net income, last 20 quarters (context.md's basis; without MOD's "FCF after SBC" row: FCF ÷ non-GAAP net income, and a warning) | under 75% (R-085) |
 | `revisions` | change in the Street EPS mean between the first and last Consensus snapshots of one period | −1% or worse |
 | `vs_dcf` | price vs the Valuation tab's DCF base value per share | price above it |
 | `vs_peers` | percentile of the P/E gap to the core-peer median (Multiples) | ≥ 70th |
 | `vs_history` | percentile of the P/E in its own history (Multiples) | ≥ 70th |
-| `vs_algo` | the wedge (wedge line − 3-year EPS CAGR − dividend yield) | above 0 |
+| `vs_algo` | the wedge (wedge line − 3-year EPS CAGR − dividend yield), the NTM P/E and the P/E the 3-year revenue CAGR earns (R-173 band top: ≤ 0% 10x, 0–4% 10→17x, 4–6% 17x, 6–8% 17→30x, 8–10% 30x; none above 10%) | wedge above 0 and the P/E above that line |
 
 Keep code's tick unless the documents show code is misreading the number (growth capex for a new plant, a one-off
-acquisition); an override needs a reason of ≥ 12 words. Two house decisions the code does not apply yet, which you
-apply by override and say so (R-085, R-110): **the FCF line is 75%**, judged against peers and the company's own
-history (tick `fcf` when conversion is between 70% and 75% and the relative test agrees); and **FCF is read after stock
-compensation** (if conversion only clears the line because stock comp is added back, tick it).
+acquisition); an override needs a reason of ≥ 12 words. The 75% FCF line is a prior judged against peers and the
+company's own history (R-085): override `fcf` when the relative test clearly disagrees, and say so. If context.md warns
+that MOD has no "FCF after SBC" row, conversion still has stock compensation added back: tick `fcf` by override when
+conversion only clears the line because of that (R-110).
 
 **House inputs** (each a yellow cell the user owns; keep anchor `house` unless a ≥ 12-word reason says why not):
 | Input | Default |
 |---|---|
-| `hurdle` (the wedge line: market return) | 8% (0.08) |
+| `hurdle` (Market return (wedge line)) | 8% (0.08) |
 | `fund` (fund size, $M) | 1,000 |
 | `bps` (risk budget per idea) | 50 |
 | `short_book` (short book, $M) | 500 |

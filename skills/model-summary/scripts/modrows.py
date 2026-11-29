@@ -15,6 +15,7 @@ ROLES = [  # (name, section regex, label regex, required)
     ("da", r"operating activities", r"depreciation", True),
 ]
 FCF = r"free cash flow$"            # the last match: the FREE CASH FLOW section sits lowest in MOD
+FCF_SBC = r"^fcf after sbc$"        # FCF - SBC (model-ratios, 2026-11-28): the FCF SUM values the company on
 
 
 def norm(t):
@@ -36,6 +37,9 @@ def find_rows(mm):
         out["fcf"] = fcf[-1]
     else:
         missing.append("fcf")
+    sbc = [r for r, s, l in lines if re.search(FCF_SBC, l)]
+    if sbc:
+        out["fcf_sbc"] = sbc[-1]
     if missing:
         raise SystemExit("model-summary: MOD has no row for " + ", ".join(missing) + ". It looks for them by label "
                          "within their statement section, as model-dcf does. Check the row labels in the model.")

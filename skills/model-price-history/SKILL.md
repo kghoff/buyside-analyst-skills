@@ -70,6 +70,9 @@ Check its inception date (does it cover the warm-up?), AUM and liquidity (thin E
 stock's own weight** (high weight leaks its own news into the "industry" factor) and **its biggest competitor's
 weight**. Prefer equal-weighted when 1–3 names dominate a cap-weighted fund. Offer the runner-up as the second option,
 with the numbers. DXCM: XHE (equal-weight, 75 names, DXCM 1.65%) over IHI (cap-weight, Abbott 18%, DXCM 4.3%).
+The sub-industry ETF is a **house choice**, and the report says so: the narrowest fund gives the cleanest idio
+return. The book reads the industry's "trade wind" at the industry group level instead; that view belongs to the
+future neighborhood skill, not to this factor.
 
 Write `$W/price_history.json`:
 ```json

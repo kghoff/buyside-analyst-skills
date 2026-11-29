@@ -4,7 +4,7 @@
 check(plan, valuation_verdict, short_verdict, hurdles) returns plain-English problems, one per line; [] means the plan
 is sound. Each line starts with its rule id ([R1] ...), the same id plan_schema.md section 12 gives the rule.
 usage: python3 plan.py --plan pitch_plan.json [--valuation-verdict Buy] [--short-verdict "Alpha short"]
-       [--irr-hurdle 0.2] [--buy-rr 2] [--pound-rr 3] [--anchor-problems anchor_problems.json]
+       [--irr-hurdle 0.2] [--buy-rr 2] [--pound-rr 3] [--irr-years 3] [--anchor-problems anchor_problems.json]
 (the hurdles are the Valuation tab's inputs; common.HURDLES when not given. --anchor-problems is anchors.py's --json
 output, [{"key" or "quote", "rule", "problem"}]: a Long whose irr_3y, base_ret, risk_ret, target_3y, buy_price or
 nobrainer_price is in it gets [R20], since the hurdle check would rest on unproved numbers; so run anchors.py first.
@@ -358,7 +358,14 @@ def _text_checks(plan, slides, nums, out):
     boxes = plan.get("sum_boxes") if isinstance(plan.get("sum_boxes"), dict) else {}
     for name, t in boxes.items():
         _budget(f"sum_boxes {name}", "box", t, nums, out)
-    for where, t in [("action", plan.get("action"))] + [
+    for i, s in slides:     # event labels print on the setup chart and in the Markdown copy (no budget, R14 only)
+        for j, ev in enumerate(_as_list(s.get("events")), 1):
+            if isinstance(ev, dict) and isinstance(ev.get("label"), str):
+                for w in _typed(ev["label"]):
+                    out.append(f"[R14] slide {i} ({s.get('type')}) event {j} label: typed number {w!r}; "
+                               f"use a {{key}} from numbers")
+    notes = [(f"notes {n}", t) for n, t in enumerate(plan["notes"], 1)] if isinstance(plan.get("notes"), list) else []
+    for where, t in [("action", plan.get("action"))] + notes + [
             (f"{k} {f}", plan[k].get(f)) for k in ("override", "hurdle_override") if isinstance(plan.get(k), dict)
             for f in ("reason", "evidence")]:
         if isinstance(t, str):
@@ -457,8 +464,12 @@ def _top(plan, out):
         out.append("[R22] notes: must be a list of sentences")
 
 
+REASON_WORDS = 12      # the house floor on an exception reason (Valuation's Buy exception uses the same)
+
+
 def _override_ok(o):
-    return isinstance(o, dict) and _text(o.get("reason")) and _text(o.get("evidence"))
+    return (isinstance(o, dict) and _text(o.get("reason")) and len(o["reason"].split()) >= REASON_WORDS
+            and _text(o.get("evidence")))
 
 
 def _call(plan, nums, val, short, hurdles, out, unverified=()):
@@ -476,7 +487,7 @@ def _call(plan, nums, val, short, hurdles, out, unverified=()):
         out.append(f"[R19] call is Short but the short verdict is {short!r}; a short needs the verdict 'alpha short'")
     if val in VERDICT_CALL and VERDICT_CALL[val] != call and not ov:
         out.append(f"[R19] override: the call {call} differs from the Valuation verdict {val} ({VERDICT_CALL[val]}); "
-                   f"override needs a non-empty reason and evidence")
+                   f"override needs a reason of at least {REASON_WORDS} words and non-empty evidence")
     if call != "Long":
         return
     nums = nums or {}
@@ -499,7 +510,8 @@ def _call(plan, nums, val, short, hurdles, out, unverified=()):
         missed.append(f"R/R {rr:.1f} under {h['buy_rr']:g}")
     if missed and not _override_ok(plan.get("hurdle_override")):
         out.append(f"[R20] call is Long but misses {' and '.join(missed)}; a Long must clear both the IRR hurdle and "
-                   f"the buy R/R: make the call Watch or give a hurdle_override with a reason and evidence")
+                   f"the buy R/R: make the call Watch or give a hurdle_override with a reason of at least {REASON_WORDS} words "
+                   f"and evidence")
     act = plan.get("action")
     if isinstance(act, str) and "pound" in act.lower() and rr < h["pound_rr"]:
         out.append(f"[R21] action {act!r} pounds the table but the R/R is {rr:.1f}, under {h['pound_rr']:g}; "
@@ -521,12 +533,32 @@ def _prices(nums, h, out):
                        f"the {name} of {irr:.0%}; anchor it as calc: target_3y/{1 + irr:g}^3")
 
 
+def _irr(nums, years, out):
+    """[R24] irr_3y is (target_3y / price)^(1 / years) - 1, years the Valuation tab's IRR horizon (default 3), within
+    the rounding the three shown numbers imply."""
+    val = {k: nums[k].get("value") if isinstance(nums.get(k), dict) else None for k in ("irr_3y", "target_3y", "price")}
+    if not all(_num(x) for x in val.values()) or val["target_3y"] <= 0 or val["price"] <= 0 or not years > 0:
+        return          # R3 / R4 report a missing or bad number; anchors.py reports a nonsense price or target
+
+    def tol(k):
+        p = parse_shown(nums[k].get("shown"))
+        return _tolerance(p) if p else 0
+    t, p = val["target_3y"], val["price"]
+    lo = (max(t - tol("target_3y"), 1e-9) / (p + tol("price"))) ** (1 / years) - 1
+    hi = ((t + tol("target_3y")) / max(p - tol("price"), 1e-9)) ** (1 / years) - 1
+    want = (t / p) ** (1 / years) - 1
+    if not lo - tol("irr_3y") - 1e-9 <= val["irr_3y"] <= hi + tol("irr_3y") + 1e-9:
+        out.append(f"[R24] irr_3y {val['irr_3y']:.1%} is not (target_3y / price)^(1/{years:g}) - 1 = {want:.1%}, the "
+                   f"IRR from the plan's own 3-year target and price over the Valuation tab's {years:g}-year horizon; "
+                   f"anchor it as calc: (target_3y/price)^(1/{years:g})-1")
+
+
 def _verdict(x):
     return x if isinstance(x, str) else None
 
 
 def check(plan, valuation_verdict=None, short_verdict=None, hurdles=None, unverified=()):
-    """hurdles: {"irr", "buy_rr", "pound_rr"} from the Valuation tab; any key left out falls back to common.HURDLES.
+    """hurdles: {"irr", "buy_rr", "pound_rr", "irr_years"} from the Valuation tab; any key left out falls back to common.HURDLES.
     unverified: number keys anchors.py could not prove (its --json output)."""
     h = dict(HURDLES)
     h.update({k: v for k, v in (hurdles or {}).items() if v is not None})
@@ -543,6 +575,7 @@ def check(plan, valuation_verdict=None, short_verdict=None, hurdles=None, unveri
     _call(plan, nums, valuation_verdict or _verdict(sv.get("valuation")),
           short_verdict or _verdict(sv.get("short")), h, out, set(unverified))
     _prices(nums or {}, h, out)
+    _irr(nums or {}, h.get("irr_years") or 3, out)
     return out
 
 
@@ -554,6 +587,7 @@ def main(argv=None):
     ap.add_argument("--irr-hurdle", type=float, help="Valuation tab's IRR hurdle as a fraction (0.2)")
     ap.add_argument("--buy-rr", type=float, help="Valuation tab's Buy at R/R (2)")
     ap.add_argument("--pound-rr", type=float, help="Valuation tab's Table-pound at R/R (3)")
+    ap.add_argument("--irr-years", type=float, help="Valuation tab's \"IRR: years\" (3)")
     ap.add_argument("--anchor-problems", help="anchors.py --json output: the numbers it could not prove")
     a = ap.parse_args(argv)
     try:
@@ -569,7 +603,7 @@ def main(argv=None):
             print(f"plan.py: cannot read --anchor-problems {a.anchor_problems} ({e}); run anchors.py --json first")
             return 1
     problems = check(plan, a.valuation_verdict, a.short_verdict,
-                     {"irr": a.irr_hurdle, "buy_rr": a.buy_rr, "pound_rr": a.pound_rr}, unverified)
+                     {"irr": a.irr_hurdle, "buy_rr": a.buy_rr, "pound_rr": a.pound_rr, "irr_years": a.irr_years}, unverified)
     print("\n".join(problems) if problems else "plan OK")
     return 1 if problems else 0
 

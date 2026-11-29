@@ -10,6 +10,7 @@ SUM_BOXES = ["Thesis Summary", "Trading Plan", "Valuation Thoughts", "Buy price"
 # chapter 11 / 14 house defaults, used only when the Valuation tab's own inputs (IRR hurdle, Buy at R/R,
 # Table-pound at R/R) are missing; buy price = 3-yr target / (1+irr)^3, no-brainer = 3-yr target / (1+nobrainer_irr)^3
 HURDLES = {"buy_rr": 2.0, "pound_rr": 3.0, "irr": 0.20, "nobrainer_irr": 0.30}
+RISK_BUDGET = 0.02      # the book's long sizing rule: max position = 2% of the book / |12-month risk case| (slide 9)
 CALLS = ["Long", "Short", "Watch"]
 ILLEGAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")    # not allowed in XML 1.0, so not in a SUM box
 EXCEL_CELL_MAX = 32767                                                  # characters Excel holds in one cell

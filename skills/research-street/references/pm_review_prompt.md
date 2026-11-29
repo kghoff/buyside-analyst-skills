@@ -19,8 +19,9 @@ would settle it. Test at least these:
 6. **Repetition:** does anything just retell the filings research?
 7. **Facts and opinions:** is any gap marked closed on opinion rather than fact?
 8. **Missing views:** what would a skeptical PM still want to know that no source covered?
-9. **Source tiers:** does any verdict rest on a lower-tier source (3 independent analysis, 4 news and trade press)
-   over a conflicting higher-tier one (1 broker research, 2 independent research), without evidence the higher tier
-   lacks? The weighting follows the Sellside Research folders: 1 > 2 > 3 > 4.
+9. **Sources (facts vs views):** is a **fact** (a market size, a share, a price) taken from a lower-tier source over a
+   conflicting higher-tier one without evidence the higher tier lacks (tiers: 1 broker research > 2 independent
+   research > 3 independent analysis > 4 news)? Is a **view** on direction or value settled by the holder's tier
+   alone instead of by its reasoning, evidence and track record? Either is a challenge (R-163).
 
 Reply only with the output path and a summary of 100 words or less.

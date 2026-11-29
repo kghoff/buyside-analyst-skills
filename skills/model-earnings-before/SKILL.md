@@ -126,13 +126,18 @@ build.py's `warnings` too (they often explain the problem, e.g. a threshold cell
 PDF was skipped and why.
 
 Then tell the user, in plain English:
+- The orientation (band 8; neither by default, the three-year holder): under neither / defense lead with what this
+  print will tell us about the thesis, as the note does, and say so if the offense-case flag fired on an add.
 - The stance and the rule's answer (`stance_used`, `stance_rule`); the call (quarter, guide, expected move).
 - The upside and downside cases (P/E x EPS, price, move), R/R, the implied PSUC, P(upside) and the edge.
 - The set-up (each row's side, net), the blow-up flags, the risk scores and the key metric.
-- The model-check flags that fired (hockey stick, margin or second-half share off the 5-year average), the base
+- The model-check flags that fired (hockey stick on our quarter or the consensus quarter, margin or second-half share
+  off the 5-year average, the tax rate against its 20-quarter average), the base
   rates (average and median print move, up / down, move in sigmas) and the implied move (or why there is none).
 - The guidance trail: habitual raiser or not.
-- Where the variance grid went, and that the forecast for <quarter> is frozen (or the earlier freeze was kept).
+- Where the variance grid went, the EPS basis on each side (and that they differ, when they do), and that the
+  forecast for <quarter> is frozen (or the earlier freeze was kept).
+- The points of maximum risk the agent named in its judgment calls.
 - Every judgment call (the plan's `judgment_calls`, each input's anchor and reason), the report date if estimated,
   UNVERIFIED names, the cells the user had changed (`users_kept`) and that they were kept, every warning, the
   missing optional tabs, and the web pass result.

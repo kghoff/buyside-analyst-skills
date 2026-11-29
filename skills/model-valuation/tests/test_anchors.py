@@ -9,10 +9,10 @@ import pytest
 import anchors
 import metrics
 from conftest import FIX
+from context import HOUSE
 
 OK = json.load(open(os.path.join(FIX, "plan_example.json")))
-CTX = {"ticker": "TEST", "house": {"hurdle": .2, "buy_rr": 2.0, "pound_rr": 3.0, "discount": .15,
-                                   "horizon_months": 12, "position": "long", "mkt_rev": .05, "mkt_oi": .08, "mkt_eps": .12}}
+CTX = {"ticker": "TEST", "house": dict(HOUSE)}      # the real house defaults, so the fixture plan cannot drift from them
 
 
 @pytest.fixture(scope="module")

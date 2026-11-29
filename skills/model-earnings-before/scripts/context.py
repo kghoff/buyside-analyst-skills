@@ -52,6 +52,24 @@ def house(wb):
     return H, mine
 
 
+def orientation(wb, warnings):
+    """The seat the preview is written for (R-262): the house default (neither, the three-year holder) or, on a
+    rerun, what the user typed in band 8 of the Earnings tab; a word that is not offense / defense / neither falls
+    back to the default, with a warning."""
+    out = {"value": em.HOUSE_ORIENTATION, "source": "house default"}
+    if TAB not in wb.sheetnames:
+        return out
+    for row in wb[TAB].iter_rows(min_row=1, max_col=2):
+        a = getattr(row[0], "value", None)
+        if a is not None and str(a).strip() == em.ORIENT_LABEL:
+            v = str(row[1].value if len(row) > 1 and row[1].value is not None else "").strip().lower()
+            if v in em.ORIENTATIONS:
+                return {"value": v, "source": "the user's Earnings tab (band 8)"}
+            warnings.append(f"Band 8's orientation holds {row[1].value!r}, not offense / defense / neither: the "
+                            f"preview uses the house default, {em.HOUSE_ORIENTATION}.")
+    return out
+
+
 def drivers(mm, plan_path, warnings):
     """The forecast plan's revenue-identity factors with a MOD row (at most 3), as model-dcf reads them."""
     if not plan_path or not os.path.exists(plan_path):
@@ -95,6 +113,23 @@ def frozen(mm, g, q, fy):
     return out
 
 
+def eps_basis(mm, g, rows, fy, cons):
+    """R-905, say which E: our grid EPS is MOD's GAAP diluted line; Yahoo's mean is usually adjusted. The Street's
+    basis is read from the evidence, as model-summary does: its current-year mean against our GAAP and our non-GAAP
+    EPS for that year, whichever is closer. status: same / differ / unknown (no non-GAAP EPS row or no mean)."""
+    out = {"ours": "GAAP diluted", "street": "unknown (Yahoo's mean, usually adjusted)", "status": "unknown"}
+    street = (cons.get("eps_fy") or {}).get("value")
+    val = lambda k: g.get((rows[k], ci(mm.col(fy)))) if k in rows else None   # noqa: E731
+    gaap, ng = val("eps"), val("eps_ng")
+    if not (em._n(street) and em._n(gaap) and em._n(ng)):
+        return out
+    if abs(street - ng) < abs(street - gaap):
+        return {**out, "street": "non-GAAP (adjusted)", "status": "differ", "evidence": {"street": street,
+                "gaap": gaap, "non_gaap": ng, "fy": fy}}
+    return {**out, "street": "GAAP", "status": "same", "evidence": {"street": street, "gaap": gaap, "non_gaap": ng,
+                                                                    "fy": fy}}
+
+
 def _earn(work):
     p = os.path.join(work, "earnings.json")
     return json.load(open(p)) if os.path.exists(p) else {"error": "fetch_earnings.mjs was not run"}
@@ -122,6 +157,7 @@ def run(model, work, ticker, values=None, research=None, forecast_plan=None, tod
     H, from_tab = house(wb)
     g = {t: checks.grid(wb[t]) for t in (*REQUIRED, *[t for t in OPTIONAL if t in wb.sheetnames])}
     warnings = []
+    orient = orientation(wb, warnings)
     mm = ModMap(values)
     rows = checks.find_rows(mm)
     plan_path = forecast_plan or os.path.join(os.path.dirname(os.path.abspath(model)), "_model_work", "forecast",
@@ -140,6 +176,16 @@ def run(model, work, ticker, values=None, research=None, forecast_plan=None, tod
     lk = {"multiples": links.multiples(g["Multiples"]),
           "consensus": links.consensus(g["Consensus"]) if "Consensus" in g else {}}
     guide = links.guidance(g["Filings Charts"]) if "Filings Charts" in g else []
+    ck["consensus_hockey"] = None
+    rq = lk["consensus"].get("rev_q")
+    h = checks.consensus_quarter(mm, g["MOD"], rows, ck["quarter"], rq)
+    if h:
+        ck["consensus_hockey"] = {"name": "Revenue: consensus quarter", "ref": rq["ref"], "cells": h}
+    basis = eps_basis(mm, g["MOD"], rows, ck["fy"], lk["consensus"])
+    if basis["status"] != "same":
+        warnings.append(f"EPS basis: ours is {basis['ours']} (MOD), the Street's is {basis['street']}; the EPS "
+                        "variance mixes bases" + (" (R-905)." if basis["status"] == "differ" else
+                                                   " unless the Street reports GAAP (R-905)."))
 
     y = _earn(work)
     if y.get("error") or not em._n(y.get("price")):
@@ -179,7 +225,7 @@ def run(model, work, ticker, values=None, research=None, forecast_plan=None, tod
            "price": price, "quarter": ck["quarter"], "fy": ck["fy"], "report_date": report, "days_to_print": days,
            "checks": ck, "mod": mod_block(mm, g["MOD"], rows, ck, drv), "rates": rt, "links": lk, "guidance": guide,
            "yahoo": {"implied_move": implied, "surprises": y.get("surprises") or [], "straddle": y.get("straddle")},
-           "code": code, "house": H, "house_from_tab": from_tab,"last_print": last["date"] if last else None,
+           "code": code, "house": H, "house_from_tab": from_tab, "orientation": orient, "eps_basis": basis,"last_print": last["date"] if last else None,
            "last_release": last["event_date"] if last else None, "new_docs": new_docs,
            "frozen": frozen(mm, g["MOD"], ck["quarter"], ck["fy"]), "missing": missing, "warnings": warnings}
     json.dump(ctx, open(os.path.join(work, "context.json"), "w"), indent=1, default=str)
@@ -196,6 +242,8 @@ def _md(c):
          f"Price: {c['price']['value']} ({c['price']['source']})",
          f"Last print (reaction day): {c['last_print']}; released {c['last_release']}",
          f"Missing optional tabs: {', '.join(c['missing']) or 'none'}",
+         f"Orientation: {c['orientation']['value']} ({c['orientation']['source']}; R-262: neither / defense leads "
+         "with the thesis checkpoint, and an add needs the offense case)",
          "Rule thresholds from the user's Earnings tab: " + (", ".join(f"{k} = {c['house'][k]}" for k in
                                                                         c["house_from_tab"]) or "none (house defaults)"),
          "", "## Warnings"]
@@ -207,7 +255,15 @@ def _md(c):
               for k, v in m["cells"].items()]
     h2 = c["checks"]["h2"]
     L += [f"- Second-half share of {c['fy']} revenue: {h2['share']['value']} (5-year average {h2['avg']['value']})",
-          f"- NTM EPS ({', '.join(c['checks']['ntm_eps']['periods'])}): {c['checks']['ntm_eps']['value']}", "",
+          f"- NTM EPS ({', '.join(c['checks']['ntm_eps']['periods'])}): {c['checks']['ntm_eps']['value']}",
+          f"- Tax rate this quarter: {c['checks']['tax']['rate']['value']} (average of the last 20 actual quarters "
+          f"{c['checks']['tax']['avg']['value']}; tax-driven beats don't move stocks, R-149)"]
+    h = c["checks"].get("consensus_hockey")
+    if h:
+        L.append(f"- Hockey-stick test on the consensus quarter ({h['ref']}): " +
+                 ", ".join(f"{k} {v['value'] if isinstance(v, dict) else v}" for k, v in h["cells"].items()))
+    b = c["eps_basis"]
+    L += [f"- EPS basis: ours {b['ours']}; the Street's {b['street']} ({b['status']}; R-905)", "",
           "## Base rates (newest first: date, day move, idio, run-up, drift)"]
     L += [f"- {p['date']}: {p['move']}, {p['idio']}, {p['run_up']}, {p['drift']} ({p['refs']['move']})"
           for p in c["rates"]["prints"]]

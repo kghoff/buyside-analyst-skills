@@ -236,3 +236,49 @@ def test_verdict_must_be_buy_hold_or_sell():
 
 def test_verdict_needs_a_real_reason():
     assert any("verdict" in x for x in problems(lambda p: p["verdict"].update(reason="Looks cheap.")))
+
+
+# B9 (decided C2, 2026-11-28; R-231): a Buy needs the 3-year IRR at or above the hurdle AND the blended 12-month R/R at
+# or above buy_rr. Below either, Buy is a problem unless the reason names the exception. The numbers are the agent's
+# own plan run through valmath, the way build prices them, so the agent cannot call a Buy its own numbers refuse.
+def _ctx(price):
+    """P/E primary (0.6) + EV/EBITDA (0.4) on the example plan's multiples. At $88.48: blended reward $100.04, risk
+    $63.58, R/R about 0.5. At $70: R/R about 4.7 and the 3-year IRR (28x on $4.50) about 21.6%: both clear."""
+    m = lambda ntm, ntm1, y3: {"ntm": {"value": ntm}, "ntm1": {"value": ntm1}, "y3": {"value": y3}}
+    return {"metrics": {"years3": 3, "eps": m(2.886, 3.592, 4.5), "ebitda": m(1502.4, 1700.0, 2100.0)},
+            "dcf": {"price": {"last": {"value": price}}, "net_debt": -500.0, "shares": 390.0}}
+
+
+def _buy(reason):
+    return lambda p: p["verdict"].update(value="Buy", reason=reason)
+
+
+PLAIN = "The blended reward is above today's price and the DCF base case sits near the price, so buy it."
+
+
+def test_buy_below_the_hurdles_is_a_problem():
+    probs = problems(_buy(PLAIN), _ctx(88.48))
+    assert any("Buy" in x and "hurdle" in x for x in probs), probs
+
+
+def test_buy_below_the_hurdles_with_a_named_exception_is_allowed():
+    why = ("Buy as an exception: the dated FDA catalyst in March is not in the 12-month R/R, and the runway beyond year "
+           "three is undercounted by the hurdle.")
+    assert problems(_buy(why), _ctx(88.48)) == []
+
+
+def test_exception_word_alone_in_a_short_reason_is_not_enough():
+    assert any("verdict" in x for x in problems(_buy("Catalyst exception."), _ctx(88.48)))
+
+
+def test_buy_that_clears_both_hurdles_needs_no_exception():
+    assert problems(_buy(PLAIN), _ctx(70.0)) == []
+
+
+def test_hold_below_the_hurdles_is_fine():
+    assert problems(lambda p: None, _ctx(88.48)) == []
+
+
+def test_buy_that_cannot_be_checked_says_so():
+    """No numbers to check against = a loud problem, not a silent pass."""
+    assert any("Buy" in x and "context" in x for x in problems(_buy(PLAIN), {}))

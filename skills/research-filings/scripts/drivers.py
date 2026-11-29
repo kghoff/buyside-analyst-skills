@@ -13,7 +13,16 @@ metrics). Costs may be negative (model-historicals signs) or positive: every cos
                 gross margin, -1% of each opex line; effect on operating income, net income and FCF (after tax)
   cost_behavior incremental cost ratio vs average ratio over 5 years: variable / semi-fixed / fixed
   fcf_bridge    net income + D&A + SBC + working capital + other = CFO; CFO - capex = FCF; FCF / net income
-  seasonality   average quarter share of the year, and the 2-year stack (this year's yoy + last year's yoy)"""
+  seasonality   average quarter share of the year, and the 2-year stack (this year's yoy + last year's yoy)
+  incrementals  Δ operating income ÷ Δ revenue by year, the best and average of the last 5 years with revenue growth
+                (R-080), revenue added in dollars by year and the largest in the last 10 years (R-136)
+  capital       capex ÷ D&A (R-087), FCF, FCF per diluted share (R-112), net diluted share change (R-111) by year
+  normalized_fcf  5-year average cash margin before working capital × last revenue − 70% of last capex (R-147; an
+                estimate: maintenance capex is assumed, not disclosed)
+  streaks       years of consecutive net income and FCF growth through last_year (R-351)
+  guidance_record  by metric and basis from guidance_track.csv: years, average and median beat vs the first guide's
+                midpoint, above / inside / below the first range, hit rate (R-153)
+Optional config key `diluted_shares` (the diluted weighted share count) turns on FCF per share and share change."""
 import argparse, csv, json, os, re
 from collections import defaultdict
 
@@ -156,6 +165,121 @@ def fcf_bridge(s, cfg, years):
     return out
 
 
+def shares_fy(s, metric, y):
+    """A share count for the year: the FY figure, else the average of the four quarters (never their sum)."""
+    v = s.get(metric, {})
+    if f"FY{y}" in v:
+        return v[f"FY{y}"]
+    qs = [v.get(f"Q{q} {y}") for q in range(1, 5)]
+    return sum(qs) / 4 if all(x is not None for x in qs) else None
+
+
+def _best(pairs):
+    pairs = [(y, x) for y, x in pairs if x is not None]
+    return {"year": max(pairs, key=lambda t: t[1])[0], "value": max(x for _, x in pairs)} if pairs else None
+
+
+def incrementals(s, revenue, oi, years, n=5, n_dollars=10):
+    rows = []
+    for y in years:
+        R, R0, O, O0 = fy(s, revenue, y), fy(s, revenue, y - 1), fy(s, oi, y), fy(s, oi, y - 1)
+        if None in (R, R0):
+            continue
+        dR = R - R0
+        dO = O - O0 if None not in (O, O0) else None
+        rows.append({"year": y, "revenue_change": dR, "oi_change": dO,
+                     "incremental": dO / dR if dO is not None and dR else None})
+    recent = [r for r in rows[-n:] if r["revenue_change"] > 0 and r["incremental"] is not None]
+    return {"by_year": rows, "best_5y": _best([(r["year"], r["incremental"]) for r in recent]),
+            "average_5y": sum(r["incremental"] for r in recent) / len(recent) if recent else None,
+            "max_revenue_change_10y": _best([(r["year"], r["revenue_change"]) for r in rows[-n_dollars:]])}
+
+
+def capital(s, cfg, years):
+    out = []
+    for y in years:
+        cfo, cx, da = (fy(s, cfg[k], y) if cfg.get(k) else None for k in ("cfo", "capex", "da"))
+        sh = shares_fy(s, cfg["diluted_shares"], y) if cfg.get("diluted_shares") else None
+        sh0 = shares_fy(s, cfg["diluted_shares"], y - 1) if cfg.get("diluted_shares") else None
+        f = cfo - abs(cx) if None not in (cfo, cx) else None
+        row = {"year": y, "capex_to_da": abs(cx) / abs(da) if cx is not None and da else None, "fcf": f,
+               "diluted_shares": sh, "fcf_per_share": f / sh if f is not None and sh else None,
+               "share_change": sh / sh0 - 1 if sh and sh0 else None}
+        if any(row[k] is not None for k in ("capex_to_da", "fcf", "diluted_shares")):
+            out.append(row)
+    return out
+
+
+def normalized_fcf(s, cfg, y_end, n=5, maintenance=0.7):
+    margins = []
+    for y in range(y_end - n + 1, y_end + 1):
+        R, cfo, wc = fy(s, cfg["revenue"], y), fy(s, cfg["cfo"], y), fy(s, cfg["wc"], y)
+        if None in (R, cfo, wc) or not R:
+            return None
+        margins.append((cfo - wc) / R)
+    R, cx = fy(s, cfg["revenue"], y_end), fy(s, cfg["capex"], y_end)
+    if cx is None:
+        return None
+    cm = sum(margins) / n
+    return {"year": y_end, "cash_margin_5y": cm, "revenue": R, "capex": abs(cx), "maintenance_share": maintenance,
+            "value": cm * R - maintenance * abs(cx),
+            "label": f"Calc, an estimate: {n}-year average cash margin before working capital x FY{y_end} revenue, "
+                     f"less maintenance capex assumed at {maintenance:.0%} of FY{y_end} capex (R-147)"}
+
+
+def streaks(s, cfg, y_end):
+    def run(get):
+        k, y = 0, y_end
+        while True:
+            a, b = get(y), get(y - 1)
+            if a is None or b is None or not a > b:
+                return k
+            k, y = k + 1, y - 1
+
+    def fcf(y):
+        cfo, cx = fy(s, cfg["cfo"], y), fy(s, cfg["capex"], y)
+        return cfo - abs(cx) if None not in (cfo, cx) else None
+    out = {"through": y_end}
+    if cfg.get("net_income"):
+        out["net_income"] = run(lambda y: fy(s, cfg["net_income"], y))
+    if cfg.get("cfo") and cfg.get("capex"):
+        out["fcf"] = run(fcf)
+    return out
+
+
+def _num(x):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return None
+
+
+def guidance_record(rows):
+    """By (metric, basis): every year with an actual and a first guide. 'above / inside / below' place the actual
+    against the FIRST range; hit rate = share of years at or above the first guide's low (for a cost or tax-rate
+    guide, read it the other way)."""
+    groups = {}
+    for r in rows:
+        beat, a, lo, hi = _num(r.get("vs_initial_mid")), _num(r.get("actual")), _num(r.get("initial_low")), _num(r.get("initial_high"))
+        if beat is None or a is None:
+            continue
+        lo, hi = (lo if lo is not None else hi), (hi if hi is not None else lo)
+        groups.setdefault((r["metric"], r["basis"]), []).append((int(r["fiscal_year"]), beat, a, lo, hi))
+    out = []
+    for (metric, basis), g in sorted(groups.items()):
+        g.sort()
+        beats = sorted(b for _, b, *_ in g)
+        k = len(beats)
+        above = sum(1 for *_, a, lo, hi in g if hi is not None and a > hi)
+        below = sum(1 for *_, a, lo, hi in g if lo is not None and a < lo)
+        out.append({"metric": metric, "basis": basis, "n": k,
+                    "years": f"{g[0][0]}-{g[-1][0]}" if k > 1 else str(g[0][0]),
+                    "average_vs_first_mid": sum(beats) / k,
+                    "median_vs_first_mid": beats[k // 2] if k % 2 else (beats[k // 2 - 1] + beats[k // 2]) / 2,
+                    "above": above, "inside": k - above - below, "below": below, "hit_rate": (k - below) / k})
+    return out
+
+
 def seasonality(s, revenue, years):
     v = s.get(revenue, {})
     shares, stack = defaultdict(list), {}
@@ -184,6 +308,14 @@ def compute(s, cfg):
            "seasonality": seasonality(s, cfg["revenue"], years)}
     if all(cfg.get(k) for k in ("net_income", "da", "sbc", "wc", "cfo", "capex")):
         out["fcf_bridge"] = fcf_bridge(s, cfg, years)
+    out["incrementals"] = incrementals(s, cfg["revenue"], cfg["operating_income"], years)
+    if cfg.get("cfo") and cfg.get("capex"):
+        out["capital"] = capital(s, cfg, years)
+    if all(cfg.get(k) for k in ("cfo", "wc", "capex")):
+        n = normalized_fcf(s, cfg, cfg["last_year"])
+        if n:
+            out["normalized_fcf"] = n
+    out["streaks"] = streaks(s, cfg, cfg["last_year"])
     return out
 
 
@@ -225,6 +357,41 @@ def to_md(m):
     if "fcf_bridge" in m:
         L += ["", "## FCF bridge", "", "| Year | Net income | D&A | SBC | Working capital | Other | CFO | Capex | FCF | FCF / NI |", "|---|---|---|---|---|---|---|---|---|---|"]
         L += [f"| {r['year']} | {_f(r['net_income'])} | {_f(r['da'])} | {_f(r['sbc'])} | {_f(r['wc'])} | {_f(r['other'])} | {_f(r['cfo'])} | {_f(r['capex'])} | {_f(r['fcf'])} | {_f(r['conversion'], 1, 'n.m.')} |" for r in m["fcf_bridge"]]
+    if m.get("incrementals"):
+        inc = m["incrementals"]
+        L += ["", "## Incremental operating margin and growth in dollars", "",
+              "Incremental margin = Δ operating income ÷ Δ revenue (R-080); revenue added in dollars (R-136).", "",
+              "| Year | Revenue added | Operating income added | Incremental margin |", "|---|---|---|---|"]
+        L += [f"| {r['year']} | {_f(r['revenue_change'])} | {_f(r['oi_change'])} | {_f(r['incremental'], 1)} |" for r in inc["by_year"]]
+        b, mx = inc.get("best_5y"), inc.get("max_revenue_change_10y")
+        L += ["", f"Best of the last 5 years: {_f(b['value'], 1)} ({b['year']}); average {_f(inc['average_5y'], 1)} "
+              "(years with revenue growth only)." if b else "Best of the last 5 years: n.a. (no year with revenue growth)."]
+        if mx:
+            L.append(f"Largest revenue added in the last 10 years: {_f(mx['value'])} ({mx['year']}).")
+    if m.get("capital"):
+        L += ["", "## Capital and per share", "",
+              "Capex ÷ D&A above 1 = growth, about 1 = maintenance (R-087); FCF = CFO − capex (SBC still added back); "
+              "net diluted share change is after SBC issuance and buybacks (R-111, R-112).", "",
+              "| Year | Capex ÷ D&A | FCF | Diluted shares | FCF per diluted share | Net diluted share change |", "|---|---|---|---|---|---|"]
+        L += [f"| {r['year']} | {_f(r['capex_to_da'])} | {_f(r['fcf'])} | {_f(r['diluted_shares'])} | "
+              f"{'n.a.' if r['fcf_per_share'] is None else format(r['fcf_per_share'], ',.2f')} | {_f(r['share_change'], 1)} |" for r in m["capital"]]
+    if m.get("normalized_fcf"):
+        n = m["normalized_fcf"]
+        L += ["", "## Normalized FCF", "", f"{_f(n['value'])}: {n['label']}. Inputs: cash margin {_f(n['cash_margin_5y'], 1)}, "
+              f"revenue {_f(n['revenue'])}, capex {_f(n['capex'])}."]
+    if m.get("streaks"):
+        st = m["streaks"]
+        L += ["", "## Growth streaks", "", f"Years of consecutive growth through FY{st['through']} (R-351 screens for seven): "
+              + ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in st.items() if k != "through") + "."]
+    if m.get("guidance_record"):
+        L += ["", "## Guidance record by metric", "",
+              "The actual against the FIRST guide of each year (guidance_track.csv). Hit = at or above the first low "
+              "(for a cost or tax-rate guide, read it the other way) (R-153).", "",
+              "| Metric | Basis | Years | n | Average vs first midpoint | Median | Above / inside / below first range | Hit rate |",
+              "|---|---|---|---|---|---|---|---|"]
+        L += [f"| {_e(r['metric'])} | {_e(r['basis'])} | {r['years']} | {r['n']} | {_f(r['average_vs_first_mid'], 1)} | "
+              f"{_f(r['median_vs_first_mid'], 1)} | {r['above']} / {r['inside']} / {r['below']} | {_f(r['hit_rate'], 1)} |"
+              for r in m["guidance_record"]]
     if m.get("extra_calcs"):
         L += ["", "## Extra calcs (computed by the main agent from cited inputs)", "", "| Name | Value | Unit | Formula | Inputs |", "|---|---|---|---|---|"]
         L += ["| " + " | ".join(_e(x.get(k, "")) for k in ("name", "value", "unit", "formula", "inputs")) + " |" for x in m["extra_calcs"]]
@@ -255,12 +422,16 @@ if __name__ == "__main__":
             raise SystemExit("write _work/drivers_config.json first (see the docstring of this file)")
         named = [cfg["revenue"], cfg["cogs"], cfg["operating_income"], *cfg["opex"],
                  *[p for ps in cfg.get("splits", {}).values() for p in ps],
-                 *[cfg[k] for k in ("net_income", "cfo", "capex", "da", "sbc", "wc") if cfg.get(k)],
+                 *[cfg[k] for k in ("net_income", "cfo", "capex", "da", "sbc", "wc", "diluted_shares") if cfg.get(k)],
                  *[u[k] for u in cfg.get("units", []) for k in ("revenue", "units")]]
         unknown = [m for m in dict.fromkeys(named) if m not in s]
         if unknown:
             raise SystemExit("not in series.csv: " + "; ".join(unknown))
         m = compute(s, cfg)
+        gt = os.path.join(w, "guidance_track.csv")
+        if os.path.exists(gt):
+            with open(gt, newline="", encoding="utf-8") as f:
+                m["guidance_record"] = guidance_record(list(csv.DictReader(f)))
         extra = load(os.path.join(w, "extra_calcs.json"))
         if extra:
             m["extra_calcs"] = extra

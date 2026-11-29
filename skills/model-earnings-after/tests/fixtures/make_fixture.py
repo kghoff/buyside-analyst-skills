@@ -22,6 +22,7 @@ TICKER, Q, QE, FY, FYE = "TEST", "Q4 26", "Q4 26E", "2026", "2026E"   # MOD head
 TODAY_BEFORE = "2026-11-18"                       # the day model-earnings-before froze the quarter
 RELEASE_DAY, REACTION_DAY = dt.date(2027, 2, 10), dt.date(2027, 2, 11)
 DAY_MOVE, SPY_MOVE, IDIO = 0.08, 0.005, 0.075     # idio = move - beta (1.0) x SPY
+IDIO_COL, IDIO_HEAD = 5, f"Idio return  ({TICKER} − β×SPY)"   # model-price-history's Px Data header
 DAYS_AFTER = 10                                   # trading days in Px Data after the reaction day (T+7 needs > 7)
 ACTUAL_X = {"rev": 1.04, "gp": 1.04, "oi": 0.97, "ni": 0.97, "eps": 0.97}   # actual = frozen x this
 MOD_KEYS = {"Revenue": "rev", "Gross Profit": "gp", "Operating Income": "oi", "Net Income": "ni",
@@ -155,6 +156,14 @@ def _print(path):
         px.cell(r, 2, p)
         px.cell(r, 3, s)
         px.cell(r, 4, ret)
+    # model-price-history's daily idio return column (stock return minus beta x SPY return; beta 1.0 here), so the
+    # move can be read in idio sigmas (R-175); the reaction day's idio is DAY_MOVE - SPY_MOVE = IDIO
+    px.cell(4, IDIO_COL, IDIO_HEAD)
+    rows = [r for r in range(5, px.max_row + 1) if px.cell(r, 1).value]
+    for a, b in zip(rows, rows[1:]):
+        ret, s0, s1 = px.cell(b, 4).value, px.cell(a, 3).value, px.cell(b, 3).value
+        if isinstance(ret, (int, float)) and s0 and s1:
+            px.cell(b, IDIO_COL, ret - (s1 / s0 - 1))
     ev = wb["Px Events"]   # model-earnings-before's layout: Event date 9, Type 10, ..., Reaction day 13, Idio 17
     r = ev.max_row + 1
     for c, v in ((1, Q), (2, RELEASE_DAY), (9, RELEASE_DAY), (10, "Earnings"), (11, f"{Q} results"),

@@ -90,6 +90,9 @@ Why things are the way they are. Read before changing scripts.
   named in the agent's reply for the user to make with /model-forecast.
 - **The build runs even with no changes**: seasonal years re-split around the new actual quarter.
 - **Thesis first.** The reading list is one list in SKILL.md (pitch deck from /write-pitch first, when it exists).
+- **Guidance is a check, not the target (2026-11-28, R-155 / C5).** The approval page's guidance heading was "Guidance
+  the forecast must land inside", which told the user the opposite of the roll prompt. It is now "New guidance (a
+  check, not the target)" with one line saying the roll lands inside the guide or says why not.
 
 ## verify.py, and which checks live elsewhere
 - With `--mid` (the actuals copy) the positional checks (cells outside the allowed columns unchanged; every typed value

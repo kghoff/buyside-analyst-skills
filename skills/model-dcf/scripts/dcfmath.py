@@ -9,6 +9,7 @@ opex_inc / tax / da_pct / capex_pct / wc_inc; plus wacc, tv_mult."""
 COST = ("opex_inc", "tax", "da_pct", "capex_pct", "wc_inc")
 DGM_LONG_RUN = 0.0
 FADE_YEARS = 10
+WACC_DEFAULT, TV_MULT_DEFAULT = 0.08, 10.0      # house defaults (R-907): the user's inputs to type over
 
 
 def label(ctx, t):
@@ -165,6 +166,6 @@ def defaults(ctx, kept=None):
     for n in COST:
         for t in range(k + 1, 31):
             pick(n, t, costs[n][-1])
-    out["wacc"] = kept.get("wacc", 0.08)
-    out["tv_mult"] = kept.get("tv_mult", 10.0)
+    out["wacc"] = kept.get("wacc", WACC_DEFAULT)
+    out["tv_mult"] = kept.get("tv_mult", TV_MULT_DEFAULT)
     return out

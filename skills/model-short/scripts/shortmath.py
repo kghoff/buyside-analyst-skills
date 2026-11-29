@@ -1,5 +1,5 @@
 # skills/model-short/scripts/shortmath.py
-"""Chapter 12's short math in one place. The Short Check tab's formulas compute the same things; verify.py checks the
+"""The house short math in one place. The Short Check tab's formulas compute the same things; verify.py checks the
 recalculated tab against these functions, and plan.py uses them for the rule's verdict.
 
 Moves are from the short seller's side, as positive fractions of today's price: reward = the fall to the reward
@@ -12,9 +12,14 @@ HOUSE = {  # the user's defaults (2026-11-18); each is a yellow cell the user ow
 AGENT_INPUTS = ("reward_eps", "reward_pe", "dream_eps", "dream_pe", "takeout_premium")
 BORROW_CASES = (0.05, 0.20)          # shown when the prime broker's rate is unknown
 STALE_TOL = 0.03                     # Valuation-tab price vs live price
-RR_ALPHA = 1.4                       # exhibit #34's entry R/R
-THRESH = {"decel": -0.01, "peak_ratio": 0.95, "capex_da": 1.5, "acq_cfo": 0.25, "fcf_conv": 0.70,
+RR_ALPHA = 1.4                       # alpha-short R/R line: a house line, not the book's (R-326)
+THRESH = {"decel": -0.01, "peak_ratio": 0.95, "capex_da": 1.5, "acq_cfo": 0.25, "fcf_conv": 0.75,   # 75%: R-085
           "revision": -0.01, "pct": 0.70}
+# R-173 growth-to-P/E pairs (revenue growth -> P/E it earns): flat / declining 8-10x (10x the top), 4-6% 14-17x,
+# 8-10% 22-30x, structural 10%+ 30x+. pe_line() is the top of the band the growth sits in, a straight line between
+# band tops in the gaps (0-4%, 6-8%), and None above 10% (30x+ has no top, so the pairs cannot call it expensive).
+PE_BANDS = ((0.0, 10.0), (0.04, 17.0), (0.06, 17.0), (0.08, 30.0), (0.10, 30.0))   # (growth, band-top P/E)
+NEIGHBORHOODS = ("rolling over", "confirmed", "mixed", "unknown")   # R-056; "confirmed" blocks a short with no catalyst
 TICK = {"yes": "✓", "no": "✗", "unknown": "?"}
 SYM = {v: k for k, v in TICK.items()}
 
@@ -27,7 +32,7 @@ ROWS = [  # (id, dimension, label on the tab, computed by code?)  §12.2's FEV b
     ("incr_margin", "F", "Weak incremental margin, or margin at its peak", True),
     ("capex", "F", "Capex step-up just to hold profit (capex / D&A)", True),
     ("leaky", "F", "Leaky bucket: acquisitions / cash from operations (5 years)", True),
-    ("fcf", "F", "Weak FCF: conversion of adjusted net income (5 years)", True),
+    ("fcf", "F", "Weak FCF: FCF after SBC ÷ net income (5 years)", True),
     ("hope", "E", "Hope dissipation: a product or plan in the stock that may fail", False),
     ("overhang", "E", "A hard-to-disprove overhang", False),
     ("miss", "E", "An upcoming quarterly miss", False),
@@ -35,7 +40,7 @@ ROWS = [  # (id, dimension, label on the tab, computed by code?)  §12.2's FEV b
     ("vs_dcf", "V", "Expensive vs intrinsic value (DCF base)", True),
     ("vs_peers", "V", "Expensive vs closest peers (P/E gap, 5-year percentile)", True),
     ("vs_history", "V", "Expensive vs its own history (P/E, 5-year percentile)", True),
-    ("vs_algo", "V", "Expensive vs its growth algorithm (IRR wedge)", True),
+    ("vs_algo", "V", "Expensive vs its growth algorithm (wedge > 0 and P/E above what growth earns)", True),
 ]
 NEED = {"F": 5, "E": 2, "V": 2}      # at least half the rows
 VERDICTS = ("Alpha short", "Filler short", "Watchlist", "No short")
@@ -75,6 +80,17 @@ def roll_irr(g, dy):
 
 def wedge(hurdle, irr):
     return hurdle - irr if _n(hurdle, irr) else None
+
+
+def pe_line(g):
+    """The P/E revenue growth g earns (R-173 band top; see PE_BANDS). None when g is unknown or above 10%."""
+    if not _n(g) or g > PE_BANDS[-1][0]:
+        return None
+    if g <= 0:
+        return PE_BANDS[0][1]
+    for (g0, p0), (g1, p1) in zip(PE_BANDS, PE_BANDS[1:]):
+        if g <= g1:
+            return p0 + (g - g0) / (g1 - g0) * (p1 - p0)
 
 
 def print_move(miss, pe, slip):
@@ -137,7 +153,9 @@ def code_ticks(f):
         "vs_dcf": t(g("dcf_base"), lambda v: (g("price") or 0) > v),
         "vs_peers": t(g("peer_pct"), lambda v: v >= THRESH["pct"]),
         "vs_history": t(g("pe_pct"), lambda v: v >= THRESH["pct"]),
-        "vs_algo": t(g("wedge"), lambda v: v > 0),
+        "vs_algo": "unknown" if g("wedge") is None else ("no" if g("wedge") <= 0 else (
+            "unknown" if g("ntm_pe") is None or g("pe_line") is None else
+            ("yes" if g("ntm_pe") > g("pe_line") else "no"))),
     }
 
 
@@ -153,13 +171,19 @@ def passes(ticks):
     return {d: c[d] >= NEED[d] for d in NEED}
 
 
-def verdict(ticks, catalyst_soon, rr_, wedge_):
-    """The rule, checked top to bottom (spec 'Verdict rule')."""
+def confirmed(neighborhood):
+    """The tab's TRIM(cell)="confirmed" test: Excel compares text without case."""
+    return isinstance(neighborhood, str) and neighborhood.strip().lower() == "confirmed"
+
+
+def verdict(ticks, catalyst_soon, rr_, wedge_, neighborhood="unknown"):
+    """The rule, checked top to bottom (spec 'Verdict rule'). R-056: a short in a confirmed neighborhood with no dated
+    catalyst is Watchlist (an alpha short already needs the catalyst, so in practice this stops a filler short)."""
     p, c = passes(ticks), counts(ticks)
     if all(p.values()) and catalyst_soon and (rr_ or 0) >= RR_ALPHA:
         return "Alpha short"
     if (wedge_ or 0) > 0 and p["V"] and c["F"] >= 1:
-        return "Filler short"
+        return "Watchlist" if confirmed(neighborhood) and not catalyst_soon else "Filler short"
     if sum(p.values()) >= 2:
         return "Watchlist"
     return "No short"
@@ -172,7 +196,9 @@ def flat(ctx, hurdle):
     sh = ctx.get("short") or {}
     dy = None if sh.get("error") else sh.get("dividend_yield")
     irr = roll_irr(f.get("eps_cagr3"), dy)
-    f.update(price=ctx["price"]["value"], dy=dy, irr=irr, wedge=wedge(hurdle, irr))
+    price = ctx["price"]["value"]
+    f.update(price=price, dy=dy, irr=irr, wedge=wedge(hurdle, irr), ntm_pe=div(price, f.get("ntm_eps")),
+             pe_line=pe_line(f.get("rev_cagr3")))
     return f
 
 
@@ -180,8 +206,7 @@ def summary(ctx, inp, ticks, catalyst_soon, borrow=None):
     """Every derived number the tab shows, from context.json and plain-number inputs. ticks (row id -> yes / no /
     unknown) replace code's ticks where given."""
     f = flat(ctx, inp["hurdle"])
-    price, dy = f["price"], f["dy"]
-    ntm_pe = div(price, f.get("ntm_eps"))
+    price, dy, ntm_pe = f["price"], f["dy"], f["ntm_pe"]
     rew_price = mul(inp["reward_eps"], inp["reward_pe"])
     rew = reward(price, rew_price)
     dream_price = mul(inp["dream_eps"], inp["dream_pe"])
@@ -189,7 +214,7 @@ def summary(ctx, inp, ticks, catalyst_soon, borrow=None):
     risk = risk_of(cases)
     sh = ctx.get("short") or {}
     net_borrow = borrow if _n(borrow) else BORROW_CASES[0]
-    out = dict(f, ntm_pe=ntm_pe, reward_price=rew_price, reward=rew, dream_price=dream_price, cases=cases, risk=risk,
+    out = dict(f, reward_price=rew_price, reward=rew, dream_price=dream_price, cases=cases, risk=risk,
                rr=rr(rew, risk), print_move=print_move(inp["print_miss"], ntm_pe, inp["print_pe_slip"]),
                drag=borrow_drag(borrow, dy), drag_low=borrow_drag(BORROW_CASES[0], dy),
                drag_high=borrow_drag(BORROW_CASES[1], dy),
@@ -202,5 +227,5 @@ def summary(ctx, inp, ticks, catalyst_soon, borrow=None):
     final = dict(out["code"])
     final.update({k: v for k, v in (ticks or {}).items() if v in TICK})
     out["ticks"], out["counts"], out["passes"] = final, counts(final), passes(final)
-    out["verdict"] = verdict(final, catalyst_soon, out["rr"], out["wedge"])
+    out["verdict"] = verdict(final, catalyst_soon, out["rr"], out["wedge"], inp.get("neighborhood", "unknown"))
     return out

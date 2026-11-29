@@ -130,7 +130,8 @@ def test_no_street_eps_falls_back_to_px_data(fixture_model, tmp_path):
 
 
 def test_generic_street_margin_rows(built):
-    """A margin the Street publishes is compared as a margin, in bps, on its own band, right under our margin."""
+    """A margin the Street publishes is compared as a margin, in bps, right under our margin (unshaded:
+    test_street_band)."""
     import json
     ws = openpyxl.load_workbook(built[0])["SUM"]
     R = json.load(open(os.path.join(built[2], "layout.json")))["refs"]["rows"]
@@ -142,19 +143,6 @@ def test_generic_street_margin_rows(built):
     assert ws[f"J{d}"].value == f"=IF(AND(ISNUMBER(J{s}),ISNUMBER(J{R['margin']})),(J{R['margin']}-J{s})*10000,NA())"
     assert "12 analysts" in ws[f"J{s}"].comment.text
     assert built[1]["street"]["metrics"]["ebitda_m"] == ["2026E"]
-
-
-def test_margin_delta_has_its_own_band(built):
-    """50 bps on a margin and 3% on EPS are different scales: a margin delta must not be coloured on the 3% band."""
-    from test_cf import _rules
-    import json
-    R = json.load(open(os.path.join(built[2], "layout.json")))["refs"]
-    d, mb = R["rows"]["d_ebitda_m"], R["margin_band"]
-    ws = openpyxl.load_workbook(built[0])["SUM"]
-    assert ws[mb].value == 50 and ws[mb].fill.fgColor.rgb == "FFFFFF99"
-    rules = [f for sq, f in _rules(built[0]) if sq == f"F{d}:M{d}"]
-    a = mb.replace("C", "$C$")
-    assert rules == [f"AND(ISNUMBER(F{d}),F{d}&gt;{a})", f"AND(ISNUMBER(F{d}),F{d}&lt;-{a})"]
 
 
 def test_unmapped_street_metric_is_named(fixture_model, tmp_path):

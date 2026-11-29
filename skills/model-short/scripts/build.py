@@ -28,13 +28,20 @@ FORMULA = "FORMULA"                       # a code tick left to its formula
 INPUTS = [  # key, label (unique in column A), format
     ("verdict", "Verdict (agent's call)", GEN), ("type", "Short type", GEN), ("bucket", "Alpha bucket", GEN),
     ("catalyst_soon", "Catalyst within the next two prints (Y/N)", GEN), ("takeout_prone", "Takeout candidate (Y/N)", GEN),
-    ("hurdle", "IRR hurdle", PCT), ("reward_eps", "Reward case: EPS", MONEY), ("reward_pe", "Reward case: P/E", MULT),
+    ("hurdle", "Market return (wedge line)", PCT), ("reward_eps", "Reward case: EPS", MONEY), ("reward_pe", "Reward case: P/E", MULT),
     ("dream_eps", "Dream case: EPS", MONEY), ("dream_pe", "Dream case: P/E", MULT),
     ("takeout_premium", "Takeout premium", PCT), ("print_miss", "Print: EPS miss", PCT),
     ("print_pe_slip", "Print: P/E slip (turns)", NUM), ("crowded_line", "Crowded line (short % of float)", PCT),
     ("borrow", "Borrow rate (prime broker)", PCT), ("fund", "Fund size ($M)", MILL),
     ("bps", "Risk budget per idea (bps)", MILL), ("short_book", "Short book ($M)", MILL),
+    ("neighborhood", "Neighborhood (group rolling over?)", GEN),
 ]
+# Labels an older tab (or inputs_written.json) used: a rerun reads the user's value under the old label as the new one
+# (B5 renamed the wedge line; B2 / R-173 renamed two scorecard rows). Old label -> today's.
+LEGACY_LABELS = {"IRR hurdle": "Market return (wedge line)",
+                 "Weak FCF: conversion of adjusted net income (5 years)": "Weak FCF: FCF after SBC ÷ net income (5 years)",
+                 "Expensive vs its growth algorithm (IRR wedge)":
+                     "Expensive vs its growth algorithm (wedge > 0 and P/E above what growth earns)"}
 LABEL = {k: lab for k, lab, _ in INPUTS}
 FMT = {k: f for k, _, f in INPUTS}
 ROWLABEL = {rid: lab for rid, _, lab, _ in sm.ROWS}
@@ -50,13 +57,16 @@ TICKF = {  # tick formulas of the computed rows; {r} = the row; mirror shortmath
     "vs_dcf": 'IF(ISNUMBER(C{r}),IF(N({price})>C{r},"✓","✗"),"?")',
     "vs_peers": f'IF(ISNUMBER(D{{r}}),IF(D{{r}}>={T["pct"]},"✓","✗"),"?")',
     "vs_history": f'IF(ISNUMBER(D{{r}}),IF(D{{r}}>={T["pct"]},"✓","✗"),"?")',
-    "vs_algo": 'IF(ISNUMBER(C{r}),IF(C{r}>0,"✓","✗"),"?")',
+    "vs_algo": 'IF(ISNUMBER(C{r}),IF(C{r}>0,IF(AND(ISNUMBER(D{r}),ISNUMBER(E{r})),IF(D{r}>E{r},"✓","✗"),"?"),"✗"),"?")',
 }
+# Code's own tick formulas from earlier builds: still code's on a rerun (else read as the user's and kept forever).
+LEGACY_TICKF = {"fcf": ['IF(ISNUMBER(C{r}),IF(C{r}<0.7,"✓","✗"),"?")'],          # the 70% line before R-085's 75%
+                "vs_algo": ['IF(ISNUMBER(C{r}),IF(C{r}>0,"✓","✗"),"?")']}          # wedge only, before R-173
 RULE = {"decel": "✓ at −1.0 pt or worse", "incr_margin": "✓ if incremental < TTM margin, or TTM ≥ 95% of the 10-yr FY peak (E)",
-        "capex": "✓ at 1.5x or more", "leaky": "✓ at 25% or more", "fcf": "✓ under 70%; D = P/E ÷ conversion",
+        "capex": "✓ at 1.5x or more", "leaky": "✓ at 25% or more", "fcf": f"✓ under {T['fcf_conv']:.0%}; D = P/E ÷ conversion",
         "revisions": "✓ at −1% or worse", "vs_dcf": "✓ if the price is above it",
         "vs_peers": "✓ at the 70th percentile or higher (D)", "vs_history": "✓ at the 70th percentile or higher (D)",
-        "vs_algo": "✓ if the wedge (section B) is above 0"}
+        "vs_algo": "✓ if the wedge (C) is above 0 and the NTM P/E (D) is above what revenue growth earns (E, R-173)"}
 
 
 def _same(a, b):
@@ -88,6 +98,21 @@ def code_formula(rid, r):
     return "=" + TICKF[rid].format(r=r, price=PRICE)
 
 
+def code_formulas(rid, r):
+    """Today's formula and the ones earlier builds wrote: each reads back as code's own."""
+    return {code_formula(rid, r)} | {"=" + f.format(r=r, price=PRICE) for f in LEGACY_TICKF.get(rid, [])}
+
+
+def pe_line_formula(g):
+    """shortmath.pe_line as a formula on the growth cell g (built from PE_BANDS, so the two cannot drift)."""
+    b = sm.PE_BANDS
+    expr = str(b[-1][1])
+    for (g0, p0), (g1, p1) in reversed(list(zip(b, b[1:]))):
+        seg = str(p0) if p0 == p1 else f"{p0}+({g}-{g0})/{round(g1 - g0, 10)}*{round(p1 - p0, 10)}"
+        expr = f"IF({g}<={g1},{seg},{expr})"
+    return f"IFERROR(IF({g}>{b[-1][0]},NA(),IF({g}<=0,{b[0][1]},{expr})),NA())"
+
+
 def read_tab(path, data_only):
     """{column-A label: column-B value} of the Short Check tab (None if absent or no file). A tick cell holding the
     code's own tick formula for its row reads as FORMULA; any other formula (the user's) stays as written."""
@@ -105,7 +130,8 @@ def read_tab(path, data_only):
         if getattr(a, "value", None) is None:
             continue
         lab, v = str(a.value).strip(), row[1].value if len(row) > 1 else None
-        if lab in rid_of and isinstance(v, str) and v == code_formula(rid_of[lab], a.row):
+        lab = LEGACY_LABELS.get(lab, lab)
+        if lab in rid_of and isinstance(v, str) and v in code_formulas(rid_of[lab], a.row):
             v = FORMULA
         out[lab] = v
     wb.close()
@@ -164,7 +190,8 @@ def agent_values(plan, borrow):
     v = {LABEL["verdict"]: plan["verdict"]["value"], LABEL["type"]: plan["type"]["value"],
          LABEL["bucket"]: plan["bucket"]["value"], LABEL["catalyst_soon"]: "Y" if plan["catalyst"]["soon"] else "N",
          LABEL["takeout_prone"]: "Y" if plan["takeout_prone"]["value"] else "N",
-         LABEL["borrow"]: borrow if sm._n(borrow) else "check with PB"}
+         LABEL["borrow"]: borrow if sm._n(borrow) else "check with PB",
+         LABEL["neighborhood"]: (plan.get("neighborhood") or {}).get("value", "unknown")}
     for k in (*sm.HOUSE, *sm.AGENT_INPUTS):
         v[LABEL[k]] = plan["inputs"][k]["value"]
     return v
@@ -187,7 +214,7 @@ def _calc(v, lab, values_tab):
 def _math(used, values_tab):
     """Plain values for shortmath, keyed as shortmath's inputs, plus borrow and catalyst_soon."""
     return {k: _calc(used[LABEL[k]], LABEL[k], values_tab)
-            for k in (*sm.HOUSE, *sm.AGENT_INPUTS, "borrow", "catalyst_soon")}
+            for k in (*sm.HOUSE, *sm.AGENT_INPUTS, "borrow", "catalyst_soon", "neighborhood")}
 
 
 def _yes(v):
@@ -199,6 +226,8 @@ def lay_out(w, ctx, plan, used, tick_used, s, ticker, unverified, R_pre):
     """Every cell below the header inputs (rows 6-10, written by build()). R_pre holds their refs: the verdict
     formula reads the catalyst cell. Returns all refs."""
     R, M, Lk, sh = dict(R_pre), ctx["metrics"], ctx["links"], ctx.get("short") or {}
+    basis = ctx["mod"].get("basis") or {}
+    eb = basis.get("eps", "GAAP diluted")                  # R-905: say which E on every EPS and P/E label
     later = []
     yahoo = f"{sh.get('source', 'Yahoo Finance')}, {sh.get('asof', '')}"
     reasons = {k: plan["inputs"][k] for k in (*sm.HOUSE, *sm.AGENT_INPUTS)}
@@ -263,7 +292,8 @@ def lay_out(w, ctx, plan, used, tick_used, s, ticker, unverified, R_pre):
                 note = _note(t) if lab not in w.users else f"You typed {tv}. " + _note(t)
                 w.input_(f"B{r}", lab, tv, GEN, note)
             if computed:
-                w.text(f"F{r}", RULE[rid], i=True)
+                w.text(f"F{r}", RULE[rid] + (f" ({basis['fcf_conv']})" if rid == "fcf" and basis.get("fcf_conv")
+                                             else ""), i=True)
             reason = plan["ticks"][rid].get("reason", "")
             if plan["ticks"][rid].get("anchor"):
                 reason += f" [{plan['ticks'][rid]['anchor']}]"
@@ -294,15 +324,15 @@ def lay_out(w, ctx, plan, used, tick_used, s, ticker, unverified, R_pre):
     r += 1
     w.text(f"A{r}", "B. Subpar-algorithm IRR wedge (exhibit #30): what the stock returns if nothing changes", b=True)
     r += 1
-    w.text(f"A{r}", "NTM EPS (first four forecast quarters, MOD)")
+    w.text(f"A{r}", f"NTM EPS ({eb}, first four forecast quarters, MOD)")
     w.formula(f"B{r}", mf("ntm_eps") or "NA()", MONEY, mv("ntm_eps"))
     R["ntm_eps"] = f"$B${r}"
     r += 1
-    w.text(f"A{r}", "NTM P/E")
+    w.text(f"A{r}", f"NTM P/E (on {eb} EPS)")
     w.formula(f"B{r}", f"IFERROR({R['price']}/{R['ntm_eps']},NA())", MULT, s["ntm_pe"])
     R["ntm_pe"] = f"$B${r}"
     r += 1
-    w.text(f"A{r}", "3-year EPS CAGR (MOD forecast)")
+    w.text(f"A{r}", f"3-year EPS CAGR ({eb}, MOD forecast)")
     w.formula(f"B{r}", mf("eps_cagr3") or "NA()", PCT, mv("eps_cagr3"))
     R["cagr"] = f"$B${r}"
     r += 1
@@ -316,9 +346,17 @@ def lay_out(w, ctx, plan, used, tick_used, s, ticker, unverified, R_pre):
     r += 1
     put_input(r, "hurdle")
     r += 1
-    w.text(f"A{r}", "Wedge: hurdle − IRR (above 0 = a filler-short candidate)", b=True)
+    w.text(f"A{r}", "Wedge: market return (wedge line) − IRR (above 0 = returns less than the market)", b=True)
     w.formula(f"B{r}", f"IFERROR({R['hurdle']}-{R['irr']},NA())", PCT, s["wedge"], b=True)
     R["wedge"] = f"$B${r}"
+    r += 1
+    w.text(f"A{r}", "3-year revenue CAGR (MOD forecast)")
+    w.formula(f"B{r}", mf("rev_cagr3") or "NA()", PCT, mv("rev_cagr3"))
+    R["rev_cagr"] = f"$B${r}"
+    r += 1
+    w.text(f"A{r}", "P/E its revenue growth earns (R-173 band top; none above 10%)")
+    w.formula(f"B{r}", pe_line_formula(R["rev_cagr"]), MULT, s["pe_line"])
+    R["pe_line"] = f"$B${r}"
     r += 1
     w.text(f"A{r}", "Path at a constant P/E", i=True)
     for k, c in enumerate("BCDEF"):
@@ -365,10 +403,15 @@ def lay_out(w, ctx, plan, used, tick_used, s, ticker, unverified, R_pre):
          f"MAX(IFERROR({R['dream_move']},-1),IFERROR({R['roll']},-1),"
          f"IF(ISNUMBER({R['takeout_premium']}),{R['takeout_premium']},-1))", PCT, s["risk"], True)
     frow("Reward / risk", "rr", f"IF({R['risk']}>0,IFERROR({R['reward']}/{R['risk']},NA()),NA())", '0.0"x"', s["rr"], True)
+    w.text(f"A{r}", "Alpha-short R/R line (house, not the book's)")
+    w.typed(f"B{r}", sm.RR_ALPHA, '0.0"x"', "House line (R-326, decided C13): an alpha short needs R/R at or above "
+            "it. The book's 1.4x is a sizing example, not a rule.")
+    R["rr_line"] = f"$B${r}"
+    r += 1
     for key in ("print_miss", "print_pe_slip"):
         put_input(r, key)
         r += 1
-    frow("Print move (EPS miss and P/E slip, exhibit #39)", "print_move",
+    frow(f"Print move (EPS miss and P/E slip, on {eb} NTM P/E)", "print_move",
          f"IFERROR((1+{R['print_miss']})*({R['ntm_pe']}-{R['print_pe_slip']})/{R['ntm_pe']}-1,NA())", PCT, s["print_move"])
     if mf("earn_move"):
         frow("Median earnings-day idio move, either way (Px Events)", "earn_move", mf("earn_move"), PCT, mv("earn_move"))
@@ -406,8 +449,9 @@ def lay_out(w, ctx, plan, used, tick_used, s, ticker, unverified, R_pre):
     # ---- header block (refers to cells above)
     w.text("A5", "Verdict (the rule)", b=True)
     w.formula("B5", f'IF(AND({R["pass_F"]},{R["pass_E"]},{R["pass_V"]},{R["catalyst_soon"]}="Y",'
-                    f'IFERROR({R["rr"]},0)>={sm.RR_ALPHA}),"Alpha short",IF(AND(IFERROR({R["wedge"]},0)>0,{R["pass_V"]},'
-                    f'{R["count_F"]}>=1),"Filler short",IF(({R["pass_F"]})+({R["pass_E"]})+({R["pass_V"]})>=2,'
+                    f'IFERROR({R["rr"]},0)>={R["rr_line"]}),"Alpha short",IF(AND(IFERROR({R["wedge"]},0)>0,{R["pass_V"]},'
+                    f'{R["count_F"]}>=1),IF(AND(TRIM({R["neighborhood"]})="confirmed",{R["catalyst_soon"]}<>"Y"),'
+                    f'"Watchlist","Filler short"),IF(({R["pass_F"]})+({R["pass_E"]})+({R["pass_V"]})>=2,'
                     '"Watchlist","No short")))', GEN, s["verdict"], b=True)
     R["verdict_rule"] = "B5"
     return R
@@ -447,8 +491,10 @@ def _evidence(w, rid, r, M, Lk, R, s, later):
     elif rid in ("vs_peers", "vs_history"):
         a, b = ("peer_gap", "peer_pct") if rid == "vs_peers" else ("pe_today", "pe_pct")
         ln("C", a, MULT, "not on the Multiples tab"), ln("D", b, PCT, "not on the Multiples tab")
-    elif rid == "vs_algo":
-        later.append(lambda: w.formula(f"C{r}", R["wedge"], PCT, s["wedge"]))
+    elif rid == "vs_algo":                                 # R-173: the wedge, the P/E and what the growth earns
+        later.append(lambda: (w.formula(f"C{r}", R["wedge"], PCT, s["wedge"]),
+                              w.formula(f"D{r}", R["ntm_pe"], MULT, s["ntm_pe"]),
+                              w.formula(f"E{r}", R["pe_line"], MULT, s["pe_line"])))
 
 
 def _move_after(pkg, name, after):
@@ -520,11 +566,13 @@ def build(model, work, ticker, out, borrow=None):
     plan = json.load(open(os.path.join(work, "short_plan.json")))
     wp = os.path.join(work, "inputs_written.json")
     written = json.load(open(wp)) if os.path.exists(wp) else None
+    if written:                                            # a record from before a label was renamed
+        written = {LEGACY_LABELS.get(k, k): v for k, v in written.items()}
     up = os.path.join(work, "unverified.json")
     unverified = set(json.load(open(up))) if os.path.exists(up) else set()
     existing, existing_v = read_tab(model, False), read_tab(ctx["values"], True)
 
-    warnings = []
+    warnings = list(ctx.get("warnings") or [])
     if existing is not None and written is None:
         warnings.append("There is no inputs_written.json (the record of what the last build wrote), so every yellow "
                         "cell that differs from the agent's suggestion is treated as yours.")
@@ -559,7 +607,11 @@ def build(model, work, ticker, out, borrow=None):
         x = {"verdict": plan["verdict"], "type": plan["type"], "bucket": plan["bucket"],
              "catalyst_soon": {"value": yn(plan["catalyst"]["soon"]), "anchor": plan["catalyst"]["anchor"],
                                "reason": plan["catalyst"]["text"]},
-             "takeout_prone": {**plan["takeout_prone"], "value": yn(plan["takeout_prone"]["value"])}}[key]
+             "takeout_prone": {**plan["takeout_prone"], "value": yn(plan["takeout_prone"]["value"])},
+             "neighborhood": plan.get("neighborhood") or {
+                 "value": "unknown", "anchor": "judgment",
+                 "reason": "No group data in the model: neighborhood unknown (R-056). Type rolling over, confirmed or "
+                           "mixed if you know it; confirmed with no dated catalyst turns a filler short to Watchlist."}}[key]
         note = _note(x) if lab not in users else f"You typed {used[lab]}. " + _note(x)
         w.input_(f"B{r}", lab, used[lab], GEN, note)
         bad_anchor = key == "catalyst_soon" and "catalyst" in unverified
@@ -567,7 +619,8 @@ def build(model, work, ticker, out, borrow=None):
                color=RED if bad_anchor else BLACK, wrap=True)
         R_holder[key] = f"$B${r}"
 
-    for r, key in ((6, "verdict"), (7, "type"), (8, "bucket"), (9, "catalyst_soon"), (10, "takeout_prone")):
+    for r, key in ((6, "verdict"), (7, "type"), (8, "bucket"), (9, "catalyst_soon"), (10, "takeout_prone"),
+                   (12, "neighborhood")):
         put_input_header(r, key)
     w.text("A11", "Why")
     w.text("B11", plan["why"], wrap=True)

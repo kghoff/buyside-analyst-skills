@@ -76,6 +76,14 @@ class PeriodMap:
 
 
 # ------------------------------------------------------------------ rows / sections
+def mod_sheet(wb):
+    """The MOD tab, by name. Never the first sheet: model-summary puts SUM first, so position says nothing."""
+    if "MOD" not in wb.sheetnames:
+        raise SystemExit(f"No MOD tab in this workbook (tabs: {', '.join(wb.sheetnames)}). model-kpis works on the MOD tab "
+                         "that /model-historicals builds.")
+    return wb["MOD"]
+
+
 def norm(s):
     return re.sub(r"\s+", " ", str(s or "").replace("\t", " ").replace(":", "")).strip().lower()
 

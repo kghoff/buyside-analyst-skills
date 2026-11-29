@@ -49,3 +49,13 @@ def test_an_entry_without_a_key_is_a_problem_the_agent_fixes_not_a_crash():
     assert probs == ["changes.json entry 1 has no key: name the plan entry it changes"]
     new = {"rows": [{"growth": 0.10}, {"key": "B", "pct": 0.4}], "layout": [1]}
     assert plandiff.check(OLD, new, []) == ["forecast_plan.json rows entry 1 has no key: put back the key it had"]
+
+
+def test_the_approval_page_frames_guidance_as_a_check_not_the_target():
+    """The forecast is built from the evidence; guidance is a check (house rule R-155, decided C5). The page the user
+    approves must not tell them the forecast has to land inside the guide, or they will approve a guide-chasing roll."""
+    ch = [{"key": "A", "was": "10%", "now": "8%", "anchor": "a", "reason": "r", "thesis": "none"}]
+    page = plandiff.page(ch, "| h |", "| h2 |", "Revenue $520-530M")
+    assert "## New guidance (a check, not the target)" in page
+    assert "must land inside" not in page
+    assert "Revenue $520-530M" in page

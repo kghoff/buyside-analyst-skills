@@ -25,7 +25,8 @@ LABELS = {  # key: (exact label or prefix, prefix?, band) -- model-earnings-befo
     "call_g": ("The guide: raise / hold / cut / initiate / none given", False, 1),
     "expected_move": ("Expected move on the day, either way", False, 1),
     "up": ("Move up", False, 2), "down": ("Move down", False, 2), "p_beat": ("Our P(upside case)", False, 2),
-    "implied": ("Options-implied move", True, 5)}
+    "implied": ("Options-implied move", True, 5),
+    "orientation": ("Orientation (offense / defense / neither)", False, 8)}   # R-262: the seat the preview is for
 
 
 def part(pkg):

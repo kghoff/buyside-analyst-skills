@@ -12,3 +12,16 @@
 - `lastN` counts back from the peer's own fiscal window (`sel.window`), not the calendar.
 - No gather-level test drives the real steps (they need SEC and Alpha Vantage); the logic lives in pure `only.mjs` and
   `peer_docs.mjs` functions, which are tested, and the gather wiring was checked by hand on DXCM.
+
+## SEC correspondence, 2026-11-28
+- The book's reading stack ends with the SEC correspondence (R-063): the comment letters show what the SEC questioned
+  in the accounting and disclosure. `selectCorrespondence` takes every UPLOAD (SEC letter) and CORRESP (company
+  response) filed from the start of the oldest 10-K's fiscal year, the same years as the 10-Ks; ids `corresp:<accn>`,
+  names date first so the folder reads as the exchange.
+- UPLOAD letters are usually PDFs. Unlike deck PDFs (pictures; slides.mjs converts them), a letter is text, so its
+  Markdown copy is the `pdftotext -layout` text through `plainTextToMarkdown`; a PDF with no text layer keeps the PDF
+  alone, with a manifest note. `textCopy` is only passed for this category, so decks still go to slides.mjs.
+  An old `.txt` filing is kept as text (not run through the HTML converter, which would merge its lines).
+- Tested with fixtures (selection, the targeted-run drop, the text converter); the gather wiring is not covered by a
+  test (it needs SEC) and has not yet been run live.
+- research-filings does not read this folder yet (its category list lives in its own scripts).

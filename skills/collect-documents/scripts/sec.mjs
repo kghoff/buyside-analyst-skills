@@ -78,7 +78,7 @@ export function selectFilings({ filings, fiscalTags, fiscalYearEnd }) {
     })
     .sort((a, b) => b.reportDate.localeCompare(a.reportDate));
   const skippedFrom = (since) => filings.filter((f) => TRANSITION_OR_AMENDED.has(f.form) && f.filingDate >= since);
-  if (periodic.length === 0) return { tenKs: [], tenQs: [], proxies: [], releases: [], regFd: [], window: [], releaseWindow: [], skipped: [] };
+  if (periodic.length === 0) return { tenKs: [], tenQs: [], proxies: [], releases: [], regFd: [], window: [], releaseWindow: [], skipped: [], correspondence: [] };
 
   const latest = periodic[0];
   const periods = periodic.map((f) => ({ end: f.reportDate, fy: f.fy, fq: f.fq }));
@@ -114,7 +114,19 @@ export function selectFilings({ filings, fiscalTags, fiscalYearEnd }) {
     .filter((f) => inReleaseWindow.has(quarterKey(f)))
     .sort((a, b) => b.filingDate.localeCompare(a.filingDate));
 
-  return { tenKs, tenQs, proxies: selectProxies(filings, tenKs), releases, regFd, window, releaseWindow, skipped };
+  return {
+    tenKs, tenQs, proxies: selectProxies(filings, tenKs), releases, regFd, window, releaseWindow, skipped,
+    correspondence: selectCorrespondence(filings, tenKs.length ? tenKs[tenKs.length - 1] : latest),
+  };
+}
+
+// SEC comment letters (UPLOAD) and the company's responses (CORRESP), filed from the start of the oldest 10-K's
+// fiscal year (the same years as the 10-Ks), newest first. EDGAR releases them 20+ business days after the review closes.
+export function selectCorrespondence(filings, oldestTenK) {
+  const from = addDays(oldestTenK.reportDate, -365);
+  return filings
+    .filter((f) => (f.form === 'UPLOAD' || f.form === 'CORRESP') && f.filingDate >= from && f.primaryDocument)
+    .sort((a, b) => b.filingDate.localeCompare(a.filingDate) || a.accn.localeCompare(b.accn));
 }
 
 // The annual proxy (DEF 14A) for each 10-K: the first one filed from a month before

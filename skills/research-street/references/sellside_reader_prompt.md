@@ -12,9 +12,9 @@ why. Repeating what the company says is not a finding.
 
 ## Then read every one of these reports, start to finish
 {FILES}
-(one line per report: `<label>` (tier N) → `<path>`; pages are marked `## Page N`. The source tier is the house
-weighting: 1 broker research, 2 independent research, 3 independent analysis such as Seeking Alpha or a fund
-letter, 4 news and trade press.)
+(one line per report: `<label>` (tier N) → `<path>`; pages are marked `## Page N`. The source tier ranks facts and data:
+1 broker research, 2 independent research, 3 independent analysis such as Seeking Alpha or a fund letter, 4 news and
+trade press. Views are weighed by reasoning, not tier; see the street brief.)
 
 The user's notes and questions: {NOTES_OR_NONE}
 
@@ -31,7 +31,7 @@ Write one row for each pair of (report, ledger row) where the report speaks to t
   An analyst repeating management's guidance `agrees`. Mark `differs` only when the analyst's own view or estimate
   differs.
 - **claim_id:** the ledger id, or `NEW` for a view no row covers (a new driver, risk or debate).
-- **view:** what the analyst thinks, in one or two sentences, with their numbers. Say whether a number is the
+- **view:** what the analyst thinks, in one or two sentences, with their numbers. For an EPS figure, say its basis (GAAP, adjusted / non-GAAP, or not stated). Say whether a number is the
   analyst's own estimate or a figure they repeat from management.
 - **reasoning:** why they think it, in their terms. Write `no reason given` if they give none.
 - **holder:** the firm and analyst names as printed, e.g. `J.P. Morgan, Robbie Marcus`.
@@ -72,7 +72,7 @@ documents are in the filings research).
 Finish your work, then say "requested N peer documents" in your reply. You'll be sent the files to read. Cite each by
 its label exactly as sent (a transcript has no pages: `[2026 Q3 DXCM call]`). Mark the holder `official`. A peer's
 figures about its own business are facts; its claims about the market or about {COMPANY} are an interested party's
-opinion, weighted below tier 1.
+opinion, weighed like any view (by its reasoning, and knowing who gains from it).
 
 ## Rules
 - Cite `[<exact label>, p<N>]`, and the filings research as `[Filings research, §10.2]`. Copy labels exactly, even ones containing `;`.

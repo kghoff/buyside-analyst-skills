@@ -44,6 +44,8 @@ the DCF, Multiples or Px Data tab is missing, or MOD has fewer than 8 forecast q
   current forecast plan's). Tell the user the printed reason and to rerun /model-dcf, then /model-valuation. Do not
   carry on: the scenarios would be typed into the wrong cells.
 - Tell the user which brief sections were cut or missing (`brief_missing`, and the brief's summary).
+- Tell the user each printed `warnings` entry: without MOD's "FCF after SBC" row, FCF (and FCF yield) falls back to
+  plain FCF, which adds stock compensation back.
 
 ## Step 3: Agent
 Dispatch the `valuation-analyst` agent with the house manual folder `$MANUAL` (it reads `core.md` first), the brief
@@ -107,6 +109,9 @@ untouched.
 - Reward, risk, R/R and the verdict, per multiple and blended.
 - Reward-to-vol and the 1-standard-deviation check.
 - The 3-year IRR against the hurdle, its 3 R's (revenue, margin, multiple) and the double path.
+- The buy price (the 3-year target discounted at the hurdle), the no-brainer price (at 30% a year) and the ladder's
+  levels set in advance: trim at 0.5:1, buy at 2:1, the tactical no-brainer at 3:1.
+- The EPS basis (Px Data's: non-GAAP usually adds stock compensation back; say so where SBC is material).
 - The DCF bear / base / bull values and what today's price implies, driver by driver.
 - The gap flags (a DCF case more than 25% from its multiple-based target) and the agent's explanation of each.
 - The probability-weighted value and where today's price sits.

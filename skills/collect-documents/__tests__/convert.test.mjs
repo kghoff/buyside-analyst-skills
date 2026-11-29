@@ -57,3 +57,13 @@ describe('convert CLI', () => {
     }
   });
 });
+
+// SEC letters are often PDFs (pdftotext output) or old plain-text filings; their Markdown copy is the text itself, so
+// readers can grep it like any other _md file, with page breaks marked and EDGAR's SGML wrapper lines dropped.
+describe('plain text → Markdown (SEC letters)', () => {
+  it('marks page breaks, drops SGML wrapper lines and trims blank runs', async () => {
+    const { plainTextToMarkdown } = await import('../scripts/convert.mjs');
+    const text = '<DOCUMENT>\n<TEXT>\nDear Mr. Smith:   \n\n\n\n\nComment 1. Revenue recognition\f<PAGE>\nResponse: we will revise.\n</TEXT>\n';
+    expect(plainTextToMarkdown(text)).toBe('Dear Mr. Smith:\n\nComment 1. Revenue recognition\n\n---\n\nResponse: we will revise.');
+  });
+});

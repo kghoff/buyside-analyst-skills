@@ -29,10 +29,12 @@ subsections, so they show up in the table of contents.
   with the filings research, and paragraphs that repeat it come back to you.
 - **For every outside view,** give who holds it (firm or investor, and the type), what it is, why they hold it, and
   how strong the reasoning is.
-- **Source tiers (house weighting).** Name each view's tier where you first give it, e.g. "BofA (tier 1)": 1 broker
-  research, 2 independent research, 3 independent analysis, 4 news and trade press, as the synthesis assigns them.
-  Lead with the higher tier, and list holders in tables in tier order. Where views conflict, the higher tier's
-  view is the verdict, unless the synthesis says a lower tier overrode it with evidence.
+- **Sources (facts vs views, R-163).** Name each source's type where you first give it, e.g. "BofA (broker)",
+  "a short report", "a fund letter". For **facts and industry data**, the higher tier wins a conflict (1 broker
+  research > 2 independent research > 3 independent analysis > 4 news), unless the synthesis says a lower one had
+  evidence the higher lacked. For **views**, follow the synthesis's verdict, which weighs reasoning, evidence and
+  track record, not tier; lead with the best-reasoned view, and present buy-side and short-seller views as the
+  whisper and the bear case.
 - **Bull and bear:** show both where both exist. Where only one exists, say so.
 - **Citations:**
   - sell-side: `[<exact label>, p<N>]`

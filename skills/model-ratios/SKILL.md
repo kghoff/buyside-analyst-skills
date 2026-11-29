@@ -1,6 +1,6 @@
 ---
 name: model-ratios
-description: Add the analysis to the user's base model (TICKER_model.xlsx from /model-historicals), inside the MOD tab in the house layout - % yoy / % 2 year / % qoq growth, margins, bps yoy and incremental margins under each line; ROIC, ROE, ROA (NOPAT, operating-asset invested capital with and without cash, averaged) and LEVERAGE & CASH CONVERSION (EBITDA, leverage, interest coverage, DSO / DIO / DPO / CCC) after the balance sheet; FREE CASH FLOW with growth, margins and conversion after the cash flow statement. Use when the user runs /model-ratios TICKER or asks to analyze a base model.
+description: Add the analysis to the user's base model (TICKER_model.xlsx from /model-historicals), inside the MOD tab in the house layout - % yoy / % 2 year / % qoq growth, margins, bps yoy and incremental margins under each line; ROIC, ROE, ROA (NOPAT, operating-asset invested capital with and without cash, averaged) and LEVERAGE & CASH CONVERSION (EBITDA, leverage, interest coverage, DSO / DIO / DPO / CCC) after the balance sheet; FREE CASH FLOW with growth, margins, conversion, FCF after SBC, capex / D&A and net share change after the cash flow statement; tangible ROIC beside the house ROIC. Use when the user runs /model-ratios TICKER or asks to analyze a base model.
 ---
 
 # model-ratios
@@ -20,10 +20,11 @@ so each metric sits next to the statement it comes from:
 INCOME STATEMENT            each line + its % yoy / % margin / bps yoy ... rows underneath
 (NON-GAAP METRICS)          /model-kpis's section, left as it is
 BALANCE SHEET               subtotals + % yoy / % 2 year / % qoq
-ROIC, ROE, ROA              NOPAT, invested capital (asset based, minus cash), averages, ROIC, ROE, ROA
+ROIC, ROE, ROA              NOPAT, invested capital (asset based, minus cash, tangible), averages, ROIC, ROE, ROA
 LEVERAGE & CASH CONVERSION  net income TTM, FCF, EBITDA, leverage, interest coverage, days, DSO / DIO / DPO / CCC
 CASH FLOW STATEMENT         working capital, operating cash flow, ending cash + growth rows
-FREE CASH FLOW              CFO, capex (% of sales), adjustments, FCF + margins / growth, FCF TTM, FCF conversion
+FREE CASH FLOW              CFO, capex (% of sales), adjustments, FCF + margins / growth, FCF TTM, FCF conversion,
+                            FCF after SBC (+ margin), Capex / D&A, net share change (diluted shares, % yoy)
 ```
 
 Existing rows move down to make room. Every formula in the workbook, other tabs included, is re-pointed, so no
@@ -64,6 +65,8 @@ Explain in plain English.
      ```
    - `pattern` is a regex on the filing line label. Check it matches the line in `--list`.
    - Default: no adjustments, with `fcf_note` saying why.
+   - SBC is never an FCF adjustment: the "FCF after SBC" row already takes it out (R-110: the house never adds SBC
+     back in a cash-flow number used for valuation). Adding it here would count it twice.
 3. **Invested capital judgment.** the user's formula (2026-11-06) is **operating assets − non-interest-bearing
    current liabilities**:
    - **Operating assets:** things the business needs to run. For DXCM that is cash, securities, receivables,
@@ -73,6 +76,8 @@ Explain in plain English.
      AP, accrued expenses, accrued payroll, deferred revenue and the current operating-lease liability. Never include
      debt.
    - "Invested Capital (minus cash)" is the same with cash and short-term securities taken out.
+   - "Invested Capital (tangible, ex goodwill & intangibles)" is the asset-based one without the goodwill &
+     intangibles row (R-069). For an acquirer, read tangible ROIC beside the house ROIC; keep goodwill in the house one.
 
    Read the MOD balance sheet, plus the folded / fallback BS rows in `$W/extract_report.md`. Choose the roles,
    then write them to `analyze_decisions.json`:

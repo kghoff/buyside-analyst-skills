@@ -60,7 +60,8 @@ def outlier_flags(wb, layout, keys, p, notes):
               ("ROIC_A", lambda v: v > 1.0, "ROIC (asset) {v:.1%} is above 100%"),
               ("ROIC_M", lambda v: v > 1.0, "ROIC (minus cash) {v:.1%} is above 100%"),
               ("ICAVG_A", lambda v: v <= 0, "average invested capital (asset) {v:,.1f} is zero or negative"),
-              ("ICAVG_M", lambda v: v <= 0, "average invested capital (minus cash) {v:,.1f} is zero or negative")]
+              ("ICAVG_M", lambda v: v <= 0, "average invested capital (minus cash) {v:,.1f} is zero or negative"),
+              ("ICAVG_T", lambda v: v <= 0, "average tangible invested capital {v:,.1f} is zero or negative; tangible ROIC is not meaningful")]
     for key, bad, msg in checks:
         if key not in keys: continue
         for c, (q, y, est) in p.cols.items():

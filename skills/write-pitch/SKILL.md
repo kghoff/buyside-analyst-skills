@@ -107,14 +107,14 @@ and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it i
 1. The verdicts and hurdles: `python3 -I "$SK/labels.py" --values "$V"`. It reads, by their labels in column A
    (values in B), Valuation's "Overall verdict (the agent's call: Buy / Hold / Sell)" (empty = Hold), Short Check's
    "Verdict (agent's call)" (else "Verdict (the rule)"; no tab = none), and Valuation's "IRR hurdle", "Buy at R/R"
-   and "Table-pound at R/R". It prints JSON whose keys are plan.py's flags; pass each non-null one. Keep its `notes`
-   for the report (each is a fallback the user must hear).
+   and "Table-pound at R/R", and its "IRR: years" (the IRR horizon). It prints JSON whose keys are plan.py's flags;
+   pass each non-null one. Keep its `notes` for the report (each is a fallback the user must hear).
 2. Run both, anchors.py first:
    ```bash
    python3 -I "$SK/anchors.py" --plan "$W/pitch_plan.json" --values "$V" --research "$R" --json "$W/anchor_problems.json"
    python3 -I "$SK/plan.py" --plan "$W/pitch_plan.json" --valuation-verdict "<valuation_verdict>" \
        --short-verdict "<short_verdict>" --irr-hurdle <irr_hurdle> --buy-rr <buy_rr> --pound-rr <pound_rr> \
-       --anchor-problems "$W/anchor_problems.json"
+       --irr-years <irr_years> --anchor-problems "$W/anchor_problems.json"
    ```
    Each prints one problem per line (or `anchors OK` / `plan OK`) and exits 1 on any. anchors.py rewrites
    `$W/anchor_problems.json` on every run (`[]` when it finds none; Step 4 cleared the last run's), so plan.py always

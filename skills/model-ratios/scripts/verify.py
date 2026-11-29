@@ -31,6 +31,9 @@ KPI_LABELS = {
     "Invested Capital (asset based)": "IC_A", "Invested Capital (minus cash)": "IC_M",
     "Invested Cap Avg (asset based)": "ICAVG_A", "Invested Cap Avg (minus cash)": "ICAVG_M",
     "ROIC asset (Invested Cap Avg) TTM": "ROIC_A", "ROIC minus cash (Invested Cap Avg) TTM": "ROIC_M",
+    "Invested Capital (tangible, ex goodwill & intangibles)": "IC_T", "Invested Cap Avg (tangible)": "ICAVG_T",
+    "ROIC tangible (Invested Cap Avg) TTM": "ROIC_T",
+    "FCF after SBC": "FCF_SBC", "Capex / D&A": "CAPEX_DA", "Net share change (diluted shares, % yoy)": "SD_CHG",
     "(+/-) Net Cash Provided by Operating Activities": "FCF_CFO", "(-) Capital Expenditure": "FCF_CAPEX",
     "(+/-) Free Cash Flow": "FCF", "FCF TTM": "FCF_TTM", "FCF Conversion % (FCF / net income)": "FCF_CONV",
     "Net Income": "KM_NI", "TTM": "KM_NI_TTM",
@@ -181,9 +184,10 @@ def check(model, work, decisions=None, src=None):
     ic = decisions.get("invested_capital") or IC_DEFAULT
     assets = [x for x in ic["operating_assets"] if x in roles]
     nibcl = [x for x in ic["nibcl"] if x in roles]
-    for key, aa in (("IC_A", assets), ("IC_M", [x for x in assets if x not in ("CASH", "STSEC")])):
+    for key, aa in (("IC_A", assets), ("IC_M", [x for x in assets if x not in ("CASH", "STSEC")]),
+                    ("IC_T", [x for x in assets if x != "GWI"])):          # tangible: no goodwill & intangibles
         T[key] = {k: safe(lambda k=k, aa=aa: sum(V[x][k] for x in aa) - sum(V[x][k] for x in nibcl)) for k in rep}
-    for s in "AM":
+    for s in "AMT":
         T[f"ICAVG_{s}"] = {k: avg(T[f"IC_{s}"], k, "yoy") for k in rep}
         T[f"ROIC_{s}"] = {k: safe(lambda k=k, s=s: T["NOPAT_TTM"][k] / T[f"ICAVG_{s}"][k]) if T["NOPAT_TTM"][k] is not None and T[f"ICAVG_{s}"][k] is not None else None for k in rep}
     filings = json.load(open(os.path.join(work, "filings.json"))) if os.path.exists(os.path.join(work, "filings.json")) else {}
@@ -202,6 +206,10 @@ def check(model, work, decisions=None, src=None):
     T["FCF"] = {k: safe(lambda k=k: V["CFO"][k] + V["CAPEX"][k] + sum(s.get(k, 0.0) for s in adj_series)) for k in rep}
     T["FCF_TTM"] = {k: ttm(T["FCF"], k) for k in rep}
     T["FCF_CONV"] = {k: safe(lambda k=k: T["FCF"][k] / V["NI"][k]) for k in rep}
+    T["FCF_SBC"] = {k: safe(lambda k=k: T["FCF"][k] - V["SBC"][k]) for k in rep}           # SBC add-back is positive
+    T["CAPEX_DA"] = {k: safe(lambda k=k: -V["CAPEX"][k] / V["DA"][k]) for k in rep}
+    T["SD_CHG"] = {k: (safe(lambda k=k: V["SD"][k] / V["SD"][back(*k, "yoy")] - 1)
+                       if back(*k, "yoy") in allk else None) for k in rep}
     T["KM_NI"], T["KM_FCF"], T["KM_OP"] = V["NI"], T["FCF"], V["OI"]
     T["KM_NI_TTM"] = {k: ttm(V["NI"], k) for k in rep}
     T["EBITDA"] = {k: safe(lambda k=k: V["OI"][k] + V["DA"][k]) for k in rep}

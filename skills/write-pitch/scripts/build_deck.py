@@ -13,6 +13,8 @@ usage: python3 build_deck.py --plan pitch_plan.json --template assets/pitch_temp
   P/E history against the S&P 500 and core peers, GAAP with GAAP (valuation chart, titled with its basis), and
   Valuation's "4c. Reward / risk ladder" block (risk_reward ladder and chart). A tab or label that is missing puts a
   text note in that area and prints a "WARNING:" line; the build goes on.
+- Slide 9 adds "Max position at 2% risk budget" = common.RISK_BUDGET / |risk_ret| (the book's long sizing rule,
+  capped at the whole book), computed from the plan's anchored risk_ret; not on a Short (its short block has VaR size).
 - Pictures: {"png": <file in --tabs>} or {"pdf": <file under --research>, "page": n, "crop": [x0, y0, x1, y1]}, fitted
   inside the placeholder keeping the aspect ratio.
 - The summary's buy and no-brainer prices are always the plan's (SUM's boxes are filled after the deck, so they hold
@@ -48,6 +50,7 @@ from pptx.util import Inches
 from pptx.util import Pt
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # run with python3 -I
+from common import RISK_BUDGET  # noqa: E402
 from common import THEME  # noqa: E402
 from common import load  # noqa: E402
 from fill import fill  # noqa: E402
@@ -373,6 +376,14 @@ def valuation_chart(ctx, slide, ph):
 
 
 
+def max_position(risk_ret):
+    """The book's long sizing rule: RISK_BUDGET / |risk case|, as a share of the book, capped at the whole book (1.0);
+    None when there is no downside to size against."""
+    if not isinstance(risk_ret, (int, float)) or isinstance(risk_ret, bool) or risk_ret >= 0:
+        return None
+    return min(RISK_BUDGET / abs(risk_ret), 1.0)
+
+
 def risk_reward(ctx, slide, ph, s):
     cases = s.get("cases") or []
     if not cases:
@@ -418,6 +429,13 @@ def risk_reward(ctx, slide, ph, s):
         lines.append((ctx.f(s["lead"]), 0))
     if s.get("irr"):
         lines.append((ctx.f(s["irr"]), 0, "3-year IRR at today's price: "))
+    rk = ctx.n.get("risk_ret") if isinstance(ctx.n.get("risk_ret"), dict) else {}
+    size = max_position(rk.get("value")) if ctx.plan.get("call") != "Short" else None    # a short has var_size
+    if size is not None:
+        lines.append((f"{size:.1%} of the book" + (" (capped)" if size >= 1 else ""), 0,
+                      f"Max position at {RISK_BUDGET:.0%} risk budget (the book's sizing rule, {RISK_BUDGET:.0%} ÷ "
+                      f"risk case): "))
+        ctx.extra_keys.append("risk_ret")          # it rests on risk_ret: its UNVERIFIED line belongs here too
     r3 = s.get("three_rs") or {}
     if r3:
         lines.append((f"roll-forward {ctx.f(r3.get('roll'))}, revisions {ctx.f(r3.get('revisions'))}, "

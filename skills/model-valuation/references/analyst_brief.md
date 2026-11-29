@@ -16,9 +16,12 @@ already implies, there is no alpha load: say so.**
   price implies for each), and the reverse P/E (price ÷ the stock's historical P/E = the earnings power implied; R-170).
   Stocks ask different questions at different prices; the same view is a short at one price and a long at another.
 - **Which E** (R-905, R-110): name the basis of every multiple. The house valuation EPS is non-GAAP with stock
-  compensation kept as a cost, and valuation FCF is after stock compensation. The model's EPS today is GAAP diluted and
-  its FCF keeps the SBC add-back: when that changes the answer (SBC is material), say so in `notes`, prefer EV/EBITDA
-  or P/E anchors that are consistent with the basis, and never let an FCF yield that adds SBC back be a floor.
+  compensation kept as a cost, and valuation FCF is after stock compensation. The tab's EPS follows Px Data's basis
+  (context.md names it): usually the company's non-GAAP EPS, which adds SBC back; and EV/EBITDA uses Adjusted EBITDA,
+  which adds it back too. Until the model's EPS keeps SBC as a cost, say so in `notes` wherever SBC is material, keep
+  P/E and EV/EBITDA anchors on the same basis as the metric, and treat a non-GAAP multiple as flattering. FCF is MOD's
+  "FCF after SBC" row when the model has it (context.md warns when it falls back to plain FCF); never let an FCF yield
+  that adds SBC back be a floor.
 - **TTM or NTM** (R-159): the Multiples history is TTM unless context.md says NTM. A fast grower's TTM P/E runs above its
   NTM P/E, so a TTM median is not a forward multiple; convert in the reason, or anchor to the comps and the forward
   table instead.
@@ -51,8 +54,9 @@ already implies, there is no alpha load: say so.**
   floor**, EV/revenue is not one (R-223). When businesses crack they crack harder than expected.
 
 ## 5. The DCF scenarios
-- **Base is what you believe; bull and bear are equally plausible and honest.** Move the key drivers, not WACC and
-  terminal growth: choosing a WACC is choosing a multiple, and a pitch never rests on it (R-191).
+- **Base is what you believe; bull and bear are equally plausible and honest.** Move the key drivers, margins, costs
+  and capital, never WACC or the terminal multiple: choosing a WACC is choosing a multiple, and a pitch never rests on
+  it (R-191). Code refuses `wacc` and `tv_mult` in a case; they are the user's DCF inputs in all three cases.
 - Test each case against the ceiling check (does it imply an implausible share of its market?) and the incremental
   margins the company has shown.
 - Flag a gap over 25% between a DCF case and its multiple-based target and explain it; don't average it away.
@@ -79,16 +83,15 @@ it). When the lenses disagree, say what the price depends on (usually growth vs 
 means recheck the inputs.**
 
 ## 9. The house inputs
-Keep context.json's house values with anchor `house`, except where the user's decisions changed the default and the
-code has not caught up yet; change those with the reason given:
-- `mkt_eps` **0.07**, `mkt_oi` **0.06**, `mkt_rev` 0.05: "the market grows EPS 6–8% and revenue about 5% (house rule
-  R-192, decided 2026-11-28; the code default lags)".
+Keep context.json's house values with anchor `house`:
+- `mkt_eps` 0.07, `mkt_oi` 0.06, `mkt_rev` 0.05: the market grows EPS 6–8% and revenue about 5% (R-192).
 - `hurdle` 0.20 (15% is the floor, never the target), `buy_rr` 2.0, `pound_rr` 3.0, `discount` 0.15 (R-208).
 
 ## 10. The verdict (R-231)
 **Buy** needs the three-year IRR at or above the hurdle **and** the blended twelve-month R/R at or above the buy R/R.
 Anything else is **Hold**, unless your reason names the exception (a dated catalyst the twelve-month R/R misses; a
-compounder whose runway the hurdle undercounts). **Sell** when the downside dominates (the R/R is well below 1:1, or the
+compounder whose runway the hurdle undercounts). Code checks this from your own plan: a Buy below either hurdle is sent
+back unless its reason is at least 12 words and uses the word "exception", "catalyst" or "runway". **Sell** when the downside dominates (the R/R is well below 1:1, or the
 price sits above the DCF bull case on a thesis that is breaking). Never stretch estimates or multiples until a Buy
 works: "not quite yet" with a buy price is the honest answer (R-214). The reason names the numbers it rests on: the
 R/R, the IRR, where the price sits in the bear / base / bull range.

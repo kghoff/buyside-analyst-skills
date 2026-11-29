@@ -28,15 +28,15 @@
     and Expected Delta use the chosen row; labels name the basis. The old "GAAP vs analysts" warning is gone.
   - Street metrics are generic: every "<Metric> mean" header in Consensus's snapshot block (with "# <Metric>") maps
     through links.STREET_MAP to a Street row and a delta row under our metric. Levels: ours / Street - 1 on the %
-    band; margins: (ours - Street) x 10000 bps on a separate yellow "Street margin band (bps)" (default 50). An
+    band; margins: (ours - Street) x 10000 bps, unshaded (the 50 bps margin band was retired 2026-11-28). An
     unmapped header is a warning, never silent. EPS and revenue rows always show (n/a when empty), so the page
     keeps its shape; others appear only when the Street has them.
   - Later (model-consensus follow-up): add margin consensus columns ("Gross margin mean", "EBITDA margin mean",
     "Operating margin mean" as fractions); SUM picks them up with no code change. Street margins are assumed to
     be fractions (0.32), not percents (32).
 - No NCI: SUM's EV must equal the DCF / Valuation bridge, which has none.
-- Conditional formatting only on returns, IRR vs hurdle, R/R vs Buy-at-R/R, and the Street deltas (levels vs a 3%
-  band, margins vs a 50 bps band). The
+- Conditional formatting only on returns, IRR vs hurdle, R/R vs Buy-at-R/R, the Street deltas (levels only: 5% band,
+  20% flag, since 2026-11-28) and the NTM FCF yield (10%, since 2026-11-28). The
   user declined price-vs-action-price and multiple-vs-history shading. The thresholds point at SUM cells that link
   Valuation's house inputs, not at the other tab directly, because Excel 2007 can't read another sheet in a CF rule.
 
@@ -69,3 +69,24 @@
 ## Known issues
 - styles.xml gains about 23 cellXfs and 3 dxfs per rerun: the shared xlsx.Styles appends and never reuses.
   Harmless, but it grows.
+
+## Book alignment (2026-11-28)
+- **FCF after SBC.** NTM FCF, its per-share and yield, and the grid's FCF-yield row (when FCF yield is the primary
+  multiple) read MOD's "FCF after SBC" row by label (`modrows.FCF_SBC`, the last match; model-ratios writes it as
+  FCF - SBC). A model without it falls back to the plain FCF row: a build warning, a note on C22, labels that say "SBC
+  added back", and no cheap flag. The labels never claim "after SBC" for the plain row.
+- **10% FCF-yield flag.** A yellow "FCF yield flag (cheap at or above)" cell (C25, default 10%) and a green rule on
+  C24 (and the grid FCF-yield row), drawn only on FCF after SBC. The threshold is a cell, as every SUM threshold is.
+- **Street variance (B4 / C11).** Levels only (EPS, revenue, EBITDA, FCF): at or beyond +/- "Street variance band"
+  (C51, now 5%) green / red; beyond +/- "Street variance flag" (C53, 20%, where the margin band was) a dark fill, its
+  rules first so they win. Margin deltas show in bps, unshaded; the "Street margin band (bps)" cell is gone.
+  - Rerun: `layout.LEGACY` lets read_existing see an old margin-band cell, and the build says it is gone (with its
+    value). With inputs_written.json, a 3% the build wrote moves to 5%. Without it, 3% counts as the user's (the
+    resolve_values rule) and stays, with a warning to type 0.05.
+  - test_rerun's typed band moved from 0.05 to 0.04 (0.05 is now the default, so it no longer proves a keep).
+- **Range titles (which E).** The own-history / S&P / peer range titles take Multiples' own row label (GAAP vs GAAP
+  on the free path, NTM vs NTM on the paid) and the period from Multiples' basis line (A2: "Trailing (TTM)" or "NTM"),
+  e.g. "GAAP P/E − S&P 500 P/E (TTM, turns)". No hardcoded "GAAP P/E".
+- **Tactical no-brainer (3:1 rung).** Row 21 under the No-brainer box links Valuation's row of that exact label
+  (column B), with its % from today's price. A Valuation tab without the row leaves C21 empty with a note; no error.
+  write-pitch finds the price boxes by exact label, so the new row does not disturb it.

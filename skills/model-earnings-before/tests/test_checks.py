@@ -6,6 +6,7 @@ import openpyxl
 import pytest
 
 import checks
+import earnmath as em
 import make_fixture as mf
 from modmap import ModMap
 
@@ -79,3 +80,64 @@ def test_missing_required_row_stops_by_name(tmp_path):
     wb.save(p)
     with pytest.raises(SystemExit, match="oi"):
         checks.find_rows(ModMap(p))
+
+
+def _with_tax(tmp_path, q4_rate=0.30):
+    """The fixture plus the house template's Pre-Tax Income and Income Taxes rows (taxes stored negative, as
+    model-historicals does: net income = pre-tax + taxes): 20% every quarter, q4_rate in the quarter reported."""
+    p = mf.build(str(tmp_path / "t.xlsx"))
+    wb = openpyxl.load_workbook(p)
+    ws = wb["MOD"]
+    ws["A17"], ws["B17"], ws["B18"] = "INCOME STATEMENT", "Pre-Tax Income", "Income Taxes"
+    for c in range(4, ws.max_column + 1):
+        h = ws.cell(2, c).value
+        if h:
+            ws.cell(17, c, 100.0)
+            ws.cell(18, c, -100.0 * (q4_rate if h == "Q4 26E" else 0.20))
+    wb.save(p)
+    return p
+
+
+def test_tax_rate_check_against_its_20_quarter_average(tmp_path):
+    """Tax-driven beats don't move stocks (R-149): the preview shows the quarter's effective tax rate (-taxes ÷ pre-tax
+    income) beside its average over the last 20 actual quarters, so a forecast that leans on a low rate is visible.
+    Formula and value describe the same cells."""
+    p = _with_tax(tmp_path)
+    mm = ModMap(p)
+    g = checks.grid(openpyxl.load_workbook(p, read_only=True, data_only=True)["MOD"])
+    rows = checks.find_rows(mm)
+    assert rows["pretax"] == 17 and rows["tax"] == 18
+    t = checks.run(mm, g, rows, [])["tax"]
+    assert t["rate"]["value"] == pytest.approx(0.30) and t["avg"]["value"] == pytest.approx(0.20)
+    assert len(t["avg"]["periods"]) == 20 and t["avg"]["periods"][-1] == "Q3 26" and t["avg"]["periods"][0] == "Q4 21"
+    q = mm.col("Q4 26E")
+    assert t["rate"]["formula"] == f"IFERROR(-MOD!${q}$18/MOD!${q}$17,NA())"
+    assert t["avg"]["formula"].startswith("IFERROR(AVERAGE(-MOD!$") and t["avg"]["formula"].count("/") == 20
+
+
+def test_no_tax_rows_shows_not_available(ck):
+    """A MOD without the tax rows still builds: the row says n/a rather than stopping the preview."""
+    _, rows, c = ck
+    assert "tax" not in rows and c["tax"]["rate"]["value"] is None and c["tax"]["rate"]["formula"] == "NA()"
+
+
+def test_hockey_stick_test_also_runs_on_the_consensus_quarter(ck, fixture_model):
+    """R-272 is about the hockey-stick guide the Street carries, not only our own forecast: the same three flags run
+    on the Consensus tab's next-quarter revenue mean against MOD's history. Formula and value describe the same
+    cells, and the prior-quarter columns are the ones our row uses."""
+    mm, rows, c = ck
+    g = checks.grid(openpyxl.load_workbook(fixture_model, read_only=True, data_only=True)["MOD"])
+    cons = {"ref": "Consensus!$M$10", "value": 140.0}
+    h = checks.consensus_quarter(mm, g, rows, c["quarter"], cons)
+    s = mf.series()
+    q, ly, ly2, pq = "Q4 26E", "Q4 25", "Q4 24", "Q3 26"
+    assert h["yoy"]["value"] == pytest.approx(140.0 / s[ly]["rev"] - 1)
+    assert h["st2"]["value"] == pytest.approx(140.0 / s[ly2]["rev"] - 1)
+    assert h["qoq"]["value"] == pytest.approx(140.0 / s[pq]["rev"] - 1)
+    ours = c["metrics"][0]["cells"]
+    for k in ("yoy_prev", "st2_prev", "qoq_avg"):
+        assert h[k] == ours[k]
+    assert h["yoy"]["formula"] == f"IFERROR(IF(MOD!${mm.col(ly)}$3>0,Consensus!$M$10/MOD!${mm.col(ly)}$3-1,NA()),NA())"
+    want = em.hockey(*(h[k]["value"] for k in ("yoy", "yoy_prev", "st2", "st2_prev", "qoq", "qoq_avg")))
+    assert h["hockey"] == em.flag_text(want)
+    assert checks.consensus_quarter(mm, g, rows, c["quarter"], None) is None       # no Consensus tab: no row

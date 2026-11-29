@@ -70,7 +70,9 @@ the likely incremental buyer (who owns it next, at a higher price, and why).
 
 ## 3. The slide order (spec §7)
 The first ten slides are the core deck, short enough to present in well under ten minutes; everything after backs it up. The deck
-is an accordion: a point that needs ten slides of proof gets them in support, never in the core.
+is an accordion: a point that needs ten slides of proof gets them in support, never in the core. This shape (ten
+core slides plus support) is a house extension of the book's fifteen-page deck, whose first eight or nine pages are
+the core (R-248).
 
 | # | type | What it must prove | Fed by | Numbers it needs (keys are examples) |
 |---|---|---|---|---|
@@ -375,6 +377,9 @@ one small excuse at a time?
 ## 13. Stress-test the thesis before the PM does
 Kill your own idea first (R-241). Before the plan is final, run each of these and put what survives in the risks,
 the appendix and the plate's pre-mortem:
+- **The first look** (R-042): answer the ten questions in a line each in the plate. Good company and good stock?
+  Competent management? Getting better or worse? Undervalued? How does it blow me up? The catalyst? A past idea (what
+  changed since)? Contrarian or consensus? The upside? The downside?
 - **Inversion** (R-243): state each thesis point, invert it ("a competitor will erode the moat"), rebut it with
   evidence, validate the rebuttal. A weak rebuttal lowers the size (`action`) or turns the call to Watch; say which in
   `notes`.

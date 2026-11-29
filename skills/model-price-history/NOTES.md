@@ -126,3 +126,8 @@ prices.py's fill / stale checks are not exercised by them.
   dividend payer. model-multiples keeps copies of the two .mjs files (its test fails if they drift). Both are thin wrappers over lib/marketdata (2026-11-28); model-summary has the same two files. With a paid provider set, fetch_prices writes <ticker>_us_d.source.json beside the CSV; nothing reads it yet (provenance doesn't reach the workbook).
 - **Tests**: `test_refresh.py` pins the returns to column D by formula (the fixtures pay no dividend, so the values
   of B and D are equal and only the formulas show which one a return reads).
+
+## Industry factor: a house choice (2026-11-28)
+- The idio factor stays the narrowest liquid sub-industry ETF (decided D-C): it strips the most industry noise from
+  the idio return. The book's trade wind is read at the industry group level; that view belongs to the future
+  neighborhood skill, so the report labels the sub-industry pick a house choice. Text only; no script changed.

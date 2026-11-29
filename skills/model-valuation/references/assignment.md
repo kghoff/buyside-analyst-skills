@@ -66,16 +66,16 @@ share and what today's price implies.
    "why": "what this round tries and why",
    "cases": {
      "base": {"inputs": {}, "story": "..."},
-     "bull": {"inputs": {"<factor name>": {"from": 0.16, "to": 0.05, "over": 10}, "dgm": 50, "tv_mult": 14},
+     "bull": {"inputs": {"<factor name>": {"from": 0.16, "to": 0.05, "over": 10}, "dgm": 50},
               "story": "..."},
-     "bear": {"inputs": {"<factor name>": {"years": {"2031E": 0.06}}, "wacc": 0.09}, "story": "..."}}}
+     "bear": {"inputs": {"<factor name>": {"years": {"2031E": 0.06}}, "capex_pct": 0.09}, "story": "..."}}}
   ```
-- Allowed input names are exactly context.json `dcf.names`: each revenue factor's name (its growth, 0.05 = 5%),
-  then `dgm` (gross-margin change per year, in bps), `opex_inc` (opex as a share of each new revenue dollar),
-  `tax`, `da_pct`, `capex_pct` (shares of revenue), `wc_inc` (working capital per new revenue dollar), `wacc` and
-  `tv_mult`. Any other name is rejected.
-- A case's inputs override the user's current inputs; anything you leave out keeps the user's value. `wacc` and
-  `tv_mult` take one number. Every other input takes:
+- Allowed input names are context.json `dcf.names` except `wacc` and `tv_mult`: each revenue factor's name (its
+  growth, 0.05 = 5%), then `dgm` (gross-margin change per year, in bps), `opex_inc` (opex as a share of each new
+  revenue dollar), `tax`, `da_pct`, `capex_pct` (shares of revenue) and `wc_inc` (working capital per new revenue
+  dollar). Any other name is rejected. **Cases move the drivers; WACC and the terminal multiple are the user's DCF
+  inputs** and stay the same in all three cases (R-191): a case that sets `wacc` or `tv_mult` is refused.
+- A case's inputs override the user's current inputs; anything you leave out keeps the user's value. Every input takes:
   - a number: every input year (`dcf.input_years`);
   - `{"years": {"2031E": v}}`: only those years;
   - `{"from": a, "to": b, "over": n}`: input year i (1-based) gets `a + (b - a) * min(i, n) / n`, then holds `b`.
@@ -114,7 +114,8 @@ Last, once everything above is settled: is this a **Buy**, a **Hold** or a **Sel
 as a yellow cell the user owns, and it leads the note. Code does not decide it; it is your call. Give a reason of at
 least 12 words naming the numbers it rests on: the blended reward / risk against `buy_rr`, the 3-year IRR against
 the hurdle, and where the price sits in the DCF bear / base / bull range. When the numbers point different ways,
-say which one you weighted and why.
+say which one you weighted and why. A **Buy** below the hurdle or below `buy_rr` is sent back unless the reason names
+the exception with the word "exception", "catalyst" or "runway" (R-231; code prices your plan to check it).
 
 ## 8. On a rerun
 When context.json has `last_plan`, start from it. Change only what new facts justify, and say what changed in

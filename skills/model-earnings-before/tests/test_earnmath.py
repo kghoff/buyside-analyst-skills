@@ -116,3 +116,14 @@ def test_summary_uses_code_side_unless_the_plan_overrides():
     assert s["rule"] == "add"                      # 2.2x, edge +13 pts, net long, no flags
     s2 = em.summary(ctx, inp, {"value_perf": "short", "consensus": "short"})
     assert s2["net"] == -2 and s2["rule"] == "hold"
+
+
+def test_orientation_flag_only_on_an_add_under_neither_or_defense():
+    """The house seat is the three-year holder (R-262, decided C17): the stance rule is unchanged, but an add into a
+    print under neither / defense needs the book's offense case, so it is flagged; offense takes it as it is."""
+    assert em.HOUSE_ORIENTATION == "neither" and set(em.ORIENTATIONS) == {"offense", "defense", "neither"}
+    assert em.orientation_flag("add", "neither") == em.OFFENSE_FLAG
+    assert em.orientation_flag(" ADD", "Defense ") == em.OFFENSE_FLAG
+    assert em.orientation_flag("add", "offense") is None
+    assert em.orientation_flag("hold", "neither") is None
+    assert "counter-trend" in em.OFFENSE_FLAG and "2:1" in em.OFFENSE_FLAG

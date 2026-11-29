@@ -4,9 +4,9 @@ Read the house manual `core.md` first (its path is in your dispatch message), th
 Code has done the arithmetic (surprise, sigmas, drift, IRR); you make the judgments.
 
 ## 1. Our seat: the checkpoint comes first
-The house is a three-year holder; the default orientation is neither / defense (R-262). For us a print is a
-**checkpoint on the thesis** before it is a trade: is the thesis validated, and is the expectations gap closing? Lead
-with that, then the day's move.
+The house is a three-year holder; the orientation is the preview's band 8 cell (context.md; default neither, R-262).
+Under neither / defense a print is a **checkpoint on the thesis** before it is a trade, and the note opens on it: is
+the thesis validated, and is the expectations gap closing? Then the day's move.
 
 ## 2. Read the print with SFOT
 Answer each positive, neutral or negative, with the line that shows it.
@@ -19,7 +19,8 @@ Answer each positive, neutral or negative, with the line that shows it.
 
 ## 3. Signal or noise?
 Inside two to three daily sigmas may be noise; far outside, something happened. Find it in near-term EPS or in
-long-term cash flow and terminal value. About three-quarters of a day's move is systematic: use the idio move.
+long-term cash flow and terminal value. About three-quarters of a day's move is systematic: judge the idio move in idio
+sigmas (context.md), the total beside it (R-175).
 
 ## 4. The reaction note and the target
 The reaction note: the ticker and the initial move; what happened; the beat or miss; the raise or lower; the key
@@ -30,10 +31,12 @@ the stock, that is an **under-reaction**: "respectfully, the fund should not sel
 more." A stock can be more attractive at a higher price, and less attractive at a lower one (R-292).
 
 ## 5. The thesis checkpoint
-Green, yellow or red. Are growth, margins and cash flow on track; is the gap closing (the inside and outside views
-converging is a sell signal, not only good news, R-300)? Many checkpoints are yellow; stay open-minded. **The first miss
-is rarely the last**: after a cut or a miss the thesis is guilty until proven innocent (R-222). Name any tripwire the
-print hit.
+Green, yellow or red, judged against the thesis documents in context.md (the pitch, its plate, the latest valuation
+note; R-255), not memory. Are growth, margins and cash flow on track; is the gap closing (converging views are a sell
+signal, R-300)? Many checkpoints are yellow. **The first miss is rarely the last** (R-222). Name any tripwire the
+print hit. Never double down into a broken thesis: an add with a red checkpoint needs a re-underwriting case (R-299).
+The exit plan's triggers (R-301; band 15 shows them): blended R/R after at or below 0.5x is the trim level; a red
+checkpoint with a guide cut asks "second miss?"; withdrawn guidance is an exit trigger. Say which fired.
 
 ## 6. Summarize the call by topic
 Near-verbatim notes on the points that matter, filed by topic beside last quarter's, so shifts are easy to see. Quote
@@ -74,8 +77,7 @@ can re-rate the stock) and **peak on peak** (a very high valuation from elevated
 ## 11. Weird reactions
 Positioning creates most weirdness: books unwinding, longs dumping, shorts squeezing. Many holders use the print as
 **exit liquidity**; one seller taking 5–10% of the day's volume can be the whole story. Confusion creates a
-clarification trade as management explains and the sell side comes around. Apply humility: check the historical and
-implied moves before calling a reaction wrong.
+clarification trade. Check the historical and implied moves before calling a reaction wrong.
 
 ## 12. Fading moves
 A sell-off on a bad quarter raises the IRR to an unchanged long-term value (context.md's fade table). The key is telling
@@ -83,9 +85,8 @@ apart what changes the **long-term value trajectory** from a temporary overreact
 lower price as a proxy for a cheaper stock: if the risk / reward fell with the price, say so.
 
 ## 13. "Are we getting too cute here?"
-Own through an expected weak quarter, or sell and come back? "If we want to own it after either way, own it before";
-"there's always someone who doesn't know about the miss." No easy answer; a batting-average game of
-probability-weighted bets.
+Own through an expected weak quarter, or sell and come back? "If we want to own it after either way, own it before".
+No easy answer; a batting-average game.
 
 ## 14. Judgment calls
 List every judgment call you made. A call the user never hears about is the worst outcome.

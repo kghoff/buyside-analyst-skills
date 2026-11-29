@@ -127,6 +127,16 @@ ng_verify 226 checks, 0 other tabs changed. /model-ratios rerun: no "edited" sto
   already has KEY OPERATING METRICS (it aligns rows as if that section were new). A direct cell compare found 0
   changes outside NON-GAAP METRICS. Not fixed yet.
 
+## 2026-11-28: MOD by name; Other Items note
+
+- **Every script finds the MOD tab by name** (`xlmodel.mod_sheet`) and stops with a clear message if there is none.
+  `analysis_rows.py`, `ng_build.py` and `ng_extract.py` used the first sheet; once /model-summary has put SUM first,
+  a kpis rerun on a finished model would have read and inserted rows into SUM. The four scripts that fell back to the
+  first sheet when MOD was missing now stop instead (a guess on the wrong tab is worse than a stop).
+  `tests/test_mod_sheet.py` builds a SUM-first workbook and checks SUM is untouched.
+- **SKILL.md** now says the book prefers each add-back on its own line and that grouping rare items in "(+/-) Other
+  Items" is a house extension for readability. Splitting every recurring add-back out (the audit's G4.10) is deferred.
+
 ## Known limitations / next steps
 
 - **Reconciliation blocks follow "GAAP X → adjustments → Non-GAAP X".** Non-GAAP opex by line, free cash flow

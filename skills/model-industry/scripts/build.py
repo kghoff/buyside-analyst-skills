@@ -37,10 +37,14 @@ AN_ROWS = [("growth", "Revenue growth", PCT), ("share", "Share of industry reven
            ("capex_sales", "Capex ÷ sales", PCT), ("capex_da", "Capex ÷ D&A", MULT), ("fcf_m", "FCF margin", PCT),
            ("tax_rate", "Tax rate (effective)", PCT), ("nopat", "NOPAT", MNY),
            ("ic", "Invested capital (approx.)", MNY), ("roic", "ROIC (approx.)", PCT),
+           ("roic_xc", "ROIC ex cash (approx.)", PCT),
+           ("roic_t", "ROIC tangible, ex goodwill & intangibles (approx.)", PCT),
            ("d_rev", "Δ revenue (both years)", MNY), ("prior_rev", "Prior revenue (both years)", MNY)]
 ROIC_NOTE = ("Condensed approximation of the MOD definition: NOPAT (operating income x (1 - effective tax rate)) "
              "/ average of (cash + receivables + inventory + PP&E + goodwill & intangibles - payables & accrued). "
-             "Same formula for every company so they compare.")
+             "Same formula for every company so they compare. The two rows below: the same without cash & short-term "
+             "securities (ex cash), and without goodwill & intangibles (tangible: an acquirer's return on the business "
+             "it runs, beside its return on what it paid; R-069).")
 NOTE3 = ("How to read: share of new dollars = the subject's revenue change ÷ the industry's revenue change that year "
          "(same companies both years). Bars above the line mean it is taking more than its share of the growth, which "
          "usually shows up in total share later. Gaps are years when the industry barely grew (under 1%) or shrank.")
@@ -206,8 +210,12 @@ def build(model, work, out, replace=False, label=None):
                 icp = f"{p}{amap['ic']}"
                 f["roic"] = (f"IF(AND(ISNUMBER({A('nopat')}),ISNUMBER({icp}),ISNUMBER({A('ic')}),N({icp})+N({A('ic')})<>0),"
                              f"{A('nopat')}/(({icp}+{A('ic')})/2),NA())")
+                for rk, drop in (("roic_xc", "cash"), ("roic_t", "gwi")):        # invested capital less one line
+                    den = f"({icp}-N({p}{rmap[drop]})+{A('ic')}-N({R(drop)}))"
+                    f[rk] = (f"IF(AND(ISNUMBER({A('nopat')}),ISNUMBER({icp}),ISNUMBER({A('ic')}),{den}<>0),"
+                             f"{A('nopat')}/({den}/2),NA())")
             else:
-                f["roic"] = "NA()"
+                f["roic"] = f["roic_xc"] = f["roic_t"] = "NA()"
             for key, label, fmt in AN_ROWS:
                 if key not in amap:
                     continue

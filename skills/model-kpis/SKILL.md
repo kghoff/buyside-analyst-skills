@@ -64,6 +64,8 @@ Skills and agents are named here without a prefix. Installed as a plugin, Claude
        equity-investment gains, tax adjustments.
      - Everything rare (COVID costs, debt extinguishment, one-off fees, FX) goes in a last-listed
        **"(+/-) Other Items"** row, using a negative-lookahead `match`. Each cell's note names its components.
+     - The book prefers each add-back on its own line (so a "one-time" cost that recurs shows); rare items are grouped
+       only to keep the layout readable (a house extension).
    - **Link rows:** D&A, SBC and taxes link to the model's own rows (`"role": "link"`). Where the release figure
      differs, the builder types the release value and logs it.
    - **`prefer_restated`:** metric-years where a later release restated the **definition** while GAAP was unchanged

@@ -15,7 +15,7 @@ import argparse, json, re
 import openpyxl
 from openpyxl.styles import Alignment, Border, Font
 from openpyxl.utils import get_column_letter as L
-from xlmodel import PeriodMap, find_row, insert_rows, norm, PCT_FMT, BPS_FMT, ANALYSIS_INDENT, BLACK, section_bounds
+from xlmodel import mod_sheet, PeriodMap, find_row, insert_rows, norm, PCT_FMT, BPS_FMT, ANALYSIS_INDENT, BLACK, section_bounds
 
 LABELS = {"G": ["% yoy", "% 2 year", "% qoq"], "Y": ["% yoy"], "M": ["% margin", "bps yoy", "% yoy", "incremental margin"], "Mcost": ["% of sales", "bps yoy", "% yoy"]}
 
@@ -107,7 +107,7 @@ def main():
     ap.add_argument("--spec", default=None); ap.add_argument("--plan", default=None)
     a = ap.parse_args()
     specs = json.loads(a.spec) if a.spec else json.load(open(a.plan))["analysis"]
-    wb = openpyxl.load_workbook(a.model); ws = wb[wb.sheetnames[0]]
+    wb = openpyxl.load_workbook(a.model); ws = mod_sheet(wb)
     done = run(ws, specs)
     wb.calculation.fullCalcOnLoad = True; import safe_save; safe_save.safe_save(wb, a.model, a.out)   # never openpyxl's save: it drops the user's text boxes / shapes
     import modfill; modfill.fix(a.out, a.out)   # the user's MOD fill convention (quarters plain, years grey), every save

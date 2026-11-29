@@ -38,6 +38,28 @@ def ladder(reward_px, risk_px, price=None, entries=None, short=False):
     return [(e, *reward_risk(e, reward_px, risk_px, short)) for e in entries]
 
 
+NO_BRAINER_IRR = 0.30                   # the course's no-brainer: a 30% IRR to the 3-year target (R-215)
+# The ladder's levels set in advance (R-291): (label, R/R). Other skills find the rows by these labels.
+LEVELS = (("Trim (0.5:1 rung)", 0.5), ("Buy (2:1 rung)", 2.0), ("Tactical no-brainer (3:1 rung)", 3.0))
+
+
+def buy_price(target, hurdle, years):
+    """The most to pay today for the target to return the hurdle a year (R-214)."""
+    return target / (1 + hurdle) ** years
+
+
+def no_brainer_price(target, years):
+    return target / (1 + NO_BRAINER_IRR) ** years
+
+
+def rung(reward_px, risk_px, k, short=False):
+    """The entry price at which reward / risk on these prices is exactly k: (reward + k x risk) / (1 + k) for a long,
+    (risk + k x reward) / (1 + k) for a short; None when the reward price is not above the risk price."""
+    if reward_px <= risk_px:
+        return None
+    return (risk_px + k * reward_px) / (1 + k) if short else (reward_px + k * risk_px) / (1 + k)
+
+
 def irr(p0, p1, years):
     return (p1 / p0) ** (1 / years) - 1
 

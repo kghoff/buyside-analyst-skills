@@ -45,6 +45,8 @@ INPUTS = [  # key, label (unique in column A), format
     ("p_beat", "Our P(upside case)", PCT), ("key_metric", "Key metric", GEN),
 ]
 LABEL = {k: lab for k, lab, _ in INPUTS}
+ORIENT_LABEL = em.ORIENT_LABEL                       # band 8; model-earnings-after reads it by this label
+FLAG_LABEL = "Orientation check: an add under neither / defense"
 FMT = {k: f for k, _, f in INPUTS}
 HFMT = {"rr_add": MULT, "edge_add": PCT, "edge_trim": PCT, "rr_trim": MULT, "hedge_mult": MULT,
         "margin_range": PCT, "pe_peak": PCT, "pe_low": PCT, "pe_high": PCT, "rel_perf": PCT}
@@ -52,6 +54,10 @@ CHECK_HEADS = ["% yoy", "% yoy, quarter before", "2-year stack", "2-year stack, 
                "% qoq", "Average % qoq (5 years)", "Margin", "Average margin (5 years)", "Incremental margin",
                "Hockey stick?"]
 CHECK_KEYS = ["yoy", "yoy_prev", "st2", "st2_prev", "st3", "qoq", "qoq_avg", "margin", "margin_avg", "incr"]
+ACCEL, DECEL = "FFC6EFCE", "FFFFC7CE"      # R-143 shading: growth accelerating (green) / decelerating (red)
+SHADE, BIG = "FFFFEB9C", "FFFFC7CE"        # R-154: level variance >= 5% shaded, > 20% flagged
+VAR_SHADE, VAR_FLAG = 0.05, 0.20
+TAX_LABEL = "Effective tax rate: this quarter (C: average of the last 20 actual quarters; R-149)"
 FROZEN_RE = re.compile(r"^7\. FROZEN FORECAST: (.+?), frozen (\d{4}-\d{2}-\d{2})")
 AFTER_RE = re.compile(r"^9\. ACTUAL VS FROZEN")                # model-earnings-after's first band (bands 9-15)
 
@@ -143,6 +149,7 @@ def agent_values(plan, ctx):
         v[lab] = plan["risks"][rid]["score"]
     for k, lab in em.HOUSE_LABEL.items():
         v[lab] = em.HOUSE[k]
+    v[ORIENT_LABEL] = em.HOUSE_ORIENTATION
     if ctx["report_date"]["estimated"]:
         v[LABEL["report_date"]] = ctx["report_date"]["value"] or "type the date"
     return v
@@ -193,8 +200,18 @@ def _math(ctx, used, values_tab):
     rd = (_calc(used[LABEL["report_date"]], LABEL["report_date"], values_tab) if ctx["report_date"]["estimated"]
           else ctx["report_date"]["value"])
     prod = lambda a, b: a * b if _n(a) and _n(b) else None   # noqa: E731
+    orient = _calc(used[ORIENT_LABEL], ORIENT_LABEL, values_tab)
+    stance_ = _calc(used[LABEL["stance"]], LABEL["stance"], values_tab)
     return {**s, "inputs": inp, "H": H, "blowups": c2["code"]["blowups"], "days": _days(rd, ctx["today"]),
-            "up_price": prod(inp["up_pe"], inp["up_eps"]), "down_price": prod(inp["down_pe"], inp["down_eps"])}
+            "up_price": prod(inp["up_pe"], inp["up_eps"]), "down_price": prod(inp["down_pe"], inp["down_eps"]),
+            "orientation": str(orient or "").strip().lower(), "orientation_flag": em.orientation_flag(stance_, orient)}
+
+
+def flag_formula(ST, OR):
+    """The tab's twin of earnmath.orientation_flag."""
+    t = em.OFFENSE_FLAG.replace('"', '""')
+    return (f'IF(AND(LOWER(TRIM({ST}))="add",OR(LOWER(TRIM({OR}))="neither",LOWER(TRIM({OR}))="defense")),'
+            f'"{t}","none")')
 
 
 def rule_formula(ref):
@@ -209,6 +226,34 @@ def setup_formula(PP, REL, ref):
     h = lambda k: ref(f"h_{k}")   # noqa: E731
     return (f'IF(AND(ISNUMBER({PP}),ISNUMBER({REL})),IF(AND({PP}<={h("pe_low")},{REL}<=-{h("rel_perf")}),"long",'
             f'IF(AND({PP}>={h("pe_high")},{REL}>={h("rel_perf")}),"short","neutral")),"unknown")')
+
+
+def check_row(w, y, cells):
+    """One model-check row of band 4: the CHECK_KEYS cells and the hockey-stick flag in L. Returns the row."""
+    for k, key in enumerate(CHECK_KEYS):
+        c = cells.get(key)
+        if c:
+            w.formula(f"{colname(2 + k)}{y}", c["formula"], PCT, c["value"])
+    cs = ",".join(f"ISNUMBER({c}{y})" for c in "BCDEGH")
+    w.formula(f"L{y}", f'IF(AND({cs}),IF(AND(B{y}>C{y},D{y}>E{y},G{y}>H{y}),"yes","no"),"?")', GEN, cells["hockey"])
+    return y
+
+
+def accel_shading(w, rows):
+    """R-143: shade yoy (B against C, the quarter before) and the 2-year stack (D against E) green when they
+    accelerate, red when they decelerate."""
+    if not rows:
+        return
+    a, b = rows[0], rows[-1]
+    for col, prev in (("B", "C"), ("D", "E")):
+        both = f"ISNUMBER({col}{a}),ISNUMBER({prev}{a})"
+        w.sh.cf.append((f"{col}{a}:{col}{b}", f"AND({both},{col}{a}>{prev}{a})", w.st.dxf_fill(ACCEL)))
+        w.sh.cf.append((f"{col}{a}:{col}{b}", f"AND({both},{col}{a}<{prev}{a})", w.st.dxf_fill(DECEL)))
+
+
+def grid_note(ctx):
+    return (f"Shaded: a level variance of {VAR_SHADE:.0%} or more; red: over {VAR_FLAG:.0%} (the most backup "
+            f"needed). Margins in bps, no band (R-154). {va.basis(ctx)}")
 
 
 def lay_out(w, ctx, plan, used, users, calc, ticker, unverified, frozen, var, fwd):
@@ -268,6 +313,11 @@ def lay_out(w, ctx, plan, used, users, calc, ticker, unverified, frozen, var, fw
     srow = int(st.split("$")[-1])
     w.formula(f"C{srow}", rule_formula(ref), GEN, calc["rule"] or "?", b=True)
     R["rule"] = f"$C${srow}"
+    x = put(FLAG_LABEL)
+    w.formula(f"B{x}", flag_formula(st, ref("orientation")), GEN, calc["orientation_flag"] or "none", b=True)
+    w.text(f"D{x}", "House seat: the three-year holder (neither / defense, band 8). The stance rule is unchanged; an "
+                    "add needs the offense case (R-262).", i=True)
+    R["orientation_flag"] = f"$B${x}"
     call = plan["call"]
     inp(LABEL["call_q"], GEN, {"value": call["quarter"], "reason": call["reason"]}, "call")
     inp(LABEL["call_g"], GEN, {"value": call["guide"], "reason": call["reason"]}, "call")
@@ -365,15 +415,21 @@ def lay_out(w, ctx, plan, used, users, calc, ticker, unverified, frozen, var, fw
     x = put("Line")
     for k, t in enumerate(CHECK_HEADS):
         w.text(f"{colname(2 + k)}{x}", t, b=True)
+    rows4 = []
+    ch = ctx["checks"].get("consensus_hockey")
     for m in ctx["checks"]["metrics"]:
-        y = put(m["name"])
-        for k, key in enumerate(CHECK_KEYS):
-            c = m["cells"].get(key)
-            if c:
-                w.formula(f"{colname(2 + k)}{y}", c["formula"], PCT, c["value"])
-        cs = ",".join(f"ISNUMBER({c}{y})" for c in "BCDEGH")
-        w.formula(f"L{y}", f'IF(AND({cs}),IF(AND(B{y}>C{y},D{y}>E{y},G{y}>H{y}),"yes","no"),"?")', GEN,
-                  m["cells"]["hockey"])
+        rows4.append(check_row(w, put(m["name"]), m["cells"]))
+        if ch and m["row"] == ctx["mod"]["rows"]["rev"]:            # R-272: the Street's quarter, beside ours
+            rows4.append(check_row(w, put(f"{ch['name']} ({ch['ref']}; same three flags, R-272)"), ch["cells"]))
+    accel_shading(w, rows4)
+    y = put(TAX_LABEL)
+    tx = ctx["checks"].get("tax") or {"rate": {"formula": "NA()", "value": None}, "avg": {"formula": "NA()",
+                                                                                         "value": None}}
+    w.formula(f"B{y}", tx["rate"]["formula"], PCT, tx["rate"]["value"])
+    w.formula(f"C{y}", tx["avg"]["formula"], PCT, tx["avg"]["value"])
+    w.text(f"D{y}", "Tax-driven beats don't move stocks: a forecast leaning on a low rate is a low-quality beat."
+           if tx["rate"]["formula"] != "NA()" else "MOD has no Pre-Tax Income and Income Taxes rows: no tax check.",
+           i=True)
     h2 = ctx["checks"]["h2"]
     y = put(f"Second-half share of {ctx['fy']} revenue (C: the 5-year average)")
     w.formula(f"B{y}", h2["share"]["formula"], PCT, h2["share"]["value"])
@@ -468,6 +524,7 @@ def lay_out(w, ctx, plan, used, users, calc, ticker, unverified, frozen, var, fw
             "the variance formulas in I-K are model-consensus's).")
     else:
         per = ctx["mod"]["periods"]
+        put(grid_note(ctx))
         x = put("Line")
         w.text(f"B{x}", "(MOD units; margins and growth in %)", i=True)
         for cols, grp in (("CDE", "Consensus"), ("FGH", "Internal"), ("IJK", "Variance")):
@@ -496,6 +553,13 @@ def lay_out(w, ctx, plan, used, users, calc, ticker, unverified, frozen, var, fw
                     f = f"IFERROR(IF(AND(ISNUMBER({cc}{rr}),ISNUMBER({ic}{rr})),{ic}{rr}/{cc}{rr}-1,NA()),NA())"
                     want = (iv / cv - 1) if _n(cv) and _n(iv) and cv != 0 else None
                 w.formula(f"{vc}{rr}", f, BPS if pct else PCT, want)
+            if not pct:                                           # R-154: levels only; margins in bps, no band
+                w.sh.cf.append((f"I{rr}:K{rr}", f"ABS(I{rr})>{VAR_FLAG}", w.st.dxf_fill(BIG)))
+                w.sh.cf.append((f"I{rr}:K{rr}", f"ABS(I{rr})>={VAR_SHADE}", w.st.dxf_fill(SHADE)))
+            if lab == "EPS":
+                b = ctx.get("eps_basis") or {}
+                w.text(f"L{rr}", f"Basis: ours {b.get('ours', 'GAAP diluted')} (MOD); Street "
+                                 f"{b.get('street', 'unknown')}", i=True)
         r = rows[-1] + 1
         if var.get("reason"):
             put(var["reason"])
@@ -517,6 +581,11 @@ def lay_out(w, ctx, plan, used, users, calc, ticker, unverified, frozen, var, fw
     # 8. thresholds
     r += 1
     band("8. RULE THRESHOLDS (yours to change; the stance rule, the set-up row and the blow-up flags read them)")
+    R["orientation"] = inp(ORIENT_LABEL, GEN, {"value": em.HOUSE_ORIENTATION, "anchor": "house",
+                                               "reason": "House seat: the three-year holder (R-262). Neither / defense "
+                                                         "leads the note with the thesis checkpoint and flags an add "
+                                                         "without the offense case; type offense to play the print."},
+                           "house.orientation")
     for k, lab in em.HOUSE_LABEL.items():
         R[f"h_{k}"] = inp(lab, HFMT[k], {"value": em.HOUSE[k], "anchor": "house",
                                          "reason": "House default from the spec; change it here and the tab follows."},
@@ -563,6 +632,10 @@ def build(model, work, ticker, out, variance="earnings", force_variance=False, r
         warnings.append("There is no inputs_written.json (the record of what the last build wrote), so every yellow "
                         "cell that differs from the agent's suggestion is treated as yours.")
     used, users = resolve_values(existing, written, agent_values(plan, ctx))
+    o = str(_calc(used[ORIENT_LABEL], ORIENT_LABEL, existing_v) or "").strip().lower()
+    if o not in em.ORIENTATIONS:
+        warnings.append(f"{ORIENT_LABEL!r} holds {used[ORIENT_LABEL]!r}: type offense, defense or neither. The note "
+                        "leads with the thesis checkpoint until it does.")
     for k, lab in em.HOUSE_LABEL.items():
         if not _n(_calc(used[lab], lab, existing_v)):
             warnings.append(f"{lab!r} holds {used[lab]!r}, not a number: the cells that read it show errors. "

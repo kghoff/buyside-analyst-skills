@@ -14,7 +14,7 @@ import argparse, json, os, re
 from copy import copy
 import openpyxl
 from openpyxl.utils import get_column_letter as L
-from xlmodel import (PeriodMap, Evaluator, find_row, section_bounds, sections, insert_rows, delete_rows, norm, note,
+from xlmodel import (mod_sheet, PeriodMap, Evaluator, find_row, section_bounds, sections, insert_rows, delete_rows, norm, note,
                      set_font_color, color_for, number_expr, fmt_num, BLUE, GREEN, BLACK)
 from ng_extract import period_of
 from openpyxl.styles import Color, PatternFill
@@ -30,7 +30,7 @@ def main():
     ap.add_argument("--out", required=True); ap.add_argument("--replace", action="store_true")
     a = ap.parse_args()
     plan = json.load(open(a.plan)); C = json.load(open(os.path.join(a.work, "candidates.json")))["candidates"]
-    wb = openpyxl.load_workbook(a.model); ws = wb[wb.sheetnames[0]]
+    wb = openpyxl.load_workbook(a.model); ws = mod_sheet(wb)
     log = []
     title = plan.get("section_title", "NON-GAAP METRICS")
     existing = section_bounds(ws, title)

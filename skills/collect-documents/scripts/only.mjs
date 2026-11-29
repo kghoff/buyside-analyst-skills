@@ -36,6 +36,7 @@ export function filterSelection(sel, only, quarters) {
     window: only.has('calls') ? sel.window.filter(inQ) : [],
     proxies: [],
     regFd: [],
+    correspondence: [],
     skipped: [],
   };
 }

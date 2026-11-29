@@ -212,3 +212,15 @@ def test_label_names_the_tabs_so_two_peer_sets_sit_side_by_side(tmp_path):
         build.build(first, str(W2), os.path.join(W2, "x.xlsx"), label="A label that is far too long")
     assert "31" in str(e.value)
     build.set_label(None)
+
+
+def test_roic_variants_are_written_next_to_roic(tmp_path):
+    M, W = small(tmp_path)
+    out = os.path.join(W, "built.xlsx")
+    build.build(M, W, out)
+    L = json.load(open(os.path.join(W, "layout.json")))
+    for blk in ("AAA", "IND_AN"):
+        rr = L["rows"][blk] if blk == "IND_AN" else {k[3:]: v for k, v in L["rows"][blk].items() if k.startswith("an_")}
+        assert rr["roic"] < rr["roic_xc"] == rr["roic"] + 1 and rr["roic_t"] == rr["roic"] + 2, blk
+    x = Package(out); part = next(p for n, _, _, p in x.sheets() if n == "Industry P&L"); t = x.text(part)
+    assert "ROIC ex cash (approx.)" in t and "ROIC tangible, ex goodwill &amp; intangibles (approx.)" in t

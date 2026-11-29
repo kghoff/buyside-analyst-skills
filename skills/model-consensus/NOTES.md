@@ -79,3 +79,13 @@
   consensus rows (A and B blank, 32 pt tall).
 - Header rows sized for their wrapped text: rating-shop box 34, chart data headers (R-V) 34, log 17, snapshots 51.
 - A numeric rating-shop score (e.g. StarMine's 7) is written as a number, not text.
+
+## Book alignment (2026-11-28)
+- **Variance shading.** The variance block's level rows (any label `is_bps` says is not a margin, growth or rate)
+  get conditional formats on I:K: beyond +/-20% (`VAR_FLAG`) a dark fill, then at or beyond +/-5% (`VAR_BAND`) green /
+  red; the flag rules come first so they win. bps rows are never shaded. The same rule as SUM's Street variance, but
+  the thresholds sit in the rules (this tab has no house-input cells; SUM's are yellow). A note on the variance
+  header row says so. Shading is per row and follows the label, so a user's own level row is shaded too.
+- **Which E.** The consensus mean / high / low EPS cells and the snapshot block's "EPS mean" header carry a note:
+  Yahoo's consensus is each analyst's own basis, usually adjusted (non-GAAP, SBC added back); Yahoo does not say
+  which. The row labels are unchanged (model-earnings-before finds "Consensus mean" by exact label).

@@ -34,6 +34,7 @@ YELLOW = "FFFFFF99"
 X, PCT, MONEY, MILL, INT = '0.0"x"', "0.0%", "$#,##0.00", "#,##0.0", "0"
 KIND = {"pe": "P/E", "ev_ebitda": "EV/EBITDA", "ev_gp": "EV/GP", "ev_rev": "EV/Revenue", "fcf_yield": "FCF yield"}
 METRIC_NAME = {"eps": "EPS", "rev": "revenue", "gp": "gross profit", "ebitda": "EBITDA", "fcf": "free cash flow"}
+BASIS = {"ng": "non-GAAP", "gaap": "GAAP"}      # Px Data's EPS basis (metrics["basis"]); R-905: every EPS label says it
 HOUSE_LABEL = {"hurdle": "IRR hurdle", "buy_rr": "Buy at R/R", "pound_rr": "Table-pound at R/R",
                "discount": "Discount rate", "horizon_months": "Horizon (months)",
                "position": "Position (long/short)", "mkt_rev": "Market growth reference: revenue",
@@ -61,6 +62,16 @@ LABEL = {**HOUSE_LABEL, **_kind_labels(), "normalization.margin": "Normal net ma
          "normalization.multiple": "Normal multiple (P/E)", "normalization.years": "Years to normal",
          "verdict": "Overall verdict (the agent's call: Buy / Hold / Sell)"}
 assert len(set(LABEL.values())) == len(LABEL)
+
+
+def eps_name(b):
+    """'non-GAAP EPS' or 'GAAP EPS': the basis the tab's EPS is on, for every non-input label (input labels stay fixed:
+    a rerun finds the user's values by them)."""
+    return f"{BASIS[b.ctx['metrics']['basis']]} EPS"
+
+
+def metric_name(b, metric):
+    return eps_name(b) if metric == "eps" else METRIC_NAME[metric]
 
 
 def col_of(key):
@@ -331,7 +342,8 @@ def sec2_growth(b, r):
     header(b, r, "2. Growth algorithm", ("Start", "End", "Years", "CAGR", "Market ref"))
     r += 1
     cagr = {}
-    for k, lab, mk in (("rev", "Revenue", "mkt_rev"), ("oi", "Operating income", "mkt_oi"), ("eps", "EPS", "mkt_eps")):
+    E = eps_name(b)
+    for k, lab, mk in (("rev", "Revenue", "mkt_rev"), ("oi", "Operating income", "mkt_oi"), ("eps", E, "mkt_eps")):
         x = g[k]
         fmt = MONEY if k == "eps" else MILL
         b.w.text(f"A{r}", lab)
@@ -345,7 +357,7 @@ def sec2_growth(b, r):
         r += 1
     eps = b.ctx["metrics"]["eps"]["ntm"]
     price = b.dcf["price"]["last"]["value"]
-    b.w.text(f"A{r}", "NTM EPS (first four forecast quarters)")
+    b.w.text(f"A{r}", f"NTM {E} (first four forecast quarters)")
     b.w.link(f"B{r}", eps["formula"], MONEY, eps["value"])
     b.ref["ntm_eps_growth"] = f"$B${r}"
     r += 1
@@ -355,7 +367,7 @@ def sec2_growth(b, r):
     b.ref["pe_now"] = f"$B${r}"
     r += 1
     c = cagr["eps"]
-    b.w.text(f"A{r}", "P/E ÷ EPS CAGR")
+    b.w.text(f"A{r}", f"P/E ÷ {E} CAGR")
     b.w.formula(f"B{r}", f"IFERROR(B{r - 1}/({b.ref['cagr.eps']}*100),NA())", "0.00",
                 pe / (c * 100) if pe is not None and c else None)
     return r + 2
@@ -505,7 +517,7 @@ def sec4_rr(b, r):
     for mlt in order:
         k, role = mlt["kind"], mlt["role"]
         metric, lab = valmath.METRIC[k], KIND[k]
-        mname, mf, xf = METRIC_NAME[metric], _mfmt(metric), _xfmt(k)
+        mname, mf, xf = metric_name(b, metric), _mfmt(metric), _xfmt(k)
         header(b, r, f"{lab} ({role})", ("Ours", "Street"))
         r += 1
         for blk, word in (("ntm", "NTM"), ("ntm1", "NTM+1")):
@@ -589,6 +601,28 @@ def sec4c_ladder(b, r):
         w.formula(f"D{r}", f'IF({pos}="short",({RW}-B{r})/B{r},1-{RK}/B{r})', PCT, down)
         w.formula(f"E{r}", f"IF(D{r}>0,C{r}/D{r},NA())", X, rr)
         r += 1
+    return sec4d_levels(b, r + 1)
+
+
+def sec4d_levels(b, r):
+    """R-291: the ladder's levels set in advance, on the blended prices: the entry where reward / risk is exactly k
+    (valmath.rung). Labels in valmath.LEVELS; model-summary links the 3:1 rung."""
+    w, P, pos = b.w, b.ref["price"], b.ref["position"]
+    RW, RK = b.ref["blended_reward"], b.ref["blended_risk"]
+    rw, rk = b.want["blended_reward"], b.want["blended_risk"]
+    header(b, r, "4d. Ladder levels set in advance (blended)", ("Entry", "Reward", "Risk", "R/R"))
+    r += 1
+    for label, k in valmath.LEVELS:
+        e = valmath.rung(rw, rk, k, _short(b)) if _ok(rw, rk) else None
+        up, down, rr = valmath.reward_risk(e, rw, rk, _short(b)) if e else (None, None, None)
+        w.text(f"A{r}", label)
+        w.formula(f"B{r}", f'IF({RW}>{RK},IF({pos}="short",({RK}+{k}*{RW})/(1+{k}),({RW}+{k}*{RK})/(1+{k})),NA())',
+                  MONEY, e)
+        w.formula(f"C{r}", f'IF({pos}="short",(B{r}-{RK})/B{r},{RW}/B{r}-1)', PCT, up)
+        w.formula(f"D{r}", f'IF({pos}="short",({RW}-B{r})/B{r},1-{RK}/B{r})', PCT, down)
+        w.formula(f"E{r}", f"IF(D{r}>0,C{r}/D{r},NA())", X, rr)
+        b.ref[f"rung_{k:g}"] = f"$B${r}"
+        r += 1
     return r + 1
 
 
@@ -599,7 +633,7 @@ def sec5_irr(b, r):
     metric, lab = valmath.METRIC[k], KIND[k]
     y3, N = m[metric]["y3"], m["years3"]
     price, nd, sh = b.dcf["price"]["last"]["value"], b.dcf["ctx"]["net_debt"], b.dcf["ctx"]["shares"]
-    mname, mf, xf = METRIC_NAME[metric], _mfmt(metric), _xfmt(k)
+    mname, mf, xf = metric_name(b, metric), _mfmt(metric), _xfmt(k)
     header(b, r, f"5. {N}-year IRR ({lab}, the primary multiple)")
     r += 1
     rows = {}
@@ -633,6 +667,15 @@ def sec5_irr(b, r):
     put("hurdle", "IRR vs hurdle", lambda c: w.formula(
         c, f'IF({R["irr"]}>={b.ref["hurdle"]},"clears","below")', "General",
         ("clears" if irr >= val(U["hurdle"]) else "below") if irr is not None else None))
+    # R-214 / R-215: the most to pay for the 3-year target to earn the hurdle, and to earn 30% a year (the no-brainer)
+    ok3 = _ok(p3, val(U["hurdle"])) and p3 > 0
+    put("buy_price", "Buy price", lambda c: w.formula(
+        c, f"IF({R['p3']}>0,{R['p3']}/(1+{b.ref['hurdle']})^{R['n']},NA())", MONEY,
+        valmath.buy_price(p3, val(U["hurdle"]), N) if ok3 else None))
+    put("nobrainer_price", "No-brainer price", lambda c: w.formula(
+        c, f"IF({R['p3']}>0,{R['p3']}/(1+{valmath.NO_BRAINER_IRR})^{R['n']},NA())", MONEY,
+        valmath.no_brainer_price(p3, N) if _ok(p3) and p3 > 0 else None))
+    b.ref["buy_price"], b.ref["nobrainer_price"] = "$B$" + rows["buy_price"][1:], "$B$" + rows["nobrainer_price"][1:]
     w.text(f"A{r}", "The 3 R's", b=True)
     r += 1
     g = valmath.cagr(m0, m3, N)
@@ -717,14 +760,14 @@ def sec6_dcf(b, r):
     eps = b.ctx["metrics"]["eps"]
     e1 = b.ref.get("ntm1.pe")
     if not e1:
-        w.text(f"A{r}", "NTM+1 EPS")
+        w.text(f"A{r}", f"NTM+1 {eps_name(b)}")
         w.link(f"B{r}", eps["ntm1"]["formula"], MONEY, eps["ntm1"]["value"])
         e1 = f"$B${r}"
         r += 1
     price = b.dcf["price"]["last"]["value"]
     vps = {c: res[c]["value_per_share"] for c in cases}
-    for lab, den, dv in (("Implied P/E on NTM EPS", b.ref["ntm_eps_growth"], eps["ntm"]["value"]),
-                         ("Implied P/E on NTM+1 EPS", e1, eps["ntm1"]["value"])):
+    for lab, den, dv in ((f"Implied P/E on NTM {eps_name(b)}", b.ref["ntm_eps_growth"], eps["ntm"]["value"]),
+                         (f"Implied P/E on NTM+1 {eps_name(b)}", e1, eps["ntm1"]["value"])):
         w.text(f"A{r}", lab)
         for col, c in zip("BCD", cases):
             w.formula(f"{col}{r}", f"IF({den}>0,{col}{vr}/{den},NA())", X, vps[c] / dv if _ok(dv) and dv > 0 else None)

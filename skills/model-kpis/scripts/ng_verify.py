@@ -7,7 +7,7 @@ EPS = reported EPS (split-adjusted); links still equal the reconciliation lines;
 and (with --before) that nothing outside the new section changed value. Writes <work>/verify_report.md; exit 1 on failure."""
 import argparse, json, os, re, sys
 import openpyxl
-from xlmodel import PeriodMap, Evaluator, section_bounds, norm, color_for, map_formula, sheet_refs, BLUE, GREEN
+from xlmodel import mod_sheet, PeriodMap, Evaluator, section_bounds, norm, color_for, map_formula, sheet_refs, BLUE, GREEN
 KPI_TITLE = "KEY OPERATING METRICS"
 from ng_build import order
 from ng_extract import period_of
@@ -19,7 +19,7 @@ def main():
     ap.add_argument("--before", default=None)
     a = ap.parse_args()
     plan = json.load(open(a.plan)); C = json.load(open(os.path.join(a.work, "candidates.json")))["candidates"]
-    wb = openpyxl.load_workbook(a.model); ws = wb["MOD"] if "MOD" in wb.sheetnames else wb.worksheets[0]
+    wb = openpyxl.load_workbook(a.model); ws = mod_sheet(wb)
     ev, pm = Evaluator(ws), PeriodMap(ws)
     nb = section_bounds(ws, plan.get("section_title", "NON-GAAP METRICS"))
     if plan["metrics"] and not nb: raise SystemExit("no NON-GAAP METRICS section in the model - run ng_build.py first")

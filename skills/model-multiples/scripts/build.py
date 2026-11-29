@@ -34,6 +34,8 @@ LABELS = {"pe": "P/E", "ev_ebitda": "EV/EBITDA", "ev_gp": "EV/GP", "ev_rev": "EV
 WLAB = {52: "1 year", 260: "5 years", 520: "10 years"}
 YELLOW = "FFFFFF99"                                # the user's input cells, the same yellow as the Valuation tab
 INC_HEAD, FIT_HEAD = "Include? (1 = yes, 0 = leave out)", "P/E FY1 on the line"
+CHEAP_YIELD = 0.1                                  # an FCF yield (after SBC) at or above this is flagged: cheap in
+                                                   # absolute terms, or the market expects FCF to fall
 
 
 def read_includes(model):
@@ -69,6 +71,31 @@ def labels(mode):
     else:
         lab["fcf_yield"] = "FCF yield (LTM)"
     return lab
+
+
+def basis_text(mode, word, ebitda_adj, sbc):
+    """The Basis column of the ranges table: which E (GAAP / non-GAAP) and which period (TTM / NTM) each row is on.
+    The column-A labels stay as they are, because other skills find the rows by them ("P/E", "FCF yield")."""
+    if mode == "paid":
+        ntm = "NTM consensus (vendor export)"
+        return {"pe": "NTM consensus EPS (vendor export; the analysts' basis)", "ev_ebitda": ntm, "ev_gp": ntm,
+                "ev_rev": ntm, "fcf_yield": "LTM FCF as exported", "fcf_yield_ntm": "NTM FCF as exported",
+                "rel_sp": "NTM vs NTM (vendor export)", "rel_peer": "NTM vs NTM (vendor export)"}
+    return {"pe": f"TTM, {word} EPS", "ev_ebitda": "TTM, " + ("adjusted EBITDA" if ebitda_adj else
+                                                               "EBITDA = operating income + D&A"),
+            "ev_gp": "TTM", "ev_rev": "TTM",
+            "fcf_yield": "TTM, " + ("FCF after SBC" if sbc else "FCF with SBC added back (no FCF after SBC row)")
+            + " ÷ market cap",
+            "rel_sp": "TTM, GAAP vs GAAP (multpl's trailing S&P 500 P/E)",
+            "rel_peer": "TTM, GAAP vs GAAP (core peers' XBRL EPS)"}
+
+
+def cheap_flag(w, rng):
+    """Green fill at an FCF yield of CHEAP_YIELD or more (only ever drawn on FCF after SBC)."""
+    tl = rng.split(":")[0]
+    dxf = w.st._add("dxfs", '<dxf><font><color rgb="FF006100"/></font><fill><patternFill patternType="solid">'
+                            '<bgColor rgb="FFC6EFCE"/></patternFill></fill></dxf>')
+    w.sh.cf.append((rng, f"AND(ISNUMBER({tl}),{tl}>={CHEAP_YIELD})", dxf))
 
 
 def serial(d):
@@ -211,6 +238,14 @@ def build(model, work, ticker, out):
     # Non-GAAP history: a GAAP P/E column of its own for the relative rows. GAAP basis: the P/E column already is.
     ng = mode == "free" and S.eps_basis(model) == "ng"
     PG = "pe_gaap" if ng else "pe"
+    Rw = S.find_rows(ModMap(model))
+    word = "non-GAAP" if S.eps_basis(model) == "ng" and "eps_ng" in Rw else "GAAP"
+    ebitda_adj = S.eps_basis(model) == "ng" and "ebitda_ng" in Rw
+    sbc = "fcf_sbc" in Rw                      # MOD's "FCF after SBC" row: the FCF the yields are judged on
+    fcf_lab = "FCF after SBC" if sbc else "FCF (SBC added back)"
+    if not sbc:
+        warnings.append("MOD has no 'FCF after SBC' row, so the FCF yields use the plain FCF row (SBC added back; "
+                        "it runs high) and the 10% cheap flag is off. Rerun /model-ratios to add the row.")
 
     rows, quarters, sp, peer_q, basis, notes_ = load_rows(model, work, cfg, mode, ticker, recalced)
     warnings += notes_
@@ -295,7 +330,10 @@ def build(model, work, ticker, out):
 
     # ---------------------------------------------------------------- weekly block
     hdr = {"date": "Week", "price": "Price", "q": "Quarter # known", "rev": "Revenue", "gp": "Gross profit",
-           "ebitda": "EBITDA", "eps": "EPS", "eps_gaap": "EPS (GAAP)", "pe_gaap": "P/E (GAAP)", "fcf": "FCF", "fcf_ntm": "NTM FCF", "shares": "Diluted shares",
+           "ebitda": "EBITDA", "eps": f"EPS (TTM {word})" if mode == "free" else "EPS (NTM consensus)",
+           "eps_gaap": "EPS (GAAP)", "pe_gaap": "P/E (GAAP)",
+           "fcf": fcf_lab if mode == "free" else "FCF (LTM, as exported)", "fcf_ntm": "NTM FCF (as exported)",
+           "shares": "Diluted shares",
            "net_debt": "Net debt", "mcap": "Market cap", "ev": "EV", "ev_rev": "EV/Revenue", "ev_gp": "EV/GP",
            "ev_ebitda": "EV/EBITDA", "pe": "P/E", "fcf_yield": LAB["fcf_yield"], "fcf_yield_ntm": "NTM FCF yield",
            "sp_pe": "S&P 500 P/E",
@@ -325,6 +363,9 @@ def build(model, work, ticker, out):
         notes[f"{L['date']}{R_DATA + 1}"] = "Last trading day of each week, linked to Px Data (model-price-history)."
         notes[f"{L['q']}{R_DATA + 1}"] = ("Which row of the quarter block is known that week: MATCH(week − 1, release "
                                           "dates). A quarter counts from the day after its full-results release.")
+        if not sbc:
+            notes[f"{L['fcf']}{R_DATA + 1}"] = ("MOD has no 'FCF after SBC' row, so this is the plain FCF row, SBC "
+                                                "added back: the FCF yield runs high. Rerun /model-ratios to add it.")
         notes[f"{L[PG]}{R_DATA + 1}"] = ("The relative columns use the GAAP P/E: the S&P 500 P/E (multpl) and the core "
                                          "peers' XBRL EPS are reported (GAAP) earnings, so GAAP is compared with GAAP.")
     else:
@@ -386,7 +427,7 @@ def build(model, work, ticker, out):
         for k, h in (("q_label", "Quarter"), ("q_date", "Release date"), ("q_rev", "TTM revenue"),
                      ("q_gp", "TTM gross profit"), ("q_ebitda", "TTM EBITDA"), ("q_eps", "TTM EPS"),
                      *([("q_eps_gaap", "TTM EPS (GAAP)")] if ng else []),
-                     ("q_fcf", "TTM FCF"), ("q_shares", "Diluted shares"), ("q_nd", "Net debt"),
+                     ("q_fcf", f"TTM {fcf_lab}"), ("q_shares", "Diluted shares"), ("q_nd", "Net debt"),
                      ("sp_date", "Month"), ("sp_val", "S&P 500 P/E (trailing)"), ("sp_est", "multpl estimate?")):
             w.text(f"{L[k]}{R_DATA + 1}", h, b=True, fill="FFDDEBF7")
         for i, q in enumerate(quarters):
@@ -459,6 +500,14 @@ def build(model, work, ticker, out):
                 w.formula(f"{colname(cc)}{rr}", na(f), PCT if s_ == "pct" else fmt, stt[s_] if stt else None,
                           kind="fa" if s_ == "pct" else "f")
                 cc += 1
+    BAS = basis_text(mode, word, ebitda_adj, sbc)
+    w.text(f"{colname(cc)}{R_RANGE + 1}", "Basis", b=True, fill="FFDDEBF7")
+    notes[f"{colname(cc)}{R_RANGE + 1}"] = ("Which E and which period each row is on: GAAP or non-GAAP, TTM (trailing, "
+                                            "as known on each date) or NTM (the vendor's forward consensus).")
+    for i, k in enumerate(KEYS):
+        w.text(f"{colname(cc)}{R_RANGE + 2 + i}", BAS[k], i=True)
+        if k == "fcf_yield" and mode == "free" and sbc:
+            cheap_flag(w, f"B{R_RANGE + 2 + i}")
     rr = R_RANGE + 2 + len(KEYS) + 1
     w.text(f"A{rr}", "Implied earnings power (today's price ÷ P/E)", b=True)
     cc = 3
@@ -473,7 +522,6 @@ def build(model, work, ticker, out):
 
     # ---------------------------------------------------------------- FORWARD
     mm = ModMap(model)
-    Rw = S.find_rows(mm)
     eps_row = Rw["eps_ng"] if S.eps_basis(model) == "ng" and "eps_ng" in Rw else Rw["eps_gaap"]
     g = S.grid(recalced, max(v for k, v in Rw.items() if k != "debt") + 5)
     yrs = mm.forecast_years()[:5]
@@ -483,11 +531,14 @@ def build(model, work, ticker, out):
         w.text(f"{colname(2 + j)}{R_FWD + 1}", y, b=True, fill="FFDDEBF7")
     ebitda_ng = S.eps_basis(model) == "ng" and "ebitda_ng" in Rw
     lines = [("Revenue", [Rw["rev"]]), ("Gross profit", [Rw["gp"]]),
-             ("EBITDA", [Rw["ebitda_ng"]] if ebitda_ng else [Rw["oi"], Rw["da"]]), ("EPS", [eps_row]), ("FCF", [Rw["fcf"]])]
+             ("EBITDA", [Rw["ebitda_ng"]] if ebitda_ng else [Rw["oi"], Rw["da"]]), ("EPS", [eps_row]),
+             ("FCF", [S.fcf_row(Rw)])]
+    show = {"EPS": f"EPS ({word})", "FCF": fcf_lab, "P/E": f"P/E ({word})",
+            "FCF yield": "FCF yield (after SBC)" if sbc else "FCF yield (SBC added back)"}
     fv = {}
     for i, (lab, rows_) in enumerate(lines):
         rr = R_FWD + 2 + i
-        w.text(f"A{rr}", lab)
+        w.text(f"A{rr}", show.get(lab, lab))
         for j, y in enumerate(yrs):
             vals = [S.num(g, r_, mm.col(y)) for r_ in rows_]
             v = sum(vals) if all(x is not None for x in vals) else None
@@ -501,7 +552,9 @@ def build(model, work, ticker, out):
                                               ("EV/EBITDA", "ev", "EBITDA", X), ("P/E", "price", "EPS", X),
                                               ("FCF yield", "mcap", "FCF", PCT))):
         rr = R_FWD + 8 + i
-        w.text(f"A{rr}", lab)
+        w.text(f"A{rr}", show.get(lab, lab))
+        if lab == "FCF yield" and sbc and yrs:
+            cheap_flag(w, f"B{rr}:{colname(1 + len(yrs))}{rr}")
         for j, y in enumerate(yrs):
             den_ref = f"{colname(2 + j)}{R_FWD + 2 + [l for l, _ in lines].index(den)}"
             top = f"{L[num]}{WN}"
@@ -537,14 +590,18 @@ def build(model, work, ticker, out):
 
     # ---------------------------------------------------------------- COMPS
     heads = ["Ticker", "Group", "Price", "Market cap ($M)", "Total debt ($M)", "Cash ($M)", "EV ($M)", "3M ADV (shares, M)",
-             "Revenue FY0 ($M)", "Revenue FY1 ($M)", "EPS FY0", "EPS FY1", "EBITDA TTM ($M)", "EV/Rev FY0",
-             "EV/Rev FY1", "P/E FY0", "P/E FY1", "EV/EBITDA TTM", "Revenue growth FY1"]
+             "Revenue FY0 ($M)", "Revenue FY1 ($M)", "EPS FY0 (Street basis)", "EPS FY1 (Street basis)",
+             "EBITDA TTM ($M)", "EV/Rev FY0", "EV/Rev FY1", "P/E FY0 (Street basis)", "P/E FY1 (Street basis)",
+             "EV/EBITDA TTM", "Revenue growth FY1"]
     w.text(f"A{R_COMP}", "COMPS (ranked by next year's P/E; Yahoo Finance, " + str(subj.get("asof")) + ")", b=True)
     for j, h in enumerate(heads):
         w.text(f"{colname(1 + j)}{R_COMP + 1}", h, b=True, fill="FFDDEBF7")
     notes[f"C{R_COMP + 1}"] = ("Typed from Yahoo Finance quoteSummary (price, financialData, earningsTrend) saved in "
                                "_model_work/model-multiples/comps/<ticker>.json. Dollar figures are shown in millions "
                                "by number format; the typed values are Yahoo's.")
+    notes[f"K{R_COMP + 1}"] = ("Street basis: Yahoo's consensus mean, each analyst's own basis, usually adjusted "
+                               "(non-GAAP, SBC added back); Yahoo does not say which. The P/E FY0 / FY1 columns are on "
+                               "the same basis, so they are not on one SBC basis with the subject's own EPS above.")
     w.text(f"T{R_COMP + 1}", INC_HEAD, b=True, fill="FFDDEBF7")
     w.text(f"U{R_COMP + 1}", FIT_HEAD, b=True, fill="FFDDEBF7")
     notes[f"T{R_COMP + 1}"] = ("Yours to change: 1 = in the averages, the medians, the line through the peers and (for a "

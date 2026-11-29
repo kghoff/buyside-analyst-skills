@@ -42,7 +42,10 @@ produces a deliverable (write-pitch: the pitch deck). A new skill takes the pref
   - keep no backup copies
   - working files go in `<model dir>/_model_work/<skill>/`
 - Never save the user's workbook through openpyxl. Edit the XML parts, and check that every other part is byte-identical.
-- Colours: typed numbers blue with a source note; formulas black; links to other tabs green; user inputs yellow.
+- Colours: typed numbers blue with a source note; formulas black; links to other tabs green; user inputs yellow;
+  orange = **not a reported number** (a value no filing prints: a derived Q4 share count or rounding plug, or a forecast
+  placeholder awaiting the 10-Q), and every orange cell's note says which and how ("derived, not printed: ...",
+  "Update: forecast placeholder ...").
 - Never type a number that isn't printed in a source. Readers cite file and line; a code check proves the number is on that line.
 - Read Markdown before PDF. The company's own release is the primary source.
 - Decide, keep going, and tell the user every judgment call. A call the user never hears about is the worst outcome.

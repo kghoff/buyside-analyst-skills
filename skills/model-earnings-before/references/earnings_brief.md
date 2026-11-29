@@ -9,11 +9,13 @@ most common catalyst for the market to converge on a variant view. Price = P/E �
 (usually through guidance), an algorithm shift (the market changes its mind about growth and margins, so the multiple
 moves), or both. Guide cut $1.00 → $0.75 and 20x → 18x = −32.5%.
 
-**Orientation.** The house seat is the three-year holder: the default orientation is **neither / defense** (R-262).
-For us a print is first a **checkpoint on the thesis** (one of twelve over three years) and second a trade. Lead the
-note with what this print will tell us about the thesis. Adding into a print needs the **offense case**: a
-counter-trend bet with a surprise factor and a print R/R of at least 2:1. The stance is still the code's rule (section
-10); say in the stance reason whether it is an offense stance or a defense one. Do not invent the user's position.
+**Orientation.** The house seat is the three-year holder: band 8's orientation cell defaults to **neither** (R-262);
+context.md says which the user set (offense, defense or neither). Under neither / defense a print is first a
+**checkpoint on the thesis** (one of twelve over three years) and second a trade: the note leads with your
+points.checkpoint, so make them the strongest part of the plan. Adding into a print needs the **offense case**: a
+counter-trend bet with a surprise factor and a print R/R of at least 2:1; under neither / defense the tab flags an add
+for it. The stance is still the code's rule (section 10); say in the stance reason whether it is an offense stance or a
+defense one. Do not invent the user's position.
 
 ## 2. What moves a stock on a print
 1. **Guidance changes** (look first: the quarter is trailing, stocks trade on forward cash flow). 2. The beat or miss on
@@ -61,8 +63,11 @@ buy-side whisper and positioning (R-160).
 - **The two-year stack** tests a guide against the trend: a 5% guide that breaks a 14–15% stack is a low bar.
 - **Is the goodness baked in?** Date when the good news became public and check the move since; if the resulting
   estimate is only 5–10% higher, it is likely in (R-180).
-- Our variance against the Street is meaningful at about 5% or more on a level (EPS, revenue, EBITDA, FCF). **If the
-  internal forecast is close to consensus, don't force a delta** (R-270).
+- Our variance against the Street is meaningful at about 5% or more on a level (EPS, revenue, EBITDA, FCF); the grid
+  shades 5% and flags over 20%, margins in bps with no band (R-154). **If the internal forecast is close to
+  consensus, don't force a delta** (R-270).
+- **Say which E** (R-905): our grid EPS is MOD's GAAP diluted; context.md says the Street's basis by evidence. When
+  they differ, an EPS "variance" is partly the GAAP / non-GAAP gap, not a view: say so, and judge EPS on one basis.
 
 ## 6. The key metric
 Usually one metric moves the stock on a print (subscribers, comps, organic growth, gross margin). Name it and say why,
@@ -70,8 +75,12 @@ tied to the key drivers and the debate. Print-day trading is not nuanced: trader
 
 ## 7. Model checks (code computed them; read them)
 - **Hockey stick**: yoy growth accelerates, the two-year stack accelerates and sequential growth beats its 5-year
-  average for that quarter, all at once (R-272). Be wary unless something concrete stands behind it. If the guide has
-  to fall, the multiple falls with it.
+  average for that quarter, all at once (R-272). Code runs it on our forecast quarter and, below it, on the consensus
+  quarter (revenue). Be wary unless something concrete stands behind it. If the Street's bar has to fall, the
+  multiple falls with it. Band 4 shades growth and the 2-year stack green where they accelerate, red where they
+  decelerate (R-143).
+- **Tax rate**: the quarter's effective rate against its 20-quarter average. Tax-driven beats don't move stocks
+  (R-149): a quarter that leans on a low rate is a low-quality beat.
 - **Seasonality**: a guide far below the usual quarter-on-quarter step is conservative; far above it is aggressive. Mix
   changes shift seasonality; say so.
 - **Profit seasonality**: a margin or incremental margin below the run-rate in the seasonally strongest quarter can be
@@ -89,7 +98,8 @@ is largest.
 Upside and downside are each an EPS for the next 12 months and a P/E: price = P/E × EPS against today's price.
 - EPS: start from our NTM EPS, consensus and the guide; say how far this quarter moves the out-year.
 - P/E: anchor to the Multiples ranges (5-year min, median, max; say whether TTM or NTM) and to what an algorithm shift
-  would do. The downside carries a multiple leg as well as an earnings leg.
+  would do. The downside carries a multiple leg as well as an earnings leg (R-007): plan.py refuses a downside P/E at
+  or above today's P/E on our NTM EPS unless a reason of 12+ words says why the multiple holds.
 - The upside price must be above today's and the downside below it.
 - Implied PSUC = |down| ÷ (up + |down|): the odds the market implies for the upside case. P(upside) is your own
   probability; edge = P(upside) − implied PSUC. Look for out-of-consensus outcomes with small downside.
@@ -122,5 +132,19 @@ and in judgment_calls: the user may override on the tab, you may not.
   since_last_print (what management, the sell side and the news said since, each with a quote; soft guides and
   breadcrumbs count, and a shift against the language baseline is signal), checkpoint (what this print will tell us
   about the thesis; catalysts after it). Every point quotes its file.md:line.
-- judgment_calls: every call you made. A call the user never hears about is the worst outcome.
+- judgment_calls: every call you made, and the points of maximum risk this print hits (section 14). A call the user
+  never hears about is the worst outcome.
 - **A PM can live with "we made a well-reasoned bet and lost", not with "we didn't think about this catalyst."**
+
+## 14. Points of maximum risk (R-295): a checklist
+A point of maximum risk is a period when downside is more probable than normal; more often than not, avoid the event
+itself with a defense-first mindset. Tick each one against this print and name in judgment_calls every one that
+applies (or "none of the eight applies"):
+1. a high-expectations print in a crowded name;
+2. the second print after a large acquisition, where blow-ups tend to happen;
+3. "hockey-stick" consensus in a turnaround: the Street already assumes an improvement that has not appeared;
+4. an update to long-term guidance;
+5. a potential dividend cut;
+6. legislative changes;
+7. incremental news flow on a secular or competitive threat;
+8. an earnings and sell-side downgrade cycle.

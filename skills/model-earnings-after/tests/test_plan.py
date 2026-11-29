@@ -193,3 +193,22 @@ def test_malformed_plan_is_listed_not_crashed():
     for k in ("sfot", "call_notes.Tone[0]", "call_notes.Capital allocation", "guidance[0]", "lt_target",
               "checkpoint", "react.call", "catalysts", "controversies"):
         assert any(x.startswith(k) for x in probs), k
+
+
+def test_adding_into_a_red_checkpoint_needs_a_re_underwriting_case():
+    """Doubling down into a broken thesis is one of the worst errors (R-299): with the checkpoint red, an add is a
+    problem unless the reason says the position was re-underwritten, with a case of at least 12 words."""
+    p = copy.deepcopy(EX)
+    p["checkpoint"] = {"value": "red", "reason": "The thesis point on margin expansion broke with the guide cut."}
+    p["react"]["call"] = "add"
+    p["react"]["reason"] = "The stock fell further than the 3.0% operating income miss justified, so we buy more."
+    probs = plan.check(p, CTX)
+    assert any(x.startswith("react.call: add with a red checkpoint") for x in probs), probs
+    p["react"]["reason"] = "Re-underwritten from scratch: units are on track."              # names it, too thin
+    assert any(x.startswith("react.call: add with a red checkpoint") for x in plan.check(p, CTX))
+    p["react"]["reason"] = ("Re-underwritten from scratch: every line, the risk case from here and fresh evidence on "
+                            "units say the 8.0% move overshoots the miss.")
+    assert not any(x.startswith("react.call") for x in plan.check(p, CTX))
+    p["checkpoint"]["value"] = "yellow"                                                       # only red needs it
+    p["react"]["reason"] = "The stock fell further than the 3.0% operating income miss justified, so we buy more."
+    assert not any(x.startswith("react.call") for x in plan.check(p, CTX))

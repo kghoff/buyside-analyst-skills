@@ -607,7 +607,7 @@
     "Mgmt contact": null
   },
   "notes": [
-    "Chose a Long because Valuation says Buy and R/R clears 2 to 1.",
-    "IRR is under the 20% hurdle, so the call rests on the R/R test."
+    "Chose a Long because Valuation says Buy and the R/R clears two to one.",
+    "The IRR of {irr_3y} clears the hurdle, so the call rests on both tests."
   ]
 }

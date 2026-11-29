@@ -4,7 +4,8 @@
 
 You plan the forecast for the user's model of {COMPANY}. You write ONE file, `{MODEL_WORK}/forecast_plan.json`. Python
 scripts turn it into Excel formulas in the MOD tab and then prove the result (balance sheet balances, cash ties, no
-errors, annual = sum of quarters, guidance landed or missed on purpose). You do not touch the model. You have no shell and no web.
+errors, annual = sum of quarters, five forecast years, guidance landed or outside with the evidence named) and show the
+forecast beside its history. You do not touch the model. You have no shell and no web.
 
 ## 1. Read (in this order)
 1. `{ROWMAP}`: every MOD line as `- \`<key>\` | <row> | <unit> | <analysis rows under it>`, then the forecast quarters
@@ -217,6 +218,21 @@ driver rows and revenue is a formula of them.
 `{"what": "FY2026 revenue", "key": "<the MOD line>", "period": "2026E", "low": ..., "high": ...}` (a point guide
 has low = high, or a ±0.5% band you state). If the base case lands outside a range because the drivers and the evidence put it there (forecast_brief.md section
 2), add `"outside": "<why>"` naming that evidence (and the beat record when it is part of it); otherwise the check fails it.
+Guidance is a check, not the target: landing inside is fine when the evidence puts you there, not because it is the guide.
+
+## 6b. The forecast beside its history (notes on the approval page)
+The check shows every forecast year beside the last five actual years and writes a NOTE (never a failure) when the
+forecast goes past what the history delivered. Each note shows your reason, or "no reason in the plan".
+- `"market": {"key": "<MOD row of total market revenue>", "long_run": 0.03, "long_run_source": "..."}` (optional,
+  but without it the ceiling check can't run and the page says so). The row needs a number in the last actual year
+  and in every forecast year (forecast it like any other row, with its source). The check shows the implied share
+  (revenue / market) now and in the last forecast year, and, with `long_run`, thirty years out at the revenue
+  identity's `long_run` rates; a share over 100% or up more than 1.5x is a note.
+- `"reasons": {"incremental_margin": "...", "growth_band": "...", "hockey_stick": "...", "market_share": "..."}`
+  (each optional): why a forecast year's incremental operating margin is above the best of the last five years
+  (R-141), why revenue growth leaves its five-year band (R-129), why growth steps up more than 2 points after the
+  first forecast year (R-129), why the implied share gain is plausible (R-138). Name the evidence; if there is
+  none, change the forecast instead.
 
 ## 7. Plan JSON shape
 ```json
@@ -226,6 +242,8 @@ has low = high, or a ±0.5% band you state). If the base case lands outside a ra
  "drivers": [{"name": "<filings research driver 1>", "rows": ["<SECTION> | <driver 1 row>"]},
              {"name": "<filings research driver 2>", "rows": ["<SECTION> | <driver 2 row>"]}],
  "checks": [{"what": "<filings research check>", "key": "<SECTION> | <check row>", "max": 0.8}],
+ "market": {"key": "<SECTION> | <total market revenue row>", "long_run": 0.04, "long_run_source": "..."},
+ "reasons": {"incremental_margin": "<evidence, only if a year is above the best of five>"},
  "revenue_identity": {"terms": [{"factors": [
    {"key": "<SECTION> | <driver 1 row>", "name": "<driver 1>", "average": false, "long_run": 0.03, "long_run_source": "..."},
    {"key": "<SECTION> | <driver 2 row>", "name": "<driver 2>", "average": false, "long_run": 0.0, "long_run_source": "..."}]}]},

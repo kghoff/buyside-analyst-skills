@@ -16,7 +16,7 @@
   "vs_dcf": {"tick": "yes", "reason": "The price of about 51 dollars sits above the 42 dollar DCF base value."},
   "vs_peers": {"tick": "yes", "reason": "The P/E gap to core peers is at its 75th percentile over five years."},
   "vs_history": {"tick": "yes", "reason": "The trailing P/E sits at its 85th percentile over five years of history."},
-  "vs_algo": {"tick": "yes", "reason": "If the P/E only rolls forward the stock returns about five percent, below the hurdle."}
+  "vs_algo": {"tick": "no", "reason": "The roll-forward return of about five percent sits below the market, but 15x NTM is not above the 17x a 4% grower earns."}
  },
  "inputs": {
   "hurdle": {"value": 0.08, "anchor": "house", "reason": "House default."},
@@ -32,12 +32,12 @@
   "dream_pe": {"value": 40.0, "anchor": "Multiples!$I$7", "anchor_value": 40.0, "reason": "The five-year peak P/E, what a semi-rational bull would pay."},
   "takeout_premium": {"value": 0.35, "anchor": "Filings/test_10q.md:3", "anchor_value": 0.35, "reason": "Peers sold at a 35% premium, so that is the takeout risk case."}
  },
- "type": {"value": "Subpar algorithm", "reason": "A slowing grower at a rich multiple that returns less than the hurdle if nothing changes."},
+ "type": {"value": "Subpar algorithm", "reason": "A slowing grower at a rich multiple that returns less than the market if nothing changes."},
  "bucket": {"value": "Growth deceleration", "reason": "Revenue growth has halved in two years and estimates are coming down."},
  "catalyst": {"soon": false, "text": "No dated catalyst in the next two prints; the slowdown is gradual.", "anchor": "judgment", "reason": "Nothing in the documents dates a guide cut or event in the next six months."},
  "takeout_prone": {"value": true, "reason": "Peers have been bought at a 35% premium, so a bid is a real risk to size for."},
  "smoke": [{"flag": "CFO change", "anchor": "Filings/test_10q.md:4", "quote": "Chief Financial Officer resigned"}],
  "smoke_checked": "Read the 10-Q for auditor, CFO and CAO changes and changes in the metrics the company discloses.",
- "verdict": {"value": "Filler short", "reason": "The rule's call: the IRR sits below the hurdle and valuation passes."},
+ "verdict": {"value": "Filler short", "reason": "The rule's call: the IRR sits below the market return and valuation passes."},
  "why": "A slowing grower at a peak margin and a rich multiple: a filler short, not an alpha short, with no catalyst."
 }

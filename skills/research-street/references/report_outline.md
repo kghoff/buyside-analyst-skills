@@ -11,7 +11,7 @@ already says is referenced as "(see Filings research §x)", never retold.
 | 03-drivers-from-outside.md | The key drivers, seen from outside (one ### per driver; drivers outsiders weight that the filings research didn't) | 5,000 | A |
 | 04-industry-direction.md | Industry direction: competition, pricing, payers, new entrants | 2,500 | A |
 | 05-growth-plan.md | The growth plan: do outsiders believe the LRP and guidance; which parts they discount | 2,500 | B |
-| 06-turning-points.md | Turning points: was the Street right before? + credibility read | 3,000 | B |
+| 06-turning-points.md | Turning points: was the Street right before? + credibility read; the narrative's stage, the whisper and positioning (synthesis section) | 3,000 | B |
 | 07-gaps-closed.md | Gaps closed: status table for every filings research gap + detail for the ones that matter | 3,000 | B |
 | 08-what-changes.md | What changes in our view: drivers, forecast structure, watch items, /model-consensus handoff | 2,500 | C |
 | 09-still-open.md | Still open, next steps: expert calls, channel checks, management questions; thin coverage, and blocked pages the user could drop in as PDFs | 1,000 | C |

@@ -18,11 +18,16 @@ ROLES = [  # (name, section regex, label regex, required, take the last match)
     ("oi", r"^income statement:?$", r"^operating income", True, False),
     ("ni", r"^income statement:?$", r"^net income", True, False),
     ("eps", r"^income statement:?$", r"^eps, diluted", True, False),
+    ("pretax", r"^income statement:?$", r"^(pre-?tax income|income before (provision for )?(income )?taxes)", False,
+     False),
+    ("tax", r"^income statement:?$", r"^(provision for )?income tax(es)?( expense)?$", False, False),
+    ("eps_ng", r"non-gaap", r"(^|\b)(eps|earnings per share)\b", False, False),   # evidence for the Street's basis
     ("cash", r"balance sheet|assets", r"^cash (and|&) (cash )?equivalents", False, False),
     ("fcf", r"^free cash flow", r"free cash flow$", False, True),
 ]
 FALLBACK = {"fcf": r"."}  # no FREE CASH FLOW section: any section's last "...free cash flow" row
 AVG_YEARS = 5
+TAX_QUARTERS = 20                        # the tax-rate check's baseline: the last 20 actual quarters (R-149)
 
 
 def grid(ws):
@@ -174,6 +179,47 @@ def _blowup(C, mm, rows):
     return out
 
 
+def _tax(C, mm, rows, q):
+    """R-149: the quarter's effective tax rate (-taxes / pre-tax income: the house template stores taxes negative,
+    net income = pre-tax + taxes) against its average over the last TAX_QUARTERS actual quarters. Tax-driven beats
+    don't move stocks, so a forecast leaning on a low rate should be visible."""
+    if "pretax" not in rows or "tax" not in rows:
+        return {"rate": _na(), "avg": _na()}
+    pt, tx = rows["pretax"], rows["tax"]
+
+    def one(p):
+        v = em.div(C.v0(p, tx), C.v(p, pt))
+        return f"-{C.ref(p, tx)}/{C.ref(p, pt)}", (-v if v is not None else None)
+    f, v = one(q)
+    act = [p for p in mm.order if mm.is_q(p) and not p.endswith("E")][-TAX_QUARTERS:]
+    parts = [one(p) for p in act]
+    return {"rate": {"formula": f"IFERROR({f},NA())", "value": v},
+            "avg": _avg([x for x, _ in parts], [y for _, y in parts], act)}
+
+
+def consensus_quarter(mm, g, rows, q, cons):
+    """R-272: the hockey-stick test on the Street's quarter, not only ours: the Consensus tab's next-quarter revenue
+    mean (cons = {ref, value}) against MOD's history, the same three flags; the prior-quarter columns are our row's.
+    Revenue only: Yahoo's EPS mean is usually adjusted while MOD's EPS history is GAAP diluted (R-905). None when
+    there is no consensus number."""
+    if not cons or not em._n(cons.get("value")):
+        return None
+    C, row, prevq = Cells(mm, g), rows["rev"], mm.prev(q)
+
+    def gc(then):
+        if then is None:
+            return _na()
+        b = C.ref(then, row)
+        return {"formula": f"IFERROR(IF({b}>0,{cons['ref']}/{b}-1,NA()),NA())",
+                "value": em.growth(cons["value"], C.v(then, row))}
+    c = {"yoy": gc(_back(mm, q, 1)), "yoy_prev": _g(C, row, prevq, _back(mm, prevq, 1)),
+         "st2": gc(_back(mm, q, 2)), "st2_prev": _g(C, row, prevq, _back(mm, prevq, 2)),
+         "st3": gc(_back(mm, q, 3)), "qoq": gc(prevq), "qoq_avg": _avg_qoq(C, mm, row, q)}
+    c["hockey"] = em.flag_text(em.hockey(*(c[k]["value"] for k in ("yoy", "yoy_prev", "st2", "st2_prev", "qoq",
+                                                                    "qoq_avg"))))
+    return c
+
+
 def run(mm, g, rows, drivers):
     C = Cells(mm, g)
     fq = mm.forecast_quarters()
@@ -204,5 +250,5 @@ def run(mm, g, rows, drivers):
     ntm_eps = ({"formula": "IFERROR(SUM(" + ",".join(C.ref(p, rows["eps"]) for p in ntm) + "),NA())",
                 "value": None if None in ev else float(sum(ev))} if len(ntm) == 4 else _na())
     return {"quarter": q, "fy": mm.fy_of(q), "prev": prevq, "metrics": out, "h2": _h2(C, mm, rows["rev"], mm.fy_of(q)),
-            "blowup": _blowup(C, mm, rows),
+            "blowup": _blowup(C, mm, rows), "tax": _tax(C, mm, rows, q),
             "ntm_eps": {**ntm_eps, "periods": ntm}}

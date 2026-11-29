@@ -8,7 +8,8 @@ references/earnings_brief.md first.
 
 ## Read, in this order (Markdown before PDF)
 1. context.md: the quarter, the report date (and whether it is estimated), the model checks, base rates, the
-   links, code's answers (set-up row value_perf, blow-up flags), the warnings and the documents since the last print.
+   links, code's answers (set-up row value_perf, blow-up flags), the orientation, the EPS basis, the warnings and the
+   documents since the last print.
 2. Every document listed under "Documents since the last print" (paths relative to R): the print's release and
    call first, then conferences, filings, broker previews and news.
 3. X/excerpts.md (the web pass; quotes, one per line) if it exists.
@@ -26,11 +27,14 @@ Note the line numbers of everything you will cite.
 - inputs: up_eps, up_pe, down_eps, down_pe, p_beat. Cell anchors Sheet!$A$1 with anchor_value as the cell shows it;
   line anchors file.md:N with anchor_value the number printed there (35% -> 0.35); "judgment" needs a reason of
   >= 12 words. p_beat is a probability (0-1) and usually a judgment. The upside price (up_pe x up_eps) must be above
-  today's price and the downside price below it.
+  today's price and the downside price below it. down_pe must be below today's P/E on our NTM EPS (the multiple leg,
+  R-007), or its reason (>= 12 words) says why the multiple holds.
 - call: quarter (beat / in line / miss), guide (raise / hold / cut / initiate / none given), expected_move, reason.
 - whisper: text (your estimate of the buy-side bar, labeled as yours) and reason.
 - stance: add / hold / trim / hedge as the rule says (brief section 10), with a reason.
-- net, points (last_quarter, since_last_print, checkpoint) and judgment_calls (brief section 13).
+- net, points (last_quarter, since_last_print, checkpoint) and judgment_calls (brief section 13). Under neither /
+  defense (context.md "Orientation") the note opens on points.checkpoint. judgment_calls names every point of maximum
+  risk (brief section 14) this print hits, or says none does.
   since_last_print may be empty only when context.md lists no documents and X has no excerpts.
 
 ## Write

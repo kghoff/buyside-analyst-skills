@@ -14,14 +14,19 @@ from xlsx import colname
 MNY, PX, PCT, MULT, X, BPS, SHR, DATE, TURNS = ('#,##0;(#,##0)', '$#,##0.00', '0.0%;(0.0%)', '0.0"x";(0.0"x")', '0.00"x";(0.00"x")',
                                                 '#,##0;(#,##0)', '#,##0.0', 'yyyy-mm-dd', '0.0;(0.0)')
 GOOD, BAD, AMBER = ("FFC6EFCE", "FF006100"), ("FFFFC7CE", "FF9C0006"), ("FFFFEB9C", "FF9C5700")
+FLAG_GOOD, FLAG_BAD = ("FF006100", "FFFFFFFF"), ("FF9C0006", "FFFFFFFF")     # beyond the flag: dark fill, white text
 BAND = "Street variance band (±)"
+FLAG = "Street variance flag (±)"
 BASIS = "Street EPS basis"
-MBAND = "Street margin band (bps)"
+FCF_FLAG = "FCF yield flag (cheap at or above)"
+MBAND = "Street margin band (bps)"         # retired 2026-11-28 (margins unshaded); build.py reads it only to say so
+TACTICAL = "Tactical no-brainer (3:1 rung)"
 # The yellow cells: label -> (columns, rows) from the label cell to the value cell. build.py finds them by label on a
 # rerun, so a change of shape never loses what was typed.
-INPUT_OFFSET = {"Action": (1, 0), "Buy price": (1, 0), "No-brainer price": (1, 0), BAND: (1, 0), BASIS: (1, 0),
-                MBAND: (1, 0),
+INPUT_OFFSET = {"Action": (1, 0), "Buy price": (1, 0), "No-brainer price": (1, 0), BAND: (1, 0), FLAG: (1, 0),
+                BASIS: (1, 0), FCF_FLAG: (1, 0),
                 "Mgmt contact": (0, 1), "Thesis Summary": (0, 1), "Trading Plan": (0, 1), "Valuation Thoughts": (0, 1)}
+LEGACY = {MBAND: (1, 0)}
 NAVY, WHITE, LIGHT, PALE = "FF002060", "FFFFFFFF", "FFBDD7EE", "FFDDEBF7"
 PITCH = "Yellow: write-pitch (or you) fills this; a rerun keeps it."
 
@@ -107,14 +112,31 @@ def lay_out(w, L, adv, used, ticker, today):
         w.text(f"B{r}", name)
         w.input_(f"C{r}", name, used[name], PX, PITCH)
         f(f"D{r}", f'IF(ISNUMBER(C{r}),C{r}/$C$7-1,"")', PCT)
-    bar(w, "B18:D18"), box(w, "B18:D20")
+    w.text("B21", TACTICAL)                   # Valuation's 3:1 rung, linked by its label; older tabs have none
+    if V.get("tactical"):
+        link("C21", V["tactical"], PX)
+        f("D21", 'IF(ISNUMBER(C21),C21/$C$7-1,"")', PCT)
+    else:
+        w.notes["C21"] = ("Empty: the Valuation tab has no 'Tactical no-brainer (3:1 rung)' row (built before it "
+                          "existed). Rerun /model-valuation, then /model-summary, to link it.")
+    bar(w, "B18:D18"), box(w, "B18:D21")
 
     q0, q1 = Md["ntm_quarters"]
-    w.text("B22", f"NTM free cash flow (internal: MOD {q0} to {q1})")
+    sbc = Md.get("fcf_after_sbc")
+    fl = "FCF after SBC" if sbc else "FCF"
+    w.text("B22", f"NTM {fl} (internal: MOD {q0} to {q1})")
     link("C22", Md["ntm_fcf"], MNY)
-    w.text("B23", "NTM FCF per share"), f("C23", "IF(C8>0,C22/C8,NA())", PX)
-    w.text("B24", "NTM FCF yield"), f("C24", "IF(C9>0,C22/C9,NA())", PCT)
-    hdr(w, "B22:D22"), box(w, "B22:D24")
+    if not sbc:
+        w.notes["C22"] = ("MOD has no 'FCF after SBC' row, so this is the plain FCF row, SBC added back: it runs high "
+                          "and the yield is not judged. Rerun /model-ratios to add the row, then /model-summary.")
+    w.text("B23", f"NTM {fl} per share"), f("C23", "IF(C8>0,C22/C8,NA())", PX)
+    w.text("B24", "NTM FCF yield (after SBC)" if sbc else "NTM FCF yield (SBC added back)")
+    f("C24", "IF(C9>0,C22/C9,NA())", PCT)
+    w.text("B25", FCF_FLAG)
+    w.input_("C25", FCF_FLAG, used[FCF_FLAG], PCT, "An FCF yield (after SBC) at or above this turns green: cheap in "
+                                                    "absolute terms, or the market expects FCF to fall. 10% is the house "
+                                                    "line; a rerun keeps what you type.")
+    hdr(w, "B22:D22"), box(w, "B22:D25")
 
     head("B26", f"3-year target ({kind}, the primary multiple)")
     w.text("B27", I["metric3"]["label"].replace("IRR: ", "")), link("C27", I["metric3"]["ref"], MF)
@@ -145,22 +167,23 @@ def lay_out(w, L, adv, used, ticker, today):
     w.text("B49", "Blended reward / risk"), link("C49", V["blended_rr"], X)
     w.text("B50", "Buy at R/R"), link("C50", V["buy_rr"], X)
     w.text("B51", BAND)
-    w.input_("C51", BAND, used[BAND], PCT, "Expected Delta turns green above +band and red below -band. 3% is the "
-                                           "skill's default, not a course number; change it here (a rerun keeps it).")
+    w.input_("C51", BAND, used[BAND], PCT, "Level deltas (EPS, revenue, EBITDA, FCF) at or beyond +/- this band are "
+                                           "shaded green / red: 5% is the house line, and 5-20% is the interesting "
+                                           "zone. Margins are shown in bps, unshaded. A rerun keeps what you type.")
     w.text("B52", BASIS)
     w.input_("C52", BASIS, used[BASIS], GEN, "auto = the basis closest to the Street's current-year EPS; type GAAP or "
                                              "non-GAAP to force it, then rerun /model-summary.")
-    w.text("B53", MBAND)
-    w.input_("C53", MBAND, used[MBAND], BPS, "Margin deltas (bps) turn green above +band and red below -band. 50 bps "
-                                            "is the skill's default, not a course number; change it here (a rerun "
-                                            "keeps it).")
+    w.text("B53", FLAG)
+    w.input_("C53", FLAG, used[FLAG], PCT, "Level deltas beyond +/- this flag get a dark fill: a gap this wide from "
+                                           "the Street needs the most backup. 20% is the house line; a rerun keeps "
+                                           "what you type.")
     w.text("B55", "Mgmt contact")
     w.input_("B56", "Mgmt contact", used["Mgmt contact"], GEN, PITCH, wrap=True)
     w.sh.merges.append("B56:D59")
     box(w, "B49:D53"), bar(w, "B55:D55"), box(w, "B56:D59")
     R.update(price="C7", mcap="C9", ev="C13", adv="C15", ret3="C30", target3="C29", years="C32", irr="C33",
              hurdle="C34", base="C39", risk="C46", blended_rr="C49", buy_rr="C50", band="C51", basis="C52",
-             margin_band="C53")
+             flag="C53", fcf_flag="C25", tactical="C21")
 
     # ---- middle block (E:N): internal estimates, today's price and EV on every year
     yrs = Md["years"]
@@ -174,7 +197,7 @@ def lay_out(w, L, adv, used, ticker, today):
     why = {"auto": "the Street's basis", "px_data": "Px Data's basis"}.get(sb["source"]) or (
         "the Street's basis" if sb["chosen"] == sb.get("auto") else "your override")
     eb_lab = "EBITDA (adjusted)" if Md.get("ebitda_adj") else "EBITDA (operating income + D&A)"
-    extra = {"EV/GP": "EV/GP", "FCF yield": "FCF yield"}.get(kind)
+    extra = {"EV/GP": "EV/GP", "FCF yield": "FCF yield (after SBC)" if sbc else "FCF yield (SBC added back)"}.get(kind)
     by_key = {k: (kd, nm) for k, kd, nm in STREET_MAP.values()}
     street = {"eps": {}, "rev": {}, **St["metrics"]}          # EPS and revenue always show (n/a when empty)
 
@@ -246,16 +269,24 @@ def lay_out(w, L, adv, used, ticker, today):
         f(c_("pe", c), f"IF({c_('eps', c)}>0,$C$7/{c_('eps', c)},NA())", MULT)
         if extra == "EV/GP" and rows["gp"]:
             f(c_("extra", c), f"IF({m(y, rows['gp'])}>0,$C$13/{m(y, rows['gp'])},NA())", MULT)
-        elif extra == "FCF yield":
+        elif kind == "FCF yield":
             f(c_("extra", c), f"IF($C$9>0,{m(y, rows['fcf'])}/$C$9,NA())", PCT)
     last = cols[-1]
     assert last <= "N" and len(last) == 1, f"the estimates grid ran past column N ({last}); it would hit the scenario block"
     tl = cols[0]
     deltas = [n for n in names if n.startswith("d_")]
-    for n in deltas:                                          # levels on the % band, margins on the bps band
-        r_, th = rw[n], "$C$53" if by_key[n[2:]][0] == "margin" else "$C$51"
-        w.sh.cf.append((f"{tl}{r_}:{last}{r_}", f"AND(ISNUMBER({tl}{r_}),{tl}{r_}>{th})", w.st.dxf(*GOOD)))
-        w.sh.cf.append((f"{tl}{r_}:{last}{r_}", f"AND(ISNUMBER({tl}{r_}),{tl}{r_}<-{th})", w.st.dxf(*BAD)))
+    for n in deltas:              # levels only: flag first (it wins where both hold), then the band; margins unshaded
+        if by_key[n[2:]][0] == "margin":
+            continue
+        rg, x = f"{tl}{rw[n]}:{last}{rw[n]}", f"{tl}{rw[n]}"
+        w.sh.cf.append((rg, f"AND(ISNUMBER({x}),{x}>$C$53)", w.st.dxf(*FLAG_GOOD)))
+        w.sh.cf.append((rg, f"AND(ISNUMBER({x}),{x}<-$C$53)", w.st.dxf(*FLAG_BAD)))
+        w.sh.cf.append((rg, f"AND(ISNUMBER({x}),{x}>=$C$51)", w.st.dxf(*GOOD)))
+        w.sh.cf.append((rg, f"AND(ISNUMBER({x}),{x}<=-$C$51)", w.st.dxf(*BAD)))
+    if sbc:                                                   # a cheap FCF yield, judged only on FCF after SBC
+        for rg in ["C24"] + ([f"{tl}{rw['extra']}:{last}{rw['extra']}"] if kind == "FCF yield" else []):
+            x = rg.split(":")[0]
+            w.sh.cf.append((rg, f"AND(ISNUMBER({x}),{x}>=$C$25)", w.st.dxf(*GOOD)))
     bar(w, f"E3:{last}3"), hdr(w, f"E4:{last}4")
     for n in ["eps"] + deltas:
         result(w, f"E{rw[n]}:{last}{rw[n]}")
@@ -299,9 +330,13 @@ def lay_out(w, L, adv, used, ticker, today):
     R["tree"] = [5, r]
 
     r += 2
-    for key, title, fmt in (("abs", f"{kind}: own history", XF), ("sp", "GAAP P/E minus the S&P 500 (turns)", TURNS),
-                            ("peer", "GAAP P/E minus the core-peer median (turns)", TURNS)):
+    per = Mu.get("period")                                    # TTM or NTM, from Multiples' basis line
+    for key, fallback, fmt in (("abs", kind, XF), ("sp", "P/E − S&P 500 P/E", TURNS),
+                               ("peer", "P/E − core-peer median", TURNS)):
         rg = Mu["ranges"][key]
+        lab = rg["label"] if rg else fallback                 # Multiples' own label carries GAAP where it is GAAP
+        title = (f"{lab} ({per}): own history" if per else f"{lab}: own history") if key == "abs" else \
+            f"{lab} ({per + ', ' if per else ''}turns)"
         head(f"P{r}", title)
         if rg is None:
             na(f"Q{r}")

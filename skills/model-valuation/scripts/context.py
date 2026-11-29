@@ -28,7 +28,7 @@ SCENARIO_EVAL = os.path.join(HERE, "scenario_eval.py")
 NEEDS = {"MOD": "/model-forecast", "Px Data": "/model-price-history", "DCF": "/model-dcf",
          "Multiples": "/model-multiples"}
 HOUSE = {"hurdle": .20, "buy_rr": 2.0, "pound_rr": 3.0, "discount": .15, "horizon_months": 12,
-         "position": "long", "mkt_rev": .05, "mkt_oi": .08, "mkt_eps": .12}
+         "position": "long", "mkt_rev": .05, "mkt_oi": .06, "mkt_eps": .07}     # R-192 (decided C1)
 CONSENSUS_CAP = 250
 
 
@@ -122,8 +122,11 @@ def _md(ticker, m, dcf, dumps, b, reports, last_plan, mod_lines):
          f"- Price: {px['last']} ({dcf['refs']['price']}); 3-year high {px['high3y']}, low {px['low3y']}",
          f"- Net debt {dcf['refs']['net_debt']}, diluted shares {dcf['refs']['shares']}",
          f"- EPS basis: {'non-GAAP' if m['basis'] == 'ng' else 'GAAP'}; annualized volatility "
-         f"{num(m['vol']['value'], '{:.1%}')} (last 253 closes)", "",
-         f"| metric | NTM | NTM+1 | year {m['years3']} |", "|---|---|---|---|"]
+         f"{num(m['vol']['value'], '{:.1%}')} (last 253 closes)",
+         "- FCF: MOD's 'FCF after SBC' row" if not m.get("warnings") else "- FCF: plain FCF (SBC added back)"]
+    L += [f"- Warning: {x}" for x in m.get("warnings") or []]
+    L += ["",
+          f"| metric | NTM | NTM+1 | year {m['years3']} |", "|---|---|---|---|"]
     for k in ("eps", "rev", "gp", "ebitda", "fcf"):
         L.append(f"| {k} | " + " | ".join(num(m[k][b_]["value"]) for b_ in ("ntm", "ntm1", "y3")) + " |")
     L += ["", "Growth from the last actual year (CAGR):", ""]
@@ -172,6 +175,7 @@ def run(model, work, ticker, research_dir=None):
     if dcf.get("stale"):            # build and typecheck would type the scenarios into the wrong cells, or a stale value
         raise SystemExit(f"model-valuation: the DCF tab is out of date ({dcf['stale']}). Rerun /model-dcf, then rerun "
                          "/model-valuation.")
+    dcf["net_debt"], dcf["shares"] = dcf["ctx"]["net_debt"], dcf["ctx"]["shares"]   # plan.py prices the Buy check
     dcf.pop("ctx", None)            # model-dcf's internal context: the eval step reads it from dcf_ctx.json
 
     m = metrics.collect(model, values)
@@ -201,7 +205,7 @@ def main():
     a = ap.parse_args()
     ctx = run(a.model, a.work, a.ticker.upper(), a.research_dir)
     print(json.dumps({"wrote": os.path.join(a.work, "context.json"), "values": ctx["values"],
-                      "brief_missing": ctx["brief"]["missing"]}, indent=1))
+                      "brief_missing": ctx["brief"]["missing"], "warnings": ctx["metrics"]["warnings"]}, indent=1))
 
 
 if __name__ == "__main__":
