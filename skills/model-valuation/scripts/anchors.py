@@ -137,7 +137,7 @@ def check(plan, values_path, research_root, context):
         if a == "house":
             want = house.get(name)
             if x.get("value") != want and len(str(x.get("reason", "")).split()) < HOUSE_WHY_WORDS:
-                out.append(f"{name}: chapter 11's default is {want!r}, plan says {x.get('value')!r}; a change "
+                out.append(f"{name}: the house default is {want!r}, plan says {x.get('value')!r}; a change "
                            f"needs a reason of at least {HOUSE_WHY_WORDS} words saying why")
             continue
         claimed = x.get("anchor_value")

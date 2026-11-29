@@ -410,7 +410,7 @@ def lay_out(w, ctx, plan, used, users, unverified, ticker, mod):
         ok = hz[4] is not None and yr[4] is not None and lc["value"] is not None
         for fd in ctx["fade"]:
             y = put(f"Fade: price {fd['cut']:+.0%}")
-            w.typed(f"B{y}", fd["cut"], PCT, "Chapter 13.7's fade table: the price change tried from the latest close.")
+            w.typed(f"B{y}", fd["cut"], PCT, "The fade table: the price change tried from the latest close.")
             w.formula(f"C{y}", f"{CLOSE}*(1+B{y})", MONEY, fd["price"], check=lc["value"] is not None)
             w.formula(f"D{y}", f"IFERROR(IF(AND({P3}>0,C{y}>0,{YRS}>0),({P3}/C{y})^(1/{YRS})-1,NA()),NA())", PCT,
                       fd["irr"], check=ok)

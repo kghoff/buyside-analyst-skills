@@ -56,7 +56,7 @@ def write_md(work, ticker, out_dir, date):
 
     s = lay["summary"]
     n_rows = {d: sum(1 for _, dim, _, _ in sm.ROWS if dim == d) for d in sm.NEED}
-    L = [f'<div class="cover"><h1>{ticker} short check</h1><p>{date} · Chapter 12 FEV screen · price '
+    L = [f'<div class="cover"><h1>{ticker} short check</h1><p>{date} · FEV screen · price '
          f'{fmt(ctx["price"]["value"], MONEY)} ({ctx["price"]["source"]})</p></div>', "",
          "## Verdict", "",
          f"**{U[LABEL['verdict']]}** (the rule says **{s['verdict']}**) · type: {U[LABEL['type']]} · bucket: "
@@ -101,7 +101,7 @@ def write_md(work, ticker, out_dir, date):
         if LABEL[k] in lay["users"]:
             L.append(f"- {LABEL[k]}: {U[LABEL[k]]}. **You changed this.**")
     L.append(f"- Takeout candidate: {U[LABEL['takeout_prone']]}. {plan['takeout_prone']['reason']}"
-             + (" Keep the position small (Chapter 12: takeout-prone shorts are never 5-10% positions)."
+             + (" Keep the position small (takeout-prone shorts are never 5-10% positions)."
                 if str(U[LABEL["takeout_prone"]]).upper() == "Y" else ""))
     L.append(f"- Catalyst: {plan['catalyst']['text']}")
     if not sm._n(borrow):

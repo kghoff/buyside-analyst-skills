@@ -282,7 +282,7 @@ def write_md(work, ticker, values, date):
         L.append(f"- Round {rd['round']}: {rd['why']} Rejected: {rd['rejected']}")
     L += ["", "### Every yellow cell", "",
           "Each one is the agent's suggestion and yours to change. Its anchor is the cell, research line or forward "
-          "sum it starts from; `house` means chapter 11's default and `judgment` an explained call.", "",
+          "sum it starts from; `house` means the house default and `judgment` an explained call.", "",
           "| Input | Value | Anchor | Reason |", "|---|---|---|---|"]
     for key, cref in lay["inputs"].items():
         x = pin.get(key, {})
@@ -309,7 +309,7 @@ def write_md(work, ticker, values, date):
           "quarters 13 to 16 (with fewer forecast quarters, the IRR horizon is the last full year).",
           "- Today's price, net debt and diluted shares link to the DCF tab, so both tabs use one bridge.",
           f"- A DCF case more than {GAP:.0%} from its multiple-based target is flagged, and the agent explains it.",
-          "- House inputs (hurdle, buy and pound reward / risk, discount, horizon, market growth) are chapter 11's "
+          "- House inputs (hurdle, buy and pound reward / risk, discount, horizon, market growth) are the house "
           "defaults" + (f"; the agent changed {', '.join(moved)}, with the reason in the table above." if moved
                         else ", unchanged."),
           "- Every number the agent chose is anchored to a cell, a research line, a forward sum, a house default or "

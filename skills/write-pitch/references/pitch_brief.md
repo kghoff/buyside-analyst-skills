@@ -1,7 +1,6 @@
-# Pitch brief: chapter 14 (Pitch Like a Pro), condensed for the pitch-analyst
+# Pitch brief: pitching a stock, condensed for the pitch-analyst
 
-What a pitch has to do, in our own words, cut down to what you need to write `pitch_plan.json`. Section pointers
-(§14.x, §3.x, §5.x, §11.x) lead back to the course chapters for anyone who wants the long version. Nothing here is
+What a pitch has to do, in our own words, cut down to what you need to write `pitch_plan.json`. Nothing here is
 about one company: apply it to the company in front of you. The plan's exact fields are in `plan_schema.md`; this file
 says what goes in them and why.
 
@@ -19,18 +18,18 @@ says what goes in them and why.
 11. Reading order and the plate file
 12. Common mistakes
 
-## 1. What a pitch is (§14.4, §14.1)
+## 1. What a pitch is
 - **A pitch is a commercial transaction.** You are asking someone to commit capital: buy, sell short, or wait for a
   better price. It is not a display of everything you learned. It also has to show the research behind the call,
   so the listener trusts the conclusion; but the research serves the call, never the other way round.
 - **It is not a book report.** A book report covers a little of everything. A pitch finds the core debate on the
   stock (the one or two things that will move it) and shows where your work differs on that debate.
-- **"The most important thing"** (§14.4): your own view on one piece of the business, strong enough that it changes
+- **"The most important thing"**: your own view on one piece of the business, strong enough that it changes
   where you expect a specific line (or run of lines) in the income statement, balance sheet or cash flow statement to
   go. It does not have to oppose the Street on direction: a difference in size, an acceleration or slowdown the Street
   misses, or a fresh angle on a stock everyone already likes or hates all count. Often the work disproves a fear rather than proves a hope. Write it as one sentence in
   `most_important_thing`, and make sure every core slide connects back to it.
-- **Story and math, always both** (§14.4). People act on fear and greed and on stories far more than on numbers; a
+- **Story and math, always both**. People act on fear and greed and on stories far more than on numbers; a
   story needs a character (the company), a goal, a struggle, the effort and a resolution. But a story with no math
   does not get capital. The math answers four questions the listener is asking silently: how much can I make (the
   base and bull cases, the 3-year IRR); how likely am I to lose and how much (the risk case, the R/R); where are we
@@ -38,13 +37,13 @@ says what goes in them and why.
   {price} to {target_3y}", not "the stock is undervalued".
 - **The 20-second pitch** (`pitch_20s`) is the thesis said out loud: position, why it is mispriced, what is changing,
   the number that matters, the valuation gap, and an ask. If you cannot say it in 20 seconds you do not have a
-  thesis yet (§14.2, §14.4). The full pitch goes in `pitch_20s` (box budget, 420 characters) and opens the pitch
+  thesis yet. The full pitch goes in `pitch_20s` (box budget, 420 characters) and opens the pitch
   sheet; slide 2's takeaway is a shorter version of it, cut to the 160-character takeaway budget.
-- **Serve the judgment** (§3.7, §14.2). The PM decides; your job is to lay out the bet so the decision is easy:
+- **Serve the judgment**. The PM decides; your job is to lay out the bet so the decision is easy:
   name the driver the bet rides on, and show EPS and the stock across a sensible range of it. Advocate, but never
   "buy this or you're wrong". The listener should leave with a decision, or knowing exactly what would produce one.
 
-## 2. The three critical questions (§14.2, §3.7)
+## 2. The three critical questions
 Every PM asks these three, in some form. The core deck must answer all three without the listener having to ask.
 
 **1. Get me up to speed.** A full answer holds: what the company does and how it makes money (one picture beats three
@@ -63,10 +62,10 @@ a channel the Street is not reading). "What is the source of the alpha?" must ha
 **3. What is our path to getting paid?** A full answer holds: the mandate fit (a long-duration compounder needs no
 near-term catalyst; a higher-turnover book does); the catalyst path, starting with the next print and what it should
 show (the earnings preview's stance and key metric); the split of the expected return into the three R's (roll-forward
-of the multiple onto later earnings, revisions to estimates, re-rating of the multiple; §4, the Valuation tab); and
+of the multiple onto later earnings, revisions to estimates, re-rating of the multiple; the Valuation tab); and
 the likely incremental buyer (who owns it next, at a higher price, and why).
 
-## 3. The slide order (§14.3, §3.7; spec §7)
+## 3. The slide order (spec §7)
 The first ten slides are the core deck, short enough to present in well under ten minutes; everything after backs it up. The deck
 is an accordion: a point that needs ten slides of proof gets them in support, never in the core.
 
@@ -94,7 +93,7 @@ just the total.
 - the risk checklist (section 5 below) as a `checklist` slide: one item per area, the area and your one-line answer
   in `q` and a short verdict in `a` ("Low risk", "High risk"), plus items for what takes the stock down 25% and 50%
   and how likely each is;
-- the 15-question stock-selection checklist (§14.3) as a `checklist` slide: one item per question, "Yes", "No" or
+- the 15-question stock-selection checklist as a `checklist` slide: one item per question, "Yes", "No" or
   "Partly" in `a`, with the score in the takeaway. It is a check that the idea earns a place in the book, not a
   scoring formula; a "no" is fine if the slide says why it doesn't matter here. In
   our words: (1) business momentum positive or improving? (2) organic growth above about 5%? (3) room for margins to
@@ -106,22 +105,21 @@ just the total.
 - bull vs bear, side by side, and which side we are on;
 - management and capital deployment (track record, pay alignment, accounting, buybacks and M&A);
 - Likes / Dislikes, two columns;
-- the pre-mortem: if this loses money, the most likely reason, written now (§14.5);
+- the pre-mortem: if this loses money, the most likely reason, written now;
 - PM challenges: in the first draft, before the PM has run, the challenges you expect yourself (your own attack on
   the pitch); after the PM review, replace them with every PM challenge left standing after your response (section
   11 and the assignment).
 
-**Short pitch** (call `Short`): the same order from the short side. Slide 4 is three reasons the stock goes down
-(fundamentals, expectations, valuation; §12). Slide 5's risks are the squeeze cases (the reward case for the bulls,
+**Short pitch** (call `Short`): the same order from the short side. Slide 4 is three reasons the stock goes down (fundamentals, expectations, valuation). Slide 5's risks are the squeeze cases (the reward case for the bulls,
 a takeout). Slide 9 adds the short type, crowding (short interest, days to cover), borrow cost, the VaR-based maximum
 size and takeout risk, all from the Short Check tab.
 
-**Hold variant** (call `Watch`, chapter 14's "not quite yet", §14.1, §14.5): slide 1 says WATCH; slide 9's `lead`
+**Hold variant** (call `Watch`, "not quite yet"): slide 1 says WATCH; slide 9's `lead`
 line gives the buy price, the no-brainer price and today's 3-year IRR (at those two prices the IRR is the hurdle by
 construction, so there is nothing more to show there); slide 10 says what would change the call (a price, a print,
 a driver reading). The thesis and risks are still there: the work is done, only the price is wrong.
 
-## 4. Thesis points (§14.3, §3.7)
+## 4. Thesis points
 - **Exactly three.** Fewer looks underpowered; more spreads the listener's attention. They should be related but distinct, and together
   they should make the most important thing believable.
 - A strong default mix: one **structural** point (the long-run runway, the secular driver, the business quality
@@ -135,7 +133,7 @@ a driver reading). The thesis and risks are still there: the work is done, only 
 - Match the house taste when you know it: a revisions-focused PM wants "why it beats"; a quality-focused PM wants
   "why it compounds". The user's notes may say which.
 
-## 5. Risks (§14.1, §14.3, §14.4)
+## 5. Risks
 - **Exactly two key risks**, each with: a probability (`prob`, a fraction between 0 and 1: your own judgment, informed
   by the probability tree; it is typed as a plain number, needs no anchor, and the slide labels it "our estimate"),
   what happens if it hits (`if_hits`: the price or return in that case, anchored), and the mitigant with evidence
@@ -147,8 +145,8 @@ a driver reading). The thesis and risks are still there: the work is done, only 
   stop trusting the rest. Objective, not dogmatic, while still selling.
 - **Tripwires** (`tripwires`): the specific readings that would tell you the thesis is breaking (a driver below a
   level, a margin miss of a size, a competitor event). They become the trading plan: when one trips, sell first and
-  ask questions later (§14.5, thesis creep).
-- **The risk checklist** (§14.1), run with a short-seller's hat on, as a last check rather than an essay. Answer each
+  ask questions later (thesis creep).
+- **The risk checklist**, run with a short-seller's hat on, as a last check rather than an essay. Answer each
   area in a line on the appendix slide:
   1. *Business model*: would customers miss it; pricing power and unit economics; could an entrant break them;
      high-return places to reinvest?
@@ -162,7 +160,7 @@ a driver reading). The thesis and risks are still there: the work is done, only 
   7. *Equity market*: multiple at a peak; crowded long; likely to miss or beat; what would take it down 25%, and
      50%, and how likely is each?
 
-## 6. Where we're different (§14.2, §3.7, §10)
+## 6. Where we're different
 - **Variance on the key drivers, not just on EPS.** Show our number and the Street's for each key driver and for
   revenue, margin and EPS, on the Street's own basis (GAAP or non-GAAP as the Street reports it; margins in bps), for
   two or three years. SUM holds this table with the Expected Delta; Consensus holds the broker range. Explain what
@@ -176,7 +174,7 @@ a driver reading). The thesis and risks are still there: the work is done, only 
 - A big delta needs backup later in the deck (variance table, model snippets, the specific reason margins or growth
   differ). A delta with no research behind it is a guess, and the PM will say so.
 
-## 7. Risk / reward and the hurdles (§14.1, §14.3, §3.7, §11)
+## 7. Risk / reward and the hurdles
 - **The hurdles are the user's.** The Valuation tab holds them as user-owned inputs labelled "IRR hurdle", "Buy at
   R/R" and "Table-pound at R/R"; read them from the digest and use them everywhere below. Only if the tab lacks them,
   use the house defaults (common.HURDLES): **2:1 R/R to buy**, **3:1 R/R to pound the table**, a **20% 3-year IRR**
@@ -193,9 +191,9 @@ a driver reading). The thesis and risks are still there: the work is done, only 
     mention it in the notes and say which you used.
   Both go in `numbers` with `calc:` anchors over `target_3y` (and in `sum_boxes`), at the hurdle the Valuation tab
   shows: e.g. `calc: target_3y/1.15^3` for a 15% "IRR hurdle". Code checks both against the hurdle it was given.
-- **Never stretch the estimates or the multiple until the hurdle clears** (§14.1). If it doesn't clear at today's
+- **Never stretch the estimates or the multiple until the hurdle clears**. If it doesn't clear at today's
   price, the honest call is Watch with a buy price and a price alert; that is a good outcome, not a failure.
-- **When to pound the table** (§14.4): only when you are highly confident *and* the set-up is highly asymmetric
+- **When to pound the table**: only when you are highly confident *and* the set-up is highly asymmetric
   (3:1 or better, and hard to see a disaster). Pound on everything and you lose credibility; never pound and you never
   get capital. On a less clear-cut idea, say so plainly, and keep your credibility for the day you need it. The
   `action` field carries the size of the conviction: e.g. "Small buy", "Buy", "Pound the table", "Short", "Wait for
@@ -204,7 +202,7 @@ a driver reading). The thesis and risks are still there: the work is done, only 
   you show; is the downside more than a one-sigma move (the Valuation tab's one-sigma check); is the IRR quoted at
   today's price, not at a hoped-for entry?
 
-## 8. Alpha buckets, idea patterns and the stock-picker phrases (§3.3, §5.4, §14.4, §12.3)
+## 8. Alpha buckets, idea patterns and the stock-picker phrases
 Name the bucket on slide 6: it tells the PM which pattern this is and why the mispricing should close.
 
 **Long buckets (nine):** off the menu back onto it (a disliked stock with a visible path back into favour); a
@@ -218,7 +216,7 @@ tailwind about to fade; a melting ice cube; an emerging overhang (on the menu to
 extrapolation meets an inflection; simplicity becoming complex (often a big messy deal); growth decelerating; a
 short liquidity runway. For a short, use model-short's own bucket and type words as the Short Check tab shows them.
 
-**Idea patterns** (§5.4), in our words. Long-leaning: a bet that a secular winner keeps growing longer than priced;
+**Idea patterns**, in our words. Long-leaning: a bet that a secular winner keeps growing longer than priced;
 incremental margins well above today's margin; new management with a margin plan; organic growth about to speed
 up; a likely target in a consolidating industry; an over-reaction to a small problem; holding through a temporary
 weak patch. Short-leaning: steady pricing pressure; bolt-on deals filling a leaking organic bucket; earnings that never
@@ -227,7 +225,7 @@ a history of sharp drops in a calm spell now. Either way: recent or broken IPOs;
 post-bankruptcy names; regulatory change; a product launch the market may be over- or under-hoping; thinly traded stocks;
 a recent large acquisition.
 
-**The stock-picker phrases** (§14.4). Each is a frame for a whole pitch; use one only if the work supports it:
+**The stock-picker phrases**. Each is a frame for a whole pitch; use one only if the work supports it:
 - "Seen this story before": a prior case with the same pattern, and where we are in it.
 - "Multiple ways to win": several separate sources of upside the price ignores, so the pitch works even if only a
   couple of them come through.
@@ -271,7 +269,7 @@ a recent large acquisition.
 - **Make the call yourself.** Equivocating ("could be long, could be short") is one of the named mistakes. Say what
   you think and how confident you are, then let `action` carry the size.
 
-## 10. Style (§14.4, spec §7)
+## 10. Style (spec §7)
 - **A takeaway line under every title**: the one sentence the slide proves, as a claim ("Street EPS is too low by
   {eps_gap_27} in 2027"), not a topic ("Estimates").
 - **A source line at the foot** of every slide (`source`): the tab, report section or document it came from.
@@ -292,16 +290,15 @@ a recent large acquisition.
   each SUM text box); note 1,500 (speaker notes); quote 400; cell 24 (table cells, checklist answers).
   `plan_schema.md` lists which field takes which budget. Short beats long: a slide a PM can read in ten seconds.
 - **Numbers only through `{key}`** placeholders (plan_schema.md). Never type a number into text.
-- **The pitch sheet** (`pitch_sheet`): `script_3min` is twelve short paragraphs following the 3-to-5-minute script
-  (§3.7): company and position; the 20-second summary; background and set-up; thesis points 1, 2, 3; risks 1 and 2;
+- **The pitch sheet** (`pitch_sheet`): `script_3min` is twelve short paragraphs following the 3-to-5-minute script: company and position; the 20-second summary; background and set-up; thesis points 1, 2, 3; risks 1 and 2;
   valuation and the 3-year algorithm; estimates vs the Street; upside, downside and R/R; the catalyst path.
-  `napkin` is three to five bullets you could write on a napkin (§14.4). `hard_questions` are the three to five
+  `napkin` is three to five bullets you could write on a napkin. `hard_questions` are the three to five
   hardest questions with your answers: in the first draft, the ones you expect; after the PM review, the hardest
   challenges left standing. `know_cold` lists the number keys you must recite without
   notes (at least price, base return, risk return, 3-year IRR, our vs Street EPS, buy price).
 - Plain English throughout. No jargon the PM has to decode; define any metric the company invented.
 
-## 11. Reading order and the plate file (§14.2, spec §6)
+## 11. Reading order and the plate file (spec §6)
 **Read in this order** (the assignment's reading list follows it, keeping only files that exist): this brief and
 `plan_schema.md`; the user's notes; the filings research report (the standard version; the long version only for a
 section you need); the street research report; the earlier agents' reasoning (the filings `drivers.md` and its PM
@@ -343,9 +340,9 @@ Thesis writing is then mostly lifting the summaries out of it and cutting them d
 Every bullet under a topic ends with its citation (`file:line`, `Tab!Cell`, or `user note`). On a rerun, read the old
 plate first, then only what is newer than its date; add a dated entry to the change log saying what moved, whether the
 trading plan's tripwires were hit, and a thesis-creep check: is the thesis still the one you pitched, or has it drifted
-one small excuse at a time (§14.5)?
+one small excuse at a time?
 
-## 12. Common mistakes (§14.4, §14.1)
+## 12. Common mistakes
 - **Missing the basics**: the listener should never have to ask the company, the recommendation, what the market
   thinks, what you think, or when the market comes round.
 - **No hook**: "great company, great product" describes a business, not a mispriced stock. Say why it is mispriced.

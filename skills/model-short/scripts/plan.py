@@ -87,7 +87,7 @@ def check(plan, ctx):
     for f, allowed in (("type", sm.TYPES), ("bucket", sm.BUCKETS)):
         x = plan.get(f) or {}
         if x.get("value") not in (*allowed, "none"):
-            out.append(f"{f}: {x.get('value')!r} is not one of chapter 12's: {', '.join(allowed)} (or none)")
+            out.append(f"{f}: {x.get('value')!r} is not one of the allowed values: {', '.join(allowed)} (or none)")
         if words(x.get("reason")) < REASON:
             out.append(f"{f}: the reason needs at least {REASON} words")
     if not isinstance(c.get("soon"), bool) or not str(c.get("text") or "").strip() or not c.get("anchor"):
