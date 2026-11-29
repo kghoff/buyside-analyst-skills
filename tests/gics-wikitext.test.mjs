@@ -69,3 +69,10 @@ test('clean strips leftover HTML tags and decodes the common entities, so names 
   assert.equal(clean('Health Care<br />Equipment'), 'Health Care Equipment');
   assert.equal(clean('<small>Oil &amp; Gas</small> &ndash; Drilling &mdash; x &#39;y&#39; &quot;z&quot;'), 'Oil & Gas – Drilling — x \'y\' "z"');
 });
+
+test('an unclosed {{, <ref> or <!-- in one row does not swallow the rows after it (Wikipedia shows it as text)', () => {
+  for (const junk of [' {{citation needed', ' <ref>note', ' <!-- editor']) {
+    const t = T(`|-\n| AAA || Gold\n|-\n| BBB${junk}\n| Silver\n|-\n| CCC || Bronze\n|-\n| DDD || Tin`);
+    assert.deepEqual(t.rows.slice(2).map((r) => r[0]), ['CCC', 'DDD'], junk);
+  }
+});

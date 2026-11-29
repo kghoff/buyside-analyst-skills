@@ -91,3 +91,10 @@ test('the gate counts unreadable rows with the unmatched ones: a page that half-
   assert.match(gate({ ...ok, constituents: hundred(2), unreadable: 1 }).join(),
     /3 of 101 tickers have a sub-industry name not in the GICS hierarchy or a row that could not be read/);
 });
+
+test('a problem line quotes at most ~120 characters of the row, so one bad row cannot flood the warnings', () => {
+  const { problems } = parseConstituents(page([`AAA || ${'x'.repeat(500)}`]), 'S&P 500');
+  assert.equal(problems.length, 1);
+  assert.ok(problems[0].length < 200, problems[0]);
+  assert.match(problems[0], /^S&P 500 list: row 1 has 2 cells, header has 3: "AAA \| x+\.\.\."$/);
+});

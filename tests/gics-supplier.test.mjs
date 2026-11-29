@@ -133,6 +133,7 @@ test('a refresh rejected today is not retried by later lookups or runs today; an
   assert.equal(f2.calls.length, 0, 'a new run the same day does not refetch either');
   assert.equal(a.stale, true);
   assert.match(a.stale_reason, /today's refresh was rejected.*2027-01-08\.rejected/);
+  assert.match(a.stale_reason, /S&P 600 list has 0 rows/, 'the original reasons, without opening the folder');
   const r = await g2.refresh({ force: true });
   assert.equal(r.refreshed, true);
   assert.equal((await g2.classification('DXCM')).as_of, '2027-01-08', 'the forced snapshot is answered from at once');
