@@ -62,13 +62,13 @@ test('an override still applies when the provider writes the ticker differently 
   const g = supplier();
   await g.classification('DXCM');
   g.setOverride('ABT', 'Health Care Supplies', 'test');
-  g.setOverride('BRK-B', 'Health Care Supplies', 'test');
+  g.setOverride('BRK-B', 'Health Care Supplies', 'test');   // stored as BRK.B
   const answer = { status: 'official', sub_industry: { code: '35101010', name: 'Health Care Equipment' } };
   for (const [asked, said] of [['abt', 'abt'], ['ABT', undefined], ['BRK-B', 'BRK.B']]) {
     const desk = marketData({ gics: g, provider: { name: 'acme', classification: async () => ({ data: { ...answer, ticker: said } }) } });
     const a = (await desk.classification(asked)).data;
     assert.equal(a.status, 'user', `${asked} (provider said ${said}): a silently skipped override undoes the user's call`);
-    assert.equal(a.ticker, asked.toUpperCase());
+    assert.equal(a.ticker, asked.replace('-', '.').toUpperCase());
   }
 });
 
@@ -120,4 +120,27 @@ test('building the front desk reads no settings for GICS: a broken settings file
     const desk = marketData({ provider: null });   // must not throw
     await assert.rejects(desk.classification('DXCM'), /Unexpected|JSON/);
   } finally { if (old === undefined) delete process.env.BUYSIDE_SETTINGS; else process.env.BUYSIDE_SETTINGS = old; }
+});
+
+test('BRK-B and BRK.B are one company: lookup finds it, an override is stored under the dot spelling and moves it once', async () => {
+  const g = supplier();
+  const desk = marketData({ gics: g, provider: null });
+  const official = (await desk.classification('brk-b')).data;
+  assert.equal(official.status, 'official', 'the S&P lists BRK.B; a dash spelling must not read as off-index');
+  assert.equal(official.ticker, 'BRK.B');
+  assert.equal(g.setOverride('BRK-B', 'Health Care Supplies', 'x').ticker, 'BRK.B');
+  const a = (await desk.classification('BRK.B')).data;
+  assert.equal(a.status, 'user');
+  assert.equal(a.replaced.status, 'official');
+  const inBoth = ['35101010', (await desk.classification('BRK.B')).data.sub_industry.code];
+  const lists = await Promise.all(inBoth.map((c) => desk.members('sub_industry', c, { include_user: true })));
+  assert.equal(lists.flatMap((l) => l.data.members).filter((m) => /^BRK/.test(m.ticker)).length, 1, 'listed once, not under both spellings');
+  assert.equal(g.removeOverride('brk-b').removed, true);
+});
+
+test('removing an override that does not exist leaves overrides.json alone (no file is created)', () => {
+  const dir = tmp();
+  const g = supplier({ dir });
+  assert.deepEqual(g.removeOverride('NOPE'), { ticker: 'NOPE', removed: false });
+  assert.equal(fs.existsSync(path.join(dir, 'overrides.json')), false);
 });

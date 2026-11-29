@@ -55,3 +55,27 @@ test('the CLI keeps the fallback note, so a Python caller can see a provider did
   const r = await main(['lookup', 'DXCM'], { gics: g, desk });
   assert.deepEqual(r.DXCM.fallback, { provider: 'acme', reason: 'not_covered' });
 });
+
+test('override and the other commands refuse loose arguments with the usage line, so a typo never changes the user\'s calls', async () => {
+  const g = supplier();
+  const desk = marketData({ gics: g, provider: null });
+  await main(['lookup', 'DXCM'], { gics: g, desk });
+  const bad = [
+    ['override', 'ZZZZ', 'Health Care Equipment', '--remove'],   // a name plus --remove: which did they mean?
+    ['override', '--remove', 'ZZZZ'],
+    ['override', 'ZZZZ', 'Health Care Equipment', '--source'],     // --source without a value
+    ['override', 'ZZZZ', 'Health Care Equipment', '--source', '--force'],
+    ['lookup', 'DXCM', '--force'],
+    ['members', 'sub_industry', '35101010', '--source'],
+    ['hierarchy', 'x'],
+    ['refresh', '--include-user'],
+  ];
+  for (const argv of bad) await assert.rejects(main(argv, { gics: g, desk }), /usage: gics-cli.mjs/, argv.join(' '));
+});
+
+test('lookup BRK-B answers the S&P\'s BRK.B (the dash is Yahoo\'s spelling, not another company)', async () => {
+  const g = supplier();
+  const r = await main(['lookup', 'BRK-B'], { gics: g, desk: marketData({ gics: g, provider: null }) });
+  assert.equal(r['BRK-B'].status, 'official');
+  assert.equal(r['BRK-B'].ticker, 'BRK.B');
+});
