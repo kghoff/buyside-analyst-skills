@@ -24,7 +24,8 @@ user's K line on C12: GICS groupings change, so the data must be dated and refre
   `refresh --force`; lookups say why they are stale and name that command.
 - **Rows the reader can't read:** listed in `problems` and counted toward the 2% gate. An unclosed `{{` in one row
   cannot swallow the rows after it.
-- **Tickers:** kept in dot spelling; BRK-B is read as BRK.B, on the way in and on the way out.
+- **Tickers:** kept in dot spelling. BRK-B is read as BRK.B in lookups and overrides; answers carry `ticker: "BRK.B"`
+  (the CLI's `lookup` output stays keyed by the spelling asked).
 - **Two lists, one ticker:** Wikipedia lags index migrations (CORT, EAT, FORM were in both the 400 and 600 lists on
   2026-11-29); the larger index is kept and the answer says so.
 - **Provider:** an adapter may answer `classification`, `members`, `hierarchy`; the overrides sit on top.
