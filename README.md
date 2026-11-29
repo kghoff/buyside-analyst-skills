@@ -96,7 +96,7 @@ Commands are `/buyside:<skill> TICKER`, e.g. `/buyside:collect-documents DXCM`.
    with `python3 -I`, which ignores the user site-packages)
 2. Node packages: run `npm install` inside `skills/collect-documents`, `skills/model-consensus`,
    `skills/model-short`, `skills/model-price-history`, `skills/model-multiples`, `skills/model-earnings-before`,
-   `skills/model-earnings-after` and `skills/model-summary` in the installed plugin folder (`/plugin` shows where it
+   `skills/model-earnings-after`, `skills/model-valuation` and `skills/model-summary` in the installed plugin folder (`/plugin` shows where it
    is).
 3. LibreOffice (recalculates and renders the workbooks): `brew install --cask libreoffice`
 4. PDF, OCR and report tools: `brew install poppler tesseract pango` (pango is needed by WeasyPrint)
