@@ -42,10 +42,21 @@ def built(tmp_path_factory):
     from sp500 import parse, save
     save(str(w / "sp500.json"), parse(open(os.path.join(FIX, "multpl.html"), encoding="utf-8").read()),
          dt.date.today().isoformat())
+    # C12 + G4.4: a GICS sub-industry with one pruned member, SEC data for DXCM and PODD (the round-number fixture),
+    # none for TNDM (its cells must be n/a with the reason, never estimated).
+    xb = os.path.join(FIX, "xbrl_small.json")
     json.dump({"subject": "DXCM", "core": ["ABT"],
-               "comps": [{"ticker": "PODD", "group": "Diabetes devices"}, {"ticker": "TNDM", "group": "Diabetes devices"}],
-               "files": {"ABT": {"xbrl": str(w / "ABT_xbrl.json"), "prices": str(w / "abt_us_d.csv")}}},
+               "gics": {"code": "35101010", "name": "Health Care Equipment", "as_of": "2026-11-29"},
+               "comps": [{"ticker": "PODD", "group": "Sub-industry: Health Care Equipment"},
+                         {"ticker": "TNDM", "group": "Look-alike: diabetes devices", "why": "same users"}],
+               "pruned": [{"ticker": "SYK", "why": "orthopaedic capital equipment, hospital buyers"}],
+               "files": {"ABT": {"xbrl": str(w / "ABT_xbrl.json"), "prices": str(w / "abt_us_d.csv")},
+                         "DXCM": {"xbrl": xb}, "PODD": {"xbrl": xb},
+                         "TNDM": {"xbrl_error": "no SEC filings found for TNDM"}}},
               open(w / "comps.json", "w"))
+    json.dump({"subject": {"ticker": "DXCM", "status": "official"},
+               "members": [{"ticker": "PODD", "security": "Insulet"}, {"ticker": "SYK", "security": "Stryker"}]},
+              open(w / "candidates.json", "w"))
     json.dump({"mode": "free"}, open(w / "mode.json", "w"))
     out = w / "out.xlsx"
     summary = build.build(str(model), str(w), "DXCM", str(out))
@@ -145,7 +156,10 @@ def test_comp_sheet_ranked_and_nm_peer_shown(built, verified):
     assert [c["ticker"] for c in s["comps"]] == ["DXCM", "PODD", "TNDM"]
     assert all(isinstance(x, str) for x in s["warnings"])
     rec = openpyxl.load_workbook(verified["recalculated"], data_only=True)["Multiples"]
-    rows = {rec.cell(r, 1).value: r for r in range(1, rec.max_row + 1) if rec.cell(r, 1).value in ("DXCM", "PODD", "TNDM")}
+    rows = {}                                    # the comp sheet is the first block naming each ticker in column A
+    for r in range(1, rec.max_row + 1):
+        if rec.cell(r, 1).value in ("DXCM", "PODD", "TNDM"):
+            rows.setdefault(rec.cell(r, 1).value, r)
     assert rows["DXCM"] < rows["PODD"] < rows["TNDM"]
     assert rec.cell(rows["PODD"], 17).value == pytest.approx(25.0)                       # P/E FY1 = 100 / 4.0
     assert rec.cell(rows["TNDM"], 17).value == "#N/A"                                    # P/E FY1 on a loss: NM
@@ -301,7 +315,10 @@ def test_include_toggle_is_yellow_kept_on_rerun_and_moves_the_averages(built, ve
     # the line and the weekly peer median then recalculate without that peer, still matching engine.py.
     _, out1, w, s = built
     ws = openpyxl.load_workbook(out1)["Multiples"]
-    rows = {ws.cell(r, 1).value: r for r in range(1, ws.max_row + 1) if ws.cell(r, 1).value in ("DXCM", "PODD", "TNDM")}
+    rows = {}                                    # the comp sheet is the first block naming each ticker in column A
+    for r in range(1, ws.max_row + 1):
+        if ws.cell(r, 1).value in ("DXCM", "PODD", "TNDM"):
+            rows.setdefault(ws.cell(r, 1).value, r)
     assert ws.cell(min(rows.values()) - 1, 20).value == build.INC_HEAD            # header right above the comps
     for t, r in rows.items():
         c = ws.cell(r, 20)
@@ -398,7 +415,11 @@ def test_no_fcf_after_sbc_row_falls_back_with_a_warning_and_no_flag(built):
     ws, lay, hdr = weekly_header(out, w)
     assert "FCF (SBC added back)" in hdr
     assert "SBC added back" in ws[f"{hdr['FCF (SBC added back)']}{lay['W0'] - 1}"].comment.text
-    assert not [s for s, f in _cf(out) if "0.1)" in f]     # a 10% yield on FCF with SBC added back is not cheap
+    # a 10% yield on FCF with SBC added back is not cheap: no flag on the weekly yield. (The SEC table's FCF yield is
+    # after SBC, so its flag stays.)
+    q = _find(openpyxl.load_workbook(out)["Multiples"], "ONE SBC BASIS AND QUALITY")
+    sec_yield = f"D{q + 3}:D{q + 5}"                     # the SEC table's FCF yield (after SBC) for the 3 comps
+    assert not [s for s, f in _cf(out) if "0.1)" in f and s != sec_yield]
 
 
 def test_ranges_and_forward_say_which_e(built):
@@ -428,3 +449,103 @@ def test_paid_path_basis_is_ntm_and_fcf_fields_stay_as_exported(built_paid):
     heads = {c.value: c.column_letter for c in ws[a["Metric"]] if c.value}
     assert ws[f"{heads['Basis']}{a['P/E']}"].value.startswith("NTM")
     assert not [s for s, f in _cf(out) if s.startswith(f"B{a['FCF yield (LTM)']}")]   # an export's FCF is not judged
+
+
+# ---------------------------------------------------------------- C12 + G4.4: the second table under the comp sheet
+def _find(ws, text, col=1):
+    return next(r for r in range(1, ws.max_row + 1) if str(ws.cell(r, col).value or "").startswith(text))
+
+
+def test_quality_table_sits_under_the_line_block_and_left_of_the_charts(built):
+    """The charts start at column V beside the comp sheet; the new blocks must not reach them or move the comp sheet."""
+    _, out, _, _ = built
+    ws = openpyxl.load_workbook(out)["Multiples"]
+    line, q, data = _find(ws, "LINE THROUGH THE PEERS"), _find(ws, "ONE SBC BASIS AND QUALITY"), _find(ws, "WEEKLY DATA")
+    assert line + 8 < q < data
+    assert all(ws.cell(r, c).value is None for r in range(q, data) for c in range(19, 40)), "a cell at column S or right"
+    assert "Health Care Equipment (GICS 35101010, as of 2026-11-29)" in ws.cell(q + 1, 1).value
+
+
+def test_quality_cells_are_formulas_on_blue_typed_sec_inputs_with_source_notes(built):
+    _, out, w, _ = built
+    lay = json.load(open(w / "layout.json"))
+    ws = openpyxl.load_workbook(out)["Multiples"]
+    q, i0 = _find(ws, "ONE SBC BASIS AND QUALITY") + 3, _find(ws, "SEC INPUTS") + 2
+    rows = {ws.cell(i0 + k, 1).value: i0 + k for k in range(3)}
+    assert set(rows) == {"DXCM", "PODD", "TNDM"}
+    rev = f"C{rows['PODD']}"
+    assert rev in lay["typed"] and ws[rev].value == 1000
+    assert ws[rev].comment and "revenues" in ws[rev].comment.text
+    ic = f"O{rows['PODD']}"
+    assert str(ws[ic].value).startswith("=") and ic in lay["typed"]       # a sum of printed facts, typed blue
+    for c in "BCDEFGHIJK":
+        assert f"{c}{q}" in lay["formulas"]
+
+
+def test_a_comp_without_sec_data_is_na_with_the_reason_and_warned(built):
+    _, _, _, summary = built
+    tndm = summary["quality"]["na"]["TNDM"]
+    assert set(tndm) == {"ev_gp", "pe_gaap", "fcf_yield", "sbc_pct", "gm", "om", "fcf_margin", "fcf_conv", "roic",
+                         "roic_tan"}
+    assert "no SEC filings found for TNDM" in tndm["roic"]
+    assert any(x.startswith("TNDM: no SEC XBRL data") for x in summary["warnings"])
+
+
+def test_pruned_members_are_listed_with_their_reason(built):
+    _, out, _, summary = built
+    ws = openpyxl.load_workbook(out)["Multiples"]
+    p = _find(ws, "PRUNED FROM THE SUB-INDUSTRY")
+    assert [ws.cell(p + 2, c).value for c in (1, 2, 3)] == ["SYK", "Stryker", "orthopaedic capital equipment, hospital buyers"]
+    assert summary["gics"]["code"] == "35101010" and summary["pruned"][0]["ticker"] == "SYK"
+
+
+@pytest.mark.slow
+def test_quality_table_recalculates_to_quality_py(built, verified):
+    """verify.py checks every expected cell; this names the new ones so a regression points here."""
+    _, out, w, summary = built
+    assert verified["ok"], verified["failed"][:5]
+    lay = json.load(open(w / "layout.json"))
+    ws = openpyxl.load_workbook(verified["recalculated"], data_only=True)["Multiples"]
+    q = _find(ws, "ONE SBC BASIS AND QUALITY") + 3
+    podd = next(q + k for k in range(3) if ws.cell(q + k, 1).value == "PODD")
+    assert ws[f"F{podd}"].value == pytest.approx(0.6)               # gross margin 600 / 1000
+    assert ws[f"C{podd}"].value == pytest.approx(100.0 / 2.5)       # P/E TTM (GAAP): comp price 100 / EPS 2.5
+    rank = ws.cell(_find(ws, "DXCM's rank"), 6).value
+    assert rank == summary["quality"]["ranks"]["gm"] == "1 of 2"     # DXCM and PODD tie on 60%: TNDM has no number
+
+
+def test_a_core_peer_without_sec_data_stops_the_build_with_the_reason(built, tmp_path):
+    """fetch_xbrl.py records a failed SEC pull as files.<T>.xbrl_error and drops files.<T>.xbrl. A core peer's weekly
+    P/E history needs that file, so the build must stop naming the peer, the reason and the fix (not a bare KeyError,
+    and not a peer quietly dropped from the core-peer median)."""
+    model, _, w, _ = built
+    cfg = json.load(open(w / "comps.json"))
+    cfg["files"]["ABT"] = {"prices": cfg["files"]["ABT"]["prices"], "xbrl_error": "the SEC tool timed out"}
+    with pytest.raises(SystemExit) as e:
+        build.load_rows(str(model), str(w), cfg, "free", "DXCM", str(w / "values" / "model.xlsx"))
+    msg = str(e.value)
+    assert "ABT" in msg and "the SEC tool timed out" in msg and "core" in msg
+
+
+def test_sec_files_are_found_whatever_the_ticker_spelling_in_comps_json():
+    """fetch_xbrl.py keys files.<T> by the comps.json spelling; the comp sheet's rows carry Yahoo's upper-case ticker.
+    A lower-case comps.json entry must still find its SEC file, not show n/a for a company whose data is on disk."""
+    import qualsheet as QS
+    xb = os.path.join(FIX, "xbrl_small.json")
+    q = QS.rows_for({"files": {"podd": {"xbrl": xb}}}, [{"ticker": "PODD", "price": 100.0, "mcap": 4e10, "ev": 3.9e10}])
+    assert q["PODD"]["inp"]["revenue"] == 1000
+
+
+def test_pruned_names_match_across_ticker_spellings(tmp_path):
+    """The GICS member list spells share classes with a dot (BRK.B); comps.json may use Yahoo's dash (BRK-B)."""
+    import qualsheet as QS
+    from xlsx import Package, Styles
+    w = build.W(Styles(Package(REFERENCE).text("xl/styles.xml")))
+    rows = [{"ticker": "DXCM", "price": None}]
+    cfg = {"files": {}, "pruned": [{"ticker": "BRK-B", "why": "a conglomerate"}]}
+    lay = QS.layout(40, 1, 1)
+    QS.write(w, {}, lay, rows, QS.rows_for(cfg, rows), cfg,
+             {"members": [{"ticker": "BRK.B", "security": "Berkshire Hathaway"}]}, "DXCM", 38, 38, {},
+             {"x": build.X, "pct": build.PCT, "money": build.MONEY, "rawm": build.RAWM, "blue": build.BLUE},
+             lambda *a: None)
+    assert w.sh.cells[(lay["p0"], 2)][1] == "Berkshire Hathaway"

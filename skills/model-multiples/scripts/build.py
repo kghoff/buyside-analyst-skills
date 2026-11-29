@@ -18,6 +18,7 @@ import engine as E
 import importer
 import lo
 import peers as P
+import qualsheet as QS
 import sp500
 import subject as S
 from charts import line, scatter
@@ -197,7 +198,11 @@ def load_rows(model, work, cfg, mode, ticker, recalced):
         sp = sp500.get(work)
         peers = {}
         for t in cfg["core"]:
-            f = cfg["files"][t]
+            f = cfg["files"].get(t) or {}
+            if not f.get("xbrl"):                  # fetch_xbrl.py records a failed pull as xbrl_error, with no file
+                raise SystemExit(f"Core peer {t} has no SEC data ({f.get('xbrl_error') or 'no xbrl file in comps.json'}), "
+                                 "so its weekly P/E history cannot be built. Drop it from \"core\" in comps.json (it "
+                                 "stays on the comp sheet) or fix the fetch (rerun fetch_xbrl.py), then rerun.")
             x = json.load(open(f["xbrl"]))
             q = P.ttm(P.eps_quarters(x))
             peer_q[t] = q
@@ -285,10 +290,13 @@ def build(model, work, ticker, out):
     R_RANGE = 5
     R_FWD = R_RANGE + len(KEYS) + 8
     R_COMP = R_FWD + 16
-    # The data blocks run wider than column V, so they start below the charts (up to 8 charts free, 9 paid; two across).
-    R_DATA = max(R_COMP + len(comp_rows) + 16, ROW0 + -(-(10 if mode == "paid" else 9) // 2) * (NROWS + 1) + 3)
     C0 = R_COMP + 2
     CN = C0 + len(comp_rows) - 1
+    # Under the comp sheet's line block: the one-SBC-basis and quality table, the pruned list and the SEC inputs.
+    QL = QS.layout(CN, len(comp_rows), len(cfg.get("pruned") or []))
+    # The data blocks run wider than column V, so they start below the charts (up to 8 charts free, 9 paid; two across)
+    # and below the comp sheet's tables.
+    R_DATA = max(QL["end"] + 3, ROW0 + -(-(10 if mode == "paid" else 9) // 2) * (NROWS + 1) + 3)
     inc_ref = {r["ticker"]: f"$T${C0 + i}" for i, r in enumerate(comp_rows)}
     for t in cfg["core"]:
         if t not in inc_ref:
@@ -681,6 +689,19 @@ def build(model, work, ticker, out):
                        "than its peers are. Excel's trendline on the scatter is the same line. Under 3 peers or a line "
                        "that does not slope up gives no reading. Growth is Yahoo's reported revenue growth, not organic.")
 
+    # ---------------------------------------------------------------- ONE SBC BASIS AND QUALITY (C12 + G4.4)
+    cand_p = os.path.join(work, "candidates.json")
+    cand = json.load(open(cand_p)) if os.path.exists(cand_p) else None
+    qual = QS.rows_for(cfg, comp_rows)
+    qfy = qual[ticker]["inp"].get("fy")
+    qfacts = QS.write(w, notes, QL, comp_rows, qual, cfg, cand, ticker, C0, CN, inc,
+                      {"x": X, "pct": PCT, "money": MONEY, "rawm": RAWM, "blue": BLUE}, cheap_flag,
+                      QS.mod_roic(recalced, qfy) if qfy else None)
+    for t, q in qual.items():
+        if all(q["inp"].get(n) is None for n in ("revenue", "fy")):
+            warnings.append(f"{t}: {q['inp']['why'].get('revenue') or 'no SEC data'}; its one-SBC-basis and quality "
+                            "cells are n/a.")
+
     # ---------------------------------------------------------------- charts
     chart_list = chart_specs(ticker, mode, rows, comp_rows, C0, lambda k: f"'{TAB}'!{rng(k, W0, WN)}", warnings, LAB,
                              inc, PG, bool(cfg["core"]))
@@ -710,7 +731,8 @@ def build(model, work, ticker, out):
     return {"tab": TAB, "mode": mode, "weeks": len(rows), "first_week": rows[0]["date"].isoformat(),
             "comps": [{"ticker": r["ticker"], "pe1": r["pe1"]} for r in comp_rows], "core": cfg["core"],
             "ranges": {k: rg[k][260] for k in ("pe", "ev_ebitda", "rel_sp", "rel_peer")}, "reverse_pe_5y": rev[260],
-            "left_out": sorted(off), "line": fit,
+            "left_out": sorted(off), "line": fit, "gics": cfg.get("gics"), "pruned": cfg.get("pruned") or [],
+            "quality": qfacts,
             "warnings": warnings}
 
 
