@@ -646,3 +646,16 @@ def test_a_free_core_peer_without_prices_stops_with_its_name(built):
     with pytest.raises(SystemExit) as e:
         build.load_rows(str(model), str(w), cfg, "free", "DXCM", str(w / "values" / "model.xlsx"))
     assert "ABT" in str(e.value) and "price" in str(e.value)
+
+
+def test_summary_carries_street_pe_fy0_gaap_pe_ttm_and_sbc_pct_per_comp(built):
+    """Step 8 reports, per peer, the Street-basis P/E FY0 beside P/E TTM (GAAP) and SBC % of revenue (R-110: where
+    the Street basis flatters). The summary must carry all three; n/a is None, never a guess."""
+    _, _, _, s = built
+    podd = next(c for c in s["comps"] if c["ticker"] == "PODD")
+    assert podd["pe0"] == pytest.approx(100.0 / 2.7)                     # comp sheet: price 100 / Street EPS FY0 2.7
+    peers = s["quality"]["peers"]
+    assert set(peers) == {"DXCM", "PODD", "TNDM"}
+    assert peers["PODD"]["pe_gaap"] == pytest.approx(100.0 / 2.5)       # SEC TTM diluted EPS 2.5
+    assert peers["PODD"]["sbc_pct"] == pytest.approx(40 / 1000)          # SEC TTM SBC 40 / revenue 1000
+    assert peers["TNDM"] == {"pe_gaap": None, "sbc_pct": None}           # no SEC data

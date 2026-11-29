@@ -742,7 +742,7 @@ def build(model, work, ticker, out):
                "weeks": len(rows),
                "W0": W0, "WN": WN}, open(os.path.join(work, "layout.json"), "w"), indent=0, default=str)
     return {"tab": TAB, "mode": mode, "weeks": len(rows), "first_week": rows[0]["date"].isoformat(),
-            "comps": [{"ticker": r["ticker"], "pe1": r["pe1"]} for r in comp_rows], "core": cfg["core"],
+            "comps": [{"ticker": r["ticker"], "pe0": r["pe0"], "pe1": r["pe1"]} for r in comp_rows], "core": cfg["core"],
             "ranges": {k: rg[k][260] for k in ("pe", "ev_ebitda", "rel_sp", "rel_peer")}, "reverse_pe_5y": rev[260],
             "left_out": sorted(off), "line": fit, "gics": cfg.get("gics"), "pruned": cfg.get("pruned") or [],
             "quality": qfacts,

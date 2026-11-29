@@ -121,7 +121,8 @@ def write(w, notes, lay, comp_rows, qual, cfg, cand, ticker, C0, CN, inc, fmt, c
                                   "current liabilities, R-069). NM when pre-tax income ≤ 0 or the tax rate is outside "
                                   "0-50%; no substitute rate.")
     notes[f"K{lay['q_head']}"] = "As ROIC, without goodwill and intangibles (R-069: read beside the house ROIC)."
-    facts = {"na": {}, "medians": {}, "ranks": {}}
+    facts = {"na": {}, "medians": {}, "ranks": {},
+             "peers": {r["ticker"]: {k: qual[r["ticker"]]["m"][k] for k in ("pe_gaap", "sbc_pct")} for r in comp_rows}}
     for i, r in enumerate(comp_rows):
         n, c, k = lay["q0"] + i, C0 + i, lay["i0"] + i
         t = r["ticker"]
