@@ -11,7 +11,7 @@ import os
 import subprocess
 import sys
 
-# The repo's lib, found through the real path so a symlinked install (~/.claude/skills) still reaches it.
+# The repo's lib, found through the real path so a symlinked install in the Claude folder still reaches it.
 CLI = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "..", "lib", "marketdata", "gics-cli.mjs")
 
 
