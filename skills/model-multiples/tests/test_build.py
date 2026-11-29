@@ -606,3 +606,43 @@ def test_ttm_end_is_a_blue_typed_fact_with_its_source(built):
     ref = f"B{podd}"
     assert ref in lay["typed"] and ws[ref].font.color.rgb == "FF0000FF"
     assert "endDate" in ws[ref].comment.text
+
+
+def test_paid_path_tolerates_sec_only_files_entries(built_paid, tmp_path):
+    """fetch_xbrl.py runs on both paths and adds files.<T> = {xbrl} or {xbrl_error} for the subject and every comp.
+    The paid path reads exports only for the subject and the core peers; a comp's SEC-only entry must not break it,
+    and the basis line names only the exports."""
+    _, _, w0, _ = built_paid
+    w = tmp_path / "w"
+    shutil.copytree(w0, w, ignore=shutil.ignore_patterns("verify", "out.xlsx", "*.png", "layout.json"))
+    cfg = json.load(open(w / "comps.json"))
+    xb = os.path.join(FIX, "xbrl_small.json")
+    cfg["files"]["DXCM"]["xbrl"] = xb
+    cfg["files"]["PODD"] = {"xbrl": xb}
+    cfg["files"]["TNDM"] = {"xbrl_error": "no SEC filings found for TNDM"}
+    json.dump(cfg, open(w / "comps.json", "w"))
+    out = w / "out.xlsx"
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(build.lo, "recalc", lambda m, v: str(w0 / "values" / "model.xlsx"))     # no LibreOffice run
+        build.build(str(w / "model.xlsx"), str(w), "DXCM", str(out))
+    a2 = openpyxl.load_workbook(out)["Multiples"]["A2"].value
+    assert a2 == "NTM consensus multiples from abt_export.csv, dxcm_export.csv"
+
+
+def test_a_paid_core_peer_without_an_export_stops_with_its_name(built_paid, tmp_path):
+    model, _, w, _ = built_paid
+    cfg = json.load(open(w / "comps.json"))
+    cfg["files"]["ABT"] = {"xbrl": os.path.join(FIX, "xbrl_small.json")}          # SEC data, no export
+    with pytest.raises(SystemExit) as e:
+        build.load_rows(str(model), str(w), cfg, "paid", "DXCM", str(w / "values" / "model.xlsx"))
+    assert "ABT" in str(e.value) and "export" in str(e.value)
+
+
+def test_a_free_core_peer_without_prices_stops_with_its_name(built):
+    """fetch_xbrl.py can leave a core peer with SEC data but no price file (Step 3's fetch failed or was skipped)."""
+    model, _, w, _ = built
+    cfg = json.load(open(w / "comps.json"))
+    cfg["files"]["ABT"] = {"xbrl": cfg["files"]["ABT"]["xbrl"]}
+    with pytest.raises(SystemExit) as e:
+        build.load_rows(str(model), str(w), cfg, "free", "DXCM", str(w / "values" / "model.xlsx"))
+    assert "ABT" in str(e.value) and "price" in str(e.value)

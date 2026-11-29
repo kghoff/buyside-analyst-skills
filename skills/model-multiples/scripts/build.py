@@ -203,6 +203,10 @@ def load_rows(model, work, cfg, mode, ticker, recalced):
                 raise SystemExit(f"Core peer {t} has no SEC data ({f.get('xbrl_error') or 'no xbrl file in comps.json'}), "
                                  "so its weekly P/E history cannot be built. Drop it from \"core\" in comps.json (it "
                                  "stays on the comp sheet) or fix the fetch (rerun fetch_xbrl.py), then rerun.")
+            if not f.get("prices"):
+                raise SystemExit(f"Core peer {t} has no price file in comps.json files (files.{t}.prices), so its weekly "
+                                 "P/E history cannot be built. Rerun fetch_prices.mjs for it or drop it from \"core\", "
+                                 "then rerun.")
             x = json.load(open(f["xbrl"]))
             q = P.ttm(P.eps_quarters(x))
             peer_q[t] = q
@@ -213,6 +217,12 @@ def load_rows(model, work, cfg, mode, ticker, recalced):
                  "(Px Events); core peers from 45 / 90 days after quarter end. S&P 500: multpl.com trailing P/E.")
     else:
         files = cfg["files"]
+        # fetch_xbrl.py adds SEC-only entries ({xbrl} / {xbrl_error}) for every comp: only the subject's and the core
+        # peers' exports are read here, and each must be there.
+        for t in [ticker] + list(cfg["core"]):
+            if not (files.get(t) or {}).get("export"):
+                raise SystemExit(f"{t} has no export in comps.json files (paid path: the subject and every core peer "
+                                 "need one). Add files.<ticker>.export, or drop the peer from \"core\", then rerun.")
         # ticker=: one export may hold several tickers (Task 8 review); load() keeps that ticker's rows.
         subj = importer.load(files[ticker]["export"], importer.mapping_for(files[ticker]["export"]), ticker=ticker)
         pr = {t: importer.load(files[t]["export"], importer.mapping_for(files[t]["export"]), ticker=t) for t in cfg["core"]}
@@ -223,7 +233,7 @@ def load_rows(model, work, cfg, mode, ticker, recalced):
         warnings += paid_unit_check(files[ticker]["export"], subj, model, recalced)
         rows = E.paid_weekly(subj, pr)
         quarters, sp = [], []
-        basis = "NTM consensus multiples from " + ", ".join(sorted({os.path.basename(f["export"]) for f in files.values()}))
+        basis = "NTM consensus multiples from " + ", ".join(sorted({os.path.basename(files[t]["export"]) for t in [ticker] + list(cfg["core"])}))
         if all(r.get("sp500_pe") is None for r in subj):
             warnings.append("The export has no S&P 500 NTM P/E column, so the S&P-relative rows are #N/A.")
     return rows, quarters, sp, peer_q, basis, warnings
