@@ -1,0 +1,30 @@
+{| class="wikitable sortable sticky-header" id="constituents"
+|-
+! style="border-color:inherit;" | [[Symbol]]
+! style="border-color:inherit;" | [[Public company|Security]]
+! [[Global Industry Classification Standard|GICS]] Sector
+! GICS Sub-Industry
+! Headquarters Location
+! [[SEC filings]]
+|-
+| style="border-color:inherit;" | {{NyseSymbol|AA}}
+| style="border-color:inherit;" | [[Alcoa]]
+| Materials
+| Aluminum
+| [[Pittsburgh]], Pennsylvania
+| [https://www.sec.gov/cgi-bin/browse-edgar?CIK=AA&action=getcompany reports]
+|-
+| style="border-color:inherit;" | {{NasdaqSymbol|AAL}}
+| style="border-color:inherit;" | [[American Airlines Group]]
+| Industrials
+| Passenger Airlines
+| [[Fort Worth, Texas]]
+| [https://www.sec.gov/cgi-bin/browse-edgar?CIK=6201&action=getcompany reports]
+|-
+| style="border-color:inherit;" | {{NasdaqSymbol|AAON}}
+| style="border-color:inherit;" | [[AAON]]
+| Industrials
+| Building Products
+| [[Tulsa, Oklahoma]]
+| [https://www.sec.gov/cgi-bin/browse-edgar?CIK=824142&action=getcompany reports]
+|}

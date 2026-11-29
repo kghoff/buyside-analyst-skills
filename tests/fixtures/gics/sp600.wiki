@@ -1,0 +1,34 @@
+{| class="wikitable sortable mw-collapsible sticky-header" id="constituents"
+|-
+! [[Ticker symbol|Symbol]]
+! [[Public company|Security]]
+! [[Global Industry Classification Standard|GICS]] Sector
+! GICS Sub-Industry
+! Headquarters Location
+! [[SEC filings]]
+! [[Central Index Key|CIK]]
+|-
+|{{Anchor|A}}{{NyseSymbol|AAMI}}
+|[[Acadian Asset Management|Acadian Asset Management Inc.]]
+| Financials 
+| Asset Management & Custody Banks 
+|[[Boston]], Massachusetts
+| [https://www.sec.gov/edgar/browse/?CIK=0001748824 view]
+|0001748824
+|-
+|{{NyseSymbol|AAP}}
+|[[Advance Auto Parts|Advance Auto Parts, Inc.]]
+| Consumer Discretionary 
+| Automotive Retail 
+| [[Raleigh, North Carolina]] 
+|[https://www.sec.gov/edgar/browse/?CIK=0001158449 view]
+| 0001158449
+|-
+|{{NyseSymbol|AAT}}
+|American Assets Trust
+|Real Estate
+|Diversified REITs
+|[[San Diego]], California
+|[https://www.sec.gov/edgar/browse/?CIK=0001500217 view]
+|0001500217
+|}

@@ -1,0 +1,77 @@
+{| class="wikitable sortable mw-collapsible sticky-header" id="constituents"
+|-
+![[Ticker symbol|Symbol]]
+! Security !! [[Global Industry Classification Standard|GICS]] Sector !! GICS Sub-Industry !! Headquarters Location !! Date added !! [[Central Index Key|CIK]] !! Founded
+|-
+|| {{NyseSymbol|MMM}}
+|| [[3M]]
+|| Industrials 
+|| Industrial Conglomerates 
+|| [[Saint Paul, Minnesota]] 
+|| 1957-03-04 
+|| 0000066740
+|| 1902
+|-
+|| {{NyseSymbol|AOS}}
+|| [[A. O. Smith]]
+|| Industrials 
+|| Building Products 
+|| [[Milwaukee]], Wisconsin 
+|| 2017-07-26 
+|| 0000091142 
+|| 1916
+|-
+|| {{NyseSymbol|ABT}}
+|| [[Abbott Laboratories]]
+|| Health Care 
+|| Health Care Equipment 
+|| [[North Chicago, Illinois]] 
+|| 1957-03-04 
+|| 0000001800 
+|| 1888
+|-
+|| {{NasdaqSymbol|GOOGL}}
+|| [[Alphabet Inc.]] (Class A)
+|| Communication Services 
+|| Interactive Media & Services 
+|| [[Mountain View, California]] 
+|| 2006-04-03 
+|| 0001652044 
+|| 1998
+|-
+|| {{NasdaqSymbol|GOOG}}
+|| [[Alphabet Inc.]] (Class C)
+|| Communication Services 
+|| Interactive Media & Services 
+|| [[Mountain View, California]] 
+|| 2014-04-03 
+|| 0001652044 
+|| 1998
+|-
+|| {{NyseSymbol|BRK.B}} <!-- DO NOT CHANGE THIS TICKER TO BRK-B. IT IS NOT CORRECT AND WILL BE REVERTED. YOU'VE BEEN WARNED! -->
+|| [[Berkshire Hathaway]]
+|| Financials 
+|| Multi-Sector Holdings 
+|| [[Omaha, Nebraska]] 
+|| 2010-02-16 
+|| 0001067983
+|| 1839
+|-
+|| {{NasdaqSymbol|DXCM}}
+||  [[Dexcom]]
+|| Health Care
+|| Health Care Equipment 
+|| [[San Diego]], California
+|| 2020-05-12
+|| 0001093557
+|| 1999
+|-
+|| {{NyseSymbol|MDT}}
+|| [[Medtronic]]
+|| Health Care
+|| Health Care Equipment
+|| [[Galway]], Ireland
+|| 1986-10-31 
+|| 0001613103 
+|| 1949
+|}
