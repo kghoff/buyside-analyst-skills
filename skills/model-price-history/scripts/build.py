@@ -69,6 +69,17 @@ def eps_why(C, cfg, vb):
     return vb["eps"]["why"] if vb else ""
 
 
+def needs_recalc(mod, actual, overlay_roles):
+    """True when MOD's saved results can't be trusted: a reported quarter of revenue or GAAP EPS reads blank, or an
+    overlay row (ROIC, margins, FCF...) has no result in the latest reported quarter (a row another skill just
+    rewrote as formulas; early blanks are normal for TTM rows)."""
+    v = mod["values"]
+    if any(v.get(r, {}).get(q) is None for r in ("revenue", "eps_gaap") for q in actual):
+        return True
+    last = actual[-1] if actual else None
+    return any(r in mod["rows"] and v.get(r, {}).get(last) is None for r in overlay_roles)
+
+
 def prepare(model, work):
     """Everything build.py and verify.py both need: config, MOD map, engine run, layout."""
     C = json.load(open(os.path.join(work, "price_history.json")))
@@ -77,9 +88,10 @@ def prepare(model, work):
     mod = modmap.read(model)
     need_roles = ["revenue", "fcf"]
     # A model saved by openpyxl (the earlier skills) has formulas with no cached results (e.g. every Q4 = FY - Q1-Q3):
-    # if any reported quarter of revenue / EPS reads blank, read the values from a LibreOffice-recalculated copy.
+    # read the values from a LibreOffice-recalculated copy when any row the tabs use has none.
     actual = [p["label"] for p in modmap.quarters(mod["periods"], actual_only=True)]
-    if any(mod["values"].get(r, {}).get(q) is None for r in ("revenue", "eps_gaap") for q in actual):
+    overlay = ["fcf", "oi_gaap", "oi_ng", "ebitda_gaap", "ebitda_ng", C.get("roic_role", "roic"), "eps_ng"]
+    if needs_recalc(mod, actual, overlay):
         mod = modmap.read(model, lo.recalc(model, os.path.join(work, "_mod_values")))
     R = mod["rows"]
     ng = C.get("overlay_basis", "non-gaap") == "non-gaap"
