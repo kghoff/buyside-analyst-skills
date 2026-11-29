@@ -36,7 +36,7 @@ Use these headings, in this order:
   (the filings research already has the full text).
 - `## Drivers`: one `###` per driver. Cover:
   - who differs, what they think, and why
-  - how strong the reasoning is: evidence-based, model-historicalsd, narrative, or no reason given
+  - how strong the reasoning is: evidence-based, model-based, narrative, or no reason given
   - each view's holder type and the strength of its reasoning (see "Sources" below), and what carries the verdict
   - whether sell-side and buy-side split
   - drivers outsiders weight that the filings research didn't, and drivers they think matter less
