@@ -694,9 +694,12 @@ def build(model, work, ticker, out):
     cand = json.load(open(cand_p)) if os.path.exists(cand_p) else None
     qual = QS.rows_for(cfg, comp_rows)
     qfy = qual[ticker]["inp"].get("fy")
+    mod_v, mod_warn = QS.mod_roic(recalced, qfy) if qfy else (None, None)
+    if mod_warn:
+        warnings.append(mod_warn)
     qfacts = QS.write(w, notes, QL, comp_rows, qual, cfg, cand, ticker, C0, CN, inc,
                       {"x": X, "pct": PCT, "money": MONEY, "rawm": RAWM, "blue": BLUE}, cheap_flag,
-                      QS.mod_roic(recalced, qfy) if qfy else None)
+                      mod_v)
     for t, q in qual.items():
         if all(q["inp"].get(n) is None for n in ("revenue", "fy")):
             warnings.append(f"{t}: {q['inp']['why'].get('revenue') or 'no SEC data'}; its one-SBC-basis and quality "

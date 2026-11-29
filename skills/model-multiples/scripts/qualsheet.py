@@ -6,6 +6,7 @@ the charts (which start at column V), so the comp sheet and the charts do not mo
 build.py calls layout() before it places the weekly data, then write()."""
 import json
 import os
+import re
 import statistics
 
 import openpyxl
@@ -62,24 +63,40 @@ def rows_for(cfg, comp_rows):
     return out
 
 
+# MOD's house ROIC row, the same patterns model-price-history's modmap.py uses (a copy; keep in sync): /model-ratios
+# writes "ROIC asset (Invested Cap Avg) TTM", older hand-built models "ROICasset TTM".
+ROIC_PATTERNS = (r"^ROICasset TTM$", r"^ROIC asset \(Invested Cap Avg\) TTM$", r"^ROIC ?asset.*TTM")
+
+
 def mod_roic(recalced, fy):
-    """MOD's house ROIC for fiscal year fy (the 'ROICasset TTM' row at the FY column, /model-ratios), or None."""
-    from modmap import ModMap
-    mm = ModMap(recalced)
-    row = mm.keys.get("ROIC, ROE, ROA | ROICasset TTM")
-    col = mm.labels.get(str(fy))
-    if not row or not col:
-        return None
+    """(MOD's house ROIC for fiscal year fy, None) from its ROIC-asset TTM row at the FY column (/model-ratios), or
+    (None, why) when the row, the column or a number is missing: the build reports it, so the cross-check is never
+    silently skipped."""
     wb = openpyxl.load_workbook(recalced, read_only=True, data_only=True)
     try:
-        v = wb["MOD"][f"{col}{row}"].value
+        ws = wb["MOD"]
+        rows = list(ws.iter_rows(min_row=1, values_only=True))
     finally:
         wb.close()
-    return v if isinstance(v, (int, float)) else None
+    labels = {i: re.sub(r"\s+", " ", str(r[1] or "")).strip() for i, r in enumerate(rows, 1) if len(r) > 1}
+    row = next((i for p in ROIC_PATTERNS for i, lab in labels.items() if re.search(p, lab, re.I)), None)
+    if row is None:
+        return None, ("MOD has no ROIC asset TTM row (/model-ratios adds it), so the subject's SEC ROIC was not "
+                      "compared with the house ROIC.")
+    head = rows[1] if len(rows) > 1 else ()
+    col = next((k for k, v in enumerate(head) if k > 2 and v is not None and str(v).strip() == str(fy)), None)
+    if col is None:
+        return None, (f"MOD has no FY{fy} column (the SEC data's last fiscal year), so the subject's SEC ROIC was not "
+                      "compared with the house ROIC. A fiscal year MOD labels differently is one cause.")
+    v = rows[row - 1][col] if col < len(rows[row - 1]) else None
+    if not isinstance(v, (int, float)) or isinstance(v, bool):
+        return None, (f"MOD's ROIC for FY{fy} ({labels[row]}) is not a number, so the subject's SEC ROIC was not "
+                      "compared with the house ROIC.")
+    return v, None
 
 
 def write(w, notes, lay, comp_rows, qual, cfg, cand, ticker, C0, CN, inc, fmt, cheap_flag, mod_roic_value=None):
-    """Writes the three blocks. fmt: {"x", "pct", "money", "rawm", "blue", "black"}. Returns the report facts."""
+    """Writes the three blocks. fmt: {"x", "pct", "money", "rawm", "blue"}. Returns the report facts."""
     X, PCT = fmt["x"], fmt["pct"]
     T_, A_ = f"$T${C0}:$T${CN}", f"$A${C0}:$A${CN}"
     gics = cfg.get("gics")
@@ -201,7 +218,11 @@ def write(w, notes, lay, comp_rows, qual, cfg, cand, ticker, C0, CN, inc, fmt, c
         for nm in Q.INPUTS:
             ref, v = f"{ICOL[nm]}{k}", inp.get(nm)
             if nm == "ttm_end":
-                w.text(ref, v or "n/a")
+                if v:                                   # a printed fact: typed blue with its source
+                    w.text(ref, v, color=fmt["blue"])
+                    w.typed.append(ref)
+                else:
+                    w.text(ref, "n/a")
             elif nm in ("ic_end", "ic_start", "tic_end", "tic_start") and v is not None:
                 parts = inp[f"{nm}_parts"]
                 formula = "".join(f"{'+' if j and a >= 0 else ''}{a!r}" for j, (_, a) in enumerate(parts)) or "0"
@@ -210,7 +231,8 @@ def write(w, notes, lay, comp_rows, qual, cfg, cand, ticker, C0, CN, inc, fmt, c
                 w.expected[ref] = v
             else:
                 w.typed_(ref, v, "0" if nm == "fy" else fmt["money"] if nm == "eps" else fmt["rawm"])
-            note = inp["src"].get(nm) or inp["why"].get(nm)
+            note = inp["src"].get(nm) or inp["why"].get(nm) or \
+                ("SEC XBRL: the TTM block's endDate (the last quarter in the TTM)" if nm == "ttm_end" and v else None)
             if note:
                 notes[ref] = note
     return facts

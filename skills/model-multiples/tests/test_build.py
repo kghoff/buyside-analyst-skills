@@ -549,3 +549,60 @@ def test_pruned_names_match_across_ticker_spellings(tmp_path):
              {"x": build.X, "pct": build.PCT, "money": build.MONEY, "rawm": build.RAWM, "blue": build.BLUE},
              lambda *a: None)
     assert w.sh.cells[(lay["p0"], 2)][1] == "Berkshire Hathaway"
+
+
+def test_mod_roic_reads_the_model_ratios_label(tmp_path):
+    """/model-ratios writes "ROIC asset (Invested Cap Avg) TTM"; only the hand-built reference model says
+    "ROICasset TTM". The subject's ROIC cross-check must find either (model-price-history's patterns)."""
+    import qualsheet as QS
+    from modmap import ModMap
+    mm = ModMap(REFERENCE)
+    row, col = mm.keys["ROIC, ROE, ROA | ROICasset TTM"], mm.labels["2024"]
+    wb = openpyxl.load_workbook(REFERENCE)                 # a test copy, saved by openpyxl: never a user's model
+    wb["MOD"][f"B{row}"] = "ROIC asset (Invested Cap Avg) TTM"
+    wb["MOD"][f"{col}{row}"] = 0.123
+    p = tmp_path / "ratios_label.xlsx"
+    wb.save(p)
+    assert QS.mod_roic(str(p), 2024) == (0.123, None)
+
+
+def test_mod_roic_warns_when_the_fiscal_year_column_is_missing():
+    """A fiscal year MOD has no column for (a non-December year labelled differently, say) must be said, not dropped."""
+    import qualsheet as QS
+    v, warn = QS.mod_roic(REFERENCE, 1990)
+    assert v is None and "FY1990" in warn and "MOD" in warn
+
+
+def test_quality_blocks_leave_the_comp_sheet_and_charts_unchanged(built, tmp_path):
+    """Spec §8: the new blocks sit under the line block; everything above them in columns A-U (the comp sheet, the
+    ranges and forward tables, the line block) and every chart is the same as a build without them."""
+    import qualsheet as QS
+    _, out1, w0, _ = built
+    w = tmp_path / "w"
+    shutil.copytree(w0, w, ignore=shutil.ignore_patterns("verify", "out.xlsx", "*.png", "layout.json"))
+    model, out2 = w / "model.xlsx", w / "out_no_quality.xlsx"
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(build.lo, "recalc", lambda m, v: str(w0 / "values" / "model.xlsx"))     # no LibreOffice run
+        mp.setattr(QS, "write", lambda *a, **k: {"na": {}, "medians": {}, "ranks": {}})
+        build.build(str(model), str(w), "DXCM", str(out2))
+    a, b = openpyxl.load_workbook(out1)["Multiples"], openpyxl.load_workbook(out2)["Multiples"]
+    top = _find(a, "ONE SBC BASIS AND QUALITY")
+    val = lambda c: c.value.text if isinstance(c.value, openpyxl.worksheet.formula.ArrayFormula) else c.value
+    for r in range(1, top):
+        for c in range(1, 22):
+            assert val(a.cell(r, c)) == val(b.cell(r, c)), a.cell(r, c).coordinate
+    za, zb = zipfile.ZipFile(out1), zipfile.ZipFile(out2)
+    charts = sorted(n for n in za.namelist() if n.startswith("xl/charts/chart"))
+    assert charts and charts == sorted(n for n in zb.namelist() if n.startswith("xl/charts/chart"))
+    assert all(za.read(n) == zb.read(n) for n in charts)
+
+
+def test_ttm_end_is_a_blue_typed_fact_with_its_source(built):
+    _, out, w, _ = built
+    lay = json.load(open(w / "layout.json"))
+    ws = openpyxl.load_workbook(out)["Multiples"]
+    i0 = _find(ws, "SEC INPUTS") + 2
+    podd = next(i0 + k for k in range(3) if ws.cell(i0 + k, 1).value == "PODD")
+    ref = f"B{podd}"
+    assert ref in lay["typed"] and ws[ref].font.color.rgb == "FF0000FF"
+    assert "endDate" in ws[ref].comment.text
