@@ -93,7 +93,7 @@ def test_one_fiscal_year_only_leaves_roic_na():
     x = copy.deepcopy(X)
     x["annual"]["balance"] = {"2025": x["annual"]["balance"]["2025"]}
     m = Q.metrics(Q.inputs(x), 50.0, 3000.0, 3200.0)
-    assert m["roic"] is None and "fewer than two fiscal years" in m["why"]["roic"]
+    assert m["roic"] is None and "no FY2024 balance sheet in the SEC data" in m["why"]["roic"]
 
 
 def test_rank_counts_the_subject_and_included_peers_with_numbers_in_the_better_direction():
@@ -106,7 +106,7 @@ def test_rank_counts_the_subject_and_included_peers_with_numbers_in_the_better_d
 
 def test_a_failed_yahoo_fetch_says_so_rather_than_blaming_the_denominator():
     m = Q.metrics(Q.inputs(X), price=None, mcap=None, ev=None)
-    assert m["pe_gaap"] is None and m["why"]["pe_gaap"] == "n/a: Yahoo gave no price / market cap for it"
+    assert m["pe_gaap"] is None and m["why"]["pe_gaap"] == "n/a: Yahoo gave no price for it"
     assert m["gm"] == pytest.approx(0.6)
 
 
@@ -117,3 +117,70 @@ def test_roic_nm_reason_names_negative_invested_capital_not_the_tax_rate():
     m = Q.metrics(inp, None, None, None)
     assert m["roic"] is None
     assert "invested capital" in m["why"]["roic"] and "tax rate" not in m["why"]["roic"]
+
+
+def test_roic_needs_income_only_for_the_last_year_and_balances_for_the_last_two():
+    # Why it matters: the start-year income statement is not used, so its absence must not blank ROIC.
+    x = copy.deepcopy(X)
+    del x["annual"]["income"]["2024"]
+    assert Q.metrics(Q.inputs(x), 50.0, 3000.0, 3200.0)["roic"] == pytest.approx(
+        Q.metrics(Q.inputs(X), 50.0, 3000.0, 3200.0)["roic"])
+    x = copy.deepcopy(X)
+    del x["annual"]["balance"]["2024"]
+    m = Q.metrics(Q.inputs(x), 50.0, 3000.0, 3200.0)
+    assert m["roic"] is None and "no FY2024 balance sheet" in m["why"]["roic"]
+
+
+def test_the_latest_year_without_income_is_not_silently_replaced_by_an_older_one():
+    x = copy.deepcopy(X)
+    del x["annual"]["income"]["2025"]
+    i = Q.inputs(x)
+    assert i["fy"] == 2024 and i["fy_oi"] is not None                 # latest year with BOTH statements
+    x["annual"]["income"] = {}
+    assert "no fiscal-year income statement with a balance sheet" in Q.metrics(Q.inputs(x), 50., 3000., 3200.)["why"]["roic"]
+
+
+def test_missing_enterprise_value_is_blamed_on_enterprise_value_not_price():
+    m = Q.metrics(Q.inputs(X), 50.0, 3000.0, None)
+    assert m["why"]["ev_gp"] == "n/a: Yahoo gave no enterprise value for it"
+    assert m["pe_gaap"] is not None and m["fcf_yield"] is not None
+
+
+def test_nan_from_yahoo_is_treated_as_missing():
+    m = Q.metrics(Q.inputs(X), float("nan"), float("nan"), float("nan"))
+    assert m["pe_gaap"] is None and m["why"]["pe_gaap"] == "n/a: Yahoo gave no price for it"
+    assert m["why"]["fcf_yield"] == "n/a: Yahoo gave no market cap for it"
+
+
+def test_src_note_signs_follow_the_formula_not_the_value():
+    x = copy.deepcopy(X)
+    x["annual"]["balance"]["2025"]["accounts_payable"] = -5      # a negative payable is still subtracted
+    i = Q.inputs(x)
+    assert "− accounts_payable" in i["src"]["ic_end"]
+    assert ("accounts_payable", 5) in i["ic_end_parts"]
+
+
+def test_nm_reasons_name_the_denominator():
+    x = copy.deepcopy(X)
+    x["ttm"]["income"]["gross_profit"] = -1
+    x["ttm"]["income"]["diluted_earnings_per_share"] = -1
+    x["ttm"]["income"]["net_income_loss"] = -1
+    w = Q.metrics(Q.inputs(x), 50.0, 3000.0, 3200.0)["why"]
+    assert w["ev_gp"] == "NM: TTM gross profit is not positive"
+    assert w["pe_gaap"] == "NM: TTM diluted EPS is not positive"
+    assert w["fcf_conv"] == "NM: TTM net income is not positive"
+    assert Q.metrics(Q.inputs(X), 50.0, -1.0, 3200.0)["why"]["fcf_yield"] == "NM: market cap is not positive"
+    x = copy.deepcopy(X)
+    x["ttm"]["income"]["revenues"] = 0
+    assert Q.metrics(Q.inputs(x), 50.0, 3000.0, 3200.0)["why"]["sbc_pct"] == "NM: TTM revenue is not positive"
+
+
+def test_ties_share_a_rank():
+    assert Q.rank({"S": 0.2, "A": 0.2, "B": 0.1}, "S", lambda t: True, +1) == "1 of 3"
+
+
+def test_tax_rate_of_exactly_0_and_50_percent_is_allowed():
+    for tax in (0, 100):
+        x = copy.deepcopy(X)
+        x["annual"]["income"]["2025"]["income_tax"] = tax
+        assert Q.metrics(Q.inputs(x), 50.0, 3000.0, 3200.0)["roic"] is not None

@@ -75,12 +75,13 @@ def inputs(x):
             src[n] = f"SEC XBRL TTM to {inp['ttm_end']}: {field}" + (f" ({tag})" if tag else "")
     ann = (x or {}).get("annual") or {}
     inc, bal = ann.get("income") or {}, ann.get("balance") or {}
-    years = sorted(y for y in bal if y in inc)
-    if len(years) < 2:
+    both = sorted(y for y in bal if y in inc)
+    if not both:
         for n in ("fy", "fy_oi", "fy_pretax", "fy_tax", "ic_end", "ic_start", "tic_end", "tic_start"):
-            why[n] = "fewer than two fiscal years of balance sheets in the SEC data"
+            why[n] = "no fiscal-year income statement with a balance sheet in the SEC data"
         return {**inp, "why": why, "src": src}
-    y0, y1 = years[-2], years[-1]
+    y1 = both[-1]
+    y0 = str(int(y1) - 1)
     inp["fy"] = int(y1)
     for n, field in FY_FIELDS.items():
         v = _num((inc.get(y1) or {}).get(field))
@@ -89,7 +90,8 @@ def inputs(x):
         else:
             inp[n], src[n] = v, f"SEC XBRL FY{y1}: {field}"
     for pre, keys in (("ic", ASSETS + NIBCL), ("tic", tuple(k for k in ASSETS + NIBCL if k not in INTANGIBLE))):
-        caps = capital(bal, [y0, y1], keys)
+        caps = capital(bal, [y0, y1], keys) if y0 in bal else {y0: (None, f"no FY{y0} balance sheet in the SEC data"),
+                                                              y1: capital(bal, [y1], keys)[y1]}
         for y, end in ((y1, "end"), (y0, "start")):
             v, parts = caps[y]
             n = f"{pre}_{end}"
@@ -97,20 +99,24 @@ def inputs(x):
                 why[n] = parts
             else:
                 inp[n] = v
-                src[n] = f"SEC XBRL FY{y} balance: " + " ".join(f"{'+' if a >= 0 else '−'} {k}" for k, a in parts)
+                src[n] = f"SEC XBRL FY{y} balance: " + " ".join(f"{'−' if k in NIBCL else '+'} {k}" for k, _ in parts)
                 inp[f"{n}_parts"] = parts
     return {**inp, "why": why, "src": src}
 
 
-def _div(a, b, positive=True):
-    if a is None or b is None or (positive and b <= 0) or b == 0:
-        return None
-    return a / b
+def _div(a, b):
+    return None if a is None or b is None or b <= 0 else a / b
+
+
+PRICED = {"ev_gp": "enterprise value", "pe_gaap": "price", "fcf_yield": "market cap"}
+NM_DENOM = {"ev_gp": "TTM gross profit", "pe_gaap": "TTM diluted EPS", "fcf_yield": "market cap",
+            "fcf_conv": "TTM net income"}
 
 
 def metrics(inp, price, mcap, ev, same_ccy=True):
     """{key: value or None} for COLUMNS, and `why` {key: reason} for every None. The tab's formulas compute the same."""
     g = inp.get
+    price, mcap, ev = _num(price), _num(mcap), _num(ev)
     fcf = None if None in (g("ocf"), g("capex"), g("sbc")) else g("ocf") - g("capex") - g("sbc")
     m = {
         "ev_gp": _div(ev, g("gross_profit")) if same_ccy else None,
@@ -124,10 +130,12 @@ def metrics(inp, price, mcap, ev, same_ccy=True):
     }
     for key, (a, b) in (("roic", ("ic_end", "ic_start")), ("roic_tan", ("tic_end", "tic_start"))):
         oi, pt, tx, e, s = g("fy_oi"), g("fy_pretax"), g("fy_tax"), g(a), g(b)
-        rate = tx / pt if None not in (tx, pt) and pt > 0 else None
-        avg = (e + s) / 2 if None not in (e, s) else None
-        m[key] = oi * (1 - rate) / avg if oi is not None and rate is not None and 0 <= rate <= 0.5 and avg and avg > 0 \
-            else None
+        m[key] = None
+        if None in (oi, pt, tx, e, s) or pt <= 0:
+            continue
+        rate, avg = tx / pt, (e + s) / 2
+        if 0 <= rate <= 0.5 and avg > 0:
+            m[key] = oi * (1 - rate) / avg
     why = {}
     need = {"ev_gp": ("gross_profit",), "pe_gaap": ("eps",), "fcf_yield": ("ocf", "capex", "sbc"),
             "sbc_pct": ("sbc", "revenue"), "gm": ("gross_profit", "revenue"), "om": ("operating_income", "revenue"),
@@ -140,18 +148,20 @@ def metrics(inp, price, mcap, ev, same_ccy=True):
         gone = [inp["why"][n] for n in need[k] if g(n) is None and n in inp.get("why", {})]
         if gone:
             why[k] = "n/a: " + "; ".join(dict.fromkeys(gone))
-        elif k in ("ev_gp", "pe_gaap", "fcf_yield") and {"ev_gp": ev, "pe_gaap": price, "fcf_yield": mcap}[k] is None:
-            why[k] = "n/a: Yahoo gave no price / market cap for it"
-        elif k in ("ev_gp", "pe_gaap", "fcf_yield") and not same_ccy:
+        elif k in PRICED and {"ev_gp": ev, "pe_gaap": price, "fcf_yield": mcap}[k] is None:
+            why[k] = f"n/a: Yahoo gave no {PRICED[k]} for it"
+        elif k in PRICED and not same_ccy:
             why[k] = "n/a: the price and the financials are in different currencies"
         elif k.startswith("roic"):
             pt, tx = g("fy_pretax"), g("fy_tax")
-            why[k] = (f"NM: FY{g('fy')} pre-tax income is not positive" if pt is not None and pt <= 0 else
-                      f"NM: FY{g('fy')} effective tax rate {tx / pt:.0%} is outside 0-50% (no substitute rate)"
-                      if pt and tx is not None and not 0 <= tx / pt <= 0.5 else
-                      "NM: average invested capital is not positive")
+            if pt <= 0:
+                why[k] = f"NM: FY{g('fy')} pre-tax income is not positive"
+            elif not 0 <= tx / pt <= 0.5:
+                why[k] = f"NM: FY{g('fy')} effective tax rate {tx / pt:.0%} is outside 0-50% (no substitute rate)"
+            else:
+                why[k] = "NM: average invested capital is not positive"
         else:
-            why[k] = "NM: the denominator is not positive"
+            why[k] = f"NM: {NM_DENOM.get(k, 'TTM revenue')} is not positive"
     return {**m, "why": why}
 
 
