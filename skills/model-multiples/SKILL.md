@@ -48,21 +48,24 @@ thing. Tell the user which sections the summary lists as cut or missing.
 The comp list starts from the company's GICS sub-industry, is pruned by business model, and adds look-alikes from
 outside it, each with its group label (C12).
 1. `python3 "$SK/candidates.py" --ticker <T> --work "$W"`. It asks the repo's GICS layer for the subject's
-   sub-industry and its members (your overrides included) and writes `$W/candidates.json`. Exit 1 = no GICS data:
-   pass the message on (run `node <repo>/lib/marketdata/gics-cli.mjs refresh`). Tell the user any `warnings` (stale
-   GICS data, an override, a subject outside the S&P 1500).
+   sub-industry and its members (your overrides included) and writes `$W/candidates.json`. Exit 1 = the GICS layer
+   could not answer (no data, no node, a timeout): pass its message on; for no data, run
+   `node "$(cd "$SK" && pwd -P)/../../../lib/marketdata/gics-cli.mjs" refresh` and rerun. Tell the user any
+   `warnings` (stale GICS data, an override, a subject outside the S&P 1500).
 2. If `$W/comps.json` exists, run `python3 "$SK/comps_check.py" --work "$W"`. `comps OK`: show the list and ask
-   whether to keep it. Otherwise name each problem; members new since the comps were chosen (their tickers in the
-   problems) get a keep-or-prune proposal; a changed sub-industry code means proposing afresh.
+   whether to keep it. Otherwise name each problem; members new since the comps were chosen (each named in a
+   "`<T>` is in the sub-industry but neither a comp nor pruned" line) get a keep-or-prune proposal; once the user
+   decides, add each to `comps` or `pruned` (with its `why`) and update `gics` (code, name, `as_of`) from
+   `candidates.json`, then go to item 5. A changed sub-industry code means proposing afresh.
 3. Otherwise propose 8-16 comps:
    - **Sub-industry peers:** read `candidates.json` and the valuation brief's industry section. Keep each member that
      makes its money the way the subject does (group `"Sub-industry: <name>"`); **prune** every other member with a
      one-line business-model reason (a different customer, revenue model or margin structure).
    - **Look-alikes:** businesses outside the sub-industry the market prices like this one, group
      `"Look-alike: <label>"` with a `why`.
-   - **A subject outside the S&P 1500** (`candidates.json` subject status `not_classified`): no members; propose
-     look-alikes from the research reports and the web (model-industry's peers in `<model dir>/Industry P&L/peers/`
-     are a good start), and say so.
+   - **A subject with no sub-industry** (`candidates.json` subject status `not_classified`, or no
+     `sub_industry.code`: `members` is empty): propose look-alikes from the research reports and the web
+     (model-industry's peers in `<model dir>/Industry P&L/peers/` are a good start), and say so.
    Also propose 3-5 core peers (the closest comparables, used for the P/E-vs-peers history). Ask with
    AskUserQuestion (first option "(Recommended)"): the kept peers, the pruned members with reasons, the look-alikes.
 4. Write `$W/comps.json`: `{"subject": "<T>", "gics": {"code", "name", "as_of"} or null, "comps": [{"ticker",
@@ -153,8 +156,8 @@ and the SEC data still comes from fetch_xbrl.py (free-path step 3): run it after
   comps came from the research and the web, not the GICS lists.
 - The one-SBC-basis and quality table (summary `quality`): the subject's rank on each column against the
   included-peer median (`ranks`, `medians`), as observations (R-070: quality is judged against the sub-industry);
-  per peer, the Street-basis P/E FY0 beside P/E TTM (GAAP) and SBC % of revenue: where the Street basis flatters
-  (R-110); every n/a and why (`na`), including comps fetch_xbrl.py could not fetch; `mod_roic` if the subject's SEC
+  per peer, the Street-basis P/E FY0 (summary `comps[i].pe0`) beside P/E TTM (GAAP) and SBC % of revenue
+  (`quality.peers.<ticker>.pe_gaap` / `.sbc_pct`, None when n/a): where the Street basis flatters (R-110); every n/a and why (`na`), including comps fetch_xbrl.py could not fetch; `mod_roic` if the subject's SEC
   ROIC differs from MOD's by more than a point, or the build's warning when it could not compare them.
   Say that the TTM columns are trailing twelve months from the SEC filings and ROIC is the last fiscal year.
 - The line through the peers (summary `line`): how many peers are on it, the P/E it gives at the subject's growth, the
