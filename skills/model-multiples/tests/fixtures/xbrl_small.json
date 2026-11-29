@@ -1,0 +1,87 @@
+{
+ "ticker": "TEST",
+ "ttm": {
+  "quarter": "Q3 FY2026",
+  "endDate": "2026-09-30",
+  "income": {
+   "revenues": 1000,
+   "gross_profit": 600,
+   "operating_income_loss": 200,
+   "net_income_loss": 150,
+   "diluted_earnings_per_share": 2.5
+  },
+  "cashFlow": {
+   "net_cash_flow_from_operating_activities": 250,
+   "capital_expenditures": 60,
+   "stock_based_compensation": 40
+  },
+  "provenance": {
+   "income": {
+    "revenues": {
+     "tag": "Revenues"
+    }
+   }
+  }
+ },
+ "annual": {
+  "income": {
+   "2024": {
+    "operating_income_loss": 180,
+    "income_before_tax": 170,
+    "income_tax": 34
+   },
+   "2025": {
+    "operating_income_loss": 190,
+    "income_before_tax": 200,
+    "income_tax": 40
+   }
+  },
+  "balance": {
+   "2023": {
+    "cash": 100,
+    "short_term_investments": 50,
+    "accounts_receivable": 80,
+    "inventory": 60,
+    "prepaid_expenses": 10,
+    "property_plant_equipment": 300,
+    "operating_lease_rou_asset": 40,
+    "goodwill": 200,
+    "intangible_assets": 100,
+    "accounts_payable": 70,
+    "accrued_liabilities": 50,
+    "deferred_revenue_current": 20,
+    "operating_lease_liability_current": 10
+   },
+   "2024": {
+    "cash": 120,
+    "short_term_investments": 50,
+    "accounts_receivable": 80,
+    "inventory": 60,
+    "prepaid_expenses": 10,
+    "property_plant_equipment": 300,
+    "operating_lease_rou_asset": 40,
+    "goodwill": 200,
+    "intangible_assets": 100,
+    "accounts_payable": 70,
+    "accrued_liabilities": 50,
+    "deferred_revenue_current": 20,
+    "operating_lease_liability_current": 10
+   },
+   "2025": {
+    "cash": 140,
+    "short_term_investments": 50,
+    "accounts_receivable": 80,
+    "inventory": 60,
+    "prepaid_expenses": 10,
+    "property_plant_equipment": 300,
+    "operating_lease_rou_asset": 40,
+    "goodwill": 220,
+    "intangible_assets": 100,
+    "accounts_payable": 70,
+    "accrued_liabilities": 50,
+    "deferred_revenue_current": 20,
+    "operating_lease_liability_current": 10
+   }
+  }
+ }
+}

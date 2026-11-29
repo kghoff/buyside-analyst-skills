@@ -1,0 +1,166 @@
+"""The comp sheet's second table (spec 2026-11-29 comp-sheet-gics-g44 §5): one SBC basis and quality, from each
+company's SEC XBRL (the edgar-xbrl-financials JSON the core peers already use). The trailing-twelve-month columns come
+from the tool's `ttm` block; ROIC and tangible ROIC from the last full fiscal year (the quarterly balances miss
+10-K-only fields, so a TTM average was clean for 2 of 18 sampled companies against 15 of 21 on fiscal-year balances).
+
+inputs(x) reads the printed facts; metrics(inp, price, mcap, ev) is the Python twin of the tab's formulas. A missing
+fact is never estimated: the column it feeds is n/a, and `why` names the field. Raw dollars, as the XBRL file holds."""
+import math
+
+# House invested capital (R-069): operating assets − non-interest-bearing current liabilities, as /model-ratios.
+ASSETS = ("cash", "short_term_investments", "accounts_receivable", "inventory", "prepaid_expenses",
+          "property_plant_equipment", "operating_lease_rou_asset", "goodwill", "intangible_assets")
+NIBCL = ("accounts_payable", "accrued_liabilities", "deferred_revenue_current", "operating_lease_liability_current")
+INTANGIBLE = ("goodwill", "intangible_assets")
+
+# The table's columns, left to right: (key, header, number format kind, rank direction: +1 higher is better).
+COLUMNS = (
+    ("ev_gp", "EV/GP TTM", "x", -1),
+    ("pe_gaap", "P/E TTM (GAAP)", "x", -1),
+    ("fcf_yield", "FCF yield TTM (after SBC)", "pct", +1),
+    ("sbc_pct", "SBC % of revenue TTM", "pct", -1),
+    ("gm", "Gross margin TTM", "pct", +1),
+    ("om", "Operating margin TTM", "pct", +1),
+    ("fcf_margin", "FCF margin TTM (after SBC)", "pct", +1),
+    ("fcf_conv", "FCF conversion TTM (after SBC)", "pct", +1),
+    ("roic", "ROIC (last fiscal year)", "pct", +1),
+    ("roic_tan", "Tangible ROIC (last fiscal year)", "pct", +1),
+)
+# Typed inputs, left to right after the ticker (the inputs block below the table).
+INPUTS = ("ttm_end", "revenue", "gross_profit", "operating_income", "net_income", "eps", "ocf", "capex", "sbc",
+          "fy", "fy_oi", "fy_pretax", "fy_tax", "ic_end", "ic_start", "tic_end", "tic_start")
+TTM_FIELDS = {"revenue": ("income", "revenues"), "gross_profit": ("income", "gross_profit"),
+              "operating_income": ("income", "operating_income_loss"), "net_income": ("income", "net_income_loss"),
+              "eps": ("income", "diluted_earnings_per_share"),
+              "ocf": ("cashFlow", "net_cash_flow_from_operating_activities"),
+              "capex": ("cashFlow", "capital_expenditures"), "sbc": ("cashFlow", "stock_based_compensation")}
+FY_FIELDS = {"fy_oi": "operating_income_loss", "fy_pretax": "income_before_tax", "fy_tax": "income_tax"}
+
+
+def _num(v):
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else None
+
+
+def capital(bal, years, keys):
+    """{year: (value, [(field, amount)])} invested capital for each year, or (None, reason). A field present in some
+    fiscal year on file but missing in this one = n/a; absent in every year on file = the company has none (0)."""
+    out = {}
+    for y in years:
+        parts, missing = [], []
+        for k in keys:
+            v = _num((bal.get(y) or {}).get(k))
+            if v is None:
+                if any(_num((b or {}).get(k)) is not None for b in bal.values()):
+                    missing.append(k)
+                continue
+            parts.append((k, -v if k in NIBCL else v))
+        out[y] = (None, f"FY{y} balance has no {', '.join(missing)} (reported in other years)") if missing else \
+            (sum(v for _, v in parts), parts)
+    return out
+
+
+def inputs(x):
+    """{name: value or None} plus `why` ({name: reason}) and `src` ({name: XBRL tag note}) from one XBRL file."""
+    inp, why, src = {n: None for n in INPUTS}, {}, {}
+    ttm = (x or {}).get("ttm") or {}
+    inp["ttm_end"] = ttm.get("endDate")
+    prov = ttm.get("provenance") or {}
+    for n, (stmt, field) in TTM_FIELDS.items():
+        v = _num((ttm.get(stmt) or {}).get(field))
+        if v is None:
+            why[n] = f"no TTM {field} in the SEC data"
+        else:
+            inp[n] = abs(v) if n == "capex" else v
+            tag = ((prov.get(stmt) or {}).get(field) or {}).get("tag")
+            src[n] = f"SEC XBRL TTM to {inp['ttm_end']}: {field}" + (f" ({tag})" if tag else "")
+    ann = (x or {}).get("annual") or {}
+    inc, bal = ann.get("income") or {}, ann.get("balance") or {}
+    years = sorted(y for y in bal if y in inc)
+    if len(years) < 2:
+        for n in ("fy", "fy_oi", "fy_pretax", "fy_tax", "ic_end", "ic_start", "tic_end", "tic_start"):
+            why[n] = "fewer than two fiscal years of balance sheets in the SEC data"
+        return {**inp, "why": why, "src": src}
+    y0, y1 = years[-2], years[-1]
+    inp["fy"] = int(y1)
+    for n, field in FY_FIELDS.items():
+        v = _num((inc.get(y1) or {}).get(field))
+        if v is None:
+            why[n] = f"no FY{y1} {field} in the SEC data"
+        else:
+            inp[n], src[n] = v, f"SEC XBRL FY{y1}: {field}"
+    for pre, keys in (("ic", ASSETS + NIBCL), ("tic", tuple(k for k in ASSETS + NIBCL if k not in INTANGIBLE))):
+        caps = capital(bal, [y0, y1], keys)
+        for y, end in ((y1, "end"), (y0, "start")):
+            v, parts = caps[y]
+            n = f"{pre}_{end}"
+            if v is None:
+                why[n] = parts
+            else:
+                inp[n] = v
+                src[n] = f"SEC XBRL FY{y} balance: " + " ".join(f"{'+' if a >= 0 else '−'} {k}" for k, a in parts)
+                inp[f"{n}_parts"] = parts
+    return {**inp, "why": why, "src": src}
+
+
+def _div(a, b, positive=True):
+    if a is None or b is None or (positive and b <= 0) or b == 0:
+        return None
+    return a / b
+
+
+def metrics(inp, price, mcap, ev, same_ccy=True):
+    """{key: value or None} for COLUMNS, and `why` {key: reason} for every None. The tab's formulas compute the same."""
+    g = inp.get
+    fcf = None if None in (g("ocf"), g("capex"), g("sbc")) else g("ocf") - g("capex") - g("sbc")
+    m = {
+        "ev_gp": _div(ev, g("gross_profit")) if same_ccy else None,
+        "pe_gaap": _div(price, g("eps")) if same_ccy else None,
+        "fcf_yield": _div(fcf, mcap) if same_ccy else None,
+        "sbc_pct": _div(g("sbc"), g("revenue")),
+        "gm": _div(g("gross_profit"), g("revenue")),
+        "om": _div(g("operating_income"), g("revenue")),
+        "fcf_margin": _div(fcf, g("revenue")),
+        "fcf_conv": _div(fcf, g("net_income")),
+    }
+    for key, (a, b) in (("roic", ("ic_end", "ic_start")), ("roic_tan", ("tic_end", "tic_start"))):
+        oi, pt, tx, e, s = g("fy_oi"), g("fy_pretax"), g("fy_tax"), g(a), g(b)
+        rate = tx / pt if None not in (tx, pt) and pt > 0 else None
+        avg = (e + s) / 2 if None not in (e, s) else None
+        m[key] = oi * (1 - rate) / avg if oi is not None and rate is not None and 0 <= rate <= 0.5 and avg and avg > 0 \
+            else None
+    why = {}
+    need = {"ev_gp": ("gross_profit",), "pe_gaap": ("eps",), "fcf_yield": ("ocf", "capex", "sbc"),
+            "sbc_pct": ("sbc", "revenue"), "gm": ("gross_profit", "revenue"), "om": ("operating_income", "revenue"),
+            "fcf_margin": ("ocf", "capex", "sbc", "revenue"), "fcf_conv": ("ocf", "capex", "sbc", "net_income"),
+            "roic": ("fy_oi", "fy_pretax", "fy_tax", "ic_end", "ic_start"),
+            "roic_tan": ("fy_oi", "fy_pretax", "fy_tax", "tic_end", "tic_start")}
+    for k, v in m.items():
+        if v is not None:
+            continue
+        gone = [inp["why"][n] for n in need[k] if g(n) is None and n in inp.get("why", {})]
+        if gone:
+            why[k] = "n/a: " + "; ".join(dict.fromkeys(gone))
+        elif k in ("ev_gp", "pe_gaap", "fcf_yield") and {"ev_gp": ev, "pe_gaap": price, "fcf_yield": mcap}[k] is None:
+            why[k] = "n/a: Yahoo gave no price / market cap for it"
+        elif k in ("ev_gp", "pe_gaap", "fcf_yield") and not same_ccy:
+            why[k] = "n/a: the price and the financials are in different currencies"
+        elif k.startswith("roic"):
+            pt, tx = g("fy_pretax"), g("fy_tax")
+            why[k] = (f"NM: FY{g('fy')} pre-tax income is not positive" if pt is not None and pt <= 0 else
+                      f"NM: FY{g('fy')} effective tax rate {tx / pt:.0%} is outside 0-50% (no substitute rate)"
+                      if pt and tx is not None and not 0 <= tx / pt <= 0.5 else
+                      "NM: average invested capital is not positive")
+        else:
+            why[k] = "NM: the denominator is not positive"
+    return {**m, "why": why}
+
+
+def rank(values, subject, included, higher_better):
+    """'r of n' for the subject among the included peers plus the subject, counting only rows with a number; None when
+    the subject has none. values: {ticker: number or None}; included(ticker) -> bool (the Include? toggle)."""
+    s = values.get(subject)
+    if s is None:
+        return None
+    peers = [v for t, v in values.items() if t != subject and v is not None and included(t)]
+    better = sum(1 for v in peers if (v > s if higher_better > 0 else v < s))
+    return f"{better + 1} of {len(peers) + 1}"
