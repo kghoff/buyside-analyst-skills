@@ -51,7 +51,7 @@ produces a deliverable (write-pitch: the pitch deck). A new skill takes the pref
 - Decide, keep going, and tell the user every judgment call. A call the user never hears about is the worst outcome.
 - Every report or PDF has a table of contents after the cover.
 - Settings come only from `lib/settings.*`; never hardcode them. The six settings are `sec_contact`, `research_dir`, `alpha_vantage_keys`, `chrome_path`, `xbrl_cli` (the path to the separate edgar-xbrl-financials CLI, which model-industry uses) and `market_data_provider` (`free` = Yahoo / Nasdaq; a paid provider once its adapter exists in `lib/marketdata`).
-- Market data (prices, quotes, estimates, ratings, options, short data) is fetched only through `lib/marketdata`, never by calling Yahoo or Nasdaq from a skill script (a test enforces it). Shared helpers are copies, with three exceptions: `lib/settings`, `lib/marketdata` and the house manual in `manual/`.
+- Market data (prices, quotes, estimates, ratings, options, short data, GICS classification) is fetched only through `lib/marketdata`, never by calling Yahoo, Nasdaq or Wikipedia from a skill script (tests enforce it). Shared helpers are copies, with three exceptions: `lib/settings`, `lib/marketdata` and the house manual in `manual/`.
 - Every agent thinks from the house doctrine in `manual/` (see the next section); `tests/test_manual_wiring.py` enforces it.
 
 ## The house doctrine: judgment and mechanical skills
@@ -115,7 +115,7 @@ README skills table and this file's table (with its type). Then, for the doctrin
 - `agents/`: the judgment skills' agents (filings-analyst, street-analyst, street-researcher, forecast-planner, valuation-analyst, short-analyst, earnings-analyst, pitch-analyst)
 - `manual/`: the house doctrine (`core.md`, `rules.md`) every judgment agent reads first
 - `lib/settings.py|mjs`: the settings file reader
-- `lib/marketdata/`: the one market-data layer: free suppliers (Yahoo, Nasdaq), the provider slot (`provider.mjs`) and the front desk (`index.mjs`). `tests/marketdata-replay.test.mjs` replays recorded Yahoo / Nasdaq answers through every fetch script.
+- `lib/marketdata/`: the one market-data layer: free suppliers (Yahoo, Nasdaq; Wikipedia for GICS), the provider slot (`provider.mjs`) and the front desk (`index.mjs`). Python skills read GICS with `node lib/marketdata/gics-cli.mjs lookup|members|hierarchy|refresh|override` (JSON); snapshots live in `<research_dir>/_gics/` (see `lib/marketdata/NOTES.md`). `tests/marketdata-replay.test.mjs` replays recorded Yahoo / Nasdaq answers through every fetch script.
 - `bash run-tests.sh`: every suite plus `check-refs.sh` (no personal paths or names), skipping tests marked `slow`
   (they start LibreOffice); use it while working, and on one skill run only that skill's suite.
   `bash run-tests.sh --full` runs everything; run it before any merge. Both must end ALL PASS.

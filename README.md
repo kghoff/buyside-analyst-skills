@@ -110,7 +110,7 @@ Commands are `/buyside:<skill> TICKER`, e.g. `/buyside:collect-documents DXCM`.
 | `alpha_vantage_keys` | No | Free Alpha Vantage API keys. Without one, call transcripts are skipped. |
 | `chrome_path` | Yes (has a default) | Path to Google Chrome |
 | `xbrl_cli` | Only for model-industry | Path to the separate [edgar-xbrl-financials](https://github.com/kghoff/edgar-xbrl-financials) tool's `bin/cli.js`, which supplies peer financials |
-| `market_data_provider` | No (default `free`) | Where market data comes from. `free` = Yahoo and Nasdaq. A paid provider's name once its adapter is added to `lib/marketdata/provider.mjs`; anything it can't answer falls back to the free source and is labelled |
+| `market_data_provider` | No (default `free`) | Where market data comes from. `free` = Yahoo and Nasdaq (and Wikipedia for GICS sectors and sub-industries). A paid provider's name once its adapter is added to `lib/marketdata/provider.mjs`; anything it can't answer falls back to the free source and is labelled |
 
 **Sell-side reports.** The tools never download broker research. Drop the reports you have access to into
 `<research_dir>/<TICKER>/Sellside Research/` and collect-documents files and converts them. research-street and
