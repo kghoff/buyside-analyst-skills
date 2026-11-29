@@ -21,7 +21,10 @@ ROLES = [  # (name, section regex, label regex, required, take the last match)
     ("pretax", r"^income statement:?$", r"^(pre-?tax income|income before (provision for )?(income )?taxes)", False,
      False),
     ("tax", r"^income statement:?$", r"^(provision for )?income tax(es)?( expense)?$", False, False),
-    ("eps_ng", r"non-gaap", r"(^|\b)(eps|earnings per share)\b", False, False),   # evidence for the Street's basis
+    # evidence for the Street's basis: the company's own non-GAAP EPS row; not "...Net Income for Diluted EPS" (a net
+    # income figure) and not model-kpis' "(SBC as a cost)" row (our valuation basis, not the company's)
+    ("eps_ng", r"non-gaap", r"^(non-gaap |adjusted )?(diluted )?(eps|earnings per share)\b(?!.*sbc as a cost)", False,
+     False),
     ("cash", r"balance sheet|assets", r"^cash (and|&) (cash )?equivalents", False, False),
     ("fcf", r"^free cash flow", r"free cash flow$", False, True),
 ]
@@ -246,8 +249,9 @@ def run(mm, g, rows, drivers):
                                                                          "qoq", "qoq_avg"))))
         out.append({"name": name, "row": row, "cells": c})
     ntm = fq[:4]
-    ev = [C.v0(p, rows["eps"]) for p in ntm]
-    ntm_eps = ({"formula": "IFERROR(SUM(" + ",".join(C.ref(p, rows["eps"]) for p in ntm) + "),NA())",
+    ve = rows.get("eps_val", rows["eps"])           # the valuation EPS (R-110, valbasis); the checks above stay GAAP
+    ev = [C.v0(p, ve) for p in ntm]
+    ntm_eps = ({"formula": "IFERROR(SUM(" + ",".join(C.ref(p, ve) for p in ntm) + "),NA())",
                 "value": None if None in ev else float(sum(ev))} if len(ntm) == 4 else _na())
     return {"quarter": q, "fy": mm.fy_of(q), "prev": prevq, "metrics": out, "h2": _h2(C, mm, rows["rev"], mm.fy_of(q)),
             "blowup": _blowup(C, mm, rows), "tax": _tax(C, mm, rows, q),

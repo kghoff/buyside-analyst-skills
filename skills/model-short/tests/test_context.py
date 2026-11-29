@@ -252,3 +252,44 @@ def test_the_bases_are_named_for_the_tab_and_the_note(ctx):
     assert ctx["mod"]["basis"]["eps"] == "GAAP diluted"
     assert ctx["mod"]["basis"]["fcf_conv"] == "FCF after SBC ÷ GAAP net income"
     assert ctx["warnings"] == []
+
+
+def _nongaap(sbc_in_ni, sbc_row):
+    """An edit for _variant: /model-kpis's NON-GAAP METRICS layout under the fixture's row 10. Non-GAAP EPS = GAAP EPS
+    + 0.10; the (SBC as a cost) row = non-GAAP EPS - 0.06 (a 0.08 SBC add-back x (1 - 25%))."""
+    def edit(wb, cols):
+        ws, s = wb["MOD"], mf.series()
+        labels = ["", "GAAP Net Income", "(+/-) Amortization of Intangibles"] + \
+            (["(+/-) Stock-Based Compensation"] if sbc_in_ni else []) + \
+            ["Non-GAAP Net Income", "", "Non-GAAP Diluted Shares", "Non-GAAP EPS, Diluted"] + \
+            (["Non-GAAP EPS (SBC as a cost)"] if sbc_row else []) + [""]
+        ws.insert_rows(11, len(labels))
+        for i, lab in enumerate(labels):
+            ws.cell(11 + i, 2, lab or None)
+            add = {"Non-GAAP EPS, Diluted": 0.10, "Non-GAAP EPS (SBC as a cost)": 0.04}.get(lab)
+            if add is not None:
+                for k, q in enumerate(s["q"]):
+                    ws.cell(11 + i, cols[q], s["eps"][k] + add)
+    return edit
+
+
+def test_software_like_eps_keeps_sbc_as_a_cost(fixture_model, tmp_path):
+    """R-110: the NTM EPS (roll-forward, P/E tests) is the "(SBC as a cost)" row when the net income bridge adds SBC
+    back: the company's non-GAAP EPS would flatter the P/E a short is judged on."""
+    c = _variant(fixture_model, tmp_path, _nongaap(True, True))
+    s = mf.series(); fq = [i for i, q in enumerate(s["q"]) if q.endswith("E")][:4]
+    assert c["metrics"]["ntm_eps"]["value"] == A(sum(s["eps"][i] + 0.04 for i in fq))
+    assert c["mod"]["basis"]["eps"] == "non-GAAP, SBC as a cost" and c["warnings"] == []
+
+
+def test_dxcm_like_eps_is_non_gaap_as_reported(fixture_model, tmp_path):
+    c = _variant(fixture_model, tmp_path, _nongaap(False, False))
+    s = mf.series(); fq = [i for i, q in enumerate(s["q"]) if q.endswith("E")][:4]
+    assert c["metrics"]["ntm_eps"]["value"] == A(sum(s["eps"][i] + 0.10 for i in fq))
+    assert "adds no stock compensation back" in c["mod"]["basis"]["eps_why"]
+
+
+def test_older_model_keeps_non_gaap_and_warns(fixture_model, tmp_path):
+    c = _variant(fixture_model, tmp_path, _nongaap(True, False))
+    assert c["mod"]["basis"]["eps"] == "non-GAAP, SBC added back"
+    assert any("/model-kpis" in w for w in c["warnings"])

@@ -46,7 +46,10 @@ def test_docs_agree_with_common():
     # the buy price is the 3-year target discounted at the IRR hurdle, the no-brainer at the no-brainer IRR
     pm = (R / "pm_brief.md").read_text()
     for text in (brief, pm):
-        assert f"{1 + h['irr']:g}^3" in text and f"{1 + h['nobrainer_irr']:g}^3" in text
+        assert f"{1 + h['irr']:g}^3" in text and f"{1 + h['nobrainer_irr']:g}^3" in text   # the N = 3 example
+        # R23 prices over the Valuation tab's IRR horizon N, the same N as R24's IRR; a brief that only says ^3
+        # sends the agent to a buy price R23 rejects whenever the tab shortens N
+        assert "IRR hurdle)^N" in text and "IRR: years" in re.sub(r"\s+", " ", text)
         assert f"{h['nobrainer_irr']:.0%}" in text
     assert f"{h['buy_rr']:g}:1" in pm and f"{h['pound_rr']:g}:1" in pm and f"{h['irr']:.0%}" in pm
     # the budgets the brief restates are common.BUDGET's (the schema's table is checked above)

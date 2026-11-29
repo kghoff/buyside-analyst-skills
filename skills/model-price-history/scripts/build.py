@@ -42,10 +42,31 @@ def isnum(x):
 
 
 # ------------------------------------------------------------------ inputs
-def eps_role(C, R):
-    """P/E EPS: non-GAAP when MOD has the row (house default), unless price_history.json says 'eps_basis': 'gaap'
-    (a company whose adjusted EPS has gaps, e.g. SFM stopped adjusting in 2024)."""
-    return "eps_ng" if "eps_ng" in R and C.get("eps_basis", "non-gaap") != "gaap" else "eps_gaap"
+def eps_role(C, R, vb=None):
+    """P/E EPS, R-110: the valuation EPS valbasis picks (MOD's "Non-GAAP EPS (SBC as a cost)" row; else non-GAAP EPS
+    when its bridge adds no SBC back, or on an older model with a warning; else GAAP), unless price_history.json says
+    'eps_basis': 'gaap' (a company whose adjusted EPS has gaps, e.g. SFM stopped adjusting in 2024). vb = None: the
+    old rule (non-GAAP when MOD has the row)."""
+    if C.get("eps_basis", "non-gaap") == "gaap":
+        return "eps_gaap"
+    if vb is None:
+        return "eps_ng" if "eps_ng" in R else "eps_gaap"
+    b = vb["eps"]["basis"]
+    if b == "sbc_cost" and "eps_sbc" in R:
+        return "eps_sbc"
+    return "eps_ng" if b == "non_gaap" and "eps_ng" in R else "eps_gaap"
+
+
+def ng_role(role):
+    """The MOD row Px Events' non-GAAP EPS columns link to: the P/E's when it is non-GAAP, else MOD's non-GAAP EPS."""
+    return role if role != "eps_gaap" else "eps_ng"
+
+
+def eps_why(C, cfg, vb):
+    """One sentence for the notes and the build summary: which EPS the P/E divides by, and why (R-110)."""
+    if cfg["eps_role"] == "eps_gaap" and C.get("eps_basis") == "gaap":
+        return "GAAP diluted EPS (price_history.json 'eps_basis': 'gaap'), where stock compensation is already a cost."
+    return vb["eps"]["why"] if vb else ""
 
 
 def prepare(model, work):
@@ -65,11 +86,16 @@ def prepare(model, work):
     cfg = {"oi_role": "oi_ng" if ng else "oi_gaap",
            "ebitda_role": ("ebitda_ng" if ng else "ebitda_gaap") if C.get("ebitda") else None,
            "roic_role": C.get("roic_role", "roic"),
-           "eps_role": eps_role(C, R),
+           "eps_role": eps_role(C, R, mod.get("valbasis")),
            "fcf_role": "fcf",
            "bb_roles": ["buyback_net"] if "buyback_net" in R else [r for r in ("buyback", "issuance") if r in R],
            "fye_month": int(C.get("fye_month", 12))}
-    cfg["ttm_key"] = "ttm_n" if cfg["eps_role"] == "eps_ng" else "ttm_g"
+    cfg["ttm_key"] = "ttm_n" if cfg["eps_role"] != "eps_gaap" else "ttm_g"
+    cfg["ng_role"] = ng_role(cfg["eps_role"])
+    cfg["eps_why"] = eps_why(C, cfg, mod.get("valbasis"))
+    cfg["eps_text"] = "GAAP diluted" if cfg["eps_role"] == "eps_gaap" else mod["valbasis"]["eps"]["text"]
+    cfg["warnings"] = [w for w in [(mod.get("valbasis") or {}).get("eps", {}).get("warning")]
+                       if w and cfg["eps_role"] != "eps_gaap"]
     for role in need_roles + [cfg["oi_role"], cfg["roic_role"], cfg["eps_role"]] + \
             ([cfg["ebitda_role"]] if cfg["ebitda_role"] else []):
         if role not in R:
@@ -141,7 +167,8 @@ def build(model, work, out, replace=False, refresh=False):
     ind = C.get("etf_label", "industry")
     okeys = run["okeys"]
     ng_ov = C.get("overlay_basis", "non-gaap") == "non-gaap"
-    epsb = "non-GAAP" if cfg["eps_role"] == "eps_ng" else "GAAP"
+    epsb = "non-GAAP" if cfg["eps_role"] != "eps_gaap" else "GAAP"     # headers: other tabs find columns by them
+    basis_note = f"EPS basis: {cfg['eps_text']}. {cfg['eps_why']}"
     roic_lab = mod["rows"][cfg["roic_role"]]["label"]
     roic_word = "ex-cash" if "minus cash" in roic_lab.lower() or "ex" in cfg["roic_role"] else "asset-based"
     ov_name = {k: OV_NAMES[k].format(b="non-GAAP" if ng_ov else "GAAP", e="adj. EBITDA" if ng_ov else "EBITDA",
@@ -225,6 +252,9 @@ def build(model, work, out, replace=False, refresh=False):
     ev.heights[4] = 34
     ev.comments[f"{EL['ttm_g']}4"] = ("TTM = sum of the last 4 quarterly diluted EPS. If a quarter is missing in MOD, the "
                                      "Q4 row falls back to the FY figure; otherwise #N/A.")
+    ev.comments[f"{EL['eps_n']}4"] = (f"Links to MOD row {mrow(cfg['ng_role'])} "
+                                      f"({mod['rows'][cfg['ng_role']]['label']}). " + basis_note
+                                      if cfg["ng_role"] in mod["rows"] else basis_note)
     ev.comments[f"{EL['roic']}4"] = f"Links to MOD row {mrow(cfg['roic_role'])} ({roic_lab})."
     for k, q in enumerate(Q):
         r = Q0 + k
@@ -236,7 +266,7 @@ def build(model, work, out, replace=False, refresh=False):
         ev.set(f"A{r}", "s", lab, sty["in_txt"])
         ev.set(f"B{r}", "d", serial(q["date"]), sty["in_date"])
         ev.comments[f"B{r}"] = E["full"][lab]["source"]
-        for key, role in (("eps_g", "eps_gaap"), ("eps_n", "eps_ng")):
+        for key, role in (("eps_g", "eps_gaap"), ("eps_n", cfg["ng_role"])):
             if role in mod["rows"]:
                 ref = mref(role, lab)
                 ev.set(f"{EL[key]}{r}", "f", f'IF(ISNUMBER({ref}),{ref},"")', sty["g_eps"])
@@ -327,7 +357,8 @@ def build(model, work, out, replace=False, refresh=False):
                                       "days (~1 year), ending the day before, so today's move never feeds today's β.")
     pdx.comments[f"{DL['ov_' + okeys[0]]}4"] = ("Steps on the trading day after each full-results release, so the line "
                                                 "shows what investors knew at the time.")
-    pdx.comments[f"{DL['pe']}4"] = ("Close / TTM EPS reported as of that day: trailing, what was known at the time. "
+    pdx.comments[f"{DL['ttm_eps']}4"] = basis_note
+    pdx.comments[f"{DL['pe']}4"] = basis_note + " " + ("Close / TTM EPS reported as of that day: trailing, what was known at the time. "
                                     "Not NTM: there is no free history of the consensus estimates of the time. "
                                     "#N/A where TTM EPS is zero or negative.")
     fills = run["fills"]
@@ -507,7 +538,7 @@ def build(model, work, out, replace=False, refresh=False):
                         okeys, (lo_p, hi_p)))
     cat_m = (f"'Px Data'!${D_['m_date']}$5:${D_['m_date']}${MN}", [serial(d) for d in M["date"]])
     ser_m = lambda key, vals: (f"'Px Data'!${D_[key]}$4", hd[key], f"'Px Data'!${D_[key]}$5:${D_[key]}${MN}", vals)
-    charts.append(chart("pe", f"{T} P/E on TTM {epsb} EPS (month-end), with TTM EPS (right axis)", cat_m,
+    charts.append(chart("pe", f"{T} P/E on TTM {cfg['eps_text']} EPS (month-end), with TTM EPS (right axis)", cat_m,
                         [ser_m("m_pe", M["pe"]), ser_m("m_ttm_eps", M["ttm_eps"])], okeys, None, epsb=epsb))
     cat_a = (f"'Px Data'!${D_['a_fy']}$5:${D_['a_fy']}${AN}", A["fy"])
     ser_a = lambda key, vals: (f"'Px Data'!${D_[key]}$4", hd[key], f"'Px Data'!${D_[key]}$5:${D_[key]}${AN}", vals)
@@ -639,4 +670,7 @@ if __name__ == "__main__":
                       "events": len(run["events"]), "months": len(run["monthly"]["date"]),
                       "weeks": len(run["weekly"]["date"]), "three_factor_start": run["weekly"]["date"][0].date().isoformat(),
                       "fiscal_years": run["annual"]["fy"], "overlays": run["okeys"], "axis": layout["axis"],
-                      "fills": {k: [d.date().isoformat() for d in v] for k, v in run["fills"].items()}}, indent=1))
+                      "fills": {k: [d.date().isoformat() for d in v] for k, v in run["fills"].items()},
+                      "eps_basis": {"row": S["mod"]["rows"].get(S["cfg"]["eps_role"], {}).get("label"),
+                                    "basis": S["cfg"]["eps_text"], "why": S["cfg"]["eps_why"]},
+                      "warnings": S["cfg"]["warnings"]}, indent=1))

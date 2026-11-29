@@ -128,3 +128,11 @@ Decided in docs/phase2/audit-summary.md ("Decided"); evidence in docs/phase2/aud
 - Brief: the stale "code lags" lines are gone; the points of maximum risk (R-295, the eight from the book's wrap-up
   chapter, which manual/core.md does not carry) are in the catalysts section; the leverage rule of thumb (R-083) is in
   the risk case. assignment.md cites sections 3, 5, 9, 11 and 13 of the rewritten brief.
+
+## 2026-11-28: EPS with SBC as a cost (B3, R-110)
+- context.run picks the EPS for the roll-forward and the P/E tests with `valbasis.py` (a copy of model-kpis's; keep
+  in sync): the "(SBC as a cost)" row; else non-GAAP EPS when its bridge adds no SBC back; else GAAP diluted (the old
+  fixed choice). `mod.basis.eps` / `eps_why` carry it to the tab (labels and a note on the NTM EPS label) and the note;
+  an older model whose bridge adds SBC back keeps non-GAAP EPS with a warning. `rows.eps_gaap` keeps the GAAP row.
+- The test fixture has no non-GAAP bridge, so its basis stays GAAP diluted; tests/test_context.py adds DXCM-like,
+  software-like and older-model variants.

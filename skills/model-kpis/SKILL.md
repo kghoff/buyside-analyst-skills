@@ -77,7 +77,15 @@ Skills and agents are named here without a prefix. Installed as a plugin, Claude
      only if it's recurring and worth tracking as % of sales.
    - **`notes`:** every judgment call, in plain English.
 3. **Build:** `python3 "$SK/ng_build.py" --model "$M" --work "$W" --plan "$W/plan.json" --out "$M"`, then
+   `python3 "$SK/sbc_cost.py" --model "$M" --out "$M" --work "$W"`, then
    `python3 "$SK/analysis_rows.py" --model "$M" --out "$M" --plan "$W/plan.json"`.
+   - **SBC as a cost (R-110).** `sbc_cost.py` reads the bridges just built. Where a bridge adds stock compensation
+     back (a row labelled SBC / stock-based / share-based compensation), it adds "Adjusted EBITDA (SBC as a cost)"
+     under Adjusted EBITDA and "Non-GAAP EPS (SBC as a cost)" under Non-GAAP EPS, Diluted (the add-back taken back
+     out after tax: the bridge's own non-GAAP tax rate if MOD has one, else the period's GAAP effective rate, said in
+     each cell's note). A bridge with no SBC item gets no row: its non-GAAP figure already keeps SBC as a cost.
+     Forecast columns carry the formula too, so they follow the forecast's SBC. Valuation skills read these rows
+     (each has a copy of `valbasis.py`). Tell the user which rows were written and why (`$W/sbc_cost_log.json`).
    - Quarters are typed from each period's own release, Q4 included.
    - FY = SUM(Q1:Q4) when all four quarters exist, otherwise the twelve-month column is typed, with a note.
    - Every number gets a note (source file, page, md line, components, the reported total next to each derived
@@ -203,7 +211,8 @@ the company reports outside its income statement. Every metric found and reporte
 `python3 "$SK/ng_verify.py" --model "$M" --work "$W" --plan "$W/plan.json" --before "$B"`
 
 It must show:
-- 0 failed tie-outs (non-GAAP totals and EPS against what was reported)
+- 0 failed tie-outs (non-GAAP totals and EPS against what was reported; the "(SBC as a cost)" rows exist exactly
+  where a bridge adds SBC back and equal their definition)
 - 0 formula errors
 - 0 colour exceptions
 - 0 missing notes
@@ -218,7 +227,7 @@ safe.
 
 Write `$W/NONGAAP_JUDGMENT_CALLS.md` (working files stay in `_model_work`) from:
 - `plan.json` notes
-- `$W/build_log.json`
+- `$W/build_log.json` and `$W/sbc_cost_log.json`
 - `kpi_plan.json` notes and `not_tracked`
 - `$W/kpi_build_log.json`
 - `$W/kpi_check.md`

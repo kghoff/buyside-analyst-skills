@@ -4,6 +4,7 @@ from MOD's line values (own header arithmetic and own KPI maths - no shared code
 usage: python3 verify.py --model <TICKER_model.xlsx> --work <_model_work> [--decisions <analyze_decisions.json>] [--src <gather folder>]
 Checks: every analysis and KPI cell = independent value | estimate columns hold no errors | no #REF | analysis
 rows reference only their own line, the % row above and revenue | colours | FCF adjustment cells commented |
+growth shading (R-143) on every % yoy / % 2 year cell, against the right earlier period, fill only |
 every pre-analyze row still has the same values (moved down) and only this skill's rows were added | other tabs'
 MOD links re-pointed to the same rows | with --src: Days in Fiscal Period = manifest dates. Writes <work>/analyze_verify_report.md; exit 1 on failure."""
 import argparse
@@ -107,6 +108,49 @@ def manifest_ends(src):
         if m.group(1) == "K": out[(4, int(x.group(1)))] = d
         else: out[(int(x.group(1) or x.group(4)), 2000 + int(x.group(2)) if x.group(2) else int(x.group(3)))] = d
     return out
+
+
+SHADE_LABELS = ("% yoy", "% 2 year")
+SHADE_MARK = 'N("model-ratios growth shading")=0'          # cf.MARK, written out again on purpose: independent check
+SHADE_FILL = {">": "FFC6EFCE", "<": "FFFFC7CE"}
+
+
+def shading(mod, hdr):
+    """R-143: every % yoy / % 2 year cell in a year with quarters, with an earlier period to compare against, has a
+    green rule (above the previous period: the previous quarter, Q1 against last year's Q4; FY against the previous
+    FY) and a red one (below), fill only, and the formula names no row (it reads COLUMN()-k on the cell's own row, so
+    a later row move can't misalign it). Own header arithmetic. -> (fails, checks)"""
+    at = {(q, y): c for c, (q, y, _) in hdr.items()}
+    with_q = {y for q, y, _ in hdr.values() if q}
+    cell, prev = r"INDEX\(\$1:\$1048576,ROW\(\),COLUMN\(\)\)", r"INDEX\(\$1:\$1048576,ROW\(\),COLUMN\(\)-(\d+)\)"
+    want_f = re.compile(rf"AND\({re.escape(SHADE_MARK)},COUNT\({cell},{prev}\)=2,{cell}([<>]){prev}\)")
+    got = defaultdict(dict)                                   # (row, col) -> {op: compared cell}
+    bad = []
+    for rng in mod.conditional_formatting:
+        for rule in rng.rules:
+            f = (rule.formula or [""])[0]
+            if SHADE_MARK not in f: continue
+            m = want_f.fullmatch(f)
+            fill = rule.dxf.fill.bgColor.rgb if rule.dxf and rule.dxf.fill is not None else None
+            if not m or m.group(1) != m.group(3) or (rule.dxf and rule.dxf.font is not None) or fill != SHADE_FILL[m.group(2)]:
+                bad.append(f"{rng.sqref}: growth shading rule {f!r} (fill {fill}) is not this cell against an earlier one, fill only")
+                continue
+            for x in rng.sqref.ranges:
+                for r in range(x.min_row, x.max_row + 1):
+                    for c in range(x.min_col, x.max_col + 1):
+                        got[(r, c)][m.group(2)] = f"{L(c - int(m.group(1)))}{r}" if c > int(m.group(1)) else "?"
+    rows = [r for r in range(1, mod.max_row + 1) if isinstance(mod.cell(r, 2).value, str) and mod.cell(r, 2).value.strip() in SHADE_LABELS]
+    n = 0
+    for r in rows:
+        for c, (q, y, _) in hdr.items():
+            k = at.get(back(q, y, "prev")) if y in with_q else None
+            n += 1
+            want = {">": f"{L(k)}{r}", "<": f"{L(k)}{r}"} if k else {}
+            if got.pop((r, c), {}) != want:
+                bad.append(f"{L(c)}{r}: growth shading on row {r} ({mod.cell(r, 2).value}) should compare with "
+                           f"{want.get('>', 'nothing')}")
+    bad += [f"{L(c)}{r}: growth shading on a row that is not % yoy / % 2 year" for r, c in sorted(got)]
+    return bad, n
 
 
 def check(model, work, decisions=None, src=None):
@@ -313,6 +357,9 @@ def check(model, work, decisions=None, src=None):
             if exp_col and got_col != exp_col: fail(f"{cell.coordinate}: colour {got_col} != {exp_col}")
     for r in adj_rows:
         if an.cell(r, 2).comment is None: fail(f"row {r}: FCF adjustment label without a comment")
+    sf, sn = shading(mod, hdr)
+    n += sn
+    for x in sf: fail(x)
     # ---- every pre-analyze row is still there with the same values, and other tabs' links follow it
     backup = os.path.join(work, rowmap["backup"])
     if not os.path.exists(backup):

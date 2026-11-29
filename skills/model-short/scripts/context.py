@@ -21,6 +21,7 @@ import openpyxl  # noqa: E402
 from openpyxl.utils import column_index_from_string as ci, get_column_letter as L  # noqa: E402
 
 import shortmath as sm  # noqa: E402
+import valbasis  # noqa: E402
 from modmap import ModMap  # noqa: E402
 
 REQUIRED = {"MOD": "model-historicals", "Px Data": "model-price-history", "Multiples": "model-multiples"}
@@ -283,7 +284,13 @@ def run(model, work, ticker, values=None):
     g = {t: grid(wb[t]) for t in ("MOD", "Multiples", *[t for t in OPTIONAL if t in wb.sheetnames])}
     mm = ModMap(values)
     rows = find_rows(mm)
+    vb = valbasis.choose(valbasis.lines(wb["MOD"]))["eps"]   # R-110: the EPS with stock compensation kept as a cost
+    rows["eps_gaap"] = rows["eps"]
+    if vb["row"] is not None:
+        rows["eps"] = vb["row"]
     metrics, periods, basis = mod_metrics(mm, g["MOD"], rows)
+    basis["eps"] = "GAAP diluted" if vb["row"] is None else vb["text"]
+    basis["eps_why"] = vb["why"]
     links = multiples_links(g["Multiples"])
     if "Valuation" in g:
         links.update(valuation_links(g["Valuation"]))
@@ -307,9 +314,10 @@ def run(model, work, ticker, values=None):
            "stale": {"valuation_price": vp, "diff": diff, "flag": diff is not None and abs(diff) > sm.STALE_TOL},
            "mod": {"rows": rows, "periods": periods, "basis": basis}, "metrics": metrics, "links": links,
            "missing": missing, "house": dict(sm.HOUSE), "thresholds": dict(sm.THRESH)}
-    ctx["warnings"] = [] if rows.get("fcf_sbc") else [
+    ctx["warnings"] = ([] if rows.get("fcf_sbc") else [
         "MOD has no 'FCF after SBC' row (/model-ratios adds it under FREE CASH FLOW): FCF conversion and P/FCF use "
-        f"{basis['fcf_conv']}, with stock compensation added back. Rerun /model-ratios, then this skill."]
+        f"{basis['fcf_conv']}, with stock compensation added back. Rerun /model-ratios, then this skill."]) + \
+        ([vb["warning"]] if vb["warning"] else [])
     ctx["code_ticks"] = sm.code_ticks(sm.flat(ctx, sm.HOUSE["hurdle"]))
     json.dump(ctx, open(os.path.join(work, "context.json"), "w"), indent=1, default=str)
     open(os.path.join(work, "context.md"), "w").write(_md(ticker, ctx))

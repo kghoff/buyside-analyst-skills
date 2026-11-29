@@ -70,6 +70,17 @@ def eps_name(b):
     return f"{BASIS[b.ctx['metrics']['basis']]} EPS"
 
 
+def basis_note(b, metric):
+    """R-110: the note on an EPS or EBITDA label, saying which MOD row valuation prices and why (metrics.basis_why:
+    [EPS line, EBITDA line]); None for other metrics or a context from before 2026-11-28."""
+    why = b.ctx["metrics"].get("basis_why") or []
+    if metric == "eps" and why:
+        return why[0]
+    if metric == "ebitda" and len(why) > 1:
+        return why[1]
+    return None
+
+
 def metric_name(b, metric):
     return eps_name(b) if metric == "eps" else METRIC_NAME[metric]
 
@@ -358,6 +369,8 @@ def sec2_growth(b, r):
     eps = b.ctx["metrics"]["eps"]["ntm"]
     price = b.dcf["price"]["last"]["value"]
     b.w.text(f"A{r}", f"NTM {E} (first four forecast quarters)")
+    if basis_note(b, "eps"):
+        b.w.notes[f"A{r}"] = basis_note(b, "eps")
     b.w.link(f"B{r}", eps["formula"], MONEY, eps["value"])
     b.ref["ntm_eps_growth"] = f"$B${r}"
     r += 1
@@ -523,6 +536,8 @@ def sec4_rr(b, r):
         for blk, word in (("ntm", "NTM"), ("ntm1", "NTM+1")):
             x = m[metric][blk]
             w.text(f"A{r}", f"{lab}: {word} {mname} ({x['quarters'][0]} to {x['quarters'][-1]})")
+            if basis_note(b, metric):
+                w.notes[f"A{r}"] = basis_note(b, metric)
             w.link(f"B{r}", x["formula"], mf, x["value"])
             sref = (street.get(k) or {}).get(blk)
             if sref:

@@ -112,8 +112,9 @@ Run each and show your arithmetic with the cells you used:
 - **IRR at today's price.** Recompute the 3-year IRR = (3-year target ÷ today's price)^(1/3) − 1 from the plan's
   anchored target and price. Is it quoted at today's price, not at a hoped-for entry? Does it clear the IRR hurdle
   (default 20%)? Does the 12-month R/R clear the buy R/R (default 2:1; 3:1 for "pound the table")?
-- **The buy and no-brainer prices**: buy price = 3-year target ÷ (1 + IRR hurdle)^3 (÷ 1.2^3 at the 20% default);
-  no-brainer price = 3-year target ÷ (1 + 30%)^3, i.e. ÷ 1.3^3. Check them.
+- **The buy and no-brainer prices**: buy price = 3-year target ÷ (1 + IRR hurdle)^N, N the Valuation tab's "IRR:
+  years" (3 when the tab has none; ÷ 1.2^3 at the 20% default); no-brainer price = 3-year target ÷ (1 + 30%)^N,
+  i.e. ÷ 1.3^3 when N = 3. Check them, over the same N as the IRR.
 - **Our numbers vs the Street**: is the variance meaningful (about 5% or more on a level; 5–20% is the interesting
   zone, over 20% needs the most backup)? A pitch built on a 2% EPS difference has no estimates point. Is the basis the
   same (GAAP vs non-GAAP)? Is FCF after stock compensation where it feeds a yield? Is a big EPS delta explained line by line

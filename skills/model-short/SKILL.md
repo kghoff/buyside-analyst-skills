@@ -117,9 +117,10 @@ Then tell the user, in plain English:
   the risk), R/R against the 1.4x alpha-short R/R line (a house line, not the book's), and the print move.
 - The neighborhood (rolling over / confirmed / mixed / unknown) and, when it is confirmed with no dated catalyst,
   that the rule turned a filler short into Watchlist.
-- The EPS basis (GAAP diluted) and the FCF conversion basis (context.json `mod.basis`); if the build's `warnings`
-  say MOD has no "FCF after SBC" row, that conversion still has stock compensation added back and /model-ratios
-  should be rerun.
+- The EPS basis and why (context.json `mod.basis.eps` / `eps_why`: R-110's valuation EPS, non-GAAP with stock
+  compensation kept as a cost where /model-kpis's bridges allow, else GAAP diluted) and the FCF conversion basis; if
+  the build's `warnings` say MOD has no "FCF after SBC" row, that conversion still has stock compensation added back
+  and /model-ratios should be rerun; if they say the EPS still adds SBC back (an older model), /model-kpis should be.
 - Max position (VaR budget ÷ risk) and its share of the short book; crowding (short % of float against the 10% line,
   days to cover); borrow and dividend drag (or "check with PB", with the 5% and 20% cases).
 - Every judgment call with its reason: each tick the agent overrode or made (`overrides` lists every computed row

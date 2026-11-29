@@ -50,7 +50,7 @@ def test_note_has_sections_and_calls(noted):
     assert "first four forecast quarters" in md and "25%" in md
     # R-214 / R-215 / R-291 / R-905: the prices set in advance and the EPS basis are told, not left on the tab
     assert "The buy price" in md and "no-brainer price" in md and "### Levels set in advance" in md
-    assert "Tactical no-brainer (3:1 rung)" in md and "EPS here is" in md
+    assert "Tactical no-brainer (3:1 rung)" in md and "EPS: " in md and "EBITDA: " in md   # R-110: which E, and why
     ctx = json.load(open(os.path.join(work, "context.json")))
     for m in ctx["brief"]["missing"]:
         assert m in md

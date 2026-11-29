@@ -90,3 +90,13 @@ Why things are the way they are. Read before changing scripts.
   its variance formulas are model-consensus's.
 - **Points of maximum risk (R-295)** are a checklist in earnings_brief.md section 14; the agent names the ones that
   apply in judgment_calls (not checked by code).
+
+## 2026-11-28: the print R/R prices the valuation EPS (B3, R-110)
+- Band 2's NTM EPS (and so "P/E on NTM EPS", the plan's multiple-leg check and the up / down cases) reads the EPS
+  `valbasis.py` picks (a copy of model-kpis's; keep in sync): the "(SBC as a cost)" row, else non-GAAP EPS when its
+  bridge adds no SBC back, else GAAP diluted. The label names the basis and a note says why; context.md too.
+- Unchanged on purpose: the model checks (band 4's "EPS, diluted" is GAAP) and the variance grid, which compares with
+  the Street on the Street's basis (apples to apples).
+- Not fixed, flagged: `checks.ROLES["eps_ng"]` (the Street-basis evidence) matches `\beps\b` anywhere in NON-GAAP
+  METRICS, so on a /model-kpis layout its first hit is "Non-GAAP Net Income for Diluted EPS" (a $M row), not the
+  EPS row. Tests: `tests/test_sbc_basis.py`.

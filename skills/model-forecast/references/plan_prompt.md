@@ -95,6 +95,9 @@ EQUITY) and CASH FLOWS sections gets a plan entry. Do not assume a total row alr
 rowmap cannot show you, so totals get `formula` entries too. A line you deliberately leave blank (e.g. a
 discontinued item that is zero) goes under `"keep": [{"key": ..., "why": ...}]`; the build ignores `keep`, it is for
 the user's review.
+Rows labelled "... (SBC as a cost)" in NON-GAAP METRICS belong to model-kpis: their forecast cells are already
+formulas on your SBC and net income rows (the house valuation basis, R-110). List each under `keep` with the why "model-kpis'
+row; follows the forecast's SBC", never give it a plan entry.
 
 ## 4b. Driver sections (every forecast assumption lives in one, beside its evidence)
 A common modeling convention (house default): the statements are pure formulas; every assumption sits in a

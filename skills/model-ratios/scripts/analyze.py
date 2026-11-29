@@ -263,6 +263,7 @@ def run(model, work, src=None, decisions=None, replace=False):
         cell.comment = Comment((cell.comment.text + "\n" if cell.comment else "") + text, AUTHOR)
     wb.calculation.fullCalcOnLoad = True
     import safe_save; safe_save.safe_save(wb, model, model)   # never openpyxl's save: it drops the user's text boxes / shapes
+    import cf; cf.fix(model, cf.plan(mod))   # R-143 growth shading by row label; replaces only this skill's rules
     import modfill; modfill.fix(model, model)   # the user's MOD fill convention (quarters plain, years grey), every save
     import notebox; notebox.fix(model, model)   # note boxes open readable (none squashed next to spacer / hidden columns), every save
     os.makedirs(work, exist_ok=True)

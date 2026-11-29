@@ -11,8 +11,11 @@ cell's formula moved right 6 columns per year (every block is 6 wide, so prior q
 references land right), with the template cell's style. Typed numbers are copied only from the template's estimate
 columns (labels ending in E: Q4 26E, 2026E), never from its actual quarters; a number typed in the estimate quarter
 (Q4 26E's 91 days in period) goes into all four new quarters, so the year (the template's SUM) adds up. Column widths, outline levels and hidden
-flags follow the template columns. Then modfill fix. Stops (exit 3) when anything outside the region refers into it
-(MOD or any tab, defined names, charts, conditional formats, data validations), or the region holds a typed number in a
+flags follow the template columns. Then modfill fix. Conditional formats on MOD are carried along where the intent is plain: model-ratios' growth shading (R-143,
+recognised by RATIOS_MARK in its formula; its areas in the template block are repeated in every new block) and a
+whole-row band (from the template block's Q1 or earlier to its Q4 / FY / spacer, or to MOD's right edge) stretched to
+the new last column. Stops (exit 3) when anything else outside the region refers into it
+(MOD or any tab, defined names, charts, other conditional formats, data validations), or the region holds a typed number in a
 row the template's estimate columns don't type, a note or a merged cell: the rebuild would discard user data.
 Checks before writing (exit 1): LibreOffice recalculation of before and after, every cell outside the region keeps its
 value, formula, style and note on every tab; no #REF! / #NAME? in the region the template block doesn't also have
@@ -53,6 +56,12 @@ ERRORS = {"#REF!", "#DIV/0!", "#VALUE!", "#NAME?", "#N/A", "#NUM!", "#NULL!"}
 MAXCOL = 16384
 # the parts safe_save rewrites: MOD's cells, new styles, workbook.xml (recalculate on open) and the dropped calcChain
 REWRITTEN = {"xl/styles.xml", "xl/workbook.xml", "xl/calcChain.xml", "xl/_rels/workbook.xml.rels", "[Content_Types].xml"}
+
+
+# model-ratios' growth-shading rules carry this in their formula (its cf.MARK; a shared contract, don't change one
+# without the other). Their formulas name no row or column (INDEX($1:$1048576, ROW(), COLUMN() - k)).
+RATIOS_MARK = 'N("model-ratios growth shading")=0'
+CF_BLOCK = re.compile(r'<conditionalFormatting\b[^>]*?\bsqref="([^"]+)"[^>]*>(.*?)</conditionalFormatting>', re.S)
 
 
 class Stop(Exception):
@@ -155,6 +164,41 @@ def _sqref_hits(sqref, start):
     return [s for s in sqref.split() if (_span(s) or (0, 0))[1] >= start]
 
 
+def _set_end(area, col):
+    return re.sub(r"(:\$?)([A-Z]{1,3})(?=\$?\d*$)", lambda m: m.group(1) + L(col), area)
+
+
+def cf_extend(xml, lay):
+    """MOD's sheet XML with its conditional formats carried into the new year blocks, and the formats it can't carry
+    (-> (xml, problems)). Ours: model-ratios' shading, each area inside the template block repeated 6 columns on per
+    new year. A band: one area from the template's Q1 or earlier to its Q4 / FY / spacer, or to the right edge
+    (lay["last"]), stretched to the same column of the last new block. Anything else reaching the region: a problem."""
+    tq1, start, n = lay["tq1"], lay["start"], len(lay["years"])
+    edge_year = start + 2 * (n - 1)                            # the last annual-only year's column (then a spacer)
+    bad = []
+
+    def block(m):
+        ours = RATIOS_MARK in unesc(m.group(2))
+        out = []
+        for a in m.group(1).split():
+            sp = _span(a) or (0, MAXCOL)
+            if ours and sp[1] < start:
+                out.append(a)
+                if sp[0] >= tq1:
+                    out += [_shift(a, WIDTH * k) for k in range(1, n + 1)]
+            elif not ours and sp[0] <= tq1 and tq1 + 3 <= sp[1] < start:
+                out.append(_set_end(a, sp[1] + WIDTH * n))
+            elif not ours and sp[0] <= tq1 and sp[1] == lay["last"] and sp[1] in (edge_year, edge_year + 1):
+                out.append(_set_end(a, start + WIDTH * n - (2 if sp[1] == edge_year else 1)))
+            elif sp[1] >= start:
+                bad.append(f"a conditional format on MOD covers {a}")
+                out.append(a)
+            else:
+                out.append(a)
+        return m.group(0).replace(f'sqref="{m.group(1)}"', f'sqref="{" ".join(out)}"', 1)
+    return CF_BLOCK.sub(block, xml), bad
+
+
 def blockers(path, ws, lay):
     """Every reason the region can't be rebuilt without losing something: references into it from outside, typed
     numbers the template doesn't type, notes, merged cells."""
@@ -170,15 +214,18 @@ def blockers(path, ws, lay):
             if hit:
                 bad.append(f"{name}!{m.group(1)}{m.group(2)} refers to {', '.join(hit)}")
         for f in re.findall(r"<(?:formula[12]?|xm:f)>(.*?)</(?:formula[12]?|xm:f)>", xml, re.S):
+            if RATIOS_MARK in unesc(f):
+                continue                                     # names no cell: reads its own row (see RATIOS_MARK)
             hit = refs_into(unesc(f), name, start)
             if hit:
                 bad.append(f"a conditional format or data validation on {name} refers to {', '.join(hit)}")
         if name == TAB:
-            for s in re.findall(r'<(?:conditionalFormatting|dataValidation)\b[^>]*\bsqref="([^"]+)"', xml) + \
+            for s in re.findall(r'<dataValidation\b[^>]*\bsqref="([^"]+)"', xml) + \
                     re.findall(r"<xm:sqref>(.*?)</xm:sqref>", xml):
                 hit = _sqref_hits(s, start)
                 if hit:
                     bad.append(f"a conditional format or data validation on MOD covers {', '.join(hit)}")
+            bad += cf_extend(xml, lay)[1]
     for p in sorted(x for x in pkg.parts if x.startswith("xl/charts/") and x.endswith(".xml")):
         for f in re.findall(r"<(?:c:)?f>(.*?)</(?:c:)?f>", pkg.text(p), re.S):
             hit = refs_into(unesc(f), None, start)
@@ -282,6 +329,13 @@ def build(model, out):
                 ws.column_dimensions[L(n)] = ColumnDimension(ws, index=L(n), width=d.width, hidden=d.hidden,
                                                              outlineLevel=d.outlineLevel, collapsed=d.collapsed)
     safe_save.safe_save(wb, model, out)
+    pkg = Package(out)                                         # conditional formats: raw XML, MOD's part only
+    part = {x[0]: x[3] for x in pkg.sheets()}[TAB]
+    xml = cf_extend(pkg.text(part), lay)[0]
+    if xml != pkg.text(part):
+        pkg.put(part, xml)
+        pkg.save(out + ".cf.tmp")
+        os.replace(out + ".cf.tmp", out)
     modfill.fix(out, out)
     first, last = start, start + WIDTH * len(lay["years"]) - 1
     return {"status": "built", "years": lay["years"], "template": lay["template"], "columns": f"{L(first)}:{L(last)}",

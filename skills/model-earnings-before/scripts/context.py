@@ -23,6 +23,7 @@ import openpyxl  # noqa: E402
 from openpyxl.utils import column_index_from_string as ci  # noqa: E402
 
 import checks  # noqa: E402
+import valbasis  # noqa: E402
 import docs  # noqa: E402
 import earnmath as em  # noqa: E402
 import links  # noqa: E402
@@ -160,10 +161,16 @@ def run(model, work, ticker, values=None, research=None, forecast_plan=None, tod
     orient = orientation(wb, warnings)
     mm = ModMap(values)
     rows = checks.find_rows(mm)
+    vb = valbasis.choose(valbasis.lines(wb["MOD"]))["eps"]   # the print R/R prices the valuation EPS (R-110)
+    if vb["row"] is not None:
+        rows["eps_val"] = vb["row"]
+    if vb["warning"]:
+        warnings.append(vb["warning"])
     plan_path = forecast_plan or os.path.join(os.path.dirname(os.path.abspath(model)), "_model_work", "forecast",
                                               "forecast_plan.json")
     drv = drivers(mm, plan_path, warnings)
     ck = checks.run(mm, g["MOD"], rows, drv)
+    ck["ntm_eps"].update(basis="GAAP diluted" if vb["row"] is None else vb["text"], why=vb["why"])
     done = rates.release(g["Px Events"], ck["quarter"])
     if done and done[0].isoformat() <= today:
         warnings.append(f"MOD's first forecast quarter, {ck['quarter']}, was already reported on "
@@ -255,7 +262,8 @@ def _md(c):
               for k, v in m["cells"].items()]
     h2 = c["checks"]["h2"]
     L += [f"- Second-half share of {c['fy']} revenue: {h2['share']['value']} (5-year average {h2['avg']['value']})",
-          f"- NTM EPS ({', '.join(c['checks']['ntm_eps']['periods'])}): {c['checks']['ntm_eps']['value']}",
+          f"- NTM EPS ({', '.join(c['checks']['ntm_eps']['periods'])}; {c['checks']['ntm_eps'].get('basis', 'GAAP diluted')}, "
+          f"the valuation EPS the print R/R uses): {c['checks']['ntm_eps']['value']}. {c['checks']['ntm_eps'].get('why', '')}",
           f"- Tax rate this quarter: {c['checks']['tax']['rate']['value']} (average of the last 20 actual quarters "
           f"{c['checks']['tax']['avg']['value']}; tax-driven beats don't move stocks, R-149)"]
     h = c["checks"].get("consensus_hockey")

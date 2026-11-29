@@ -122,3 +122,13 @@ ISRG, EW; core peers ABT, MDT, PODD; ABT XBRL from model-industry's peers folder
 - **Comp list (C12).** SKILL.md Step 4: start from the sub-industry peers (research / web until GICS data exists),
   prune by business model, add look-alikes from outside with their group label. Text only; the GICS data is still
   missing.
+
+## 2026-11-28: subject EPS and EBITDA with SBC as a cost (B3, R-110)
+- `subject.eps_pick` / `ebitda_pick` (with `valbasis.py`, a copy of model-kpis's; keep in sync) choose the subject's
+  P/E EPS and EV/EBITDA EBITDA on a non-GAAP basis: the "(SBC as a cost)" rows; else the non-GAAP rows when their
+  bridges add no SBC back; else GAAP. Used by the weekly history (`quarters`) and the forward table. `basis_notes`
+  puts an "EPS: ..." and "EBITDA: ..." line (and any older-model warning) in the build's warnings; the ranges table's
+  Basis cells say the basis ("TTM EPS (<basis>)", "TTM, <EBITDA basis>") with the why as a note.
+- Comps stay on Yahoo's basis, labelled "(Street basis)" (G4.4, equalizing peers' SBC, is later work). The relative
+  rows stay GAAP vs GAAP.
+- Tests: `tests/test_sbc_basis.py`; test_subject's two fallback tests now remove the pick from valbasis, not a role.

@@ -147,7 +147,11 @@ commas are read. Comps still come from Yahoo (free-path step 1).
   - core peers count a quarter as known 45 days after quarter end (Q1-Q3) or 90 days (Q4), the latest SEC filing
     deadlines, so never early;
   - net debt = debt-like liabilities less cash and short-term investments; operating leases excluded;
-  - EBITDA is Adjusted EBITDA on a non-GAAP basis, else operating income + D&A (the build notes when it fell back);
+  - R-110, SBC as a cost: on a non-GAAP basis the subject's EPS and EBITDA are /model-kpis's "(SBC as a cost)" rows,
+    else the company's non-GAAP rows when their bridges add no SBC back, else GAAP (EPS, diluted; operating income +
+    D&A). The build's `warnings` carry an "EPS: ..." and an "EBITDA: ..." line saying which and why (also the notes on
+    the Basis cells); a warning that a figure still adds SBC back means an older model: tell the user to rerun
+    /model-kpis. Comps stay on Yahoo's (the Street's) basis, labelled;
   - the scatter and its line use reported, not organic, revenue growth (Yahoo's next year vs this year);
   - the comp list: sub-industry peers first, pruned by business model, then look-alikes with their group label;
   - the paid path took exported files only.

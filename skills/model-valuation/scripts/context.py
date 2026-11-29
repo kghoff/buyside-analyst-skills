@@ -121,9 +121,11 @@ def _md(ticker, m, dcf, dumps, b, reports, last_plan, mod_lines):
          "## Today", "",
          f"- Price: {px['last']} ({dcf['refs']['price']}); 3-year high {px['high3y']}, low {px['low3y']}",
          f"- Net debt {dcf['refs']['net_debt']}, diluted shares {dcf['refs']['shares']}",
-         f"- EPS basis: {'non-GAAP' if m['basis'] == 'ng' else 'GAAP'}; annualized volatility "
+         f"- EPS basis: {m.get('eps_text') or ('non-GAAP' if m['basis'] == 'ng' else 'GAAP')}; annualized volatility "
          f"{num(m['vol']['value'], '{:.1%}')} (last 253 closes)",
-         "- FCF: MOD's 'FCF after SBC' row" if not m.get("warnings") else "- FCF: plain FCF (SBC added back)"]
+         *[f"- {x}" for x in m.get("basis_why") or []],
+         "- FCF: MOD's 'FCF after SBC' row" if not any("'FCF after SBC'" in x for x in m.get("warnings") or [])
+         else "- FCF: plain FCF (SBC added back)"]
     L += [f"- Warning: {x}" for x in m.get("warnings") or []]
     L += ["",
           f"| metric | NTM | NTM+1 | year {m['years3']} |", "|---|---|---|---|"]

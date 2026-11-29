@@ -135,3 +135,27 @@ def test_assumed_values_carry_comments(mod_path, tmp_path):
     ws[f"K{r}"].comment = None
     wb.save(mod_path)
     assert any("comment" in f for f in check(mod_path, work, src=src)[0])
+
+
+def _drop_shading(path, row):
+    """Remove the growth-shading blocks of one row straight from the sheet XML (a fixture edit)."""
+    import re, shutil, zipfile
+    tmp = path + ".tmp"
+    with zipfile.ZipFile(path) as zi, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zo:
+        for i in zi.infolist():
+            d = zi.read(i.filename)
+            if i.filename == "xl/worksheets/sheet1.xml":
+                d = re.sub(rf'<conditionalFormatting sqref="[A-Z]+{row}[: ][^"]*">.*?</conditionalFormatting>', "",
+                           d.decode(), flags=re.S).encode()
+            zo.writestr(i, d)
+    shutil.move(tmp, path)
+
+
+def test_missing_growth_shading_is_caught(mod_path, tmp_path):
+    # R-143: every % yoy / % 2 year row carries the acceleration shading; a row without it is a failure, named
+    work = str(tmp_path / "work")
+    run(mod_path, work)
+    assert check(mod_path, work)[0] == []
+    _drop_shading(mod_path, 5)                       # revenue % yoy
+    fails, _ = check(mod_path, work)
+    assert any("growth shading" in f and "row 5" in f for f in fails), fails[:5]

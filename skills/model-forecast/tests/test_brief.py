@@ -26,3 +26,12 @@ def test_plan_prompt_documents_market_and_reasons():
     assert '"market": {"key"' in p and '"reasons"' in p
     for k in ("incremental_margin", "growth_band", "hockey_stick", "market_share"):
         assert k in p
+
+
+def test_plan_prompt_leaves_model_kpis_sbc_rows_alone():
+    """model-kpis writes "(SBC as a cost)" rows whose forecast cells are already formulas on the forecast's own SBC
+    (decision C9, R-110). A plan entry over them would replace the house valuation basis with the planner's own
+    formula, so the prompt must send them to `keep`."""
+    import os
+    t = open(os.path.join(os.path.dirname(__file__), "..", "references", "plan_prompt.md")).read()
+    assert "(SBC as a cost)" in t and "keep" in t[t.index("(SBC as a cost)"):t.index("(SBC as a cost)") + 400]

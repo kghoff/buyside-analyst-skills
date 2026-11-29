@@ -412,7 +412,7 @@ def test_ranges_and_forward_say_which_e(built):
     heads = {c.value: c.column_letter for c in ws[hr] if c.value}
     assert "Basis" in heads and "P/E" in a and "FCF yield" in a
     basis = {lab: ws[f"{heads['Basis']}{a[lab]}"].value for lab in ("P/E", "GAAP P/E − S&P 500 P/E", "FCF yield")}
-    assert basis["P/E"] == "TTM, GAAP EPS"
+    assert basis["P/E"] == "TTM EPS (GAAP)"
     assert basis["GAAP P/E − S&P 500 P/E"].startswith("TTM, GAAP vs GAAP")
     assert "SBC added back" in basis["FCF yield"]
     assert "EPS (GAAP)" in a and "P/E (GAAP)" in a

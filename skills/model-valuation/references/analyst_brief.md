@@ -16,10 +16,11 @@ already implies, there is no alpha load: say so.**
   price implies for each), and the reverse P/E (price ÷ the stock's historical P/E = the earnings power implied; R-170).
   Stocks ask different questions at different prices; the same view is a short at one price and a long at another.
 - **Which E** (R-905, R-110): name the basis of every multiple. The house valuation EPS is non-GAAP with stock
-  compensation kept as a cost, and valuation FCF is after stock compensation. The tab's EPS follows Px Data's basis
-  (context.md names it): usually the company's non-GAAP EPS, which adds SBC back; and EV/EBITDA uses Adjusted EBITDA,
-  which adds it back too. Until the model's EPS keeps SBC as a cost, say so in `notes` wherever SBC is material, keep
-  P/E and EV/EBITDA anchors on the same basis as the metric, and treat a non-GAAP multiple as flattering. FCF is MOD's
+  compensation kept as a cost, and valuation FCF is after stock compensation. Code picks the tab's EPS and EBITDA
+  (context.md's EPS basis lines say which MOD row and why): the "(SBC as a cost)" rows /model-kpis writes, or the
+  company's non-GAAP figure when its bridge adds no SBC back, or GAAP. If context.md warns that a figure still adds SBC
+  back (an older model), say so in `notes` and treat that multiple as flattering. Keep P/E and EV/EBITDA anchors on
+  the same basis as the metric: the Multiples history is on the same basis; comps are on the Street's. FCF is MOD's
   "FCF after SBC" row when the model has it (context.md warns when it falls back to plain FCF); never let an FCF yield
   that adds SBC back be a floor.
 - **TTM or NTM** (R-159): the Multiples history is TTM unless context.md says NTM. A fast grower's TTM P/E runs above its

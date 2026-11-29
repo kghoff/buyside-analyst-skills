@@ -140,12 +140,13 @@ def _as_input(tab, ref, v):
 
 
 def _eps_basis(ctx):
-    """R-905: say which EPS the tab prices (Px Data's basis) and what that means for stock compensation."""
-    if (ctx.get("metrics") or {}).get("basis") == "ng":
-        return ("EPS here is non-GAAP, the basis Px Data uses: the company's adjusted EPS, which usually adds stock "
-                "compensation back. The house valuation EPS keeps stock compensation as a cost, so where it is "
-                "material a P/E on this EPS flatters the stock. EV/EBITDA uses Adjusted EBITDA, which adds it back "
-                "too.")
+    """R-905, R-110: say which EPS and EBITDA the tab prices and why (metrics.basis_why, from valbasis)."""
+    m = ctx.get("metrics") or {}
+    if m.get("basis_why"):
+        return " ".join(m["basis_why"])
+    if m.get("basis") == "ng":
+        return ("EPS here is non-GAAP, the basis Px Data uses: the company's adjusted EPS, which may add stock "
+                "compensation back. Rerun /model-valuation to see which.")
     return "EPS here is GAAP diluted EPS, the basis Px Data uses, so stock compensation is already a cost."
 
 

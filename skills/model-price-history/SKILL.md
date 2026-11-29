@@ -61,7 +61,11 @@ Skills and agents are named here without a prefix. Installed as a plugin, Claude
   EBITDA or the sector trades on EV/EBITDA.
 
 Revenue growth and ROIC (`ROICasset TTM`, or `roic_ex_cash` if the user prefers) always go on. P/E always uses
-non-GAAP EPS when MOD has it (the user's valuation default), whatever the overlay basis. If the non-GAAP EPS row
+the valuation EPS (R-110: non-GAAP with stock compensation kept as a cost), whatever the overlay basis. `valbasis.py`
+reads /model-kpis's bridges: MOD's "Non-GAAP EPS (SBC as a cost)" row when there is one; else non-GAAP EPS when its
+net income bridge adds no SBC back (it already keeps SBC as a cost); else GAAP. A model built before that row existed
+whose bridge adds SBC back keeps non-GAAP EPS, and the build's `warnings` say to rerun /model-kpis: tell the user.
+The build's `eps_basis` (row, basis, why) goes in the report, and the P/E header notes say it. If the non-GAAP EPS row
 has gaps (the company didn't print adjusted EPS for some years), ask the user; on their yes, `"eps_basis": "gaap"` in
 `price_history.json` makes the P/E use GAAP EPS for that model only.
 
@@ -167,7 +171,8 @@ The verify report stays in `$W/verify_report.md` (working files stay in `_model_
 - the price source used (Yahoo or stooq); on stooq, that its prices are dividend-adjusted, so historical P/E runs low
   for a dividend payer
 - **every judgment call**: events added or removed, timings changed, missing dates found (and where), MOD labels
-  matched by fallback patterns, the GAAP / non-GAAP answer
+  matched by fallback patterns, the GAAP / non-GAAP answer, the P/E's EPS row and why (`eps_basis`) and any
+  `warnings`
 - the verification result, and a reminder to open the file in Excel, where it recalculates
 - that the P/E is trailing (TTM), not forward; months with zero or negative TTM EPS have no P/E
 

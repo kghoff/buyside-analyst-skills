@@ -385,6 +385,22 @@ def test_buy_and_nobrainer_prices_follow_the_given_hurdle():
     assert r_lines(plan.check(p, "Buy"), "R23")
 
 
+# why: the buy price is the price at which the IRR over the Valuation tab's horizon equals the hurdle; R24 checks
+# irr_3y over that horizon N, so pricing the buy over a fixed 3 years when N is 2 makes the two rules disagree and
+# tells the PM to buy at a price whose IRR over N years misses the hurdle
+def test_buy_and_nobrainer_prices_use_the_valuation_irr_horizon(tmp_path):
+    p = copy.deepcopy(BASE)                           # priced over 3 years
+    assert not r_lines(plan.check(p, "Buy"), "R23")
+    out = r_lines(plan.check(p, "Buy", hurdles={"irr_years": 2}), "R23")
+    assert len(out) == 2 and all("^2" in l for l in out), out
+    t = p["numbers"]["target_3y"]["value"]
+    for k, irr in (("buy_price", 0.2), ("nobrainer_price", 0.3)):
+        p["numbers"][k].update(value=round(t / (1 + irr) ** 2, 2), shown=f"${t / (1 + irr) ** 2:.2f}")
+    assert not r_lines(plan.check(p, "Buy", hurdles={"irr_years": 2}), "R23")
+    rc, out = check(tmp_path, p, "--valuation-verdict", "Buy", "--irr-years", "2")
+    assert "[R23]" not in out
+
+
 # why: a hurdle check run on numbers anchors.py could not prove checks nothing; the Long must not pass on them
 def test_hurdle_check_names_unverified_numbers(tmp_path):
     ap = tmp_path / "anchor_problems.json"

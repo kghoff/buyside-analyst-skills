@@ -519,18 +519,21 @@ def _call(plan, nums, val, short, hurdles, out, unverified=()):
 
 
 def _prices(nums, h, out):
-    """[R23] buy_price and nobrainer_price are target_3y discounted 3 years at the IRR hurdle and the no-brainer IRR."""
+    """[R23] buy_price and nobrainer_price are target_3y discounted N years (the Valuation tab's IRR horizon, the same
+    N R24 uses; 3 by default) at the IRR hurdle and the no-brainer IRR."""
+    n = h.get("irr_years") or 3
     val = {k: nums[k].get("value") if isinstance(nums.get(k), dict) else None
            for k in ("target_3y", "buy_price", "nobrainer_price")}
     if not all(_num(x) for x in val.values()):
         return          # R3 / R4 report a missing or bad number
     for k, irr, name in (("buy_price", h["irr"], "IRR hurdle"), ("nobrainer_price", h["nobrainer_irr"], "no-brainer IRR")):
-        want = val["target_3y"] / (1 + irr) ** 3
+        want = val["target_3y"] / (1 + irr) ** n
         p = parse_shown(nums[k].get("shown"))
         tol = max(0.005 * abs(want), _tolerance(p) if p else 0)
         if abs(val[k] - want) > tol + 1e-9:
-            out.append(f"[R23] {k} {val[k]:g} is not target_3y / (1 + {irr:.0%})^3 = {want:.2f}, the 3-year target at "
-                       f"the {name} of {irr:.0%}; anchor it as calc: target_3y/{1 + irr:g}^3")
+            out.append(f"[R23] {k} {val[k]:g} is not target_3y / (1 + {irr:.0%})^{n:g} = {want:.2f}, the 3-year target "
+                       f"discounted over the Valuation tab's {n:g}-year IRR horizon at the {name} of {irr:.0%}; anchor it "
+                       f"as calc: target_3y/{1 + irr:g}^{n:g}")
 
 
 def _irr(nums, years, out):

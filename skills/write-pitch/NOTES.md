@@ -66,8 +66,11 @@ Why things are the way they are. Read before changing scripts.
   with words and `{key}`s.
 - [R24] ties `irr_3y` to the plan's own `target_3y` and `price`: (target / price)^(1/N) - 1 within the rounding the
   three shown numbers imply (G0.3). N is the Valuation tab's "IRR: years" (labels.py reads it; model-valuation uses
-  fewer than 3 when the forecast is short), else 3. R23 still discounts the buy and no-brainer prices over 3 years;
-  on a short-horizon tab the two rules disagree, left as is (not asked).
+  fewer than 3 when the forecast is short), else 3.
+- 2026-11-28: [R23] now discounts the buy and no-brainer prices over the same N (target_3y / (1 + hurdle)^N,
+  target_3y / 1.3^N): over a fixed 3 years, a tab with N = 2 made R23 and R24 disagree, and the buy price's IRR
+  over N missed the hurdle. The briefs keep `1.2^3` / `1.3^3` as the N = 3 example (test_docs derives them from
+  common.HURDLES) and must also state the ^N rule with "IRR: years" (test_docs checks it).
 - `override.reason` and `hurdle_override.reason` need at least 12 words (R19 / R20), the floor model-valuation puts on
   its Buy exception reason (B9, R-231).
 - Slide 2's Street grid colours a level delta (Expected Delta, Revenue delta) only at 5% or more, by sign; over 20% it

@@ -115,3 +115,46 @@ def test_compute_and_markdown_carry_the_new_calcs_labelled():
         assert h in md
     assert "Best of the last 5 years: 30.0% (2022)" in md
     assert "estimate" in md.lower()
+
+
+# why: house rule R-110, valuation FCF is after SBC: SBC is a real cost paid in shares. FCF = CFO - capex adds it
+# back, so a company paying staff in stock looks richer than it is; the after-SBC figure must sit beside it, labelled,
+# so the writers and the driver analyst cite the valuation basis and never have to subtract it themselves
+def test_fcf_after_sbc_sits_beside_fcf_in_the_bridge_capital_and_normalized_blocks():
+    from drivers import fcf_bridge
+    s = S(ni=_fy([100], 2025), da=_fy([20], 2025), sbc=_fy([15], 2025), wc=_fy([-10], 2025), cfo=_fy([130], 2025),
+          capex=_fy([-40], 2025), sh=_fy([10], 2025))
+    cfg = {"net_income": "ni", "da": "da", "sbc": "sbc", "wc": "wc", "cfo": "cfo", "capex": "capex", "diluted_shares": "sh"}
+    b = fcf_bridge(s, cfg, [2025])[0]
+    assert b["fcf"] == 90 and b["fcf_after_sbc"] == 75
+    r = capital(s, cfg, [2025])[0]
+    assert r["fcf_after_sbc"] == 75 and r["fcf_after_sbc_per_share"] == pytest.approx(7.5)
+    assert r["fcf_per_share"] == pytest.approx(9.0)            # the before-SBC figure stays, labelled as such
+    # a negative-signed SBC line (some models keep it as a cost) still reduces FCF
+    s2 = S(**{**s, "sbc": _fy([-15], 2025)})
+    assert capital(s2, cfg, [2025])[0]["fcf_after_sbc"] == 75
+    # without an sbc metric the after-SBC figures show n.a., never FCF passed off as after SBC
+    r = capital(s, {k: v for k, v in cfg.items() if k != "sbc"}, [2025])[0]
+    assert r["fcf_after_sbc"] is None and r["fcf_after_sbc_per_share"] is None
+
+
+def test_normalized_fcf_on_the_after_sbc_basis():
+    rev, cfo, wc, sbc = [100] * 5, [30] * 5, [0] * 5, [5] * 5
+    s = S(rev=_fy(rev, 2021), cfo=_fy(cfo, 2021), wc=_fy(wc, 2021), sbc=_fy(sbc, 2021), capex=_fy([-10] * 5, 2021))
+    n = normalized_fcf(s, {"revenue": "rev", "cfo": "cfo", "wc": "wc", "capex": "capex", "sbc": "sbc"}, 2025)
+    assert n["value"] == pytest.approx(0.3 * 100 - 7)
+    assert n["cash_margin_after_sbc_5y"] == pytest.approx(0.25)
+    assert n["value_after_sbc"] == pytest.approx(0.25 * 100 - 7)
+    assert "after SBC" in n["label_after_sbc"] and "estimate" in n["label_after_sbc"].lower()
+    assert "value_after_sbc" not in normalized_fcf(s, {"revenue": "rev", "cfo": "cfo", "wc": "wc", "capex": "capex"}, 2025)
+
+
+def test_markdown_labels_fcf_after_sbc_as_the_valuation_basis():
+    rev = _fy(REV)
+    s = S(rev=rev, cogs={k: -0.4 * v for k, v in rev.items()}, oi=_fy(OI), ni=_fy([v * 0.8 for v in OI]),
+          cfo=_fy([v * 1.2 for v in OI]), capex=_fy([-3] * 12), da=_fy([2] * 12), wc=_fy([0] * 12), sh=_fy([10] * 12),
+          sbc=_fy([1] * 12))
+    md = to_md(compute(s, {**_cfg(), "sbc": "sbc"}))
+    assert md.count("FCF after SBC") >= 3                     # bridge, capital table, per share
+    assert "FCF after SBC per diluted share" in md and "R-110" in md
+    assert "Normalized FCF after SBC" in md

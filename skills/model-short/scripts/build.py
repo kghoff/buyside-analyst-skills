@@ -325,6 +325,8 @@ def lay_out(w, ctx, plan, used, tick_used, s, ticker, unverified, R_pre):
     w.text(f"A{r}", "B. Subpar-algorithm IRR wedge (exhibit #30): what the stock returns if nothing changes", b=True)
     r += 1
     w.text(f"A{r}", f"NTM EPS ({eb}, first four forecast quarters, MOD)")
+    if basis.get("eps_why"):                                # R-110: which MOD row, and why
+        w.notes[f"A{r}"] = basis["eps_why"]
     w.formula(f"B{r}", mf("ntm_eps") or "NA()", MONEY, mv("ntm_eps"))
     R["ntm_eps"] = f"$B${r}"
     r += 1

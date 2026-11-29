@@ -12,13 +12,15 @@ metrics). Costs may be negative (model-historicals signs) or positive: every cos
   sensitivity   'pull one driver': +1% revenue (or split) at gross margin with opex held, +100 bps
                 gross margin, -1% of each opex line; effect on operating income, net income and FCF (after tax)
   cost_behavior incremental cost ratio vs average ratio over 5 years: variable / semi-fixed / fixed
-  fcf_bridge    net income + D&A + SBC + working capital + other = CFO; CFO - capex = FCF; FCF / net income
+  fcf_bridge    net income + D&A + SBC + working capital + other = CFO; CFO - capex = FCF; FCF / net income;
+                FCF after SBC = FCF - SBC, the valuation basis (R-110)
   seasonality   average quarter share of the year, and the 2-year stack (this year's yoy + last year's yoy)
   incrementals  Δ operating income ÷ Δ revenue by year, the best and average of the last 5 years with revenue growth
                 (R-080), revenue added in dollars by year and the largest in the last 10 years (R-136)
-  capital       capex ÷ D&A (R-087), FCF, FCF per diluted share (R-112), net diluted share change (R-111) by year
+  capital       capex ÷ D&A (R-087), FCF, FCF per diluted share (R-112), net diluted share change (R-111) by year;
+                FCF after SBC and per diluted share beside them when the config has `sbc` (R-110)
   normalized_fcf  5-year average cash margin before working capital × last revenue − 70% of last capex (R-147; an
-                estimate: maintenance capex is assumed, not disclosed)
+                estimate: maintenance capex is assumed, not disclosed); with `sbc`, also on the after-SBC basis
   streaks       years of consecutive net income and FCF growth through last_year (R-351)
   guidance_record  by metric and basis from guidance_track.csv: years, average and median beat vs the first guide's
                 midpoint, above / inside / below the first range, hit rate (R-153)
@@ -161,7 +163,8 @@ def fcf_bridge(s, cfg, years):
             continue
         other = v["cfo"] - v["net_income"] - v["da"] - v["sbc"] - v["wc"]
         f = v["cfo"] - abs(v["capex"])
-        out.append({"year": y, **v, "other": other, "fcf": f, "conversion": f / v["net_income"] if v["net_income"] > 0 else None})
+        out.append({"year": y, **v, "other": other, "fcf": f, "fcf_after_sbc": f - abs(v["sbc"]),
+                    "conversion": f / v["net_income"] if v["net_income"] > 0 else None})
     return out
 
 
@@ -202,8 +205,11 @@ def capital(s, cfg, years):
         sh = shares_fy(s, cfg["diluted_shares"], y) if cfg.get("diluted_shares") else None
         sh0 = shares_fy(s, cfg["diluted_shares"], y - 1) if cfg.get("diluted_shares") else None
         f = cfo - abs(cx) if None not in (cfo, cx) else None
+        sbc = fy(s, cfg["sbc"], y) if cfg.get("sbc") else None
+        fa = f - abs(sbc) if None not in (f, sbc) else None          # R-110: valuation FCF is after SBC
         row = {"year": y, "capex_to_da": abs(cx) / abs(da) if cx is not None and da else None, "fcf": f,
-               "diluted_shares": sh, "fcf_per_share": f / sh if f is not None and sh else None,
+               "fcf_after_sbc": fa, "diluted_shares": sh, "fcf_per_share": f / sh if f is not None and sh else None,
+               "fcf_after_sbc_per_share": fa / sh if fa is not None and sh else None,
                "share_change": sh / sh0 - 1 if sh and sh0 else None}
         if any(row[k] is not None for k in ("capex_to_da", "fcf", "diluted_shares")):
             out.append(row)
@@ -211,20 +217,29 @@ def capital(s, cfg, years):
 
 
 def normalized_fcf(s, cfg, y_end, n=5, maintenance=0.7):
-    margins = []
+    margins, after = [], []
     for y in range(y_end - n + 1, y_end + 1):
         R, cfo, wc = fy(s, cfg["revenue"], y), fy(s, cfg["cfo"], y), fy(s, cfg["wc"], y)
         if None in (R, cfo, wc) or not R:
             return None
         margins.append((cfo - wc) / R)
+        sbc = fy(s, cfg["sbc"], y) if cfg.get("sbc") else None
+        after.append(None if sbc is None else (cfo - wc - abs(sbc)) / R)
     R, cx = fy(s, cfg["revenue"], y_end), fy(s, cfg["capex"], y_end)
     if cx is None:
         return None
     cm = sum(margins) / n
-    return {"year": y_end, "cash_margin_5y": cm, "revenue": R, "capex": abs(cx), "maintenance_share": maintenance,
-            "value": cm * R - maintenance * abs(cx),
-            "label": f"Calc, an estimate: {n}-year average cash margin before working capital x FY{y_end} revenue, "
-                     f"less maintenance capex assumed at {maintenance:.0%} of FY{y_end} capex (R-147)"}
+    out = {"year": y_end, "cash_margin_5y": cm, "revenue": R, "capex": abs(cx), "maintenance_share": maintenance,
+           "value": cm * R - maintenance * abs(cx),
+           "label": f"Calc, an estimate: {n}-year average cash margin before working capital x FY{y_end} revenue, "
+                    f"less maintenance capex assumed at {maintenance:.0%} of FY{y_end} capex (R-147)"}
+    if None not in after:           # R-110: the valuation basis keeps SBC as a cost
+        ca = sum(after) / n
+        out.update(cash_margin_after_sbc_5y=ca, value_after_sbc=ca * R - maintenance * abs(cx),
+                   label_after_sbc=f"Calc, an estimate: {n}-year average cash margin before working capital and after "
+                                   f"SBC x FY{y_end} revenue, less maintenance capex assumed at {maintenance:.0%} of "
+                                   f"FY{y_end} capex (R-147; after SBC, the valuation basis, R-110)")
+    return out
 
 
 def streaks(s, cfg, y_end):
@@ -355,8 +370,10 @@ def to_md(m):
     L += ["", "## Cost behavior (last 5 years)", "", "| Line | Avg % of revenue | Incremental % | Ratio | Class |", "|---|---|---|---|---|"]
     L += [f"| {_e(r['line'])} | {_f(r.get('avg_ratio'), 1)} | {_f(r.get('incremental_ratio'), 1)} | {_f(r.get('ratio'))} | {r['class']} |" for r in m["cost_behavior"]]
     if "fcf_bridge" in m:
-        L += ["", "## FCF bridge", "", "| Year | Net income | D&A | SBC | Working capital | Other | CFO | Capex | FCF | FCF / NI |", "|---|---|---|---|---|---|---|---|---|---|"]
-        L += [f"| {r['year']} | {_f(r['net_income'])} | {_f(r['da'])} | {_f(r['sbc'])} | {_f(r['wc'])} | {_f(r['other'])} | {_f(r['cfo'])} | {_f(r['capex'])} | {_f(r['fcf'])} | {_f(r['conversion'], 1, 'n.m.')} |" for r in m["fcf_bridge"]]
+        L += ["", "## FCF bridge", "", "FCF = CFO − capex (SBC added back); FCF after SBC = FCF − SBC, the valuation "
+              "basis (R-110).", "",
+              "| Year | Net income | D&A | SBC | Working capital | Other | CFO | Capex | FCF | FCF after SBC | FCF / NI |", "|---|---|---|---|---|---|---|---|---|---|---|"]
+        L += [f"| {r['year']} | {_f(r['net_income'])} | {_f(r['da'])} | {_f(r['sbc'])} | {_f(r['wc'])} | {_f(r['other'])} | {_f(r['cfo'])} | {_f(r['capex'])} | {_f(r['fcf'])} | {_f(r['fcf_after_sbc'])} | {_f(r['conversion'], 1, 'n.m.')} |" for r in m["fcf_bridge"]]
     if m.get("incrementals"):
         inc = m["incrementals"]
         L += ["", "## Incremental operating margin and growth in dollars", "",
@@ -371,14 +388,21 @@ def to_md(m):
     if m.get("capital"):
         L += ["", "## Capital and per share", "",
               "Capex ÷ D&A above 1 = growth, about 1 = maintenance (R-087); FCF = CFO − capex (SBC still added back); "
+              "FCF after SBC = FCF − SBC, the valuation basis (R-110); "
               "net diluted share change is after SBC issuance and buybacks (R-111, R-112).", "",
-              "| Year | Capex ÷ D&A | FCF | Diluted shares | FCF per diluted share | Net diluted share change |", "|---|---|---|---|---|---|"]
-        L += [f"| {r['year']} | {_f(r['capex_to_da'])} | {_f(r['fcf'])} | {_f(r['diluted_shares'])} | "
-              f"{'n.a.' if r['fcf_per_share'] is None else format(r['fcf_per_share'], ',.2f')} | {_f(r['share_change'], 1)} |" for r in m["capital"]]
+              "| Year | Capex ÷ D&A | FCF | FCF after SBC | Diluted shares | FCF per diluted share | "
+              "FCF after SBC per diluted share | Net diluted share change |", "|---|---|---|---|---|---|---|---|"]
+        ps = lambda x: 'n.a.' if x is None else format(x, ',.2f')
+        L += [f"| {r['year']} | {_f(r['capex_to_da'])} | {_f(r['fcf'])} | {_f(r.get('fcf_after_sbc'))} | "
+              f"{_f(r['diluted_shares'])} | {ps(r['fcf_per_share'])} | {ps(r.get('fcf_after_sbc_per_share'))} | "
+              f"{_f(r['share_change'], 1)} |" for r in m["capital"]]
     if m.get("normalized_fcf"):
         n = m["normalized_fcf"]
         L += ["", "## Normalized FCF", "", f"{_f(n['value'])}: {n['label']}. Inputs: cash margin {_f(n['cash_margin_5y'], 1)}, "
               f"revenue {_f(n['revenue'])}, capex {_f(n['capex'])}."]
+        if n.get("value_after_sbc") is not None:
+            L += ["", f"Normalized FCF after SBC: {_f(n['value_after_sbc'])}: {n['label_after_sbc']}. Cash margin after "
+                      f"SBC {_f(n['cash_margin_after_sbc_5y'], 1)}."]
     if m.get("streaks"):
         st = m["streaks"]
         L += ["", "## Growth streaks", "", f"Years of consecutive growth through FY{st['through']} (R-351 screens for seven): "

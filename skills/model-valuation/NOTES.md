@@ -167,3 +167,17 @@ the DCF tab was rebuilt with /model-dcf because the forecast plan had gained a r
   8%); the example plan's final cases are now bear $66.35, base $82.79, bull $102.03 (were $67.15 / $83.79 /
   $103.26). The Bust anchor (the 3-year low in the reverse table) moved from DCF!$C$40 to DCF!$C$43 with the rows.
 - Test fixtures put a `_manifest.json` (DXCM's 10-K period ends) beside the model: model-dcf's valuation date needs it.
+
+## 2026-11-28: EPS and EBITDA with SBC as a cost (B3, R-110)
+- `metrics._rows` prices the P/E's EPS and EV/EBITDA's EBITDA through `subject.eps_pick` / `ebitda_pick`
+  (`valbasis.py`, a copy of model-kpis's): the "(SBC as a cost)" rows; else the non-GAAP rows when their bridges add
+  no SBC back; else GAAP (EPS, diluted; operating income + D&A). Px Data on GAAP stays GAAP. An older model whose
+  bridge adds SBC back keeps the non-GAAP row, with a warning in context.md.
+- `metrics` carries `eps_text`, `ebitda_text`, `basis_why`; context.md prints them, the note's basis line is
+  `basis_why`, and the tab's NTM EPS / EBITDA labels carry them as notes. Labels themselves are unchanged (reruns find
+  rows by label).
+- context.md's FCF line now looks for the FCF warning by text: it used to read "any warning" as "plain FCF", which the
+  new EPS / EBITDA warnings would have tripped.
+- analyst_brief.md section 2 no longer says the EPS still adds SBC back; it says code picks the basis and what to do
+  when context.md warns. subject.py stays in sync with model-multiples' (the FCF lines already differed before this).
+- Tests: `tests/test_sbc_basis.py` (incl. the DXCM reference model: non-GAAP EPS, Adjusted EBITDA with a warning).

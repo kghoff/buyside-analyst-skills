@@ -52,3 +52,41 @@ def test_investor_events_get_a_smaller_budget_than_other_types():
     ks = [doc(f"K{i}", "10-Ks", f"201{i}-12-31") for i in range(3)]
     assert len(plan(ev, stats_for(ev, 60_000))) == 3
     assert len(plan(ks, stats_for(ks, 60_000))) == 1
+
+
+# why: the framework reads SEC correspondence as an early warning of a restatement (a comment letter on revenue
+# recognition or non-GAAP comes before the restatement). /collect-documents files the SEC's comment letters
+# (UPLOAD) and the company's responses (CORRESP) under "SEC Correspondence"; if inventory skips that folder as an
+# unknown category no reader ever sees them, and the warning is silently lost
+def test_sec_correspondence_reaches_a_reader_slice(tmp_path):
+    import json, os
+    from fixtures import make_src
+    from inventory import build
+    from filter import run
+    from common import save, work_dir
+    letter = ("We have reviewed your filing. Please tell us how you recognize revenue on bundled sensor sales and "
+              "why the timing of recognition differs from shipment.")
+    reply = "In response to the Staff's comment, the Company recognizes revenue when control of the sensor transfers."
+    src = make_src(str(tmp_path), [
+        ("10-K:2024-12-31", "10-Ks", "TEST 2024 10-K", "Revenue grew.", "found"),
+        ("corresp:0001", "SEC Correspondence", "2025-03-10 TEST SEC comment letter", letter, "found"),
+        ("corresp:0002", "SEC Correspondence", "2025-04-01 TEST company response", reply, "found"),
+    ])
+    pdf = os.path.join(src, "SEC Correspondence", "2025-06-01 TEST SEC comment letter.pdf")   # a scanned letter
+    open(pdf, "wb").write(b"%PDF-1.4")
+    m = json.load(open(os.path.join(src, "_manifest.json")))
+    m["items"]["corresp:0003"] = {"files": ["SEC Correspondence/2025-06-01 TEST SEC comment letter.pdf"],
+                                  "category": "SEC Correspondence", "label": "2025-06-01 TEST SEC comment letter",
+                                  "status": "found"}
+    json.dump(m, open(os.path.join(src, "_manifest.json"), "w"))
+    docs, skipped, _ = build(src)
+    assert skipped == []
+    save(os.path.join(work_dir(src), "inventory.json"), docs)
+    stats = run(src)
+    sl = [s for s in plan(docs, stats) if s["category"] == "SEC Correspondence"]
+    assert len(sl) == 1 and sl[0]["title"] == "SEC Correspondence 2025"
+    files = {f["label"]: f for f in sl[0]["files"]}
+    assert list(files) == ["2025-03-10 TEST SEC comment letter", "2025-04-01 TEST company response",
+                           "2025-06-01 TEST SEC comment letter"]          # letter, reply, next letter: the dialogue
+    assert letter in open(os.path.join(src, files["2025-03-10 TEST SEC comment letter"]["read"])).read()
+    assert files["2025-06-01 TEST SEC comment letter"]["read"].endswith(".pdf")   # PDF only: the reader reads the PDF

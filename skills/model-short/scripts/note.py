@@ -68,7 +68,7 @@ def write_md(work, ticker, out_dir, date):
          f"two prints: {U[LABEL['catalyst_soon']]}", "",
          f"Neighborhood: {U.get(LABEL['neighborhood'], 'unknown')} (a confirmed group with no dated catalyst turns a "
          "filler short to Watchlist, R-056).", "",
-         f"EPS basis: {eb} (NTM EPS, P/E, EPS CAGR, print move). FCF conversion: "
+         f"EPS basis: {eb} (NTM EPS, P/E, EPS CAGR, print move). {basis.get('eps_why', '')} FCF conversion: "
          f"{basis.get('fcf_conv', 'n/a')}.", "",
          "## FEV scorecard", "", "| Row | Tick | Reason |", "|---|---|---|"]
     for rid, dim, lab, _ in sm.ROWS:

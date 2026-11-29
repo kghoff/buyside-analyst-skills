@@ -29,3 +29,16 @@
   yet enforced by a script; the outline and the checker carry it.
 - Peer-relative quality (R-070) is the street research's job: this skill reads only company documents. Framework lines
   added for occupancy (R-079), leverage (R-083) and dividend payout (R-114).
+
+## SEC correspondence and FCF after SBC, 2026-11-28
+- "SEC Correspondence" (the SEC's comment letters, UPLOAD, and the company's responses, CORRESP, that /collect-documents
+  now files) is in common.COMPANY, so inventory lists it instead of skipping it as an unknown category, and it gets
+  its own reader slice (letters and replies in date order: the dialogue). The framework reads it as an early warning
+  of a restatement. filter.py treats it like calls and releases (exact boilerplate repeats only). A letter dated after
+  the newest filing moves preflight's as-of date: it is part of the public record on that date. A scanned letter with
+  no text layer is read as its PDF.
+- drivers.py reports FCF after SBC (FCF − |SBC|) beside FCF in the bridge and the capital table, FCF after SBC per
+  diluted share, and normalized FCF on the after-SBC basis (cash margin before working capital and after SBC): R-110,
+  valuation FCF is after SBC. The before-SBC figures stay, labelled "SBC added back", because conversion and the
+  bridge are about cash. SBC is taken as its absolute value (models sign it either way). Without an `sbc` metric the
+  after-SBC cells show n.a. Streaks and the sensitivity's % FCF are still on FCF before SBC (not asked).

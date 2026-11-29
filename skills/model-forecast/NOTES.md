@@ -22,3 +22,18 @@
 - Fewer than five forecast years is a problem (R-010), separate from check_grid so unit tests on small books still run.
 - Guidance wording (R-155): the check's mechanics were already right (a miss needs `outside`); the words shown to the
   user now call guidance a check, and a test keeps "land inside" out of SKILL.md, check.py and plan_page.py.
+
+## add_quarters and conditional formats (R-143 growth shading), 2026-11-28
+- add_quarters used to stop on any conditional format covering the annual-only years, and silently left formats that
+  ended at the last year with quarters short. model-ratios now shades every % yoy / % 2 year row up to that year, so
+  the new quarters need the shading too.
+- Carried along (`cf_extend`, raw XML on MOD's part after safe_save; the safe_save copies stay equal to the master):
+  - model-ratios' rules, recognised by `RATIOS_MARK` (`N("model-ratios growth shading")=0` in the formula, model-ratios'
+    `cf.MARK`: change both or neither). Each area inside the template block is repeated 6 columns on per new year;
+    their formulas name no row or column (`INDEX($1:$1048576,ROW(),COLUMN()-k)`), so the formula check skips them.
+  - a whole-row band: one area from the template's Q1 or earlier to its Q4 / FY / spacer, or to MOD's right edge,
+    stretched to the same column of the last new block (a format over the whole row keeps covering the whole row).
+- Anything else reaching the annual-only years still stops (exit 3) with "a conditional format on MOD covers <area>":
+  guessing what a partial format should cover after the rebuild could misstate the user's intent.
+- Checked on a DXCM scratch copy: model-ratios run, then add_quarters (2027E-2030E) written with 0 problems, and
+  model-ratios' shading check passes on the result.

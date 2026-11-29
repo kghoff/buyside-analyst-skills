@@ -137,6 +137,8 @@ Then tell the user, in plain English:
 - The guidance trail: habitual raiser or not.
 - Where the variance grid went, the EPS basis on each side (and that they differ, when they do), and that the
   forecast for <quarter> is frozen (or the earlier freeze was kept).
+- The print R/R's NTM EPS basis and why (context.json `checks.ntm_eps.basis` / `why`: the valuation EPS, R-110), and
+  a warning that it still adds SBC back on an older model (rerun /model-kpis).
 - The points of maximum risk the agent named in its judgment calls.
 - Every judgment call (the plan's `judgment_calls`, each input's anchor and reason), the report date if estimated,
   UNVERIFIED names, the cells the user had changed (`users_kept`) and that they were kept, every warning, the

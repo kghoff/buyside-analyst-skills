@@ -288,7 +288,7 @@ class Evaluator:
             body = re.sub(r"IFERROR\(", "_iferror(lambda: ", body).replace("SUM(", "_sumargs(")
             try:
                 x = eval(body, {"_v": self._num, "_sum": self.sum, "_average": self.avg, "_sumargs": lambda *a: sum(a),
-                                "_iferror": self._iferror})
+                                "_iferror": self._iferror, "MAX": max, "MIN": min, "ABS": abs})   # MAX / MIN / ABS: sbc_cost's tax rate
             except Exception:
                 x = None
         self.memo[ref] = x

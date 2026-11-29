@@ -197,13 +197,15 @@ a driver reading). The thesis and risks are still there: the work is done, only 
 - **Three years:** IRR = (3-year target ÷ price)^(1/3) − 1. With the market making roughly 10% a year, a 3-year
   IRR in the low teens is little alpha even if the upside looks large in percent.
 - **Buy price and no-brainer price**, both from the 3-year target:
-  - buy price = 3-year target ÷ (1 + IRR hurdle)^3, the price at which the 3-year IRR equals the hurdle (with the
-    20% default, ÷ 1.2^3);
-  - no-brainer price = 3-year target ÷ (1 + no-brainer IRR)^3 (with the 30% default, ÷ 1.3^3). If the Valuation
+  - buy price = 3-year target ÷ (1 + IRR hurdle)^N, N the Valuation tab's "IRR: years" (the same horizon as the
+    IRR; 3 when the tab has none), the price at which the IRR equals the hurdle (with the 20% default and N = 3,
+    ÷ 1.2^3);
+  - no-brainer price = 3-year target ÷ (1 + no-brainer IRR)^N (with the 30% default and N = 3, ÷ 1.3^3). If the Valuation
     tab's R/R ladder shows the 12-month R/R passing the pound R/R (default 3:1) at a clearly different price,
     mention it in the notes and say which you used.
   Both go in `numbers` with `calc:` anchors over `target_3y` (and in `sum_boxes`), at the hurdle the Valuation tab
-  shows: e.g. `calc: target_3y/1.15^3` for a 15% "IRR hurdle". Code checks both against the hurdle it was given.
+  shows, over its N: e.g. `calc: target_3y/1.15^3` for a 15% "IRR hurdle", `calc: target_3y/1.15^2` when "IRR: years"
+  is 2. Code checks both against the hurdle and the N it was given.
 - **Never stretch the estimates or the multiple until the hurdle clears**. If it doesn't clear at today's
   price, the honest call is Watch with a buy price and a price alert; that is a good outcome, not a failure.
 - **When to pound the table**: only when you are highly confident *and* the set-up is highly asymmetric

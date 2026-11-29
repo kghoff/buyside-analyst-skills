@@ -100,18 +100,27 @@ def test_skipped_quarter_stops_loudly(monkeypatch):
         subject.quarters(REFERENCE, REFERENCE)
 
 
+def _without(kind):
+    """subject.val_basis as on a MOD with no non-GAAP row of that kind (valbasis picks GAAP)."""
+    real = subject.val_basis
+
+    def f(m):
+        vb = real(m)
+        vb[kind] = {**vb[kind], "basis": "gaap", "row": None, "warning": None}
+        return vb
+    return f
+
+
 def test_ng_basis_without_ng_eps_row_stops(monkeypatch):
-    real = subject.find_rows
     monkeypatch.setattr(subject, "eps_basis", lambda m: "ng")
-    monkeypatch.setattr(subject, "find_rows", lambda mm: {k: v for k, v in real(mm).items() if k != "eps_ng"})
+    monkeypatch.setattr(subject, "val_basis", _without("eps"))
     with pytest.raises(SystemExit, match="non-GAAP EPS"):
         subject.quarters(REFERENCE, REFERENCE)
 
 
 def test_ng_without_adjusted_ebitda_falls_back_and_says_so(monkeypatch):
-    real = subject.find_rows
     monkeypatch.setattr(subject, "eps_basis", lambda m: "ng")
-    monkeypatch.setattr(subject, "find_rows", lambda mm: {k: v for k, v in real(mm).items() if k != "ebitda_ng"})
+    monkeypatch.setattr(subject, "val_basis", _without("ebitda"))
     _, notes = subject.quarters(REFERENCE, REFERENCE)
     assert any("operating income + D&A" in n for n in notes)
 

@@ -328,7 +328,9 @@ def lay_out(w, ctx, plan, used, users, calc, ticker, unverified, frozen, var, fw
     r += 1
     band("2. PRINT RISK / REWARD (the core formula: P/E x EPS against today's price; section 13.6)")
     ntm = ctx["checks"]["ntm_eps"]
-    x = put(f"NTM EPS: our forecast ({', '.join(ntm['periods'])})")
+    x = put(f"NTM EPS: our forecast ({', '.join(ntm['periods'])}; {ntm.get('basis', 'GAAP diluted')})")
+    if ntm.get("why"):                                  # R-110: which MOD row the print R/R prices, and why
+        w.notes[f"A{x}"] = ntm["why"]
     w.formula(f"B{x}", ntm["formula"], MONEY, ntm["value"])
     NTM = f"$B${x}"
     w.formula(f"B{put('P/E on NTM EPS')}", f"IFERROR({PRICE}/{NTM},NA())", MULT, em.div(price, ntm["value"]))

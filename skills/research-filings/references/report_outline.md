@@ -5,7 +5,7 @@ File: `<YYYY-MM-DD> <TICKER> Filings Research Report`. Sections are written to `
 ## 00 Cover (main agent)
 <div class="cover"><div class="band"><h1>{COMPANY} ({TICKER})</h1><div class="sub">Filings research: the
 company's own record, as of {AS_OF}</div></div><div class="meta">Sources: {N} company documents (10-Ks, 10-Qs,
-calls, press releases, decks, investor events, proxies). No sell-side research, investor letters or web sources were
+calls, press releases, decks, investor events, proxies, SEC correspondence). No sell-side research, investor letters or web sources were
 used. Prepared {DATE}.</div></div>
 
 ## The shape of the report

@@ -1,6 +1,6 @@
 ---
 name: model-ratios
-description: Add the analysis to the user's base model (TICKER_model.xlsx from /model-historicals), inside the MOD tab in the house layout - % yoy / % 2 year / % qoq growth, margins, bps yoy and incremental margins under each line; ROIC, ROE, ROA (NOPAT, operating-asset invested capital with and without cash, averaged) and LEVERAGE & CASH CONVERSION (EBITDA, leverage, interest coverage, DSO / DIO / DPO / CCC) after the balance sheet; FREE CASH FLOW with growth, margins, conversion, FCF after SBC, capex / D&A and net share change after the cash flow statement; tangible ROIC beside the house ROIC. Use when the user runs /model-ratios TICKER or asks to analyze a base model.
+description: Add the analysis to the user's base model (TICKER_model.xlsx from /model-historicals), inside the MOD tab in the house layout - % yoy / % 2 year / % qoq growth, margins, bps yoy and incremental margins under each line; ROIC, ROE, ROA (NOPAT, operating-asset invested capital with and without cash, averaged) and LEVERAGE & CASH CONVERSION (EBITDA, leverage, interest coverage, DSO / DIO / DPO / CCC) after the balance sheet; FREE CASH FLOW with growth, margins, conversion, FCF after SBC, capex / D&A and net share change after the cash flow statement; tangible ROIC beside the house ROIC; growth shading on every % yoy / % 2 year row (green accelerating, red decelerating). Use when the user runs /model-ratios TICKER or asks to analyze a base model.
 ---
 
 # model-ratios
@@ -26,6 +26,13 @@ CASH FLOW STATEMENT         working capital, operating cash flow, ending cash + 
 FREE CASH FLOW              CFO, capex (% of sales), adjustments, FCF + margins / growth, FCF TTM, FCF conversion,
                             FCF after SBC (+ margin), Capex / D&A, net share change (diluted shares, % yoy)
 ```
+
+**Growth shading (R-143).** Every `% yoy` and `% 2 year` row gets live conditional formats: a soft green fill when
+growth accelerates, soft red when it decelerates. A quarter compares with the quarter before (Q1 with last year's Q4),
+a fiscal year with the fiscal year before; equal or blank is unshaded. Fills only, the font colours keep their
+meaning. Years with quarter columns only: /model-forecast's add_quarters extends the shading when it gives the
+annual-only estimate years their quarters. A rerun rewrites only this skill's rules (found by row label), never the
+user's own conditional formats. `scripts/cf.py` writes them; verify.py checks them.
 
 Existing rows move down to make room. Every formula in the workbook, other tabs included, is re-pointed, so no
 existing number changes. There is no ANALYZED tab any more. An old one is left alone, and its links still follow
@@ -108,7 +115,7 @@ Explain in plain English.
    - Once it passes, delete `$W/before_analyze.xlsx` (the copy it compared against): The user keeps no old model versions.
 7. **Report:** the judgment calls stay in `$W/ANALYZE_JUDGMENT_CALLS.md` (the user keeps working files in `_model_work`,
    not next to the model). Your final message contains:
-   - what was written (sections, years)
+   - what was written (sections, years, the growth shading)
    - the invested-capital lines you chose, and why
    - the verification result
    - **every** judgment call and outlier flag, in plain English

@@ -11,13 +11,17 @@ import re
 import openpyxl
 from openpyxl.utils import get_column_letter
 
+import valbasis
+
 Q_RE = re.compile(r"^Q([1-4]) (\d\d)(E?)$")
 FY_RE = re.compile(r"^(\d{4})(E?)$")
 
 # role -> label patterns, most specific first (the user's hand-edited DXCM labels and /model-ratios's both appear).
 ROLES = {
     "eps_gaap": [r"^EPS, diluted$", r"^Diluted EPS$", r"^EPS.*diluted"],
-    "eps_ng": [r"^Non-GAAP EPS, Diluted$", r"^(Non-GAAP|Adjusted) (Diluted )?EPS", r"^(Non-GAAP|Adjusted) EPS"],
+    "eps_ng": [r"^Non-GAAP EPS, Diluted$", r"^(Non-GAAP|Adjusted) (Diluted )?EPS(?!.*SBC as a cost)",
+               r"^(Non-GAAP|Adjusted) EPS(?!.*SBC as a cost)"],
+    "eps_sbc": [r"^Non-GAAP EPS \(SBC as a cost\)$", r"EPS.*\(SBC as a cost\)$"],   # /model-kpis (R-110)
     "revenue": [r"^Revenue:?$", r"^Total Revenues?:?$", r"^Net Revenues?:?$", r"^Net Sales:?$", r"^Revenues?, net:?$"],
     "oi_gaap": [r"^Operating Income$", r"^Operating Income \(Loss\)$", r"^GAAP Operating Income$",
                 r"^Income \(Loss\) from Operations$", r"^Income from Operations$"],
@@ -84,6 +88,7 @@ def read(model, values=None):
     hr = header_row(ws)
     per = periods(ws, hr)
     rows = find_rows(ws)
+    vb = valbasis.choose(valbasis.lines(ws))      # which EPS keeps SBC as a cost (R-110)
     wf.close()
     wv = openpyxl.load_workbook(values or model, read_only=True, data_only=True)["MOD"]
     grid = {r: row for r, row in enumerate(wv.iter_rows(min_row=1, max_row=max(x["row"] for x in rows.values()),
@@ -97,7 +102,7 @@ def read(model, values=None):
             v = line[ci(p["col"]) - 1] if ci(p["col"]) - 1 < len(line) else None
             vals[role][p["label"]] = v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
     missing_cache = sum(1 for role in vals for v in vals[role].values() if v is None)
-    return {"header_row": hr, "periods": per, "rows": rows, "values": vals, "none_count": missing_cache}
+    return {"header_row": hr, "periods": per, "rows": rows, "values": vals, "none_count": missing_cache, "valbasis": vb}
 
 
 def quarters(per, actual_only=False):

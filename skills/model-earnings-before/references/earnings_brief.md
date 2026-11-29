@@ -68,6 +68,9 @@ buy-side whisper and positioning (R-160).
   consensus, don't force a delta** (R-270).
 - **Say which E** (R-905): our grid EPS is MOD's GAAP diluted; context.md says the Street's basis by evidence. When
   they differ, an EPS "variance" is partly the GAAP / non-GAAP gap, not a view: say so, and judge EPS on one basis.
+  The print risk / reward is a valuation line: its NTM EPS is the valuation EPS (R-110; context.md names its basis
+  and why), non-GAAP with stock compensation kept as a cost where the model can, else GAAP. Put the upside and
+  downside EPS on that same basis, and their P/Es with them.
 
 ## 6. The key metric
 Usually one metric moves the stock on a print (subscribers, comps, organic growth, gross margin). Name it and say why,

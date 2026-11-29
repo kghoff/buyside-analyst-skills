@@ -73,7 +73,7 @@ def labels(mode):
     return lab
 
 
-def basis_text(mode, word, ebitda_adj, sbc):
+def basis_text(mode, word, ebitda_word, sbc):
     """The Basis column of the ranges table: which E (GAAP / non-GAAP) and which period (TTM / NTM) each row is on.
     The column-A labels stay as they are, because other skills find the rows by them ("P/E", "FCF yield")."""
     if mode == "paid":
@@ -81,8 +81,7 @@ def basis_text(mode, word, ebitda_adj, sbc):
         return {"pe": "NTM consensus EPS (vendor export; the analysts' basis)", "ev_ebitda": ntm, "ev_gp": ntm,
                 "ev_rev": ntm, "fcf_yield": "LTM FCF as exported", "fcf_yield_ntm": "NTM FCF as exported",
                 "rel_sp": "NTM vs NTM (vendor export)", "rel_peer": "NTM vs NTM (vendor export)"}
-    return {"pe": f"TTM, {word} EPS", "ev_ebitda": "TTM, " + ("adjusted EBITDA" if ebitda_adj else
-                                                               "EBITDA = operating income + D&A"),
+    return {"pe": f"TTM EPS ({word})", "ev_ebitda": f"TTM, {ebitda_word}",
             "ev_gp": "TTM", "ev_rev": "TTM",
             "fcf_yield": "TTM, " + ("FCF after SBC" if sbc else "FCF with SBC added back (no FCF after SBC row)")
             + " ÷ market cap",
@@ -239,8 +238,9 @@ def build(model, work, ticker, out):
     ng = mode == "free" and S.eps_basis(model) == "ng"
     PG = "pe_gaap" if ng else "pe"
     Rw = S.find_rows(ModMap(model))
-    word = "non-GAAP" if S.eps_basis(model) == "ng" and "eps_ng" in Rw else "GAAP"
-    ebitda_adj = S.eps_basis(model) == "ng" and "ebitda_ng" in Rw
+    VB = S.val_basis(model)                    # R-110: the EPS and EBITDA that keep SBC as a cost
+    eps_row, word = S.eps_pick(Rw, S.eps_basis(model), VB)
+    ebitda_rows, ebitda_word = S.ebitda_pick(Rw, S.eps_basis(model), VB)
     sbc = "fcf_sbc" in Rw                      # MOD's "FCF after SBC" row: the FCF the yields are judged on
     fcf_lab = "FCF after SBC" if sbc else "FCF (SBC added back)"
     if not sbc:
@@ -248,7 +248,7 @@ def build(model, work, ticker, out):
                         "it runs high) and the 10% cheap flag is off. Rerun /model-ratios to add the row.")
 
     rows, quarters, sp, peer_q, basis, notes_ = load_rows(model, work, cfg, mode, ticker, recalced)
-    warnings += notes_
+    warnings += notes_ if mode == "free" else notes_ + S.basis_notes(S.eps_basis(model), VB)   # free: in notes_
     kept = [r for r in rows if r.get("pe") is not None or r.get("ev_rev") is not None]
     if kept and len(kept) < len(rows):
         warnings.append(f"{len(rows) - len(kept)} week(s) with neither a P/E nor an EV/Revenue were left out "
@@ -500,12 +500,14 @@ def build(model, work, ticker, out):
                 w.formula(f"{colname(cc)}{rr}", na(f), PCT if s_ == "pct" else fmt, stt[s_] if stt else None,
                           kind="fa" if s_ == "pct" else "f")
                 cc += 1
-    BAS = basis_text(mode, word, ebitda_adj, sbc)
+    BAS = basis_text(mode, word, ebitda_word, sbc)
     w.text(f"{colname(cc)}{R_RANGE + 1}", "Basis", b=True, fill="FFDDEBF7")
     notes[f"{colname(cc)}{R_RANGE + 1}"] = ("Which E and which period each row is on: GAAP or non-GAAP, TTM (trailing, "
                                             "as known on each date) or NTM (the vendor's forward consensus).")
     for i, k in enumerate(KEYS):
         w.text(f"{colname(cc)}{R_RANGE + 2 + i}", BAS[k], i=True)
+        if mode == "free" and k in ("pe", "ev_ebitda"):            # R-110: which MOD row, and why
+            notes[f"{colname(cc)}{R_RANGE + 2 + i}"] = S.basis_notes(S.eps_basis(model), VB)[k == "ev_ebitda"]
         if k == "fcf_yield" and mode == "free" and sbc:
             cheap_flag(w, f"B{R_RANGE + 2 + i}")
     rr = R_RANGE + 2 + len(KEYS) + 1
@@ -522,16 +524,14 @@ def build(model, work, ticker, out):
 
     # ---------------------------------------------------------------- FORWARD
     mm = ModMap(model)
-    eps_row = Rw["eps_ng"] if S.eps_basis(model) == "ng" and "eps_ng" in Rw else Rw["eps_gaap"]
     g = S.grid(recalced, max(v for k, v in Rw.items() if k != "debt") + 5)
     yrs = mm.forecast_years()[:5]
     w.text(f"A{R_FWD}", f"FORWARD (price and EV as of {last_wk}, the last weekly close in Px Data, on each forecast year)", b=True)
     w.text(f"A{R_FWD + 1}", "", b=True, fill="FFDDEBF7")
     for j, y in enumerate(yrs):
         w.text(f"{colname(2 + j)}{R_FWD + 1}", y, b=True, fill="FFDDEBF7")
-    ebitda_ng = S.eps_basis(model) == "ng" and "ebitda_ng" in Rw
     lines = [("Revenue", [Rw["rev"]]), ("Gross profit", [Rw["gp"]]),
-             ("EBITDA", [Rw["ebitda_ng"]] if ebitda_ng else [Rw["oi"], Rw["da"]]), ("EPS", [eps_row]),
+             ("EBITDA", ebitda_rows), ("EPS", [eps_row]),
              ("FCF", [S.fcf_row(Rw)])]
     show = {"EPS": f"EPS ({word})", "FCF": fcf_lab, "P/E": f"P/E ({word})",
             "FCF yield": "FCF yield (after SBC)" if sbc else "FCF yield (SBC added back)"}

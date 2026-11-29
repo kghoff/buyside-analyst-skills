@@ -106,10 +106,12 @@ Each entry is `"<key>": {"value": <number>, "shown": "<string>", "anchor": "<anc
 - **Required keys** (the call check reads them): `price` (today's price), `base_ret` (12-month base return),
   `risk_ret` (12-month risk-case return, negative), `irr_3y` (3-year IRR at today's price), `target_3y` (3-year
   target price), `buy_price` and `nobrainer_price`. Add `rr_12m` (= base_ret / abs(risk_ret)) if you show the R/R.
-  `buy_price` = `target_3y` / (1 + IRR hurdle)^3 and `nobrainer_price` = `target_3y` / (1 + no-brainer IRR)^3, the
+  `buy_price` = `target_3y` / (1 + IRR hurdle)^N and `nobrainer_price` = `target_3y` / (1 + no-brainer IRR)^N, N the
+  Valuation tab's "IRR: years" (3 when the tab has none; the examples here use N = 3), the
   IRR hurdle being the Valuation tab's "IRR hurdle" input as the digest shows it (`calc: target_3y/1.15^3` for 15%;
   the house default 20% only when the tab has none, `calc: target_3y/1.2^3`) and the no-brainer IRR 30%
-  (`calc: target_3y/1.3^3`). Code checks both against the hurdle it was given (R23).
+  (`calc: target_3y/1.3^3`); with "IRR: years" 2 they become `calc: target_3y/1.15^2` and so on. Code checks both
+  against the hurdle and the N it was given (R23).
 - **Anchors**, three forms:
   1. `Tab!Cell`, e.g. `Valuation!F20`, `SUM!J12`, `MOD!H45`: a cell in the model. `value` must equal the
      recalculated cell at the rounding `shown` implies. Use the cell that holds the number, not one that links to it,
@@ -126,7 +128,8 @@ Each entry is `"<key>": {"value": <number>, "shown": "<string>", "anchor": "<anc
      number printed negative ("-5%", "(5%)"). Use it for numbers the model doesn't hold:
      guidance, a market size, a sell-side estimate, a number from the user's notes (file
      `Pitch/_work/user_notes.md`).
-  3. `calc: <expression>`, e.g. `calc: (target_3y/price)^(1/3)-1`, `calc: target_3y/1.2^3`: arithmetic over other
+  3. `calc: <expression>`, e.g. `calc: (target_3y/price)^(1/3)-1`, `calc: target_3y/1.2^3` (both over N = 3, the
+     default "IRR: years"; use the tab's N, ^(1/N) and ^N): arithmetic over other
      keys. Allowed: key names, numbers, `+ - * / ^ ( )`, `abs`, `min`, `max`. The result must equal `value` at the
      shown rounding. It must use at least one key (`calc: 0.25` proves nothing; constants only beside a key, as in
      `target_3y/1.2^3`). Every key it uses must itself be anchored (no circles), and a calc on a key that fails its
@@ -291,8 +294,9 @@ Structure (`plan.py`):
   Valuation tab's "Table-pound at R/R", default 3:1).
 - **[R22]** `ticker`, `as_of`, `action`, `most_important_thing` and `pitch_20s` are non-empty text; `notes`, if
   present, is a list of sentences.
-- **[R23]** `buy_price` is `target_3y` / (1 + IRR hurdle)^3 and `nobrainer_price` is `target_3y` / (1 + 30%)^3, within
-  0.5% or the rounding `shown` implies, whichever is wider; the IRR hurdle is the one R20 uses.
+- **[R23]** `buy_price` is `target_3y` / (1 + IRR hurdle)^N and `nobrainer_price` is `target_3y` / (1 + 30%)^N, N the
+  same "IRR: years" R24 uses (3 when the tab has none), within 0.5% or the rounding `shown` implies, whichever is
+  wider; the IRR hurdle is the one R20 uses.
 - **[R24]** `irr_3y` is (`target_3y` / `price`)^(1/N) − 1, N the Valuation tab's "IRR: years" (3 when the tab has
   none), within the rounding the three `shown` numbers imply. Anchor it as `calc: (target_3y/price)^(1/3)-1`.
 

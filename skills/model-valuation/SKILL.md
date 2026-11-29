@@ -111,7 +111,8 @@ untouched.
 - The 3-year IRR against the hurdle, its 3 R's (revenue, margin, multiple) and the double path.
 - The buy price (the 3-year target discounted at the hurdle), the no-brainer price (at 30% a year) and the ladder's
   levels set in advance: trim at 0.5:1, buy at 2:1, the tactical no-brainer at 3:1.
-- The EPS basis (Px Data's: non-GAAP usually adds stock compensation back; say so where SBC is material).
+- The EPS and EBITDA basis and why (context.md's basis lines: R-110 keeps stock compensation as a cost), and any
+  warning that an older model still adds it back (rerun /model-kpis).
 - The DCF bear / base / bull values and what today's price implies, driver by driver. Every DCF value here is per
   share at today's price date: model-dcf values at the end of year 0 (its fiscal year end) and rolls that back at
   the WACC, so it compares with prices and targets directly.
