@@ -1,6 +1,6 @@
-# Earnings preview brief (chapter 13, distilled)
+# Earnings preview brief (distilled)
 
-Read this before the assignment. It is the chapter's advice; the code already did the arithmetic.
+Read this before the assignment. It is the house advice; the code already did the arithmetic.
 
 ## 1. Why the print matters
 Four print days are about 2% of the year and drive about 20% of a stock's idiosyncratic volatility. The print is

@@ -167,7 +167,7 @@ def write_md(work, ticker, out_dir, date, values):
     gl = [lab for lab in guidance_labels(plan) if t.has(lab)]
     call = REACT[0][1]
 
-    L = [f'<div class="cover"><h1>{ticker} after the print: {q}</h1><p>{date} · Chapter 13 · reaction day '
+    L = [f'<div class="cover"><h1>{ticker} after the print: {q}</h1><p>{date} · reaction day '
          f'{t.v("Reaction day")} · day move {t.v("Day move (Px Events)")} · the call: {t.v(call)} · checkpoint '
          f'{t.v(CHECKPOINT)}</p></div>', "", TOC_START, "**Contents**", ""]
     L += [f"{i}. [{s}](#{i}-{s.lower().replace(' ', '-')})" for i, s in enumerate(SECTIONS, start=1)]
@@ -246,7 +246,7 @@ def write_md(work, ticker, out_dir, date, values):
         L.append("")
 
     # 4 The wrap
-    L += ["## 4 The wrap", "", "Chapter 13.7's seven items.", "",
+    L += ["## 4 The wrap", "", "The seven wrap items.", "",
           f"### 4.1 {WRAP[0]}", "", plan["quarter_thoughts"], "",
           "SFOT: " + ", ".join(f"{k} {t.v('SFOT: ' + k)}" for k in SFOT) + ".", "",
           f"### 4.2 {WRAP[1]}", ""]

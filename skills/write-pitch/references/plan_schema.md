@@ -60,7 +60,7 @@ hurdles themselves are the user's inputs on the Valuation tab (section 12, R20).
     {"type": "checklist", "section": "appendix", "title": "Stock-Selection Checklist", "takeaway": "...",
      "items": [{"q": "Business momentum positive or improving?", "a": "Yes"}], "notes": "...", "source": "..."}
   ],
-  "pitch_sheet": {"script_3min": ["12 short paragraphs, chapter 3's steps"], "napkin": ["3-5 bullets"],
+  "pitch_sheet": {"script_3min": ["12 short paragraphs, the 3-minute script's steps"], "napkin": ["3-5 bullets"],
                   "hard_questions": [{"q": "...", "a": "..."}], "know_cold": ["price", "base_ret", "irr_3y"]},
   "sum_boxes": {"Thesis Summary": "...", "Trading Plan": "...", "Valuation Thoughts": "...",
                 "Buy price": "{buy_price}", "No-brainer price": "{nobrainer_price}", "Mgmt contact": null},

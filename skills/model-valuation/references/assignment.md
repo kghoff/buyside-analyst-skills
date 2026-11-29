@@ -15,7 +15,7 @@ everything you write; a plan that fails is sent back once, then the build stops.
 - a **forward sum** `ntm:<metric>`, `ntm1:<metric>` or `y3:<metric>`, metric `eps`, `rev`, `gp`, `ebitda` or
   `fcf`. `ntm` is the sum of MOD's next four forecast quarters, `ntm1` of the four after (quarters 5-8), `y3` of
   the year-3 quarters. `anchor_value` is that sum from context.md's "MOD metrics" section. Use it for risk metrics.
-- `"house"`: only for the house inputs (chapter 11's defaults). No `anchor_value`.
+- `"house"`: only for the house inputs (the house defaults). No `anchor_value`.
 - `"judgment"`: only for `weight.*`, tree `prob`, `position` and `normalization.years`. The reason must be at least
   12 words.
 
@@ -30,7 +30,7 @@ from the tab dumps and MOD metrics in context.md and line numbers from Grep (`-n
 
 ## 2. Choose 1–3 multiples
 Kinds: `pe`, `ev_ebitda`, `ev_rev`, `ev_gp`, `fcf_yield`. Roles: `primary` (exactly one), `secondary`, `floor`,
-`tiebreaker`. Chapter 11's rules:
+`tiebreaker`. The rules:
 - P/E broadly, and the default primary;
 - EV/EBITDA when leverage differs from the comps or is changing, or EPS is minimal;
 - EV/Revenue when unprofitable (state the margin at maturity it implies);

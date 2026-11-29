@@ -468,7 +468,7 @@ def build(model, work, ticker, out):
             w.formula(f"{colname(cc)}{rr}", na(f"{L['price']}{WN}/{src}"), MONEY, rev[n_][s_] if rev[n_] else None)
             cc += 1
         cc += 1
-    notes[f"A{rr}"] = ("The chapter's reverse P/E: the earnings power the market implies if the stock traded at that "
+    notes[f"A{rr}"] = ("The reverse P/E: the earnings power the market implies if the stock traded at that "
                        "P/E. Above your earnings-power view = cheap; below = caution.")
 
     # ---------------------------------------------------------------- FORWARD
@@ -619,7 +619,7 @@ def build(model, work, ticker, out):
              fit["reading"], "f"))):
         w.text(f"A{R0 + 1 + k}", lab)
         w.formula(f"B{R0 + 1 + k}", f, fmt, v, kind=kind)
-    notes[f"A{R0}"] = ("Chapter 11, applying P/E multiples: peers' multiples carry the market's expectation. Fit a "
+    notes[f"A{R0}"] = ("Applying P/E multiples: peers' multiples carry the market's expectation. Fit a "
                        "line of P/E on growth through the included peers; a name under it is paid less for its growth "
                        "than its peers are. Excel's trendline on the scatter is the same line. Under 3 peers or a line "
                        "that does not slope up gives no reading. Growth is Yahoo's reported revenue growth, not organic.")

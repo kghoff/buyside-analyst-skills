@@ -52,7 +52,7 @@ def write_md(work, ticker, out_dir, date):
     iv = lambda k: I[k] if k in I else U[LABEL[k]]   # noqa: E731
     rd = ctx["report_date"]
     rd_text = f"{U.get(LABEL['report_date'], rd['value'])} (estimated)" if rd["estimated"] else rd["value"]
-    L = [f'<div class="cover"><h1>{ticker} earnings preview: {ctx["quarter"]}</h1><p>{date} · Chapter 13 · report '
+    L = [f'<div class="cover"><h1>{ticker} earnings preview: {ctx["quarter"]}</h1><p>{date} · report '
          f'date {rd_text} · price {money(ctx["price"]["value"])} ({ctx["price"]["source"]})</p></div>', "",
          "## 1. Net", "",
          f"**{U[LABEL['stance']]}** (the rule says **{c['rule'] or '?'}**).{mine(LABEL['stance'])} "

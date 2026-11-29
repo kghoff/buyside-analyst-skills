@@ -1,4 +1,4 @@
-"""The agent works only from these files, so they must carry the chapter's after-print rules and a plan example
+"""The agent works only from these files, so they must carry the after-print rules and a plan example
 that passes plan.py (an example that fails teaches the agent the wrong shape)."""
 import json
 import os
@@ -16,10 +16,9 @@ def test_brief_carries_the_chapter():
         assert s.lower() in b.lower(), s
 
 
-def test_brief_cites_the_chapter_sections():
-    """Every rule the agent follows must be traceable to the chapter, so the user can check the advice."""
+def test_brief_is_short_enough_to_read_first():
+    """The agent reads the brief before the assignment: long enough to carry the rules, short enough to read whole."""
     b = open(os.path.join(R, "after_brief.md")).read()
-    assert "13.6" in b and "13.7" in b
     assert 600 <= len(b.split()) <= 1100
 
 

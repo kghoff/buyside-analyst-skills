@@ -79,7 +79,7 @@ untouched.
    printed summary for the report: `user_kept` (cells the user had changed, agent value vs theirs) and `warnings`.
 2. `python3 "$SK/verify.py" --model "$M" --out "$W/out.xlsx" --work "$W"` (add `--research-dir "$RD"` if not the
    setting's). It must print `"ok": true`. It
-   recalculates in LibreOffice and compares every checked cell with the chapter math, scans for errors, proves every
+   recalculates in LibreOffice and compares every checked cell with the Python math (valmath.py), scans for errors, proves every
    other part of the file is byte-identical, checks colours and the multiple pairing, re-types each DCF scenario into
    a copy of the DCF tab, and checks the anchors again. Keep its `recalculated` path for Step 7.
    On failure, fix an obvious cause and rebuild once; never hand-edit the output. If it still fails, stop and do not
@@ -115,7 +115,7 @@ untouched.
     (with fewer, the IRR horizon is the last full year; say so);
   - today's price, net debt and diluted shares link to the DCF tab, so both tabs use one bridge;
   - multiples pair with their own value: levered metrics with equity value, unlevered with EV;
-  - house inputs (hurdle, buy and pound R/R, discount, horizon, market growth) are chapter 11's defaults unless the
+  - house inputs (hurdle, buy and pound R/R, discount, horizon, market growth) are the house defaults unless the
     agent changed one with a reason;
   - every number the agent chose is anchored to a cell, a research line or a forward sum, and was checked.
 - The brief's cut and missing sections.

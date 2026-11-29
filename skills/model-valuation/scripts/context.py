@@ -139,7 +139,7 @@ def _md(ticker, m, dcf, dumps, b, reports, last_plan, mod_lines):
     L += ["## Multiples (tab, down to its weekly data)", "", "```", dumps["Multiples"], "```", "",
           "## Consensus (tab)", "", "```", dumps["Consensus"] or "(no Consensus tab: /model-consensus not run)",
           "```", "", "## DCF (tab, rows 1-30)", "", "```", dumps["DCF"], "```", "",
-          "## House defaults (chapter 11)", "", "```", json.dumps(HOUSE, indent=1), "```", "",
+          "## House defaults", "", "```", json.dumps(HOUSE, indent=1), "```", "",
           "## Brief", "", f"- File: {b['path']} ({b['words']} words; {'reused' if b['reused'] else 'rebuilt'})",
           f"- Reports (research anchors cite these paths): {', '.join(reports) or 'none found'}"]
     L += [f"- Missing section: {x}" for x in b["missing"]]
