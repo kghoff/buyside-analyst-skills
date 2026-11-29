@@ -27,7 +27,9 @@ def run_cli(cli, ticker):
         return None, "the edgar-xbrl-financials CLI timed out after 5 minutes"
     except OSError as e:
         return None, f"could not run node: {e}"
-    if p.returncode != 0 or not p.stdout.strip().startswith("{"):
+    if p.returncode == 0 and not p.stdout.strip().startswith("{"):
+        return None, "the SEC tool printed no JSON"
+    if p.returncode != 0:
         lines = [x.strip() for x in p.stderr.splitlines() if x.strip()]
         msg = next((x for x in lines if x.lower().startswith("error")), lines[-1] if lines else f"exit {p.returncode}")
         return None, msg[:200]
@@ -39,8 +41,12 @@ def usable(path):
         x = json.load(open(path, encoding="utf-8"))
     except (OSError, ValueError):                       # missing, cut off, or not text
         return False
-    ann = x.get("annual") if isinstance(x, dict) else None
-    return bool(x.get("ttm")) and isinstance(ann, dict) and bool(ann.get("balance"))
+    if not isinstance(x, dict) or not isinstance(x.get("ttm"), dict) or not x["ttm"]:
+        return False
+    ann = x.get("annual")
+    if not isinstance(ann, dict) or not isinstance(ann.get("income"), dict) or not isinstance(ann.get("balance"), dict):
+        return False
+    return bool(set(ann["income"]) & set(ann["balance"]))      # a fiscal year with both statements
 
 
 def fetch(work, model_dir, now=time.time, cli=None, runner=run_cli):
@@ -52,8 +58,9 @@ def fetch(work, model_dir, now=time.time, cli=None, runner=run_cli):
     for t in [cfg["subject"]] + [c["ticker"] for c in cfg["comps"]]:
         f = files.setdefault(t, {})
         f.pop("xbrl_error", None)
-        shared = os.path.join(model_dir, "Industry P&L", "peers", t, "xbrl.json")
-        own = os.path.join(work, "xbrl", f"{t}.json")
+        u = t.upper()                                   # model-industry's peers folder is upper case
+        shared = os.path.join(model_dir, "Industry P&L", "peers", u, "xbrl.json")
+        own = os.path.join(work, "xbrl", f"{u}.json")
         if usable(shared):
             f["xbrl"] = shared
         elif usable(own) and now() - os.path.getmtime(own) < MAX_AGE:

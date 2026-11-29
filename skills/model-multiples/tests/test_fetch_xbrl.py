@@ -130,3 +130,32 @@ def test_a_hung_cli_is_an_error_for_that_ticker_not_a_crash(tmp_path, monkeypatc
         raise F.subprocess.TimeoutExpired("node", 1)
     monkeypatch.setattr(F.subprocess, "run", hang)
     assert "timed out" in F.run_cli(str(cli), "ZZZ")[1]
+
+
+def test_usable_matches_what_quality_needs(tmp_path):
+    def u(x):
+        p = tmp_path / "u.json"
+        p.write_text(json.dumps(x))
+        return F.usable(str(p))
+    good = json.load(open(SMALL))
+    assert u(good)
+    assert not u([1])                                       # top level is not an object
+    assert not u({**good, "ttm": "x"})                      # a TTM that is not a block
+    assert not u({**good, "annual": {"income": {"2024": {}}, "balance": {"2023": {}}}})   # no year in both
+    assert not u({**good, "annual": {"income": {"2024": {}}, "balance": []}})
+
+
+def test_ticker_is_upper_cased_for_the_peer_folder_and_cache_name_but_the_key_is_as_given(tmp_path):
+    w, md = setup(tmp_path, comps=("podd",))
+    shared = md / "Industry P&L" / "peers" / "PODD" / "xbrl.json"
+    shared.parent.mkdir(parents=True)
+    shutil.copy(SMALL, shared)
+    F.fetch(str(w), str(md), cli="cli.js", runner=runner())
+    assert json.load(open(w / "comps.json"))["files"]["podd"]["xbrl"] == str(shared)
+
+
+def test_a_cli_that_exits_0_with_no_json_is_named(tmp_path, monkeypatch):
+    cli = tmp_path / "cli.js"
+    cli.write_text("")
+    monkeypatch.setattr(F.subprocess, "run", lambda *a, **k: P(0, "oops\n", "stray warning"))
+    assert F.run_cli(str(cli), "ZZZ") == (None, "the SEC tool printed no JSON")
