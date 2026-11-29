@@ -198,3 +198,12 @@ test('a malformed overrides.json is an error naming the file, not a silent loss 
   g.setOverride('ABT', '35101010', 'x');
   assert.deepEqual(fs.readdirSync(dir).filter((n) => !/^\d{4}-\d{2}-\d{2}$/.test(n) && n !== 'overrides.json'), [], 'no temp file left behind');
 });
+
+test('Wikipedia down: each retry prints a line, so the ~2-minute wait before the stale answer is not silent', async (t) => {
+  const err = t.mock.method(console, 'error', () => {});
+  const dir = tmp();
+  await supplier({ dir }).classification('DXCM');
+  await supplier({ dir, fetchImpl: fakeFetch({ fail: true }), now: plus(40) }).classification('DXCM');
+  const lines = err.mock.calls.map((c) => c.arguments[0]);
+  assert.ok(lines.some((l) => /^Wikipedia failed \(.*ENOTFOUND.*\); retrying in 5s$/.test(l)), lines.join('\n'));
+});
