@@ -272,3 +272,9 @@ book's 5, kept). Four changes, each in `crosscheck.py` and in the tab's formulas
   convention alone moves 16.61 to 16.60); owner earnings $1,438M → $1,279M, Ten Cap price $35.47 → $31.54; owner
   earnings vs EPS under 75% in 1 → 2 of 7 years; Equity Bond sticker $49.91 unchanged (retained 100%, no clamp).
 
+
+## A run clears the last run's scenario tries (2026-11-29)
+`context.clear_tries` removes `scenarios_try_<n>.json` and `scenarios_result_<n>.json / .md` at the start of every run.
+On SFM the agent's write of try 2 failed and the last run's try 2 (which moved WACC) was evaluated and refused, a
+wasted round; worse, build.py takes the highest-numbered result, so an old run's round 5 would have beaten a new run's
+final round 4. The last valuation_plan.json stays (context compares against it).

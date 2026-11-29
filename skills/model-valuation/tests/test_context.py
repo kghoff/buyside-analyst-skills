@@ -121,3 +121,16 @@ def test_a_dcf_tab_from_before_the_price_date_rows_stops(tmp_path):
     wb.save(m)
     with pytest.raises(SystemExit, match=r"DCF tab is out of date \(.*Value per share at the price date.*\)"):
         context.run(m, str(tmp_path / "w"), "TEST", research_dir=str(tmp_path / "none"))
+
+
+def test_a_new_run_clears_the_last_runs_scenario_tries(tmp_path):
+    # SFM (2026-11-29): the agent's write of try 2 failed, so the last run's try 2 (which moved WACC) was evaluated
+    # and refused, wasting a round. A run starts with no tries or results; the last plan stays (it is compared)
+    import context
+    for n in (1, 2):
+        (tmp_path / f"scenarios_try_{n}.json").write_text("{}")
+        (tmp_path / f"scenarios_result_{n}.json").write_text("{}")
+        (tmp_path / f"scenarios_result_{n}.md").write_text("x")
+    (tmp_path / "valuation_plan.json").write_text("{}")
+    gone = context.clear_tries(str(tmp_path))
+    assert sorted(os.listdir(tmp_path)) == ["valuation_plan.json"] and len(gone) == 6

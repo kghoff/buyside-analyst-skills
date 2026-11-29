@@ -170,6 +170,18 @@ def _treasury(work):
         return {"error": f"treasury.json is not readable ({e})"}
 
 
+def clear_tries(work):
+    """Remove an earlier run's scenarios_try_<n>.json and scenarios_result_<n>.json / .md. A stale try is evaluated
+    when the agent's write fails, and build.py takes the highest-numbered result: an old run's round 5 would beat this
+    run's final round 4. The last plan stays (context compares against it)."""
+    gone = []
+    for f in sorted(os.listdir(work)) if os.path.isdir(work) else []:
+        if re.fullmatch(r"scenarios_(try|result)_\d+\.(json|md)", f):
+            os.remove(os.path.join(work, f))
+            gone.append(f)
+    return gone
+
+
 def run(model, work, ticker, research_dir=None):
     model = os.path.abspath(model)
     research_dir = research_dir or settings.research_dir()
@@ -178,6 +190,7 @@ def run(model, work, ticker, research_dir=None):
     if missing:
         raise SystemExit("model-valuation: the model is missing " + ", ".join(missing) + ".")
     os.makedirs(work, exist_ok=True)
+    clear_tries(work)                                    # a new run: no try or result from the last one survives
     values = lo.recalc(model, os.path.join(work, "values"))
 
     dcf_json = os.path.join(work, "dcf_ctx.json")
