@@ -45,19 +45,34 @@ Street executive summary count double, the rest once. Read its industry and key-
 thing. Tell the user which sections the summary lists as cut or missing.
 
 ## Step 4: Pause: confirm the comps
-If `$W/comps.json` exists, show it and ask whether to keep it. Otherwise propose 8-16 comps in three steps:
-1. **Start from the company's sub-industry peers**: the other names in its GICS sub-industry, found from the research
-   reports and the web until GICS data exists in the repo (model-industry's peers in `<model dir>/Industry P&L/peers/`
-   are a good start).
-2. **Prune by business model**: prune any sub-industry name that makes its money a different way (a different customer,
-   revenue model or margin structure), and say why.
-3. **Add look-alikes from outside the sub-industry**: businesses the market prices *like* this one (same end market,
-   same business model, same growth / margin profile). Each keeps its own group label in `group` (e.g. "Look-alike:
-   subscription medtech"), so the comp sheet shows which names are sub-industry peers and which are look-alikes.
-
-Also propose 3-5 core peers from that list (the closest comparables, used for the P/E-vs-peers history). Ask with AskUserQuestion (first option "(Recommended)"). Write
-`$W/comps.json`:
-`{"subject": "<T>", "comps": [{"ticker", "group", "why"}], "core": ["<T1>", ...], "files": {}}`.
+The comp list starts from the company's GICS sub-industry, is pruned by business model, and adds look-alikes from
+outside it, each with its group label (C12).
+1. `python3 "$SK/candidates.py" --ticker <T> --work "$W"`. It asks the repo's GICS layer for the subject's
+   sub-industry and its members (your overrides included) and writes `$W/candidates.json`. Exit 1 = no GICS data:
+   pass the message on (run `node <repo>/lib/marketdata/gics-cli.mjs refresh`). Tell the user any `warnings` (stale
+   GICS data, an override, a subject outside the S&P 1500).
+2. If `$W/comps.json` exists, run `python3 "$SK/comps_check.py" --work "$W"`. `comps OK`: show the list and ask
+   whether to keep it. Otherwise name each problem; members new since the comps were chosen (their tickers in the
+   problems) get a keep-or-prune proposal; a changed sub-industry code means proposing afresh.
+3. Otherwise propose 8-16 comps:
+   - **Sub-industry peers:** read `candidates.json` and the valuation brief's industry section. Keep each member that
+     makes its money the way the subject does (group `"Sub-industry: <name>"`); **prune** every other member with a
+     one-line business-model reason (a different customer, revenue model or margin structure).
+   - **Look-alikes:** businesses outside the sub-industry the market prices like this one, group
+     `"Look-alike: <label>"` with a `why`.
+   - **A subject outside the S&P 1500** (`candidates.json` subject status `not_classified`): no members; propose
+     look-alikes from the research reports and the web (model-industry's peers in `<model dir>/Industry P&L/peers/`
+     are a good start), and say so.
+   Also propose 3-5 core peers (the closest comparables, used for the P/E-vs-peers history). Ask with
+   AskUserQuestion (first option "(Recommended)"): the kept peers, the pruned members with reasons, the look-alikes.
+4. Write `$W/comps.json`: `{"subject": "<T>", "gics": {"code", "name", "as_of"} or null, "comps": [{"ticker",
+   "group", "why"}], "pruned": [{"ticker", "why"}], "core": ["<T1>", ...], "files": {}}`. `gics` copies
+   `candidates.json`'s subject `sub_industry` code and name and its `as_of`; it is `null`, with `pruned` empty, for a
+   subject with no sub-industry. Write every ticker upper-case, spelled as `candidates.json` spells it (BRK.B, not
+   brk-b): the build finds each comp's Yahoo snapshot by the ticker as written. Keep the `why` of every keep, prune,
+   look-alike and core peer: Step 8 reports each one.
+5. `python3 "$SK/comps_check.py" --work "$W"` must print `comps OK` before Step 5: every member kept or pruned with a
+   reason, the labels right, the core peers among the comps. Fix the file and rerun until it does.
 
 ## Step 5: Data
 **Free path**
@@ -67,10 +82,16 @@ Also propose 3-5 core peers from that list (the closest comparables, used for th
    (missing currency or debt) keep the numbers; a currency different from the subject's blanks that comp's EV
    multiples. The ADV column is shares traded, in millions, not dollars.
 2. `python3 "$SK/sp500.py" --work "$W"`.
-3. Core peers' fundamentals: for each core peer use `<model dir>/Industry P&L/peers/<P>/xbrl.json` if it exists,
-   else `mkdir -p "$W/xbrl"` and `node "$XBRL" <P> --json > "$W/xbrl/<P>.json"`, where
-   `XBRL=$(python3 -c "import sys; sys.path.insert(0, '$SK/../../../lib'); import settings; print(settings.xbrl_cli())")`
-   (stop with model-industry's message if it is not installed).
+3. SEC data for the subject and every comp (core peers included, since they are comps):
+   `python3 "$SK/fetch_xbrl.py" --work "$W" --model-dir "<model dir>"`. It does all of the run's SEC fetching: it
+   reuses model-industry's `<model dir>/Industry P&L/peers/<P>/xbrl.json`, then its own `$W/xbrl/<P>.json` if under 30
+   days old, else runs the edgar-xbrl-financials CLI (settings `xbrl_cli`); it records each file in `comps.json`
+   `files.<P>.xbrl` (or the error in `files.<P>.xbrl_error`) and prints them. Never fetch SEC data by hand or edit those
+   two keys. A comp it could not fetch keeps its Street columns; its SEC cells are n/a with the reason. A subject that
+   fails is a warning, not a stop (its SEC cells are n/a). A core peer that fails would stop the build (its weekly
+   P/E needs the SEC earnings): rerun fetch_xbrl.py once; if it still fails, drop that peer from `core` (it stays on
+   the comp sheet) and tell the user. Tell the user which ones failed and why. If every ticker fails with "not
+   installed", the CLI is missing: say so with model-industry's install note.
 4. Core peers' prices: `(cd "$SK/.." && { [ -d node_modules ] || npm install --silent; }) && node "$SK/fetch_prices.mjs" "<model dir>/Price Data" <core peers>`.
    It writes `<p>_us_d.csv` per peer (Yahoo: Close = traded price, used for P/E). Exit 1 = Yahoo failed for a peer:
    only then ask the user (AskUserQuestion) to download `https://stooq.com/q/d/?s=<p>.us&i=d` for the failed peers
@@ -80,13 +101,15 @@ Also propose 3-5 core peers from that list (the closest comparables, used for th
    `<model dir>/Price Data/`, prints JSON, and exits 1 if any is missing or bad: ask the user for those once. If they can't supply one, drop that peer from `core`
    in `comps.json` (it stays on the comp sheet) and tell them. With one core peer left, "P/E − core-peer
    median" is against that single peer; with none, it is #N/A throughout. Say which.
-5. Fill `comps.json` `files`: `{"<P>": {"xbrl": "<path>", "prices": "<path>"}}`.
+5. Fill each core peer's price file into `comps.json`: `files.<P>.prices = "<model dir>/Price Data/<p>_us_d.csv"`.
+   Add only the `prices` key to the entry fetch_xbrl.py wrote; leave its `xbrl` / `xbrl_error` as they are.
 
 **Paid path.** Ask the user to drop one export for the subject and one per core peer into `$W/inputs/`, daily or
 weekly, with date, price and NTM EPS at least (plus EV, market cap, NTM sales / GP / EBITDA / FCF, LTM FCF and the
 S&P 500 NTM P/E where they have them). Fill `files`: `{"<T>": {"export": "<path>"}}` for the subject and each core
-peer. One file holding several tickers is fine: the build picks each ticker's rows. Semicolon files with decimal
-commas are read. Comps still come from Yahoo (free-path step 1).
+peer (add the `export` key; keep any other keys already there). One file holding several tickers is fine: the build
+picks each ticker's rows. Semicolon files with decimal commas are read. Comps still come from Yahoo (free-path step 1)
+and the SEC data still comes from fetch_xbrl.py (free-path step 3): run it after filling `export`.
 - Headers are recognised by the usual vendor names. If the build stops with "write mapping.json" (a header it does
   not know, two columns that both look like one field, or a comma it cannot tell is a decimal or a thousands mark),
   read the file's header row, propose `{field: header}` for the fields at issue, show the user, and write
@@ -123,6 +146,17 @@ commas are read. Comps still come from Yahoo (free-path step 1).
   P/E; one plain sentence saying so the first time it appears).
 - The comp sheet: where the subject ranks, the cheapest and most expensive comps, anything the scatter shows as off
   the line.
+- The GICS starting point (summary `gics`, `pruned`): the sub-industry (name, code, date) and any `candidates.json`
+  warnings (stale data, an override); how many members, kept, pruned and look-alikes; every kept member, every prune
+  and every look-alike with its one-line reason; the core peers and why each; members new since the last run with the
+  user's decision; any core peer dropped in Step 5 and why. A subject outside the S&P 1500 (`gics` null): say the
+  comps came from the research and the web, not the GICS lists.
+- The one-SBC-basis and quality table (summary `quality`): the subject's rank on each column against the
+  included-peer median (`ranks`, `medians`), as observations (R-070: quality is judged against the sub-industry);
+  per peer, the Street-basis P/E FY0 beside P/E TTM (GAAP) and SBC % of revenue: where the Street basis flatters
+  (R-110); every n/a and why (`na`), including comps fetch_xbrl.py could not fetch; `mod_roic` if the subject's SEC
+  ROIC differs from MOD's by more than a point, or the build's warning when it could not compare them.
+  Say that the TTM columns are trailing twelve months from the SEC filings and ROIC is the last fiscal year.
 - The line through the peers (summary `line`): how many peers are on it, the P/E it gives at the subject's growth, the
   gap in turns, the growth the subject's P/E implies, and the reading (below the line = structurally underpriced on
   the multiple; under 3 peers or a line that doesn't slope up = no reading).
@@ -153,7 +187,11 @@ commas are read. Comps still come from Yahoo (free-path step 1).
     the Basis cells); a warning that a figure still adds SBC back means an older model: tell the user to rerun
     /model-kpis. Comps stay on Yahoo's (the Street's) basis, labelled;
   - the scatter and its line use reported, not organic, revenue growth (Yahoo's next year vs this year);
-  - the comp list: sub-industry peers first, pruned by business model, then look-alikes with their group label;
+  - the comp list: the GICS sub-industry's members first (the repo's GICS layer), pruned by business model with a
+    reason each, then look-alikes with their group label;
+  - the SEC table's numbers come from each company's own XBRL (no Yahoo definitions); ROIC on the last fiscal year
+    because the quarterly balances miss 10-K-only fields; a capital field the company reported in some year but not
+    in one of the two years used makes ROIC n/a, never 0 (a field it never reported counts as 0);
   - the paid path took exported files only.
 - The build summary's warnings (dropped weeks, skipped charts, failed comps, currency mismatches, missing S&P column,
   skipped export rows, dangling names).

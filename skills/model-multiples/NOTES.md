@@ -119,9 +119,8 @@ ISRG, EW; core peers ABT, MDT, PODD; ABT XBRL from model-industry's peers folder
   <basis>)" (paid: "EPS (NTM consensus)"); the forward rows say "EPS (<basis>)", "P/E (<basis>)", "FCF after SBC",
   "FCF yield (after SBC)"; the comp sheet's EPS and P/E headers say "(Street basis)" with a note (Yahoo's consensus,
   usually adjusted).
-- **Comp list (C12).** SKILL.md Step 4: start from the sub-industry peers (research / web until GICS data exists),
-  prune by business model, add look-alikes from outside with their group label. Text only; the GICS data is still
-  missing.
+- **Comp list (C12).** SKILL.md Step 4: start from the sub-industry peers, prune by business model, add look-alikes
+  from outside with their group label. (Since 2026-11-29 the sub-industry comes from the GICS layer; see below.)
 
 ## 2026-11-28: subject EPS and EBITDA with SBC as a cost (B3, R-110)
 - `subject.eps_pick` / `ebitda_pick` (with `valbasis.py`, a copy of model-kpis's; keep in sync) choose the subject's
@@ -132,3 +131,59 @@ ISRG, EW; core peers ABT, MDT, PODD; ABT XBRL from model-industry's peers folder
 - Comps stay on Yahoo's basis, labelled "(Street basis)" (G4.4, equalizing peers' SBC, is later work). The relative
   rows stay GAAP vs GAAP.
 - Tests: `tests/test_sbc_basis.py`; test_subject's two fallback tests now remove the pick from valbasis, not a role.
+
+## 2026-11-29: the comp sheet from the GICS sub-industry, one SBC basis and quality (C12 + G4.4)
+Spec: docs/superpowers/specs/2026-11-29-comp-sheet-gics-g44-design.md (local; docs/ is git-ignored).
+- **Step 4** starts from `candidates.py` (the repo's GICS layer, `gics-cli.mjs lookup` then `members --include-user`:
+  a ticker the user moved out of the group stays out). Every member is kept or pruned with a business-model reason;
+  `comps_check.py` gates it, and on a rerun it catches members new since the comps were chosen and a changed code.
+  A subject outside the S&P 1500 keeps the research / web route (`gics: null`).
+- **The second table** ("ONE SBC BASIS AND QUALITY") sits under the line block, not beside the comp sheet: the
+  charts occupy column V onward from row 3 to about row 98. Same tickers in the same order; the Include? toggles in
+  column T drive its average, median and rank. Columns A-U of the comp sheet are unchanged.
+- **One SBC basis (R-110):** P/E TTM on GAAP diluted EPS (SBC is a cost under GAAP), FCF yield after SBC, SBC % of
+  revenue, plus EV/GP (the book's multiple the sheet lacked). The Street-basis P/E stays, labelled mixed basis. The
+  user declined an adjusted forward EPS (it double-counts SBC for peers whose Street EPS already expenses it) and
+  reading each peer's reconciliation (too heavy per run).
+- **Quality (R-070, a house addition to the book's valuation-only comp sheet):** gross / operating margin, FCF margin
+  and FCF conversion after SBC (TTM), ROIC and tangible ROIC (last fiscal year).
+- **Why ROIC is fiscal-year:** the SEC tool's quarterly balances miss 10-K-only fields (lease ROU assets,
+  intangibles, prepaids). In a 21-company sample a trailing-year average was clean for 2 of 18, fiscal-year balances
+  for 15 of 21. A field present in some year but missing in one of the two used = n/a; absent in every year = 0.
+- **Source rule:** every SEC column comes from the company's own XBRL (fetch_xbrl.py; model-industry's peer file,
+  then a 30-day cache). No Yahoo definitions in these columns: no XBRL = n/a with the reason.
+- **Typed vs formula:** the inputs are typed blue in "SEC INPUTS" (invested capital as a blue sum of the printed
+  fields, its note listing them); every ratio is a black formula, checked by verify.py against quality.py.
+- **The rank formula** tests ISNUMBER in its own IF before comparing: a #N/A peer inside a product poisons the SUM
+  (found when LibreOffice returned #N/A for every rank).
+- **Tests that find a ticker's row by scanning column A** take the first match: the new blocks repeat the tickers
+  below the comp sheet. model-summary finds the comp sheet by its first "Ticker" header and the "Subject" label, so it
+  is unaffected.
+- The subject's ROIC note shows MOD's house ROIC (its ROIC-asset TTM row at the FY column) when it differs by more
+  than a point. Margins are not compared with MOD: MOD's are fiscal-year, these are TTM. `qualsheet.mod_roic` finds
+  the row with the same label patterns as model-price-history's `modmap.py` (a copy; keep in sync) and the column by
+  the plain year label in MOD's header. A missing row, column or number is a build warning, never a silent skip; a
+  fiscal year MOD labels differently from the SEC year (some non-December year ends) is one known cause.
+- **quality.py's fiscal year** is the latest year with both an income statement and a balance sheet in the SEC data;
+  ROIC also needs the year before's balance (average capital), else n/a. Every n/a or NM reason names the field or
+  the denominator (e.g. "FY2025 balance has no operating_lease_rou_asset (reported in other years)", "NM: TTM gross
+  profit is not positive", a tax rate outside 0-50%), so the report can pass it on.
+- **Missing capital fields, an open question for the user:** a field the company reported in any fiscal year on file
+  is required in both years used; absent in every year = the company has none (0). This is the conservative reading
+  of the spec: a field tagged years ago but not since (a company that stopped reporting a line) leaves ROIC n/a
+  rather than counting it as 0.
+- **A negative EV (net cash above market cap) gives a negative EV/GP**, which ranks best (lower is better): the same as
+  the comp sheet's EV/Revenue, so the two tables agree.
+- **fetch_xbrl.py does all of Step 5's SEC fetching** (subject, every comp, so the core peers too): Claude no longer
+  runs the CLI by hand, and the step that adds core peers' `prices` must leave `xbrl` / `xbrl_error` alone. It writes
+  the cache through a temporary file and keeps it only when usable (a TTM block and a fiscal year with both
+  statements), so a bad pull never replaces a good cached file. File names and the CLI call use the upper-case ticker,
+  as model-industry's peers folder does. Order (spec): model-industry's shared peer file first, at any age, then its
+  own cache under 30 days, then a fresh fetch. Known limit: a years-old shared peer file beats a fresh fetch; rerun
+  /model-industry (or delete that file) to refresh it.
+- **A core peer with no SEC data stops the build** (`build.load_rows`, a named message): its weekly P/E history needs
+  the SEC earnings, and silently dropping it would change the core-peer median the relative rows use. The user drops
+  it from `core` (it stays on the comp sheet) or fixes the fetch. Other comps and the subject only get n/a cells.
+- **Tickers in comps.json are upper-case** as the GICS layer spells them: comps_check compares normalized spellings
+  (BRK-B = BRK.B), but the build finds each comp's Yahoo snapshot by the ticker as written.
+

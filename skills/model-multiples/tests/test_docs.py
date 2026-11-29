@@ -51,13 +51,22 @@ def test_every_path_skill_deletes_is_one_the_scripts_create():
 
 
 def test_comp_list_starts_from_the_sub_industry_then_prunes_then_adds_look_alikes():
-    # The house comp list (decided 2026-11-28): start from the company's sub-industry peers (from research / the web
-    # until GICS data exists), prune by business model, then add look-alikes from outside it, each with its group
-    # label. The old "wider than the industry" starting point is gone.
+    # The house comp list (C12, decided 2026-11-28; GICS data since 2026-11-29): Step 4 starts from the GICS
+    # sub-industry (candidates.py), prunes by business model with a reason each, adds look-alikes with their group
+    # label, and comps_check.py gates it. The old "until GICS data exists" route and "wider than the industry" are gone.
     step4 = TEXT.split("## Step 4")[1].split("## Step 5")[0]
-    for must in ("sub-industry", "prune", "business model", "look-alike", "group label"):
+    for must in ("candidates.py", "comps_check.py", "sub-industry", "prune", "business model", "look-alike",
+                 "group label", "not_classified"):
         assert must in step4, must
-    assert "wider than the industry" not in TEXT
+    assert "until GICS data exists" not in TEXT and "wider than the industry" not in TEXT
+
+
+def test_step5_fetches_sec_data_for_every_comp_and_the_report_names_the_new_table():
+    step5 = TEXT.split("## Step 5")[1].split("## Step 6")[0]
+    assert "fetch_xbrl.py" in step5 and "every comp" in step5
+    report = TEXT.split("## Step 8")[1]
+    for must in ("summary `gics`", "summary `quality`", "R-070", "R-110", "last fiscal year"):
+        assert must in report, must
 
 
 def test_skill_tells_the_user_which_e():
