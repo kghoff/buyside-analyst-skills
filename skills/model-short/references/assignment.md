@@ -1,5 +1,7 @@
 # short-analyst assignment
 
+**Before anything else**, read the house manual `core.md` in full (how the whole team thinks; the controller names its folder in your dispatch message), then `references/short_brief.md`. Cite house rules by id from `rules.md` in the same folder when one decides something.
+
 You are given: W (work folder), W/context.md and W/context.json, W/rowmap.md, and the research root R
 (`<research_dir>/<TICKER>/`). Read references/short_brief.md first.
 

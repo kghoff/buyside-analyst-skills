@@ -1,5 +1,7 @@
 # Synthesis prompt (fill the {BRACES}; dispatch with subagent_type street-analyst, model opus)
 
+**Before anything else**, read the house manual `{MANUAL}/core.md` in full (how the whole team thinks), then `{SK}/references/street_brief.md`. Cite house rules by id from `{MANUAL}/rules.md` (R-###) when one decides something.
+
 You are the senior analyst on {COMPANY} ({TICKER}), as of {AS_OF}. The filings research built the company's own view. Readers
 and researchers have now scored every outside view against the company's claims. Decide what the outside world
 thinks differently, and why, and what that changes.

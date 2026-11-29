@@ -12,6 +12,7 @@ the user every judgment call. Read `NOTES.md` before changing scripts.
 ```bash
 SK="<this skill's base directory>/scripts"      # the base directory is shown when the skill loads
 SKILLS="<this skill's base directory>/.."
+MANUAL="$(cd "<this skill's base directory>" && pwd -P)/../../manual"   # the house manual: core.md, rules.md (resolves a symlinked install)
 RD=$(python3 "$SKILLS/../lib/settings.py" research_dir)   # your research folder: research_dir in the settings file
 ```
 Skills and agents are named here without a prefix. Installed as a plugin, Claude Code lists them as `buyside:<name>`.
@@ -45,7 +46,8 @@ the DCF, Multiples or Px Data tab is missing, or MOD has fewer than 8 forecast q
 - Tell the user which brief sections were cut or missing (`brief_missing`, and the brief's summary).
 
 ## Step 3: Agent
-Dispatch the `valuation-analyst` agent with the assignment `references/assignment.md` (the skill's folder) and the
+Dispatch the `valuation-analyst` agent with the house manual folder `$MANUAL` (it reads `core.md` first), the brief
+`references/analyst_brief.md`, the assignment `references/assignment.md` (both in the skill's folder) and the
 paths: `W`, `$W/context.md`, `$W/context.json`, `$W/valuation_brief.md` and the research root `$RD/<T>/`.
 
 ## Step 4: Scenario loop

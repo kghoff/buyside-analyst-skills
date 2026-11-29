@@ -12,6 +12,7 @@ every judgment call. Read `NOTES.md` before changing scripts.
 ```bash
 SK="<this skill's base directory>/scripts"      # the base directory is shown when the skill loads
 SKILLS="<this skill's base directory>/.."
+MANUAL="$(cd "<this skill's base directory>" && pwd -P)/../../manual"   # the house manual: core.md, rules.md (resolves a symlinked install)
 RD=$(python3 "$SKILLS/../lib/settings.py" research_dir)   # your research folder: research_dir in the settings file
 ```
 Skills and agents are named here without a prefix. Installed as a plugin, Claude Code lists them as `buyside:<name>`.
@@ -58,7 +59,8 @@ Ask the user once: "What borrow rate does your prime broker quote for <T>? (Say 
 and 20%.)" Keep the number as `B` (a fraction: 3% = 0.03) or leave it unset; unset shows "check with PB".
 
 ## Step 5: Agent
-Dispatch the `short-analyst` agent with the assignment `references/assignment.md` (the skill's folder) and the paths:
+Dispatch the `short-analyst` agent with the house manual folder `$MANUAL` (it reads `core.md` first), the assignment
+`references/assignment.md` (the skill's folder) and the paths:
 `W`, `$W/context.md`, `$W/context.json`, `$W/rowmap.md`, the research root `$RD/<T>/`, the brief
 `references/short_brief.md` and the example plan `tests/fixtures/plan_example.json` (both in the skill's folder).
 Wait for `PLAN WRITTEN`.

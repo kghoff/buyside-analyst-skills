@@ -13,6 +13,7 @@ scripts.
 ```bash
 SK="<this skill's base directory>/scripts"      # the base directory is shown when the skill loads
 SKILLS="<this skill's base directory>/.."
+MANUAL="$(cd "<this skill's base directory>" && pwd -P)/../../manual"   # the house manual: core.md, rules.md (resolves a symlinked install)
 RD=$(python3 "$SKILLS/../lib/settings.py" research_dir)   # your research folder: research_dir in the settings file
 ```
 Skills and agents are named here without a prefix. Installed as a plugin, Claude Code lists them as `buyside:<name>`.
@@ -55,12 +56,13 @@ and the warnings. If there are no new documents, tell the user to rerun /collect
 previews into Sellside Research, and carry on.
 
 ## Step 4: Web pass
-Fill `references/web_assignment.md` (`{COMPANY}`, `{TICKER}`, `{AS_OF}` = today, `{SINCE}` = context.json
+Fill `references/web_assignment.md` (`{MANUAL}` = `$MANUAL`, `{COMPANY}`, `{TICKER}`, `{AS_OF}` = today, `{SINCE}` = context.json
 `last_release` (the last print's release date), `{QUARTER}`, `{OUT_DIR}` = `$RD/<T>/Earnings Previews/_web/<quarter>`; `mkdir -p` it) and dispatch one
 `street-researcher` agent (model sonnet) with it. Wait for its reply. Nothing found is fine: say so in the report.
 
 ## Step 5: Agent
-Dispatch the `earnings-analyst` agent with the assignment `references/assignment.md` (the skill's folder) and the
+Dispatch the `earnings-analyst` agent with the house manual folder `$MANUAL` (it reads `core.md` first), the assignment
+`references/assignment.md` (the skill's folder) and the
 paths: `W`, `$W/context.md`, `$W/context.json`, `$W/rowmap.md`, the research root `$RD/<T>/`, the web folder from
 Step 4, the brief `references/earnings_brief.md` and the example plan `tests/fixtures/plan_example.json` (both in
 the skill's folder). Wait for `PLAN WRITTEN`.

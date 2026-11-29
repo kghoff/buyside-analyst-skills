@@ -1,5 +1,7 @@
 # Sell-side reader prompt (fill the {BRACES}; dispatch with subagent_type street-analyst, model sonnet)
 
+**Before anything else**, read the one-page summary at the top of the house manual `{MANUAL}/core.md` (stop at "End of the one-page summary"), then `{SK}/references/street_brief.md`.
+
 You are reading sell-side research on {COMPANY} ({TICKER}), as of {AS_OF}, for the street research. The filings research built a view from
 the company's own documents. Your job is to find where these analysts see things differently, what they add, and
 why. Repeating what the company says is not a finding.

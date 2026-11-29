@@ -12,6 +12,7 @@ English, and tell the user every judgment call. Read `NOTES.md` before changing 
 ```bash
 SK="<this skill's base directory>/scripts"      # the base directory is shown when the skill loads
 SKILLS="<this skill's base directory>/.."
+MANUAL="$(cd "<this skill's base directory>" && pwd -P)/../../manual"   # the house manual: core.md, rules.md (resolves a symlinked install)
 FC="$SKILLS/model-forecast/scripts"; RF="$SKILLS/research-filings/scripts"
 RD=$(python3 "$SKILLS/../lib/settings.py" research_dir)   # your research folder: research_dir in the settings file
 ```
@@ -71,7 +72,7 @@ python3 "$SK/modmap.py" rowmap "$MODEL" "$QW/rowmap.md"
   matches by value); `new_lines`, `skipped` (after the agent).
 
 Write `leftover` + `ambiguous` to `$QW/open_lines.json`. Fill `references/reader_prompt.md` into
-`$QW/reader.assignment.md`: `{OPEN_LINES}` = that file, `{ROWMAP}` = `$QW/rowmap.md`, `{DOCS}` = locate's
+`$QW/reader.assignment.md`: `{MANUAL}` = `$MANUAL`, `{OPEN_LINES}` = that file, `{ROWMAP}` = `$QW/rowmap.md`, `{DOCS}` = locate's
 `releases` plus the quarter's deck (`Investor Decks/_md/<YYYY> Q<n> <T> deck.md`) and call
 (`Earnings Calls/_md/<YYYY> Q<n> <T> call.md`) when they exist, relative to `$SRC`, `{ROOT}` = `$SRC`,
 `{GUIDED}` = every `guidance` entry's `names` and basis in `$SRC/Filings Research/_work/model_handoff.json` (or
@@ -138,7 +139,7 @@ yet: tell the user the forecast columns were left as they were).
    - the street research report: newest `$SRC/Street Research/*Street Research Report.md`
    - the latest valuation, short and earnings preview notes: newest `.md` in `$SRC/Valuation`, `$SRC/Short Check`,
      `$SRC/Earnings Previews`
-4. Fill `references/roll_prompt.md` into `$QW/roll.assignment.md`: `{QUARTER}` = `$QN`, `{PLAN}` =
+4. Fill `references/roll_prompt.md` into `$QW/roll.assignment.md`: `{MANUAL}` = `$MANUAL`, `{QUARTER}` = `$QN`, `{PLAN}` =
    `$QW/forecast_plan.json`, `{PLAN_BEFORE}` = `$QW/forecast_plan.before.json`, `{WRITEUP}` =
    `$MWF/forecast_writeup.md` (or `none`), `{DOCS}` = the step 2 list as absolute paths, `{ACTUAL_VS_FROZEN}` =
    `$QW/actual_vs_frozen.md`, `{ROWMAP}` = `$QW/rowmap_a.md`, `{GUIDANCE}` = `$QW/guidance_answers.json`, `{CHANGES}` =

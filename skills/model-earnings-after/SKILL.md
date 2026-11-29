@@ -14,6 +14,7 @@ user every judgment call. Read `NOTES.md` before changing scripts.
 ```bash
 SK="<this skill's base directory>/scripts"      # the base directory is shown when the skill loads
 SKILLS="<this skill's base directory>/.."
+MANUAL="$(cd "<this skill's base directory>" && pwd -P)/../../manual"   # the house manual: core.md, rules.md (resolves a symlinked install)
 RD=$(python3 "$SKILLS/../lib/settings.py" research_dir)   # your research folder: research_dir in the settings file
 ```
 Skills and agents are named here without a prefix. Installed as a plugin, Claude Code lists them as `buyside:<name>`.
@@ -87,7 +88,8 @@ when a tab it needs is missing or Px Data stops short of the reaction day; then 
 (`rm -rf "$W/out.xlsx" "$W/values" "$W/values_out"`) and pass the message on.
 
 ## Step 6: Agent
-Dispatch the `earnings-analyst` agent with the assignment `references/after_assignment.md` (the skill's folder) and
+Dispatch the `earnings-analyst` agent with the house manual folder `$MANUAL` (it reads `core.md` first), the assignment
+`references/after_assignment.md` (the skill's folder) and
 the paths: `W`, `$W/context.md`, `$W/context.json`, the research root `$RD/<T>/`, the brief
 `references/after_brief.md` and the example plan `tests/fixtures/plan_example.json` (both in the skill's folder).
 Wait for `PLAN WRITTEN`. It writes `$W/after_plan.json`. On a rerun once the drift is in (mode `rerun`,

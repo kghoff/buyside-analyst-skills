@@ -1,5 +1,7 @@
 # Model handoff prompt (filings-analyst, model sonnet)
 
+**Before anything else**, read the one-page summary at the top of the house manual `{MANUAL}/core.md` (stop at "End of the one-page summary").
+
 Write `{WORK}/model_handoff.json` for {COMPANY} ({TICKER}). A script (handoff.py) turns it into a "Filings Charts"
 tab and additions to the Idio Chart and Px Events tabs in the user's model. The numbers come from the model itself;
 your job is the words: takeaways, eras, annotations and the stock tables.

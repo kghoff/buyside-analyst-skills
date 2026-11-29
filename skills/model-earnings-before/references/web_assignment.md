@@ -1,5 +1,7 @@
 # Web pass for the earnings preview (fill the {BRACES}; dispatch with subagent_type street-researcher, model sonnet)
 
+**Before anything else**, read the one-page summary at the top of the house manual `{MANUAL}/core.md` (stop at "End of the one-page summary").
+
 You are scanning the web for what was said about {COMPANY} ({TICKER}) between {SINCE} (its last earnings print) and
 {AS_OF}, ahead of its {QUARTER} results. This is the intra-quarter scrub of an earnings preview: what management,
 the sell-side and the news said since the bar was last set.

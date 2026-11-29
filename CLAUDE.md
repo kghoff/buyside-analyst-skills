@@ -5,27 +5,30 @@ research it from its filings and from the Street, forecast, value and track cons
 plugin `buyside`. Explain everything in plain English.
 
 ## The skills, in run order
-| # | Skill | Adds |
-|---|---|---|
-| 1 | collect-documents | 10-Ks, 10-Qs, releases, calls, decks, events, proxies, sell-side and investor letters → `<research_dir>/<TICKER>/` as PDF + Markdown |
-| 2 | model-historicals | 10-year quarterly + annual income statement, balance sheet, cash flow (MOD tab) |
-| 3 | model-ratios | growth, margins, ROIC / ROE / ROA, leverage, cash conversion, FCF inside MOD |
-| 4 | model-kpis | non-GAAP reconciliations and company-specific operating metrics |
-| 5 | model-price-history | Px Data, Px Events, Idio Chart tabs; daily prices from Yahoo (plain close for P/E, total return for returns; stooq only as fallback) |
-| 6 | research-filings | report from the company's own documents; key drivers; forecast structure; Filings Charts tab |
-| 7 | research-street | where sell-side and investors differ from the company, and why |
-| 8 | model-forecast | driver-based quarterly 3-statement forecast (user approves the plan first) |
-| 9 | model-dcf | 30-year key-driver DCF with reverse DCF and the % of EV covered by discounted FCF chart; the user owns the inputs |
-| 10 | model-multiples | where the stock trades: history, vs S&P, vs peers, ranges, reverse P/E, forward table, comp sheet with Include? toggles, P/E-vs-growth line through the peers, P/E vs core-peer median chart (Multiples tab) |
-| 11 | model-valuation | what it's worth and whether the setup is worth owning: the agent's Buy / Hold / Sell verdict, 1-3 multiples with reasons, 12-month R/R per multiple and blended, R/R ladder, 3-year IRR and the 3 R's, DCF bear / base / bull from an agent-run reverse DCF, probability tree, valuation note (Valuation tab) |
-| 12 | model-short | short check: FEV scorecard, short type and bucket, verdict, IRR wedge, risk case, print move, crowding, borrow, VaR sizing (Short Check tab) + short note |
-| 13 | model-earnings-before | earnings preview: call and stance by rule, print R/R and implied PSUC, set-up, model checks, base rates, implied move, guidance trail, variance grid, frozen forecast (Earnings tab) + preview note |
-| 14 | model-update | the reported quarter into MOD from the release (8-K Ex. 99.1), old forecast held in orange placeholders until the 10-Q, the 10-Q gaps on a rerun, restatements on approval, new guidance for Filings Charts, and a thesis-aware targeted forecast roll the user approves; rerun each print |
-| 15 | model-earnings-after | after-print wrap: actual vs frozen forecast, SFOT, move vs expected and implied, estimates and valuation before / after, IRR now, guidance and long-term pace, checkpoint and react call (Earnings bands 9-15), Call Notes tab, after-print note; rerun at T+7 |
-| 16 | model-summary | SUM tab, the first sheet: the PM's one-page view. Cap table with 3M ADV, NTM FCF yield, 3-year target and IRR, 12-month base and risk on the primary multiple, internal estimates vs Street on the Street's own basis (GAAP or non-GAAP by evidence, margins in bps) with Expected Delta and multiples per year, the probability tree, multiple ranges, the tactical R/R ladder. Every number links to its home tab; empty yellow boxes for write-pitch; conditional formatting on returns, IRR, R/R and Street variance |
-| 17 | write-pitch | the pitch: an Opus analyst reads everything and makes the call, a PM attacks it; long PowerPoint deck, core deck (slides 1-10), 2-page pitch sheet, Markdown copy in Pitch/, SUM's write-pitch boxes |
-| – | model-industry | optional: industry P&L and peer comparison tabs |
-| – | model-consensus | optional: broker ratings, targets, estimates, rating history, consensus snapshots; rerun each print |
+| # | Skill | Type | Adds |
+|---|---|---|---|
+| 1 | collect-documents | mechanical | 10-Ks, 10-Qs, releases, calls, decks, events, proxies, sell-side and investor letters → `<research_dir>/<TICKER>/` as PDF + Markdown |
+| 2 | model-historicals | mechanical | 10-year quarterly + annual income statement, balance sheet, cash flow (MOD tab) |
+| 3 | model-ratios | mechanical | growth, margins, ROIC / ROE / ROA, leverage, cash conversion, FCF inside MOD |
+| 4 | model-kpis | mechanical | non-GAAP reconciliations and company-specific operating metrics |
+| 5 | model-price-history | mechanical | Px Data, Px Events, Idio Chart tabs; daily prices from Yahoo (plain close for P/E, total return for returns; stooq only as fallback) |
+| 6 | research-filings | judgment | report from the company's own documents; key drivers; forecast structure; Filings Charts tab |
+| 7 | research-street | judgment | where sell-side and investors differ from the company, and why |
+| 8 | model-forecast | judgment | driver-based quarterly 3-statement forecast (user approves the plan first) |
+| 9 | model-dcf | mechanical | 30-year key-driver DCF with reverse DCF and the % of EV covered by discounted FCF chart; the user owns the inputs |
+| 10 | model-multiples | mechanical | where the stock trades: history, vs S&P, vs peers, ranges, reverse P/E, forward table, comp sheet with Include? toggles, P/E-vs-growth line through the peers, P/E vs core-peer median chart (Multiples tab) |
+| 11 | model-valuation | judgment | what it's worth and whether the setup is worth owning: the agent's Buy / Hold / Sell verdict, 1-3 multiples with reasons, 12-month R/R per multiple and blended, R/R ladder, 3-year IRR and the 3 R's, DCF bear / base / bull from an agent-run reverse DCF, probability tree, valuation note (Valuation tab) |
+| 12 | model-short | judgment | short check: FEV scorecard, short type and bucket, verdict, IRR wedge, risk case, print move, crowding, borrow, VaR sizing (Short Check tab) + short note |
+| 13 | model-earnings-before | judgment | earnings preview: call and stance by rule, print R/R and implied PSUC, set-up, model checks, base rates, implied move, guidance trail, variance grid, frozen forecast (Earnings tab) + preview note |
+| 14 | model-update | judgment | the reported quarter into MOD from the release (8-K Ex. 99.1), old forecast held in orange placeholders until the 10-Q, the 10-Q gaps on a rerun, restatements on approval, new guidance for Filings Charts, and a thesis-aware targeted forecast roll the user approves; rerun each print |
+| 15 | model-earnings-after | judgment | after-print wrap: actual vs frozen forecast, SFOT, move vs expected and implied, estimates and valuation before / after, IRR now, guidance and long-term pace, checkpoint and react call (Earnings bands 9-15), Call Notes tab, after-print note; rerun at T+7 |
+| 16 | model-summary | mechanical | SUM tab, the first sheet: the PM's one-page view. Cap table with 3M ADV, NTM FCF yield, 3-year target and IRR, 12-month base and risk on the primary multiple, internal estimates vs Street on the Street's own basis (GAAP or non-GAAP by evidence, margins in bps) with Expected Delta and multiples per year, the probability tree, multiple ranges, the tactical R/R ladder. Every number links to its home tab; empty yellow boxes for write-pitch; conditional formatting on returns, IRR, R/R and Street variance |
+| 17 | write-pitch | judgment | the pitch: an Opus analyst reads everything and makes the call, a PM attacks it; long PowerPoint deck, core deck (slides 1-10), 2-page pitch sheet, Markdown copy in Pitch/, SUM's write-pitch boxes |
+| – | model-industry | mechanical | optional: industry P&L and peer comparison tabs |
+| – | model-consensus | mechanical | optional: broker ratings, targets, estimates, rating history, consensus snapshots; rerun each print |
+
+Type: **judgment** skills dispatch an agent that makes calls the user must hear about; **mechanical** skills are
+code (any helper agent only transcribes or converts). See "The house doctrine" below.
 
 Naming: `collect-` gathers raw material, `model-` adds to the Excel model, `research-` writes a report, `write-`
 produces a deliverable (write-pitch: the pitch deck). A new skill takes the prefix of what it produces.
@@ -45,15 +48,69 @@ produces a deliverable (write-pitch: the pitch deck). A new skill takes the pref
 - Decide, keep going, and tell the user every judgment call. A call the user never hears about is the worst outcome.
 - Every report or PDF has a table of contents after the cover.
 - Settings come only from `lib/settings.*`; never hardcode them. The six settings are `sec_contact`, `research_dir`, `alpha_vantage_keys`, `chrome_path`, `xbrl_cli` (the path to the separate edgar-xbrl-financials CLI, which model-industry uses) and `market_data_provider` (`free` = Yahoo / Nasdaq; a paid provider once its adapter exists in `lib/marketdata`).
-- Market data (prices, quotes, estimates, ratings, options, short data) is fetched only through `lib/marketdata`, never by calling Yahoo or Nasdaq from a skill script (a test enforces it). Shared helpers are copies, with two exceptions, both in `lib/`: settings and marketdata.
+- Market data (prices, quotes, estimates, ratings, options, short data) is fetched only through `lib/marketdata`, never by calling Yahoo or Nasdaq from a skill script (a test enforces it). Shared helpers are copies, with three exceptions: `lib/settings`, `lib/marketdata` and the house manual in `manual/`.
+- Every agent thinks from the house doctrine in `manual/` (see the next section); `tests/test_manual_wiring.py` enforces it.
+
+## The house doctrine: judgment and mechanical skills
+The agents are one mind, not a panel of independent thinkers: every one reasons from the user's own investment process
+(the house book), distilled into the **house doctrine** in `manual/`:
+- `manual/core.md`: how the team thinks (philosophy, the house seat and hurdles, the process, the vocabulary), with a
+  one-page summary at the top.
+- `manual/rules.md`: every rule and number in the book with an id (R-###), its book section and the skills it touches.
+  Agents cite rules by id.
+
+**Two kinds of skill.**
+- **Judgment skills** dispatch an agent that makes calls the user must hear about (drivers, assumptions, multiples,
+  verdicts, set-ups, the pitch). Today: research-filings, research-street, model-forecast, model-update,
+  model-valuation, model-short, model-earnings-before, model-earnings-after, write-pitch. Their agents: filings-analyst,
+  street-analyst, street-researcher, forecast-planner, valuation-analyst, short-analyst, earnings-analyst,
+  pitch-analyst. All were wired to the doctrine on 2026-11-28.
+- **Mechanical skills** are code: they compute, build and check; any helper agent only transcribes numbers or converts
+  pages. Today: collect-documents, model-historicals, model-ratios, model-kpis, model-price-history, model-dcf,
+  model-multiples, model-summary, model-industry, model-consensus. Their house rules live in code and are audited
+  against `rules.md`; their helper agents do not read the doctrine.
+- Within a judgment skill, each agent role is either a **judgment role** (reads `core.md` in full, then its brief) or a
+  **mechanical role** (reading documents, digesting, checking citations, visuals, fetching pages: reads only the
+  one-page summary, plus its brief if it has one).
+
+**Every judgment skill has the same shared structure:**
+1. `SKILL.md` resolves the doctrine with `MANUAL="$(cd "<this skill's base directory>" && pwd -P)/../../manual"` (a
+   symlinked install still finds it) and fills `{MANUAL}` in every prompt, or passes `$MANUAL` in the dispatch message.
+2. A **brief** in `references/` (`<topic>_brief.md`) that applies the doctrine to this skill's one job: it opens by
+   pointing at `core.md`, cites rules by id, never restates the whole manual, and is where skill-specific book material
+   lives.
+3. Every prompt or assignment opens with the read-first line: "**Before anything else**, read the house manual
+   `{MANUAL}/core.md` in full ... then <brief>" (judgment roles) or "... the one-page summary ..." (mechanical roles).
+4. The agent persona in `agents/` names `core.md`, has no shell (and no web unless fetching is its job), and says when
+   its view differs from an earlier agent's it says so and cites why.
+5. The usual chain: code builds the context → the agent writes a plan with every number anchored (cell, document line or
+   calc) → code checks the plan and the anchors → code builds, verifies and reports every judgment call. Judgments the
+   user owns land in yellow cells and survive reruns.
+6. Register every new prompt in `tests/test_manual_wiring.py` (`PROMPTS`, with its role and brief) and every new brief
+   or schema in `NOT_PROMPTS`; the test fails on any unclassified reference file.
+
+**When the doctrine changes:** philosophy goes into `core.md`, a rule or number into `rules.md`, and only then into briefs
+and code. Where the book and a skill disagree, list the conflict for the user to decide; never blend the two. Doctrine
+files must not cite chapter or section numbers of the book (`tests/test_no_chapter_refs.py`); name the section.
 
 ## Adding or changing a skill
 Brainstorm → spec and plan in `docs/` (git-ignored, local only) → build with tests → `bash run-tests.sh --full` → update the
-README skills table and this file's table.
+README skills table and this file's table (with its type). Then, for the doctrine:
+- **Decide its type.** Judgment if any agent makes a call the user must hear about; otherwise mechanical.
+- **Judgment skill:** give it the shared structure above. Before writing its brief, **re-read the book sections the
+  skill covers** (the Markdown copy of the house book lives outside the repo; ask the user for its path if it is not
+  known) and write the brief from them, not from memory or a course. Add any rule the book states that `rules.md`
+  lacks, with its section and the skills it touches. A brief is only needed when the skill's job has material
+  `core.md` doesn't already carry; when one is not needed, say so in the spec.
+- **Mechanical skill:** find its rules in `rules.md` (search by the skill's code); every number and method the code
+  uses follows them or is listed as a house extension the user approved. No doctrine reading for its helper agents.
+- **Either kind:** any conflict between the book and the design goes to the user before the build, never blended.
+- When a skill adds an agent, add its symlink too (skills and agents run from symlinks in the user's Claude folder).
 
 ## Layout and testing
-- `skills/<name>/`: SKILL.md (what Claude follows), scripts/, tests/, references/ (prompts), NOTES.md (why things are the way they are; read it before changing scripts)
-- `agents/`: helper agents the skills dispatch (filings-analyst, street-analyst, street-researcher, forecast-planner, valuation-analyst, short-analyst, earnings-analyst, pitch-analyst)
+- `skills/<name>/`: SKILL.md (what Claude follows), scripts/, tests/, references/ (prompts and briefs), NOTES.md (why things are the way they are; read it before changing scripts)
+- `agents/`: the judgment skills' agents (filings-analyst, street-analyst, street-researcher, forecast-planner, valuation-analyst, short-analyst, earnings-analyst, pitch-analyst)
+- `manual/`: the house doctrine (`core.md`, `rules.md`) every judgment agent reads first
 - `lib/settings.py|mjs`: the settings file reader
 - `lib/marketdata/`: the one market-data layer: free suppliers (Yahoo, Nasdaq), the provider slot (`provider.mjs`) and the front desk (`index.mjs`). `tests/marketdata-replay.test.mjs` replays recorded Yahoo / Nasdaq answers through every fetch script.
 - `bash run-tests.sh`: every suite plus `check-refs.sh` (no personal paths or names), skipping tests marked `slow`

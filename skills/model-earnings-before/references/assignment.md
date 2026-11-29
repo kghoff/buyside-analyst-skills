@@ -1,5 +1,7 @@
 # earnings-analyst assignment
 
+**Before anything else**, read the house manual `core.md` in full (how the whole team thinks; the controller names its folder in your dispatch message), then `references/earnings_brief.md`. Cite house rules by id from `rules.md` in the same folder when one decides something.
+
 You are given: W (work folder), W/context.md and W/context.json, W/rowmap.md, the research root R
 (`<research_dir>/<TICKER>/`) and the web excerpts folder X (`R/Earnings Previews/_web/<quarter>/`). Read
 references/earnings_brief.md first.

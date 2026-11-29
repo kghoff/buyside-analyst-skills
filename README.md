@@ -73,6 +73,9 @@ report.
 - **Any company.** Nothing in the scripts or prompts is specific to one company. DXCM is only the example.
 - **Your edits are safe.** A skill never overwrites changes you made to the model. If the file changed during a
   build, it stops and rebuilds.
+- **One house process.** Every agent reads the same house manual first (`manual/core.md`, with every rule and
+  number in `manual/rules.md`), then its own brief, so the team reasons from one investment philosophy instead of
+  each agent's generic habits.
 - **Every judgment call is reported.** When a skill has to choose (a conflict between sources, an estimate, a
   reading of your notes), it decides, keeps going, and tells you.
 

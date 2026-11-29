@@ -8,6 +8,7 @@ description: Fundamental research on one company from ONLY what the company itse
 ```bash
 SK="<this skill's base directory>/scripts"      # the base directory is shown when the skill loads
 SKILLS="<this skill's base directory>/.."
+MANUAL="$(cd "<this skill's base directory>" && pwd -P)/../../manual"   # the house manual: core.md, rules.md (resolves a symlinked install)
 ```
 Skills and agents are named here without a prefix. Installed as a plugin, Claude Code lists them as
 `buyside:<name>` (e.g. skill `buyside:model-historicals`, agent `buyside:filings-analyst`): use the name as listed.
@@ -37,6 +38,7 @@ Create a task list with these steps.
 ## Prompt fills (used in every dispatch)
 - `{COMPANY}`, `{TICKER}`, `{AS_OF}`: the company name, ticker and confirmed as-of date
 - `{SK}`: `$R` (the skill folder, not the scripts folder)
+- `{MANUAL}`: `$MANUAL` (the house manual folder; every prompt opens by reading its `core.md`)
 - `{WORK}`: `$W`; `{PHASE}`: `$P`
 - `{NOTES_OR_NONE}`: the paths of `$W/user_notes.md` and `$W/questions.md` that exist, or `none`
 - `{MODEL_REQUESTS}`: anything the user asked to have put in the model (charts, KPI rows), or `none`

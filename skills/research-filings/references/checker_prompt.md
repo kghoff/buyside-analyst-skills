@@ -1,5 +1,7 @@
 # Checker prompt (filings-analyst, model sonnet)
 
+**Before anything else**, read the one-page summary at the top of the house manual `{MANUAL}/core.md` (stop at "End of the one-page summary").
+
 Read `{WORK}/numcheck.md`. It has four lists: unconfirmed, weak, uncited and bad citations. For every number on
 them, find the sentence in `{PHASE}/sections/*.md` (search for the quoted text), open the cited source and check:
 - a document citation: open its ORIGINAL markdown ({SOURCE_PATHS_NOTE}) at the cited section

@@ -8,6 +8,7 @@ description: Build the user's driver-based quarterly 3-statement forecast in the
 ```bash
 SK="<this skill's base directory>/scripts"      # the base directory is shown when the skill loads
 SKILLS="<this skill's base directory>/.."
+MANUAL="$(cd "<this skill's base directory>" && pwd -P)/../../manual"   # the house manual: core.md, rules.md (resolves a symlinked install)
 RD=$(python3 "$SKILLS/../lib/settings.py" research_dir)   # your research folder: research_dir in the settings file
 ```
 Skills and agents are named here without a prefix. Installed as a plugin, Claude Code lists them as
@@ -35,6 +36,8 @@ Create a task list with these steps.
 ## Prompt fills (references/plan_prompt.md)
 - `{TICKER}`, `{COMPANY}`
 - `{MODEL_WORK}`: `$MW`
+- `{MANUAL}`: `$MANUAL` (the house manual folder; plan, review and write-up prompts all open by reading its `core.md` and
+  this skill's `references/forecast_brief.md`)
 - `{P1_SECTIONS}`: `$P1/sections`; `{P1_WORK}`: `$P1/_work`
 - `{P2_SECTIONS_OR_NONE}`: `$P2/sections`, or `none`
 - `{ROWMAP}`: `$MW/rowmap.md`

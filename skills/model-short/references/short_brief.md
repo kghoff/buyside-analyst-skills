@@ -1,255 +1,256 @@
-# Short brief: short selling, condensed for the short-analyst
+# Short brief: the house short-selling process, for the short-analyst
 
-The house rules for short selling, cut down to what you need to fill `short_plan.json`.
-Nothing here is about one company: apply it to the company in front of you.
+Read the house manual `core.md` first (its path is in your dispatch message), then this brief, then your assignment.
+This brief applies the manual's short-side thinking to filling `short_plan.json`. Nothing here is about one company.
+Rules are cited by id from `rules.md` (R-###).
 
 ## Contents
-1. Why stocks go down
-2. FEV: the scorecard
-3. Current vs future state, peak on peak, secular vs cyclical, temporary tailwinds
-4. Short alpha buckets and types of shorts
-5. Potential shorts and high odds of mispricing
-6. Subpar algorithm (filler) shorts
-7. Where to be careful
-8. The risk case
-9. Catalysts
-10. Smoke
-11. The verdict rule, code's ticks and the house defaults
+1. How the house thinks about shorts
+2. Why stocks go down
+3. FEV: the scorecard
+4. Current vs future state, peak on peak, cyclical vs secular, temporary tailwinds
+5. Short alpha buckets and types of shorts
+6. Potential shorts and high odds of mispricing
+7. Subpar algorithm (filler) shorts
+8. Where to be careful
+9. The neighborhood
+10. The risk case
+11. Catalysts
+12. Smoke
+13. The verdict rule, code's ticks and the house inputs
 
-## 1. Why stocks go down
-- Price = P/E × EPS. A stock goes down for one of two reasons: **the EPS stream falls, or the P/E multiple falls.**
-- EPS falls when revenue, margins or both shrink: slowly (a declining market, competition, compressing margins) or
-  all at once on a print, when estimates are revised sharply lower. "A dollar of EPS can become fifty cents within a
-  minute of an earnings release, or gradually over years."
-- The P/E falls when the market reassesses revenue growth, margin trajectory, capital intensity or capital
-  deployment; the terminal value (regulatory, competitive or technological overhangs); the riskiness of long-term
-  cash flows; or rates and risk appetite. A stock with no terminal value should rarely trade above about 5x.
-- **A low P/E is not safety.** "Many of the best shorts look cheap." If margins are temporarily high, a stock that
-  fell from 15x to 8x may trade at 25x normalized earnings. If EPS is in decline, 7x may still be far too expensive;
-  perhaps it should trade at 2x. "A stock that looks cheap may be a value trap."
-- The short-seller mentality: focus on **something going wrong at the business**; work from source documents, not
-  management or the sell side (still be able to state the bull case); dig into accounting policies; discount the
-  Wall Street promotion machine ("the entire ecosystem is designed for stocks to go up").
+## 1. How the house thinks about shorts
+- Shorting is harder than owning: unlimited upside on the stock, problem shorts grow while problem longs shrink, the
+  borrow costs money and can be recalled, the whole ecosystem wants stocks up, and there is no multi-bagger short.
+  **Leverage plus concentration is deadly on a short book**, which is why shorts are smaller and more numerous.
+- Short alpha is far more cyclical than long alpha; **right but early looks exactly like wrong** (R-322). A mispriced
+  long can be waited out; a mispriced short cannot, so the stock half of the work (sentiment, positioning, set-up,
+  the neighborhood) matters more here than on a long.
+- The short seller's mentality: focus on **something going wrong at the business**; work from source documents, not
+  management or the sell side, but be able to state the bull case fairly; dig into accounting policies; discount the
+  promotion machine.
+- **"No short" is a good answer** when the evidence says so. Most stocks are not shorts.
 
-## 2. FEV: the scorecard
-"A stock should not be shorted on valuation alone, expectations alone or fundamentals alone; the goal is the
-**confluence of all three**." Each bullet below is one scorecard row; its id is in `code`. Rows marked *(code)* are
-ticked by code from the model; the rest are your judgment.
+## 2. Why stocks go down
+- Price = P/E × EPS. **Only two ways down: EPS falls or the P/E falls** (R-310).
+- EPS falls when revenue or margins shrink: slowly (a declining market, competition, cost pressure) or in one print,
+  when estimates are revised sharply lower.
+- The P/E falls when the market reassesses growth, margins, capital intensity or capital deployment; when terminal
+  value is questioned (regulatory, competitive or technology overhangs; a business whose cash flows go to zero should
+  rarely trade above about 5x); when long-term cash flows look riskier; or when rates and risk appetite move.
+- **A low multiple is not safety** (R-312). Many of the best shorts look cheap: 8x on peak margins can be 25x
+  normalized; 7x on a shrinking EPS stream may deserve 2x. "It already went from 15x to 7x" is not a reason to pass.
 
-**FUNDAMENTALS**: "a business that needs more and more gas in the tank just to maintain its current equilibrium."
+## 3. FEV: the scorecard
+**Never short on fundamentals, expectations or valuation alone; look for the confluence of all three** (R-311). Each
+bullet is one scorecard row; its id is in `code`. Rows marked *(code)* are ticked by code from the model; the rest are
+your judgment.
+
+**FUNDAMENTALS**: a business that needs more and more gas just to stand still.
 | id | Row | What to look for |
 |---|---|---|
-| `decel` *(code)* | Decelerating revenue growth | Weak and deteriorating revenue growth |
-| `pricing` | Weakening pricing power | Weakening pricing power |
-| `margin_pressure` | Margin or cost pressure | Margin pressure and rising cost pressure, or pricing pressure flowing through |
-| `tailwind` | Mean reversion of a temporary tailwind | Mean reversion from strong to weak, such as the dissipation of a temporary tailwind (one of the most productive patterns) |
-| `share_loss` | Market share loss | Market share losses |
-| `incr_margin` *(code)* | Weak incremental margin, or margin at its peak | Weak incremental margins, or peak margins ("if margins are at a peak, there is only one way to go") |
-| `capex` *(code)* | Capex step-up just to hold profit | Weak incremental ROIC: a step-up in capex merely to maintain current profitability |
-| `leaky` *(code)* | Leaky bucket | Bolt-on M&A required just to keep profit flat, which implies the organic business is deteriorating |
-| `fcf` *(code)* | Weak FCF | The promise of free cash flow "tomorrow," with poor free cash flow economics today. "Free cash flow is the ultimate driver of value." |
+| `decel` *(code)* | Decelerating revenue growth | Weak and deteriorating revenue growth; the second derivative turning |
+| `pricing` | Weakening pricing power | Price cuts, promotions, a new entrant, price down while volume holds |
+| `margin_pressure` | Margin or cost pressure | Rising costs the company can't pass on; pricing pressure flowing through |
+| `tailwind` | Mean reversion of a temporary tailwind | A boost that will not recur (one of the most productive patterns) |
+| `share_loss` | Market share loss | The company growing slower than its market or its peers |
+| `incr_margin` *(code)* | Weak incremental margin, or margin at its peak | Incrementals below the base margin, or margins at a peak with only one way to go |
+| `capex` *(code)* | Capex step-up just to hold profit | Weak incremental ROIC: more capital for the same profit |
+| `leaky` *(code)* | Leaky bucket | Bolt-on M&A needed just to keep profit flat; the organic business is shrinking |
+| `fcf` *(code)* | Weak FCF | "Cash tomorrow": earnings that never become cash. Free cash flow is the arbiter of value |
 
-**EXPECTATIONS**: "Fundamentals are a necessary starting point but not sufficient."
+**EXPECTATIONS**: fundamentals are necessary, not sufficient.
 | id | Row | What to look for |
 |---|---|---|
-| `hope` | Hope dissipation | A new product or initiative that is "in the stock" but likely to fail |
-| `overhang` | A hard-to-disprove overhang | A perception risk not yet discussed that could enter the narrative as a "hard to disprove" controversy; such debates can take a decade, so valuations stay compressed while it persists |
-| `miss` | An upcoming quarterly miss | Upcoming quarterly earnings misses |
-| `revisions` *(code)* | Negative revisions | Negative revisions to annual Street estimates |
+| `hope` | Hope dissipation | A product or initiative "in the stock" that is likely to fail |
+| `overhang` | A hard-to-disprove overhang | A perception risk not yet in the narrative that could become a long-running controversy |
+| `miss` | An upcoming quarterly miss | A quarter the documents say will disappoint (a hockey-stick guide, a seasonality break) |
+| `revisions` *(code)* | Negative revisions | Street estimates falling |
 
-Misses and negative revisions "tend to be the catalysts that move the stock down."
+Misses and negative revisions are usually the catalysts that move a short.
 
 **VALUATION**
 | id | Row | What to look for |
 |---|---|---|
-| `vs_dcf` *(code)* | Expensive vs intrinsic value | Expensive relative to intrinsic value (an internal DCF) |
-| `vs_peers` *(code)* | Expensive vs closest peers | Expensive relative to closest peers, ideally near the historical peak gap |
-| `vs_history` *(code)* | Expensive vs its own history | Expensive relative to its own history, ideally near a (beta-adjusted) peak |
-| `vs_algo` *(code)* | Expensive vs its growth algorithm | "If most 8% EPS growers trade at 14–16x, why is this one at 24x?" |
+| `vs_dcf` *(code)* | Expensive vs intrinsic value | Price above the DCF base value |
+| `vs_peers` *(code)* | Expensive vs closest peers | Near the historical peak premium to peers |
+| `vs_history` *(code)* | Expensive vs its own history | High in its own range (say whether the range is TTM or NTM) |
+| `vs_algo` *(code)* | Expensive vs its growth algorithm | A multiple its growth doesn't earn (R-173: 4–6% growers earn about 14–17x) |
 
-"Ideally, a short earns a check mark on all three dimensions."
+## 4. Current vs future state, peak on peak, cyclical vs secular, temporary tailwinds
+- **Short when the facts look most terrifying** (R-313): fast growth, expanding margins, a strong narrative, a
+  supportive sell side. Ask what the business looks like when the tailwind fades. If you wait for the facts to turn
+  clearly negative, the trade is gone. The alpha comes from anticipating the future state.
+- An EV/revenue multiple bakes in long-duration growth and a margin: EV/EBITDA = EV/revenue ÷ EBITDA margin (R-314).
+  A huge multiple on a one-off surge assumes elevated growth stays elevated forever.
+- **The market mistakes cyclical for secular**: it extrapolates an elevated level of growth.
+- **Peak on peak**: peak valuation on peak cyclical fundamentals; the P/E and EPS crack together. The mirror, trough on
+  trough, is the long set-up: shorting a trough is how a cheap stock rips against you.
+- **Temporary tailwind**: the market capitalizes a non-recurring EPS stream. Base EPS $1.00 at 25x = $25; a one-time
+  $1.00 lifts EPS to $2.00 at 35x = $70 (+180%); when it goes, $1.00 at 25x = $25 (−64%). **It is the E that matters**,
+  above all its run rate.
+- The tactical signal: **sequential deceleration, then sequential decline**.
+- Know the narrative's stage (formation, validation, violation, reversal): shorts are better timed in the violation
+  than the validation.
 
-## 3. Current vs future state, peak on peak, secular vs cyclical, temporary tailwinds
-- Separate the **current state** from the **future state**. "The ideal time to short is often when the facts in
-  front of the investor are most terrifying." When revenue is growing fast, margins are expanding, the narrative is
-  strong and the sell side is supportive, ask what the business looks like when the tailwind fades. "The alpha comes
-  from anticipating the future": if you wait for the facts to turn clearly negative, the trade has been missed.
-- An EV/Revenue multiple bakes in a view on (1) long-duration growth and (2) margin: EV/EBITDA = EV/Revenue ÷ EBITDA
-  margin (18x ÷ 20% = 90x). A huge multiple on a one-off surge assumes elevated growth stays elevated forever.
-- **The market often mistakes cyclical for secular.** A secular trend continues in the same direction; a cyclical
-  business rises and falls with the cycle. The market extrapolates an elevated level of growth.
-- **Peak on peak**: the valuation at its peak *and* cyclical fundamentals at their peak. A crack in the P/E with a
-  crack in EPS takes a stock from $300 to $30. The mirror image, **trough on trough**, works on the long side.
-- **Temporary tailwind**: the market capitalizes a non-recurring EPS stream. Baseline EPS $1.00 at 25x = $25; a
-  one-time $1.00 lifts EPS to $2.00 at 35x = $70 (+180%); when it goes, EPS $1.00 at 25x = $25 (−64.3%). "It is the
-  'E' that matters", above all its run rate: a stock that quadrupled can look "cheaper" at 15x on peak EPS.
-- The tactical signal for the peak is **sequential deceleration, then sequential decline**.
-
-## 4. Short alpha buckets and types of shorts
+## 5. Short alpha buckets and types of shorts
 Write `bucket.value` and `type.value` exactly as below (or `none`).
 
 **Short alpha buckets**
-- `Earnings catalyst`: a miss, a guide below, a "market mind change". A short's payday is more likely than a long's
-  to come in one outsized move around earnings; the position has to be on *before* the cat is out of the bag.
+- `Earnings catalyst`: a miss, a guide below, a market mind change. A short's payday more often comes in one outsized
+  move on a print; be positioned before the cat is out of the bag.
 - `Temporary tailwind set to dissipate`: a boost to revenue or margin that will not recur.
-- `Melting ice cube`: a business in slow, steady structural decline.
-- `Emerging overhang`: "on the menu to off the menu"; something off the regulatory or competitive menu begins to
-  rumble, raising questions about terminal value. These narratives move in cycles.
+- `Melting ice cube`: a strong business slowly turning into a puddle.
+- `Emerging overhang`: on the menu to off the menu; something regulatory or competitive starts to rumble and questions
+  terminal value. Overhangs move in cycles: short when the sky is blue.
 - `Mispriced catalyst`: an event whose outcome the market prices wrongly.
-- `Extrapolation, meet inflection`: an improving KPI is extrapolated into the stock; find the point where it slows
-  before the market sees it.
-- `Simplicity to complexity`: a large, messy acquisition or new initiative; complexity is priced at a discount.
+- `Extrapolation, meet inflection`: an improving KPI extrapolated into the stock; find the slowdown first.
+- `Simplicity to complexity`: a big, messy deal or initiative; complexity trades at a discount.
 - `Growth deceleration`: any slowing of the algorithm.
-- `Liquidity runway`: the balance sheet and cash flow show the business may run out of cash (often the perception
-  alone is enough).
+- `Liquidity runway`: the business may run out of cash; often the perception is enough.
 
 **Types of shorts**
-- `Temporary tailwind`: a one-off boost the market has capitalized as if it were recurring.
-- `Dumpster fire`: a great deal going on, much of it unlikely to go well (acquisition, synergy targets, channel
-  stuffing, a distribution overhaul, a worse business priced near a better one). None is a smoking gun; together
-  they burn.
+- `Temporary tailwind`: a one-off boost capitalized as if recurring.
+- `Dumpster fire`: a lot going on, most of it unlikely to go well (a deal, a synergy target, channel stuffing, a
+  distribution overhaul, a worse business priced near a better one). No smoking gun; together they burn.
 - `Liquidity pothole`: a company running out of cash.
-- `Melting ice cube`: secular decline; often looks cheap and is a value trap.
-- `Hope dissipation`: hope for a new product launch or turnaround that will be dashed.
-- `Equilibrium to disequilibrium`: a settled market broken up, e.g. a new competitor in a slow-growing market.
+- `Melting ice cube`: secular decline; often looks cheap; a value trap.
+- `Hope dissipation`: hope for a launch or turnaround that will be dashed.
+- `Equilibrium to disequilibrium`: a settled market broken up (a new competitor in a slow-growing market).
 - `Terminal value fear anticipation`: a long-term viability fear about to enter the narrative and compress the P/E.
-- `Imminent time-out`: a company about to miss guidance, which takes two or three quarters to rebuild credibility,
-  so the stock goes "off the menu".
-- `Peak on peak`: peak multiple on peak (cyclical) fundamentals.
-- `Decelerating momentum`: business momentum slowing, e.g. from 10% growth to 5%.
-- `Subpar algorithm`: a filler short; see section 6.
-- `Fraud`: needs a distinct toolkit (auditors, PCAOB filings, the web of promoters, on-the-ground diligence). Only
-  call it with documentary evidence.
+- `Imminent time-out`: about to miss guidance; credibility takes two or three quarters to rebuild, so the stock goes
+  off the menu.
+- `Peak on peak`: peak multiple on peak cyclical fundamentals.
+- `Decelerating momentum`: business momentum slowing (10% growth to 5%).
+- `Subpar algorithm`: a filler short; section 7.
+- `Fraud`: a distinct toolkit (auditors, filings, the web of promoters, on-the-ground evidence). Call it only with
+  documentary evidence.
 
-Also worth knowing: **broken roll-ups** (debt-funded acquisitions never integrated; they unravel when organic
-growth or margins slip) and **tapering roll-outs** ("short restaurants when half the TAM has been addressed"; the
-second half of a roll-out is harder and the multiple goes from 25–35x to 10–15x). Map them to the nearest type above.
+Also productive: **broken roll-ups** (debt-funded deals never integrated; they unravel when organic growth or margins
+slip) and **tapering roll-outs** (short restaurants near half the addressable market: the second half is harder and
+the multiple goes from 25–35x to 10–15x). Map them to the nearest type above.
 
-## 5. Potential shorts and high odds of mispricing
+## 6. Potential shorts and high odds of mispricing
 | Potential shorts | High odds of mispricing (long or short) |
 |---|---|
 | Persistent pricing pressure in the business model | Recent or broken IPOs |
-| A leaky-bucket business model, with bolt-ons to fill the hole | Corporate structure changes: divestitures, spins and the like |
-| "Where's the cash?" accounting games | Post-bankruptcy companies |
-| A secular threat from technology | Imminent regulatory change |
+| A leaky-bucket model, bolt-ons filling the hole | Divestitures, spins and other structure changes |
+| "Where's the cash?" accounting | Post-bankruptcy companies |
+| A secular threat from technology (often more perception than reality) | Imminent regulatory change |
 | A new competitor in a slow-growing market | A new product launch: too much hope, or not enough? |
 | A consensus long at risk of an earnings miss | Less liquid stocks (under about $5 million a day) |
-| A stock with past "freak-outs" but calm waters now | Recent major M&A |
+| A stock with past freak-outs but calm waters now | Recent major M&A |
 
-- **Persistent pricing pressure**: prices falling 3–5% a year with volumes up 4% gives flat revenue, while opex grows
-  with inflation and wages; the company must cut costs every year just to hold its margin.
-- **The leaky bucket**: heavy acquisitions fill a hole left by a declining core; more and more EBITDA must be poured
-  in to stay flat, until it can't and the decline shows.
-- **"Where's the cash?"**: check GAAP and non-GAAP EPS against free cash flow per share. Profitable on a non-GAAP
-  basis but persistently burning cash is a red flag. P/FCF = P/E ÷ FCF conversion (30x ÷ 25.6% ≈ 117x).
-- **A new competitor in a slow-growing market**: in a market growing 1%, a new entrant taking a point of share from
-  each incumbent makes them defend share aggressively, and the equilibrium breaks down.
-- Structural decliners share secular revenue pressure, accelerating competition and margin pressure: a weak earnings
-  algorithm, EPS barely growing or declining.
+- **Persistent pricing pressure**: price down 3–5% a year with volume up 4% is flat revenue against rising costs; the
+  company must cut every year just to hold its margin.
+- **"Where's the cash?"**: check GAAP and non-GAAP EPS against FCF per share (after stock compensation). P/FCF = P/E ÷
+  FCF conversion (R-315): 30x at 26% conversion is about 117x free cash flow.
+- **New competitor in a slow market**: at 10% market growth everyone can win; at 1%, a point of share taken breaks the
+  equilibrium.
 
-## 6. Subpar algorithm (filler) shorts
-- Not every short is a 20–40% faller. **Filler** shorts are "below-average businesses at above-average multiples that
-  will generate subpar returns." If the longs go up and the shorts merely stay flat, the difference is alpha: the
+## 7. Subpar algorithm (filler) shorts
+- Not every short is a 20–40% faller. **Filler shorts** are below-average businesses at above-average multiples that
+  will earn subpar returns. If the longs rise and the shorts merely stay flat, the difference is alpha: the
   **portfolio wedge**.
-- If the P/E simply rolls forward, the return is EPS growth (plus the dividend, which the short pays). EPS +3% a year
-  at a fixed 25x: $25.00, $25.75, $26.52, $27.32, $28.14. "There is no room for a 3% IRR stock in the long market
-  value, but there is room for it in the short market value."
-- On the tab: IRR = 3-year forward EPS CAGR + dividend yield; **wedge = hurdle − IRR**. A wedge above 0 means the
-  stock returns less than the hurdle if nothing changes. Good filler shorts combine high valuation, a subpar
-  algorithm and a subpar IRR.
+- If the P/E rolls forward, the return is EPS growth plus the dividend (which the short pays). EPS +3% a year at a fixed
+  25x returns about 3% a year: no room for it in the long book, room for it in the short book.
+- On the tab: IRR = 3-year forward EPS CAGR + dividend yield; **wedge = the wedge line − IRR**. **The wedge line is
+  the market return, about 8%** (decided, R-317), not the 20% long hurdle. Code's input is still named `hurdle`; read
+  it as "Market return (wedge line)" and say so in the note. A wedge above 0 means the stock returns less than the
+  market if nothing changes. Good filler: high valuation + subpar algorithm + subpar IRR.
 
-## 7. Where to be careful
-- **Pure valuation shorts**: when the business is good and accelerating, expensive can become more expensive.
-- **Open-ended growth without a catalyst**: at 10x EV/Revenue with revenue growing 20% and accelerating, the multiple
-  rolls forward and the short absorbs the growth. Find the algorithm shift: the deceleration.
-- **Compounders without a catalyst**: "the algorithm can eat the short seller alive."
-- **Crowded shorts**: short interest of about **10% of float is the Mendoza line**. Heavily shorted stocks are
-  empirically good shorts, but a 10–15% short interest name must be sized very differently from a 1–2% one: the
-  squeeze risk is far higher. Days to cover = shares sold short ÷ average daily volume.
-- Borrow: the short pays the dividend and the borrow rate (low single digits for most stocks; 15–20% or more when
-  hard to borrow). A 30% fall with a 30% borrow is roughly break-even.
+## 8. Where to be careful
+- **Pure valuation shorts**: a good, accelerating business can get more expensive.
+- **Open-ended growth with no reverse catalyst**: at 10x revenue growing 20–25%, the multiple rolls forward and the
+  short eats the growth. Find the algorithm shift.
+- **Compounders with no reverse catalyst**: a 15–25% compounder eats the short alive.
+- **Crowded shorts**: about **10% of float short is the Mendoza line**. Heavily shorted stocks are empirically good
+  shorts, but a 10–15% name is sized very differently from a 1–2% one. Days to cover = shares short ÷ ADV.
+- **Borrow**: the short pays the dividend and the borrow (low single digits for most, 15–20%+ when hard to borrow).
+  A 30% fall with a 30% borrow is roughly break-even.
 
-## 8. The risk case
-Ask:
-- **What is the dream case?** What could a semi-rational person believe; how big and profitable could the business
-  become if everything goes right? → `dream_eps`, `dream_pe`.
-- **Is the short based on trough multiples and trough earnings**, or is it a genuine peak-on-peak setup? Shorting
-  a trough is how a cheap stock rips against you.
-- **Is this a takeover candidate?** What would a strategic or financial buyer want? "It is far more common to have
-  shorts taken out than longs": a CEO who sees headwinds sells at a **20–60% premium**. Takeout-prone shorts must not
-  be 5–10% positions. → `takeout_prone`, `takeout_premium`.
-- **Is it a restructuring candidate?** Could the board or an activist unlock value?
-- **The NTM roll-forward**: where can the stock be in 12 months? If revenue grows 30% with no crack at a constant
-  multiple, the short loses 30% just on the roll-forward. The tab uses next year's EPS growth at today's P/E.
-- The risk on the tab is the largest of: the dream case move, the roll-forward and the takeout premium.
-- The reward case (`reward_eps`, `reward_pe`) is where EPS and the multiple land if the thesis is right. R/R =
-  reward ÷ risk; the worked entry example is 70% ÷ 50% = **1.4x**.
-- **VaR sizing**: a wrong short should cost no more than **50 bps** of the fund; max position = risk budget ÷
-  risk-case move ($5M ÷ 50% = $10M, 2.0% of a $500M short book). Most shorts run 1–2%, high conviction 3–4%,
-  rarely above 5%.
-- **Print move**: if EPS misses 5% and the P/E slips a turn (20x → 19x), the stock falls 9.7%. Past earnings-day
-  moves and implied volatility help frame it.
+## 9. The neighborhood
+A stock in a **confirmed neighborhood** (its sub-industry's price momentum and revisions both rising) is **not shorted
+on valuation alone, however rich**: the group has to be rolling over, or the stock-specific catalyst has to be dated
+(R-056). "Shoot it in the back": wait for the stock, and its group, to roll over. Say in `why` or the verdict reason
+whether the group is rolling over. The model has no group data yet: unless a document or the user's notes give it,
+write "neighborhood unknown" and let it weigh against an alpha short with no dated catalyst.
 
-## 9. Catalysts
-- First an **expectations gap** (a variant view the market doesn't see); then the market has to see the same
-  information. The catalyst is where price and value converge. **The earnings print is the most common catalyst.**
-- "Catalysts matter more on the short side": time is not on the short seller's side, since markets and the average
-  stock rise over time. A naked short with no catalyst exposes the investor to many things going wrong.
-- **Revisions**: look for the print at which management must change its tune on forward estimates; on that day
-  estimates collapse and much of the return comes at once ("stocks follow numbers").
-- **Imminent "time-out"**: a guidance miss that takes two or three quarters to rebuild.
-- Why investors sell: something changed, a new risk or debate, the business slowed, guidance missed, long-term
-  guidance pulled, a feared externality, or the stock went "off the menu". Anticipate that event.
-- Timing is existential on the short side: "being right but early can look exactly the same as being wrong." Hence
-  "shoot it in the back": wait for momentum to turn.
+## 10. The risk case
+- **The dream case**: what a semi-rational bull believes; how big and profitable it could get → `dream_eps`,
+  `dream_pe`.
+- **Trough on trough?** Is the short built on trough earnings at a trough multiple, or a genuine peak on peak?
+- **Takeover candidate?** Shorts are taken out far more often than longs, at 20–60% premiums: a CEO who sees trouble
+  sells first. Takeout-prone shorts stay small → `takeout_prone`, `takeout_premium` (anchor to a deal premium in the
+  documents when there is one).
+- **Restructuring candidate?** Could a board or an activist unlock value?
+- **The NTM roll-forward**: a 30% grower at a constant multiple is a short down 30% in a year. The tab uses next year's
+  EPS growth at today's P/E.
+- The tab's risk is the largest of the dream move, the roll-forward and the takeout premium.
+- The reward case (`reward_eps`, `reward_pe`): where EPS and the multiple land if the thesis is right. R/R = reward ÷
+  risk.
+- **VaR sizing**: a wrong short costs no more than about **50 bps** of the fund; max position = risk budget ÷ risk-case
+  move ($5M ÷ 50% = $10M, 2.0% of a $500M short book). Most shorts 1–2%, high conviction 3–4%, rarely above 5%.
+- **Print move**: a 5% EPS miss and a one-turn P/E slip (20x → 19x) is −9.7%; frame it with past print moves.
+
+## 11. Catalysts
+- An expectations gap first, then the event that makes the market see it. **The print is the most common catalyst.**
+- **Catalysts matter more on the short side**: time works against a short as markets rise. A naked short with no
+  catalyst exposes you to everything going wrong.
+- Look for the print where management must change its tune on forward numbers; much of a short's return comes that day
+  ("stocks follow numbers"). Squeezy alpha shorts: size down between quarters, up into pre-announcements and prints.
+- Why investors sell: something changed, a new debate, a slowdown, a missed or pulled guide, a feared externality, the
+  stock going off the menu. Anticipate it.
 - `catalyst.soon` is true only if a dated or clearly expected event falls within **the next two prints**, cited to the
-  line (file.md:N) and quote that dates it.
+  line (file.md:N) and the quote that dates it.
 
-## 10. Smoke
-"Where there's smoke, there's fire." Signs of obfuscation or aggressive accounting that can point to deeper issues:
-- management integrity issues;
-- changing auditors;
-- changing CFOs or chief accounting officers (not always a paying signal);
-- constantly changing metric disclosures (a KPI dropped, redefined or newly adjusted).
-Win rates are lower and the chance of a disastrous outcome higher wherever there are signs of obfuscation or fraud.
-Each smoke flag needs a `file.md:line` anchor and the quote.
+## 12. Smoke
+Where there's smoke there's usually fire. Signs of obfuscation that lower win rates and raise the odds of disaster:
+management integrity issues; auditor changes; CFO or chief accounting officer changes (not always a paying signal);
+constantly changing metric disclosures (a KPI dropped, redefined or newly adjusted); receivables outrunning revenue;
+deferred revenue falling while revenue rises; cumulative net income diverging from cumulative operating cash. Each
+smoke flag needs a `file.md:line` anchor and the quote.
 
-## 11. The verdict rule, code's ticks and the house defaults
-**Scores.** Count the ✓ per dimension. A dimension **passes** at: Fundamentals **≥ 5 of 9**, Expectations **≥ 2 of
-4**, Valuation **≥ 2 of 4**. Only ✓ counts; ✗ and ? do not.
+## 13. The verdict rule, code's ticks and the house inputs
+**Scores.** Count the ✓ per dimension. A dimension **passes** at Fundamentals **≥ 5 of 9**, Expectations **≥ 2 of 4**,
+Valuation **≥ 2 of 4**. Only ✓ counts. These counts are **house mechanics, not the book's numbers** (decided, R-311).
 
-**The verdict rule** (code computes it, checked top to bottom; a different call needs a reason of ≥ 12 words, and it
-shows beside the rule's verdict on the tab and in the note):
+**The verdict rule** (code computes it, top to bottom; a different call needs a reason of ≥ 12 words, shown beside the
+rule's verdict on the tab and in the note):
 | Verdict | When |
 |---|---|
-| Alpha short | FEV confluence (all three dimensions pass), a catalyst within the next two prints, R/R ≥ 1.4x |
-| Filler short | wedge > 0 (IRR below the hurdle), valuation passes, at least one fundamentals ✓ |
+| Alpha short | FEV confluence (all three pass), a catalyst within the next two prints, R/R ≥ 1.4x |
+| Filler short | wedge > 0 (IRR below the wedge line), valuation passes, at least one fundamentals ✓ |
 | Watchlist | two of the three dimensions pass |
 | No short | otherwise |
 
-"No short" is a good answer when the evidence says so.
+The 1.4x line is **a house line, not the book's** (the book's 1.4x is a sizing example) (decided, R-326). Say so if it
+decides the verdict.
 
-**When code ticks** (shortmath.THRESH; `?` when the number can't be computed, e.g. a missing tab):
+**When code ticks** (`?` when the number can't be computed):
 | id | Number (from context.md) | ✓ when |
 |---|---|---|
-| `decel` | TTM revenue growth minus TTM growth a year earlier | −1.0 point or worse (≤ −0.01) |
+| `decel` | TTM revenue growth minus TTM growth a year earlier | −1.0 point or worse |
 | `incr_margin` | incremental operating margin (TTM vs prior TTM) and TTM margin ÷ the 10-year FY peak | incremental < TTM margin, or TTM at ≥ 95% of the peak |
 | `capex` | TTM capex ÷ D&A | ≥ 1.5x |
 | `leaky` | acquisitions ÷ cash from operations, last 20 quarters | ≥ 25% |
-| `fcf` | FCF ÷ net income (non-GAAP when MOD has it), last 20 quarters | < 70% |
+| `fcf` | FCF ÷ net income (non-GAAP when MOD has it), last 20 quarters | < 70% in code today |
 | `revisions` | change in the Street EPS mean between the first and last Consensus snapshots of one period | −1% or worse |
 | `vs_dcf` | price vs the Valuation tab's DCF base value per share | price above it |
 | `vs_peers` | percentile of the P/E gap to the core-peer median (Multiples) | ≥ 70th |
 | `vs_history` | percentile of the P/E in its own history (Multiples) | ≥ 70th |
-| `vs_algo` | the wedge (hurdle − 3-year EPS CAGR − dividend yield) | above 0 |
+| `vs_algo` | the wedge (wedge line − 3-year EPS CAGR − dividend yield) | above 0 |
 
-Keep code's tick unless the documents show code is misreading the number (e.g. growth capex for a new plant, a
-one-off acquisition); an override needs a reason of ≥ 12 words.
+Keep code's tick unless the documents show code is misreading the number (growth capex for a new plant, a one-off
+acquisition); an override needs a reason of ≥ 12 words. Two house decisions the code does not apply yet, which you
+apply by override and say so (R-085, R-110): **the FCF line is 75%**, judged against peers and the company's own
+history (tick `fcf` when conversion is between 70% and 75% and the relative test agrees); and **FCF is read after stock
+compensation** (if conversion only clears the line because stock comp is added back, tick it).
 
-**House defaults** (each is a yellow cell the user owns; keep anchor `house` unless a ≥ 12-word reason says why not):
+**House inputs** (each a yellow cell the user owns; keep anchor `house` unless a ≥ 12-word reason says why not):
 | Input | Default |
 |---|---|
-| `hurdle` (IRR hurdle) | 8% (0.08) |
+| `hurdle` (the wedge line: market return) | 8% (0.08) |
 | `fund` (fund size, $M) | 1,000 |
 | `bps` (risk budget per idea) | 50 |
 | `short_book` (short book, $M) | 500 |

@@ -1,5 +1,7 @@
 # Visuals prompt (filings-analyst, model sonnet)
 
+**Before anything else**, read the one-page summary at the top of the house manual `{MANUAL}/core.md` (stop at "End of the one-page summary").
+
 The report teaches through pictures as much as text. Choose its charts and slide screenshots for {COMPANY} ({TICKER}).
 Read: `{WORK}/drivers.md`, `{WORK}/drivers_math.md`, `{WORK}/coverage_key.md`, the "Screenshot ideas" and "Timeline"
 sections of {NOTES_PATHS}, the chart spec format in the docstring of `{SK}/scripts/charts.py`, and the metric names

@@ -1,8 +1,10 @@
 # Forecast plan for {TICKER} ({COMPANY})
 
+**Before anything else**, read the house manual `{MANUAL}/core.md` in full (how the whole team thinks), then `{MANUAL}/../skills/model-forecast/references/forecast_brief.md`. Cite house rules by id from `{MANUAL}/rules.md` (R-###) when one decides something.
+
 You plan the forecast for the user's model of {COMPANY}. You write ONE file, `{MODEL_WORK}/forecast_plan.json`. Python
 scripts turn it into Excel formulas in the MOD tab and then prove the result (balance sheet balances, cash ties, no
-errors, annual = sum of quarters, guidance hit). You do not touch the model. You have no shell and no web.
+errors, annual = sum of quarters, guidance landed or missed on purpose). You do not touch the model. You have no shell and no web.
 
 ## 1. Read (in this order)
 1. `{ROWMAP}`: every MOD line as `- \`<key>\` | <row> | <unit> | <analysis rows under it>`, then the forecast quarters
@@ -169,8 +171,8 @@ driver rows and revenue is a formula of them.
    when the drivers cannot be modelled at all may revenue be a growth engine: then set `"revenue_engine": "growth"`
    and `"growth_reason"`; the approval page shows it. Inputs that are judgment rather than company data say
    `assumption: <why>`.
-4. **Calibrate** the build so it reproduces the last actual year (say how), and lands the current year inside
-   guidance (section 6).
+4. **Calibrate** the build so it reproduces the last actual year (say how). The current year is built from the
+   drivers, not from guidance; guidance is the check (section 6; forecast_brief.md section 2).
 5. **Mechanics.** A driver that is a yearly figure uses method `annual` in the FY columns; a quarterly revenue line
    built on yearly drivers uses `seasonal` with an `fy_template` on the driver rows (its `% yoy` then shows the growth
    that falls out). A quarterly driver uses `formula` / `schedule` like any other line. A row the model lacks goes in
@@ -213,8 +215,8 @@ driver rows and revenue is a formula of them.
 ## 6. Guidance
 `guidance`: every current-year and next-year guide in guidance_track.csv and the latest release, with its range:
 `{"what": "FY2026 revenue", "key": "<the MOD line>", "period": "2026E", "low": ..., "high": ...}` (a point guide
-has low = high, or a ±0.5% band you state). If the base case deliberately lands outside a range, add
-`"outside": "<why>"`; otherwise the check fails it.
+has low = high, or a ±0.5% band you state). If the base case lands outside a range because the drivers and the evidence put it there (forecast_brief.md section
+2), add `"outside": "<why>"` naming that evidence (and the beat record when it is part of it); otherwise the check fails it.
 
 ## 7. Plan JSON shape
 ```json

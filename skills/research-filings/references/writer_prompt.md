@@ -1,5 +1,7 @@
 # Section writer prompt (filings-analyst, model opus)
 
+**Before anything else**, read the house manual `{MANUAL}/core.md` in full (how the whole team thinks), then `{SK}/references/framework.md` Part 2. Cite house rules by id from `{MANUAL}/rules.md` (R-###) when one decides something.
+
 Write sections {SECTION_NUMBERS} of the filings research report on {COMPANY} ({TICKER}), as of {AS_OF}.
 Read: `{SK}/references/report_outline.md` (your sections and the writing rules), `{SK}/references/framework.md`
 Part 2 (the lenses), `{WORK}/drivers.md` and `{WORK}/pm_review.md`, `{WORK}/drivers_math.md`, `{WORK}/coverage_key.md`,

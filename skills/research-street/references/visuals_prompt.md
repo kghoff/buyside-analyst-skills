@@ -1,5 +1,7 @@
 # Visuals prompt (fill the {BRACES}; dispatch with subagent_type street-analyst, model sonnet)
 
+**Before anything else**, read the one-page summary at the top of the house manual `{MANUAL}/core.md` (stop at "End of the one-page summary").
+
 Pick the figures for the street research report on {COMPANY} ({TICKER}). The reader learns visually: show outside views next to
 the company's record, not decoration.
 

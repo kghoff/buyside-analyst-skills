@@ -8,6 +8,7 @@ description: Street research on one company - outside views (the Sellside Resear
 ```bash
 SK="<this skill's base directory>/scripts"      # the base directory is shown when the skill loads
 SKILLS="<this skill's base directory>/.."
+MANUAL="$(cd "<this skill's base directory>" && pwd -P)/../../manual"   # the house manual: core.md, rules.md (resolves a symlinked install)
 ```
 Skills and agents are named here without a prefix. Installed as a plugin, Claude Code lists them as
 `buyside:<name>` (e.g. skill `buyside:model-historicals`, agent `buyside:filings-analyst`): use the name as listed.
@@ -43,6 +44,7 @@ Create a task list with these steps.
 ## Prompt fills (used in every dispatch)
 - `{COMPANY}`, `{TICKER}`, `{AS_OF}`: from `$W/run.json` and the manifest's `company`
 - `{SK}`: `$R`; `{SRC}`: `$SRC`; `{WORK}`: `$W`; `{PHASE}`: `$P`
+- `{MANUAL}`: `$MANUAL` (the house manual folder; every prompt opens by reading its `core.md`)
 - `{P1_SECTIONS}`: run.json `phase1_sections`; `{P1_REPORT}`: run.json `phase1_report`; `{P1_WORK}`: `$SRC/Filings Research/_work`
 - `{P1_SUMMARY}`: the `{P1_SECTIONS}/01-*.md` file (the summary)
 - `{NOTES_OR_NONE}`: the paths of `$W/user_notes.md` and `$W/questions.md` that exist, or `none`

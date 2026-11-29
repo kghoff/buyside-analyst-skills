@@ -12,6 +12,7 @@ nothing here is specific to one stock. Explain everything in plain English, and 
 ```bash
 SK="<this skill's base directory>/scripts"      # the base directory is shown when the skill loads
 SKILL="<this skill's base directory>"           # absolute: it fills {SKILL} in the assignments
+MANUAL="$(cd "<this skill's base directory>" && pwd -P)/../../manual"   # the house manual: core.md, rules.md (resolves a symlinked install)
 ```
 Skills and agents are named here without a prefix. Installed as a plugin, Claude Code lists them as `buyside:<name>`.
 
@@ -80,6 +81,7 @@ and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it i
    | `{AS_OF}` | today, YYYY-MM-DD |
    | `{MODE}` | `MODE` |
    | `{SKILL}` | `$SKILL`, the absolute skill folder (the agent runs elsewhere; a relative path points nowhere) |
+   | `{MANUAL}` | `$MANUAL`, the house manual folder (absolute; the agent reads its `core.md` first) |
    | `{WORK}`, `{RESEARCH}` | `$W`, `$R` (absolute) |
    | `{DIGEST}`, `{TAB_INDEX}` | `$W/digest.md`, `$W/tabs/index.md` |
    | `{READING_LIST}` | reading_list.py's whole output |
@@ -95,7 +97,7 @@ and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it i
 
 ## Step 6: The PM
 1. Fill `$SKILL/references/pm_assignment.md` the same way into `$W/pm.assignment.md` (it uses `{TICKER}`, `{WORK}`,
-   `{RESEARCH}`, `{DIGEST}`, `{SKILL}`); the grep must print nothing.
+   `{RESEARCH}`, `{DIGEST}`, `{SKILL}`, `{MANUAL}`); the grep must print nothing.
 2. Dispatch a second, separate `pitch-analyst` agent (model opus) with: "Read `$W/pm.assignment.md` and follow it
    exactly." Wait for `REVIEW WRITTEN`; tell the user the verdict line.
 3. SendMessage the analyst (by its id): "The PM review is in `$W/pm_review.md`; follow 'When you get the PM review'

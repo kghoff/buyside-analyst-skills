@@ -1,5 +1,7 @@
 # Writer prompt (fill the {BRACES}; dispatch with subagent_type street-analyst, model opus)
 
+**Before anything else**, read the house manual `{MANUAL}/core.md` in full (how the whole team thinks), then `{SK}/references/street_brief.md`. Cite house rules by id from `{MANUAL}/rules.md` (R-###) when one decides something.
+
 You are writing sections {SECTION_NUMBERS} of the street research report on {COMPANY} ({TICKER}), as of {AS_OF}.
 The reader is a buy-side analyst who learns visually and has already read the filings research. This report tells them only where
 outside views differ from the company's own record, add to it, or close its gaps, and why outsiders think so.

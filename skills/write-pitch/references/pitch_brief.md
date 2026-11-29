@@ -1,7 +1,8 @@
-# Pitch brief: pitching a stock, condensed for the pitch-analyst
+# Pitch brief: the house pitch, for the pitch-analyst
 
-What a pitch has to do, in our own words, cut down to what you need to write `pitch_plan.json`. Nothing here is
-about one company: apply it to the company in front of you. The plan's exact fields are in `plan_schema.md`; this file
+Read the house manual `core.md` first (your assignment gives its path), then this brief, then `plan_schema.md`. This
+brief applies the manual's thesis and pitching process to writing `pitch_plan.json`; rules are cited by id from
+`rules.md` (R-###). Nothing here is about one company: apply it to the company in front of you. The plan's exact fields are in `plan_schema.md`; this file
 says what goes in them and why.
 
 ## Contents
@@ -17,6 +18,8 @@ says what goes in them and why.
 10. Style
 11. Reading order and the plate file
 12. Common mistakes
+13. Stress-test the thesis before the PM does
+14. The thesis content list
 
 ## 1. What a pitch is
 - **A pitch is a commercial transaction.** You are asking someone to commit capital: buy, sell short, or wait for a
@@ -173,6 +176,14 @@ a driver reading). The thesis and risks are still there: the work is done, only 
   quote, the user's own primary research (cited `user note`).
 - A big delta needs backup later in the deck (variance table, model snippets, the specific reason margins or growth
   differ). A delta with no research behind it is a guess, and the PM will say so.
+- **Size the variance on levels** (EPS, revenue, EBITDA, FCF; R-154): under about 5% is no real variance (don't force
+  one, and don't build the pitch on it); **5–20% is where the interesting stocks are**; over 20% needs the most backup.
+  Margins show in bps with no house band.
+- **Weigh outside views by reasoning, not rank** (R-163): broker research ranks first for facts and industry data, but
+  on direction and value no source wins by default. Buy-side letters and short reports are the whisper and the bear
+  case.
+- **Say which E.** Our valuation EPS is non-GAAP with stock compensation kept as a cost; our FCF is after stock
+  compensation (R-110). Street comparisons use the Street's basis. Label both on every slide that shows them.
 
 ## 7. Risk / reward and the hurdles
 - **The hurdles are the user's.** The Valuation tab holds them as user-owned inputs labelled "IRR hurdle", "Buy at
@@ -360,3 +371,36 @@ one small excuse at a time?
   put it in the appendix as a follow-up; never invent a number or a quote.
 - **Pitching around a weak earlier verdict without saying so**: an override is fine; a silent one is the worst
   outcome. Every judgment call goes in `notes`.
+
+## 13. Stress-test the thesis before the PM does
+Kill your own idea first (R-241). Before the plan is final, run each of these and put what survives in the risks,
+the appendix and the plate's pre-mortem:
+- **Inversion** (R-243): state each thesis point, invert it ("a competitor will erode the moat"), rebut it with
+  evidence, validate the rebuttal. A weak rebuttal lowers the size (`action`) or turns the call to Watch; say which in
+  `notes`.
+- **P.E.S.T.** (R-244): political, economic, social, technological risks, each with history and a rebuttal. A risk with
+  no rebuttal belongs on slide 5 or in the appendix risk checklist.
+- **The event analysis** (R-032), when an event made the set-up: what caused it and how far the price fell; the
+  timeline; the resolution hypothesis; has it happened before and how long recovery took; will it resolve within about
+  three years without adding debt; three reasons to own it through the recovery; what the analysts who moved to Hold or
+  Sell say.
+- **Growth stage and the ceiling check** (R-246): where the company sits in its life cycle, and whether the forecast
+  implies an implausible share of its market.
+- **The neighborhood** (R-053): is the stock's group with the thesis or against it? Against it, the thesis names a
+  stock-specific catalyst and a date, or the call is "not quite yet". With no group data in the files, say
+  "neighborhood unknown".
+- **The pre-mortem** (R-245): "if this doesn't work, why?", written now in the plate's Pre-mortem section and on the
+  appendix slide. It becomes the post-mortem's starting point.
+
+## 14. The thesis content list
+Every pitch answers these (R-249); map each to a slide and say in `notes` where any is thin:
+1. The price-embedded key drivers (the reverse DCF) — slide 8.
+2. Our base-case view on them, and why — slides 4 and 8.
+3. **Why the mispricing exists** (a bias, a fear, slow absorption of information) — slide 6.
+4. **When it closes and who closes it** (the incremental buyer) — slide 10.
+5. The ways the idea can win (only one or two of several need to hit) — slide 4 or support.
+6. Internal estimates against the Street — slides 2 and 8.
+7. The base-case return if right; 8. the risk-case return if wrong — slide 9.
+9. The asymmetry and the entry-price triggers (buy and no-brainer prices, the ladder) — slides 9 and 10.
+10. **A six-month catalyst calendar with a risk / reward per catalyst** — slide 10 (`bullets`, dated).
+11. The baseline three-year IRR from the algorithm and the valuation (the three R's) — slide 9.
