@@ -280,3 +280,22 @@ def test_replace_never_takes_the_users_own_growth_inputs(mod_path, tmp_path):
     u = find(ws, "US revenue")
     assert ws.cell(u + 1, 2).value == "% yoy" and ws.cell(u + 1, 11).value == 0.118
     assert ws.cell(u, 11).value == f"=J{u}*(1+K{u + 1})"
+
+
+def test_replace_keeps_growth_rows_it_would_not_recreate(mod_path, tmp_path):
+    # SFM (2026-11-29): "% yoy" rows under the revenue build's store counts, in this skill's formula style, that
+    # today's recipe does not create. Deleting them silently loses the user's view; keep them, say so
+    work = str(tmp_path / "work")
+    run(mod_path, work)
+    wb = load(mod_path); ws = wb["MOD"]
+    r = find(ws, "Revenue:")
+    ws.insert_rows(r, 2)
+    ws.cell(r, 2, "Stores, End of Period"); ws.cell(r, 10, 100.0); ws.cell(r, 11, 110.0)
+    ws.cell(r + 1, 2, "% yoy"); ws.cell(r + 1, 11, f'=IFERROR(K{r}/J{r}-1,"n.a.")')
+    wb.save(mod_path)
+    res = run(mod_path, work, replace=True)
+    assert res["code"] == 0
+    ws = load(mod_path)["MOD"]
+    s = find(ws, "Stores, End of Period")
+    assert ws.cell(s + 1, 2).value == "% yoy" and ws.cell(s + 1, 11).value == f'=IFERROR(K{s}/J{s}-1,"n.a.")'
+    assert any("kept" in t.lower() for t, _, _ in res["log"])

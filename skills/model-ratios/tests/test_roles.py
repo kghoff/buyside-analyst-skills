@@ -44,3 +44,17 @@ def test_kpi_section_above_the_income_statement_is_skipped(mod_path):
     ws["A2"] = "KEY OPERATING METRICS"; ws["B3"] = "Revenue growth, organic"; ws["D3"] = 0.1
     roles, starts, _ = find_roles(ws)
     assert starts["IS"] == 5 and roles["REV"] == 7
+
+
+def test_forecast_driver_sections_are_not_the_statements(mod_path):
+    # /model-forecast adds "INCOME STATEMENT DRIVERS" and "CASH FLOW & CAPITAL ALLOCATION DRIVERS" above the
+    # statements (SFM, 2026-11-29). Taking them for the statements put the ROIC section inside the income statement
+    # and found no balance-sheet roles, so a rerun lost every balance-sheet growth row
+    import openpyxl
+    from roles import find_roles
+    wb = openpyxl.load_workbook(mod_path); ws = wb["MOD"]
+    _, want, _ = find_roles(ws)
+    ws.insert_rows(3, 2)
+    ws.cell(3, 1, "INCOME STATEMENT DRIVERS"); ws.cell(4, 1, "CASH FLOW & CAPITAL ALLOCATION DRIVERS")
+    _, got, _ = find_roles(ws)
+    assert got == {k: v + 2 if v >= 3 else v for k, v in want.items()}

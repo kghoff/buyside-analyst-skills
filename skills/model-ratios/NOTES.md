@@ -105,3 +105,10 @@ agent step.
   (`analyze.typed_number`): DXCM's REVENUE BUILD has "% yoy" rows of typed growth inputs under US / International
   revenue (rows 90, 93) and a typed "% margin" under "Buybacks: 50% of FCF floor" (625). The old our_rows claimed
   them by label, so --replace would have deleted the user's forecast inputs; only the link refusal stopped it.
+- `find_roles` skips titles containing "driver": /model-forecast's "INCOME STATEMENT DRIVERS" and "CASH FLOW &
+  CAPITAL ALLOCATION DRIVERS" sections sit above the statements and were taken for them (SFM: CF start 196 instead of
+  421), which put the ROIC section inside the income statement and found no balance-sheet roles. model-forecast's
+  check.py already prefers the exact title; model-historicals' build.py / verify.py use the same prefix search but
+  run before any forecast exists.
+- --replace keeps a growth / margin row outside this skill's sections that today's recipe would not recreate (SFM's
+  "% yoy" rows under the revenue build's store counts), and says so in the log, instead of deleting it.

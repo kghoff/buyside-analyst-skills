@@ -198,26 +198,37 @@ def run(model, work, src=None, decisions=None, replace=False):
     # ROIC rows from SUM, Valuation, DCF...). Only an old row with no rebuilt twin is deleted, and a link into one
     # still stops the run before anything is written.
     drop = our_rows(mod) if replace else set()
-    kept = [r for r in range(1, mod.max_row + 1) if r not in drop]
-    cwb = openpyxl.load_workbook(model)
-    for sh in [x for x in cwb.worksheets if x.title != "MOD"]:
-        cwb.remove(sh)
-    cm = cwb["MOD"]
-    remap_rows(cm, {r: i for i, r in enumerate(kept, 1)}, lenient=True)
-
-    roles, starts, opex = find_roles(cm)
-    p = Periods(cm)
+    sections = set(analysis_section_rows(mod))
     adj = decisions.get("fcf_adjustments", [])
-    ic = ic_lines(decisions, roles, log)
-    layout = build_layout(cm, roles, starts, opex, [d["label"] for d in adj], ic)
+    for _ in range(3):        # a growth row outside our sections that the rebuild won't recreate is kept, not lost
+        kept = [r for r in range(1, mod.max_row + 1) if r not in drop]
+        cwb = openpyxl.load_workbook(model)
+        for sh in [x for x in cwb.worksheets if x.title != "MOD"]:
+            cwb.remove(sh)
+        cm = cwb["MOD"]
+        remap_rows(cm, {r: i for i, r in enumerate(kept, 1)}, lenient=True)
+        roles, starts, opex = find_roles(cm)
+        ic_log = []
+        ic = ic_lines(decisions, roles, ic_log)
+        layout = build_layout(cm, roles, starts, opex, [d["label"] for d in adj], ic)
+        new_of = {R.mod_row: i for i, R in enumerate(layout, 1) if R.kind == "keep"}
+        final = {r: new_of[i] for i, r in enumerate(kept, 1)}
+        rebuilt = twins(mod, drop, layout, cm, final)
+        orphans = {r for r in drop - set(rebuilt) - sections if isinstance(mod.cell(r, 2).value, str)
+                   and mod.cell(r, 2).value.strip() in METRIC_LABELS}
+        if not orphans:
+            break
+        drop -= orphans
+        log.append(("Replace: kept", f"{len(orphans)} growth / margin rows today's recipe does not create (rows "
+                    f"{', '.join(map(str, sorted(orphans)))} before the rebuild)",
+                    "kept as they are rather than deleted; delete them yourself if you don't want them"))
+    log += ic_log
+    p = Periods(cm)
     maxc = mod.max_column
     usd_fmt = cm.cell(roles["REV"], min(p.cols)).number_format
     sect_style = starts["BS"]
     lab_font = copy(cm.cell(roles["REV"], 2).font)
     val_font = copy(cm.cell(roles["REV"], min(p.cols)).font)
-    new_of = {R.mod_row: i for i, R in enumerate(layout, 1) if R.kind == "keep"}
-    final = {r: new_of[i] for i, r in enumerate(kept, 1)}            # the user's row -> its row after the build
-    rebuilt = twins(mod, drop, layout, cm, final)                     # an old analysis row -> its rebuilt twin
     import safe_save
     if rebuilt:
         safe_save.log_clear(mod, rebuilt)

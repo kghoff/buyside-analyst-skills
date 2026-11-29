@@ -46,6 +46,7 @@ def find_roles(ws):
     starts = {}
     for r in range(1, maxr + 1):
         t = norm(ws.cell(r, 1).value)
+        if "driver" in t: continue                 # /model-forecast's "... DRIVERS" sections are not the statements
         if t.startswith("income statement"): starts.setdefault("IS", r)
         if t.startswith("balance sheet"): starts.setdefault("BS", r)
         if t.startswith("cash flow"): starts.setdefault("CF", r)
