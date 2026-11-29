@@ -159,3 +159,10 @@ def test_a_cli_that_exits_0_with_no_json_is_named(tmp_path, monkeypatch):
     cli.write_text("")
     monkeypatch.setattr(F.subprocess, "run", lambda *a, **k: P(0, "oops\n", "stray warning"))
     assert F.run_cli(str(cli), "ZZZ") == (None, "the SEC tool printed no JSON")
+
+
+def test_the_cli_is_called_with_the_upper_case_ticker(tmp_path):
+    w, md = setup(tmp_path, comps=("podd",))
+    calls = []
+    F.fetch(str(w), str(md), cli="cli.js", runner=runner(calls=calls))
+    assert "PODD" in calls and "podd" not in calls

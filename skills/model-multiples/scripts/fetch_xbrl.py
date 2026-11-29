@@ -66,7 +66,7 @@ def fetch(work, model_dir, now=time.time, cli=None, runner=run_cli):
         elif usable(own) and now() - os.path.getmtime(own) < MAX_AGE:
             f["xbrl"] = own
         else:
-            text, err = runner(cli, t)
+            text, err = runner(cli, u)
             if text is not None:
                 try:
                     json.loads(text)
@@ -81,7 +81,7 @@ def fetch(work, model_dir, now=time.time, cli=None, runner=run_cli):
                         f["xbrl"] = own
                     else:
                         os.remove(tmp)
-                        err = "the SEC data has no TTM block or no fiscal-year balance sheets"
+                        err = "the SEC data has no TTM block or no fiscal year with both an income statement and a balance sheet"
             if err:
                 f.pop("xbrl", None)
                 f["xbrl_error"] = err
