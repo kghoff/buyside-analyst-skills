@@ -139,6 +139,17 @@ def _as_input(tab, ref, v):
     return fmt(fake)
 
 
+def _eps_basis(ctx):
+    """R-905, R-110: say which EPS and EBITDA the tab prices and why (metrics.basis_why, from valbasis)."""
+    m = ctx.get("metrics") or {}
+    if m.get("basis_why"):
+        return " ".join(m["basis_why"])
+    if m.get("basis") == "ng":
+        return ("EPS here is non-GAAP, the basis Px Data uses: the company's adjusted EPS, which may add stock "
+                "compensation back. Rerun /model-valuation to see which.")
+    return "EPS here is GAAP diluted EPS, the basis Px Data uses, so stock compensation is already a cost."
+
+
 def write_md(work, ticker, values, date):
     plan = _load(work, "valuation_plan.json")
     ctx = _load(work, "context.json")
@@ -174,7 +185,8 @@ def write_md(work, ticker, values, date):
           f"Today's price is {t.f(ref['price'])}, and the stock's annualized volatility over the last 253 closes is "
           f"{t.f(ref['vol'])}. Each multiple gives a 12-month reward price (a reward multiple on next year's forward "
           "metric) and a risk price (a risk multiple on a cut metric). Reward / risk is the upside over the downside; "
-          f"the house buys at {t.f(ref['buy_rr'])} and presses at {t.f(ref['pound_rr'])}.", ""]
+          f"the house buys at {t.f(ref['buy_rr'])} and presses at {t.f(ref['pound_rr'])}.", "",
+          _eps_basis(ctx), ""]
     for k, lab in kinds:
         L.append(f"- **{lab}**: reward {t.g(f'{lab}: reward %')} (to {t.g(f'{lab}: reward price')}), risk "
                  f"{t.g(f'{lab}: risk %')} (to {t.g(f'{lab}: risk price')}), reward / risk "
@@ -191,6 +203,12 @@ def write_md(work, ticker, values, date):
         L += ["### The reward / risk ladder", "",
               "The ladder shows how the blended reward / risk changes if you enter above or below today's price.", "",
               t.table(lad[1:], "ABCDE", ["Entry vs today", "Entry price", "Reward", "Risk", "Reward / risk"]), ""]
+    lev = t.block("4d.")
+    if lev:
+        L += ["### Levels set in advance", "",
+              "The entry prices where the blended reward / risk is exactly 0.5 (trim), 2 (buy) and 3 (the tactical "
+              "no-brainer), so the action at each price is decided before the stock gets there.", "",
+              t.table(lev[1:], "ABCDE", ["Level", "Entry price", "Reward", "Risk", "Reward / risk"]), ""]
 
     # 3
     irr_rows = t.block("5. ")
@@ -203,6 +221,9 @@ def write_md(work, ticker, values, date):
               f"(the multiple's change) {t.g('Re-rating (multiple change, a year)')} a year, and revisions (our "
               f"forward numbers against the Street's) {t.g('Revisions (our NTM vs the Street' + chr(39) + 's)')}.",
               ""]
+        if t.row("Buy price"):
+            L += [f"The buy price, the most to pay today for that target to earn the hurdle, is {t.g('Buy price')}; "
+                  f"the no-brainer price, where it would earn 30% a year, is {t.g('No-brainer price')}.", ""]
         dp = next((lab for lab in t.rows if lab.endswith("-year double path")), None)
         if dp:
             L += [f"The route to a double: {t.g(dp)}.", ""]
@@ -217,7 +238,9 @@ def write_md(work, ticker, values, date):
     dcf = t.block("6. ")
     L += ["## 4 The DCF scenarios", "",
           "The agent wrote bear, base and bull driver sets, and model-dcf's own math valued each one (verify re-typed "
-          "each case into a copy of the DCF tab to prove the value per share). The last column is what today's price "
+          "each case into a copy of the DCF tab to prove the value per share). Each value is per share at today's price "
+          "date: model-dcf values the company at the end of year 0 (its fiscal year end) and rolls that back at the "
+          "WACC, so it compares with the price directly. The last column is what today's price "
           "implies: the reverse DCF.", "", t.table(dcf, "ABCDE"), ""]
     imp = [r for r in dcf[1:] if t.ws[f"E{r}"].value is not None]
     if imp:

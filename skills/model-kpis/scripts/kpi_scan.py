@@ -13,7 +13,7 @@ import argparse, json, os, re
 import openpyxl
 from mdtable import table_rows
 from ng_extract import discover, clean
-from xlmodel import norm
+from xlmodel import mod_sheet, norm
 
 # broad on purpose: Claude drops what doesn't apply. (name, regex)
 LEXICON = [
@@ -76,7 +76,7 @@ def newest_key(d):
 
 
 def model_labels(path):
-    wb = openpyxl.load_workbook(path, read_only=True); ws = wb["MOD"] if "MOD" in wb.sheetnames else wb.worksheets[0]
+    wb = openpyxl.load_workbook(path, read_only=True); ws = mod_sheet(wb)
     out = set()
     for row in ws.iter_rows(min_col=2, max_col=2):
         v = norm(row[0].value)

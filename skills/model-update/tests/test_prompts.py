@@ -14,7 +14,7 @@ def _fields(name):
 
 
 def test_reader_prompt_fields_are_the_ones_skill_md_fills():
-    assert _fields("reader_prompt.md") == {"OPEN_LINES", "ROWMAP", "DOCS", "ROOT", "GUIDED", "ANSWERS", "GUIDANCE"}
+    assert _fields("reader_prompt.md") == {"MANUAL", "OPEN_LINES", "ROWMAP", "DOCS", "ROOT", "GUIDED", "ANSWERS", "GUIDANCE"}
 
 
 def test_reader_prompt_teaches_the_summed_row_answer_match_py_accepts():
@@ -28,7 +28,7 @@ def test_roll_prompt_reads_the_thesis_before_the_plan():
     """The roll is thesis-aware: the agent must know what the thesis rests on before it touches an assumption."""
     t = _text("roll_prompt.md")
     assert t.index("{THESIS_READING_LIST}") < t.index("{PLAN}")
-    assert _fields("roll_prompt.md") == {"QUARTER", "THESIS_READING_LIST", "PLAN", "WRITEUP", "DOCS", "ACTUAL_VS_FROZEN",
+    assert _fields("roll_prompt.md") == {"MANUAL", "QUARTER", "THESIS_READING_LIST", "PLAN", "WRITEUP", "DOCS", "ACTUAL_VS_FROZEN",
                                          "ROWMAP", "GUIDANCE", "PLAN_BEFORE", "CHANGES"}
 
 

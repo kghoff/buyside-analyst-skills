@@ -95,10 +95,19 @@ the split adjustment no longer lines up with the current DXCM folder). Not cause
 - Restatements default to as-originally-filed. A "restated basis" option, using the company's reconciliation note,
   would be a good addition (DXCM ASU 2020-06: 2021 NI 154.7 as filed vs 216.9 restated).
 - **Colour rule (confirmed by the user):** every core-financial input row is blue in every column, Q4 plugs and YTD
-  differences included. Blue means "reported number from the filings," not "typed constant." Subtotals and ratios
+  differences included (except the orange derived cells below, since 2026-11-28). Blue means "reported number from the filings," not "typed constant." Subtotals and ratios
   are black, and links between sections are green. This is set by `INPUT_ROLES` / `color_for` in build.py and
   checked by verify.py.
 - **safe_save grows `<dimension>`** (2026-11-18): row moves shifted it, but rows written below the old last row (model-
   ratios's FREE CASH FLOW section) didn't grow it, and read-only openpyxl readers stop at its last row. ABT's MOD said
   A1:BY469 with rows to 484. `put_cells` now grows it to cover every written cell. Test: `test_safe_save.py`.
-
+- **Derived numbers are orange, not blue** (2026-11-28, the user's decision D-D; R-900). Derived Q4 share counts
+  (4 x FY − (Q1 + Q2 + Q3), the last resort when no Q4 release prints them) and cells carrying a rounding plug
+  (extract.py `plug_rounding`, the cash roll-forward rounding in FX, the quarterly-vs-YTD net income rounding in Other
+  non-cash) used to be typed blue, so they looked like printed facts. Values unchanged; the cell is now orange
+  (`FFC65911`, the same orange as model-update's placeholders: "not a printed number") with a note
+  "derived, not printed: <how>". `build.derived_note` decides both the colour and the note; verify.py's
+  `colour_exceptions` uses the same function and also fails a derived cell with no such note. Rerun on 2026-11-28:
+  DXCM 1,105 checks, 0 failed, 0 colour exceptions, no orange cells (one-decimal reporter, Q4 releases for every
+  year; the 25 pre-split EPS failures above no longer appear); MDT 1,095 checks, 0 failed, 0 colour exceptions,
+  78 orange rounding-plug cells. Test: `tests/test_derived_cells.py`.

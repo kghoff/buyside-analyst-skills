@@ -1,4 +1,5 @@
-"""The forecast plan as one readable markdown page for the user's approval (after a build, the headline results are appended).
+"""The forecast plan as one readable markdown page for the user's approval (after a build, the headline results and the
+forecast beside its history - incremental margins, growth in dollars, the ceiling check, check.py's notes - are appended).
 
 usage: python3 plan_page.py --model MODEL.xlsx --plan forecast_plan.json --out forecast_plan.md [--headlines forecast_headlines.md]"""
 import argparse
@@ -113,6 +114,15 @@ def render(plan, m, headlines=None, coverage=None):
                 lr = f.get("long_run")
                 out.append(f"- {f.get('name', f['key'])}: long-run growth {_pct(lr) if isinstance(lr, (int, float)) else 'MISSING'}"
                            f" ({(f.get('long_run_source') or 'no source').replace('|', '/')})")
+    mk = plan.get("market")
+    if mk and mk.get("key"):
+        lr = mk.get("long_run")
+        out += ["", "## Ceiling check market (implied share = revenue / this row)", "",
+                f"- {mk['key'].split(' | ', 1)[-1]}: long-run growth {_pct(lr) if isinstance(lr, (int, float)) else 'not given'}"
+                f" ({(mk.get('long_run_source') or 'no source').replace('|', '/')})"]
+    if plan.get("reasons"):
+        out += ["", "## Where the plan goes past the history, and why", ""]
+        out += [f"- {k.replace('_', ' ')}: {v}" for k, v in plan["reasons"].items()]
     if plan.get("checks"):
         out += ["", "## Filings research checks (rows in the model; the check fails outside the bounds)", ""]
         for ck in plan["checks"]:
@@ -133,7 +143,7 @@ def render(plan, m, headlines=None, coverage=None):
             out.append(f"| {label} | {_method(e, vals, fmt, first)} | {_at(vals, fmt, first)} | {_at(vals, fmt, last)} | "
                        f"{(e.get('source') or '').replace('|', '/')} |")
     if plan.get("guidance"):
-        out += ["", "## Guidance the forecast must land inside", ""]
+        out += ["", "## Guidance (a check: landed, or outside with the evidence named)", ""]
         for g in plan["guidance"]:
             why = f" (plan explains a miss: {g['outside']})" if g.get("outside") else ""
             lo_, hi_ = g.get("low"), g.get("high")

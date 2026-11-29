@@ -223,6 +223,75 @@ def _verdict(plan):
     return out
 
 
+# B9 (R-231, decided C2 2026-11-28): the word a Buy below a hurdle must use to name its exception. A simple, explainable
+# check: a dated catalyst the 12-month R/R misses, or a compounder's runway the hurdle undercounts (analyst_brief §10).
+EXCEPTION = re.compile(r"\b(exception|catalyst|runway)", re.I)
+
+
+def _price(kind, mult, metric, nd, sh):
+    return valmath.price_from_multiple(kind, mult, metric, nd, sh) if _num(mult) and _num(metric) and mult else None
+
+
+def headline(plan, context):
+    """(blended 12-month R/R, 3-year IRR, reward %) from the plan's own inputs and context.json, priced the way build
+    prices them (valmath on NTM+1 for the reward, the risk metric for the risk, year 3 for the IRR); None when a
+    number is missing. R/R is None when there is no downside (risk price at or above today's, for a long)."""
+    m, dcf = (context or {}).get("metrics"), (context or {}).get("dcf") or {}
+    inp = plan.get("inputs") or {}
+    v = lambda k: (inp.get(k) or {}).get("value") if isinstance(inp.get(k), dict) else None
+    price = ((dcf.get("price") or {}).get("last") or {}).get("value")
+    nd, sh = dcf.get("net_debt"), dcf.get("shares")
+    ms = plan.get("multiples") or []
+    if not (m and _num(price) and ms) or any(x.get("kind") not in valmath.METRIC for x in ms):
+        return None
+    if any(x["kind"] != "pe" for x in ms) and not (_num(nd) and _num(sh)):
+        return None                                   # EV and FCF-yield multiples need the DCF bridge
+    blend = {"reward": 0.0, "risk": 0.0}
+    for x in ms:
+        k = x["kind"]
+        mt = m.get(valmath.METRIC[k]) or {}
+        rw = _price(k, v(f"reward_multiple.{k}"), ((mt.get("ntm1") or {}).get("value")), nd, sh)
+        rk = _price(k, v(f"risk_multiple.{k}"), v(f"risk_metric.{k}"), nd, sh)
+        w = v(f"weight.{k}")
+        if None in (rw, rk) or not _num(w):
+            return None
+        blend["reward"] += w * rw
+        blend["risk"] += w * rk
+    up, _, rr = valmath.reward_risk(price, blend["reward"], blend["risk"], v("position") == "short")
+    k = next((x["kind"] for x in ms if x.get("role") == "primary"), None)
+    y3 = ((m.get(valmath.METRIC.get(k)) or {}).get("y3") or {}).get("value")
+    p3 = _price(k, v(f"multiple_3y.{k}"), y3, nd, sh) if k else None
+    yrs = m.get("years3")
+    if p3 is None or not _num(yrs):
+        return None
+    return rr, (valmath.irr(price, p3, yrs) if p3 > 0 else None), up
+
+
+def _buy_rule(plan, context):
+    v = plan.get("verdict")
+    if not (isinstance(v, dict) and v.get("value") == "Buy"):
+        return []
+    inp = plan.get("inputs") or {}
+    hurdle, buy_rr = ((inp.get(k) or {}).get("value") for k in ("hurdle", "buy_rr"))
+    h = headline(plan, context)
+    if h is None or not (_num(hurdle) and _num(buy_rr)):
+        return ["verdict: a Buy is checked against the IRR hurdle and the buy R/R, but the plan or context.json lacks a "
+                "number to price it (rerun context.py, then check the multiples' inputs)"]
+    rr, irr, up = h
+    rr_ok = rr >= buy_rr if rr is not None else up > 0
+    irr_ok = irr is not None and irr >= hurdle
+    if rr_ok and irr_ok:
+        return []
+    reason = v.get("reason") if isinstance(v.get("reason"), str) else ""
+    if len(reason.split()) >= 12 and EXCEPTION.search(reason):
+        return []
+    got = (f"3-year IRR {irr:.1%}" if irr is not None else "no 3-year IRR") + f" vs the {hurdle:.0%} hurdle, " + \
+        (f"blended R/R {rr:.1f}x" if rr is not None else "no blended R/R") + f" vs {buy_rr:g}x to buy"
+    return [f"verdict: Buy needs the 3-year IRR at or above the hurdle and the blended R/R at or above buy_rr ({got}). "
+            "Make it Hold, or name the exception in a reason of at least 12 words using the word 'exception', "
+            "'catalyst' or 'runway' (R-231)"]
+
+
 def check(plan, context):
     """Plain-English problems with the plan; [] means OK. context: context.json (only its metrics are read)."""
     out, kinds = _multiples(plan)
@@ -233,6 +302,7 @@ def check(plan, context):
     out += _normalization(plan)
     out += _nm(plan, context, kinds)
     out += _verdict(plan)
+    out += _buy_rule(plan, context)
     return out
 
 

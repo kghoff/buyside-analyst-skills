@@ -1,5 +1,7 @@
 # PM assignment: review the {TICKER} pitch
 
+**Before anything else**, read the house manual `{MANUAL}/core.md` in full (how the whole team thinks), then `{SKILL}/references/pm_brief.md`. Cite house rules by id from `{MANUAL}/rules.md` (R-###) when one decides something.
+
 You are the portfolio manager. An analyst has drafted a pitch on {TICKER}; your job is to find its flaws before the
 investment committee does. You have not seen the analyst's reading; test what the draft says against the sources.
 

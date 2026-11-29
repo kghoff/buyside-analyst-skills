@@ -127,6 +127,16 @@ ng_verify 226 checks, 0 other tabs changed. /model-ratios rerun: no "edited" sto
   already has KEY OPERATING METRICS (it aligns rows as if that section were new). A direct cell compare found 0
   changes outside NON-GAAP METRICS. Not fixed yet.
 
+## 2026-11-28: MOD by name; Other Items note
+
+- **Every script finds the MOD tab by name** (`xlmodel.mod_sheet`) and stops with a clear message if there is none.
+  `analysis_rows.py`, `ng_build.py` and `ng_extract.py` used the first sheet; once /model-summary has put SUM first,
+  a kpis rerun on a finished model would have read and inserted rows into SUM. The four scripts that fell back to the
+  first sheet when MOD was missing now stop instead (a guess on the wrong tab is worse than a stop).
+  `tests/test_mod_sheet.py` builds a SUM-first workbook and checks SUM is untouched.
+- **SKILL.md** now says the book prefers each add-back on its own line and that grouping rare items in "(+/-) Other
+  Items" is a house extension for readability. Splitting every recurring add-back out (the audit's G4.10) is deferred.
+
 ## Known limitations / next steps
 
 - **Reconciliation blocks follow "GAAP X → adjustments → Non-GAAP X".** Non-GAAP opex by line, free cash flow
@@ -136,3 +146,31 @@ ng_verify 226 checks, 0 other tabs changed. /model-ratios rerun: no "edited" sto
   a period's own document.
 - **Bridges are written as explicit additions** (`=start+item+item`). Adding a row later means `--replace`.
 - **Second company:** not yet tested on a company other than DXCM (see the build log in the spec for the MDT plan).
+
+## 2026-11-28: SBC as a cost for valuation (B3, decision C9, R-110)
+- **Why.** Whether "non-GAAP" adds SBC back differs by company and by metric. DXCM's non-GAAP net income bridge has
+  no SBC item (its non-GAAP EPS already keeps SBC as a cost); its Adjusted EBITDA bridge adds SBC back. Software
+  companies usually add it back in both. So nothing is assumed: `sbc_cost.py` reads the bridges ng_build wrote.
+- **`sbc_cost.py`** (Step 2.3, after ng_build, before analysis_rows) writes, only where a bridge has an SBC item (a
+  row labelled SBC / stock-based / share-based / equity-based compensation, `valbasis.SBC_ITEM`):
+  "Adjusted EBITDA (SBC as a cost)" = Adjusted EBITDA - the SBC item(s), under Adjusted EBITDA and its analysis rows;
+  "Non-GAAP EPS (SBC as a cost)" = (non-GAAP net income for diluted EPS - SBC x (1 - t)) / non-GAAP diluted shares,
+  under Non-GAAP EPS, Diluted. t = the bridge's own non-GAAP rate when MOD has a non-GAAP pre-tax income and tax
+  row, else the period's GAAP effective rate (sign read from the history: pre-tax + tax = net income means taxes are
+  stored negative), held between 0% and 100% (a loss quarter's rate would otherwise go negative), 0 on an error.
+  Every cell's note says which rate and its value. Forecast (E) columns carry the formula, guarded by IF(ISNUMBER())
+  where the bridge is still empty, so they follow the forecast's SBC once /model-forecast fills the bridge (the
+  forecast planner covers every NON-GAAP row and may write its own formula there; not checked here).
+- An SBC line grouped into "(+/-) Other Items" is invisible to this: the plan must give SBC its own row (SKILL.md
+  already says so). Rerun-safe: rows are rewritten in place; a row whose bridge no longer adds SBC back is removed.
+- **`valbasis.py`** is the one helper that answers "which EPS / EBITDA does valuation price, and why" by label
+  (canonical here; identical copies in model-price-history, -valuation, -multiples, -short, -earnings-before;
+  `tests/test_sbc_cost.py` fails on drift). Order: the "(SBC as a cost)" row; else the non-GAAP row when its bridge
+  has no SBC item; else GAAP. A model built before these rows whose bridge adds SBC back keeps the non-GAAP row with
+  a warning (design point 3, "fallback to today's choice"); the pick order alone would have said GAAP.
+- **ng_verify** runs `sbc_cost.check`: each row exists exactly when its bridge adds SBC back, and every actual value
+  equals its definition recomputed from the parts. The Evaluator gained MAX / MIN / ABS for the tax-rate formula.
+- Tests: `tests/test_sbc_cost.py` (DXCM-like: EPS unchanged, EBITDA lowered by SBC; software-like: EPS lowered by
+  SBC x (1 - 20%) / shares; forecast columns; rerun; tax sign; verify; older-model fallback; copies identical).
+- On a copy of the valuation test fixture (DXCM, 2026-11-28): one row, "Adjusted EBITDA (SBC as a cost)", in 68
+  columns; no EPS row; check 45 values, 0 failed; fill convention clean.

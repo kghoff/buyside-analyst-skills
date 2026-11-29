@@ -45,7 +45,7 @@ report.
 | 8 | model-forecast | Builds the forecast from the key drivers | research-filings (research-street if done) | Driver-based quarterly 3-statement forecast in MOD (you approve the plan first) |
 | 9 | model-dcf | Values the company | model-forecast, model-price-history | 30-year key-driver DCF, reverse DCF and a % of EV covered by discounted FCF chart; you own the inputs |
 | 10 | model-multiples | Shows where the stock trades | model-forecast | Multiples tab: history, vs S&P, vs peers, ranges, reverse P/E, forward table, comp sheet with Include? toggles, P/E-vs-growth line through the peers, P/E vs core-peer median chart |
-| 11 | model-valuation | Says what it's worth and whether the setup is worth owning | model-dcf, model-multiples | Valuation tab: the agent's Buy / Hold / Sell verdict at the top, 1-3 multiples with reasons, 12-month R/R per multiple and blended, R/R ladder, 3-year IRR and the 3 R's, DCF bear / base / bull from an agent-run reverse DCF, probability tree; valuation note |
+| 11 | model-valuation | Says what it's worth and whether the setup is worth owning | model-dcf, model-multiples | Valuation tab: the agent's Buy / Hold / Sell verdict at the top, 1-3 multiples with reasons, 12-month R/R per multiple and blended, R/R ladder, 3-year IRR and the 3 R's, DCF bear / base / bull from an agent-run reverse DCF, probability tree, the book's cross-checks (Payback Time, Ten Cap, Equity Bond, earnings yield vs the 10-year Treasury, normalized FCF); valuation note |
 | 12 | model-short | Checks whether there's a short, and what kind | model-valuation | Short Check tab: FEV scorecard with code and agent ticks, short type and alpha bucket, verdict against a fixed rule, subpar-algorithm IRR wedge, risk case and R/R, print move, short interest, borrow drag, VaR max position; short note |
 | 13 | model-earnings-before | Prepares for the next print | model-valuation (model-consensus if done) | Earnings tab: the call and a stance by a fixed rule, print risk / reward and implied PSUC, set-up and blow-up flags, model checks on the quarter (stacks, seasonality, hockey stick), base rates and implied move, guidance trail, variance grid (fills the Consensus table, asking first if you typed in it), frozen forecast; preview note |
 | 14 | model-update | Rolls the reported quarter into the model | the print (model-earnings-before before it) | The quarter's actuals in MOD from the earnings release, each matched to its row, tied out and noted; lines the release doesn't print keep the old forecast in orange placeholders until the 10-Q rerun fills them; restated history only on your yes; new guidance recorded for Filings Charts; a targeted forecast roll after a thesis read, which you approve as a was-to-now table; ends with the list of skills to rerun |
@@ -53,7 +53,7 @@ report.
 | 16 | model-summary | The PM's one-page SUM tab, first in the workbook | model-valuation (rerun each print) | SUM tab, the first sheet: the PM's one-page view. Cap table with 3M ADV, NTM FCF yield, 3-year target and IRR, 12-month base and risk on the primary multiple, internal estimates vs Street on the Street's own basis (GAAP or non-GAAP by evidence, margins in bps) with Expected Delta and multiples per year, the probability tree, multiple ranges, the tactical R/R ladder. Every number links to its home tab; empty yellow boxes for write-pitch; conditional formatting on returns, IRR, R/R and Street variance |
 | 17 | write-pitch | Writes the pitch | model-summary | A long deck, a core deck (slides 1-10), a 2-page pitch sheet and a Markdown copy in `Pitch/`: one Opus analyst reads everything and makes the call, a PM agent attacks it; fills SUM's write-pitch boxes; anything unverified goes to speaker notes and the report |
 | – | model-industry | Builds the industry view (optional) | the model; research-filings | Industry P&L and Industry Comparison tabs from public peers |
-| – | model-consensus | Tracks the Street (optional) | the model; research-street | Broker ratings, targets, estimates, rating history, consensus snapshots; filed Google Finance / Koyfin pages fill brokers Yahoo misses |
+| – | model-consensus | Tracks the Street (optional) | the model; research-street | Broker ratings, targets, estimates, rating history, consensus snapshots, EPS revisions (7 / 30 / 60 / 90 days, up / down counts, revision-history chart); filed Google Finance / Koyfin pages fill brokers Yahoo misses |
 
 ## Naming convention
 
@@ -73,6 +73,9 @@ report.
 - **Any company.** Nothing in the scripts or prompts is specific to one company. DXCM is only the example.
 - **Your edits are safe.** A skill never overwrites changes you made to the model. If the file changed during a
   build, it stops and rebuilds.
+- **One house process.** Every agent reads the same house manual first (`manual/core.md`, with every rule and
+  number in `manual/rules.md`), then its own brief, so the team reasons from one investment philosophy instead of
+  each agent's generic habits.
 - **Every judgment call is reported.** When a skill has to choose (a conflict between sources, an estimate, a
   reading of your notes), it decides, keeps going, and tells you.
 

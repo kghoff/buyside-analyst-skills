@@ -87,12 +87,33 @@ def test_a_catalyst_called_soon_rests_on_a_quoted_line(good, ctx):
 
 
 def test_code_ticks_are_judged_at_the_plans_own_hurdle(good, ctx):
-    """build.py ticks vs_algo at the plan's hurdle, so plan.py must too: at a 4% hurdle the roll-forward IRR (5%) beats
-    it, code's tick turns ✗, and only the old ✓ needs an override reason."""
-    assert ctx["code_ticks"]["vs_algo"] == "yes"                     # at the house 8% hurdle
+    """build.py ticks vs_algo at the plan's market-return line, so plan.py must too. On a rich P/E (price 80, about
+    23x against the 17x a 4% grower earns) the 8% line ticks the row; at a 4% line the roll-forward IRR (5%) beats it,
+    code's tick turns ✗, and only the old ✓ needs an override reason."""
+    ctx = copy.deepcopy(ctx)
+    ctx["price"]["value"] = 80.0
     g = copy.deepcopy(good)
-    g["inputs"]["hurdle"]["value"] = 0.04
-    g["ticks"]["vs_algo"] = {"tick": "no", "reason": "The roll-forward return now clears the lower hurdle."}
+    g["ticks"]["vs_algo"] = {"tick": "yes", "reason": "The roll-forward return sits below the market return line."}
     assert not any("ticks.vs_algo" in x for x in P.check(g, ctx))
-    g["ticks"]["vs_algo"] = {"tick": "yes", "reason": "The roll-forward return sits below the hurdle rate."}
+    g["inputs"]["hurdle"]["value"] = 0.04
     assert any("ticks.vs_algo" in x and "code says no" in x for x in P.check(g, ctx))
+    g["ticks"]["vs_algo"] = {"tick": "no", "reason": "The roll-forward return now clears the lower market line."}
+    assert not any("ticks.vs_algo" in x for x in P.check(g, ctx))
+
+
+def test_neighborhood_is_optional_but_must_be_a_known_word(good, ctx):
+    """R-056: no group data yet, so a missing neighborhood is "unknown"; a value outside the four words would never
+    match the tab's "confirmed" test, and a claimed neighborhood needs a reason."""
+    assert "neighborhood" not in good and P.check(good, ctx) == []
+    g = copy.deepcopy(good)
+    g["neighborhood"] = {"value": "hot", "reason": "The group has been strong for months now in every way."}
+    assert any("neighborhood" in x and "hot" in x for x in P.check(g, ctx))
+    g["neighborhood"] = {"value": "confirmed", "reason": "Rising."}
+    assert any("neighborhood" in x and "reason" in x for x in P.check(g, ctx))
+
+
+def test_a_confirmed_neighborhood_moves_the_rules_verdict(good, ctx):
+    g = copy.deepcopy(good)
+    g["neighborhood"] = {"value": "confirmed", "reason": "Group revisions and momentum are both rising per the street report."}
+    g["verdict"] = {"value": "Filler short", "reason": "The rule's call."}
+    assert any("rule says Watchlist" in x for x in P.check(g, ctx))

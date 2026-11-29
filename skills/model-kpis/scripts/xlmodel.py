@@ -76,6 +76,14 @@ class PeriodMap:
 
 
 # ------------------------------------------------------------------ rows / sections
+def mod_sheet(wb):
+    """The MOD tab, by name. Never the first sheet: model-summary puts SUM first, so position says nothing."""
+    if "MOD" not in wb.sheetnames:
+        raise SystemExit(f"No MOD tab in this workbook (tabs: {', '.join(wb.sheetnames)}). model-kpis works on the MOD tab "
+                         "that /model-historicals builds.")
+    return wb["MOD"]
+
+
 def norm(s):
     return re.sub(r"\s+", " ", str(s or "").replace("\t", " ").replace(":", "")).strip().lower()
 
@@ -280,7 +288,7 @@ class Evaluator:
             body = re.sub(r"IFERROR\(", "_iferror(lambda: ", body).replace("SUM(", "_sumargs(")
             try:
                 x = eval(body, {"_v": self._num, "_sum": self.sum, "_average": self.avg, "_sumargs": lambda *a: sum(a),
-                                "_iferror": self._iferror})
+                                "_iferror": self._iferror, "MAX": max, "MIN": min, "ABS": abs})   # MAX / MIN / ABS: sbc_cost's tax rate
             except Exception:
                 x = None
         self.memo[ref] = x

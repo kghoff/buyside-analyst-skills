@@ -21,7 +21,8 @@ Not read at runtime. Read before changing the scripts. Spec: docs/2026-11-17-app
 - Two data paths. Paid = exported files, never logins.
 - Free history = TTM as known on each date (no hindsight), the same basis as model-price-history's P/E.
 - A core peer's quarter is known 45 days after quarter end (Q1-Q3) or 90 days (Q4): the latest SEC deadlines, so never early.
-- Comp list wider than the industry players; 3-5 core peers get history (stooq per peer).
+- Comp list wider than the industry players; 3-5 core peers get history (stooq per peer). (Superseded 2026-11-28:
+  sub-industry first, pruned by business model, then look-alikes with their group label; see below.)
 - Comp sheet from Yahoo only (deviation from the spec's XBRL; one source per comp).
 - Ranges use `_xlfn.AGGREGATE` (ignores #N/A); LibreOffice supports it, so verify.py's recalculation is a fair check.
   The percentile is an array formula.
@@ -102,3 +103,32 @@ ISRG, EW; core peers ABT, MDT, PODD; ABT XBRL from model-industry's peers folder
   `test_scaffold.py` fails if they drift; change them there and copy here.
 - Fallback: exit 1 means Yahoo failed for a peer; only then ask for stooq files for the failed peers, and tell the
   user those peers' P/E history runs low if they pay dividends. `prices.py` reads both (it ignores Adj Close).
+
+## Book alignment (2026-11-28)
+- **FCF after SBC.** The free-path FCF (weekly, the quarter block's TTM and the forward table) reads MOD's "FCF after
+  SBC" row by label (`subject.FCF_SBC`, the last match; model-ratios writes it as FCF - SBC). A model without it falls
+  back to the plain FCF row (SBC added back): a build warning, a note on the weekly FCF header, labels that say "SBC
+  added back", and no 10% flag. The paid path's FCF columns stay as exported, labelled "(LTM, as exported)" / "(as
+  exported)", never flagged.
+- **10% FCF-yield flag.** Green fill at >= 10% (`build.CHEAP_YIELD`) on the ranges table's FCF yield Today cell (free
+  path) and the forward FCF-yield row, only on FCF after SBC: a 10% yield on SBC-added-back FCF is not cheap. The
+  threshold sits in the rule (this tab has no house-input cells); SUM keeps its own copy in a yellow cell.
+- **Which E.** The ranges table has a "Basis" column (`basis_text`): GAAP / non-GAAP and TTM / NTM per row. Column-A
+  labels and the weekly "P/E" / "P/E (GAAP)" headers are unchanged on purpose: model-earnings-before, model-short,
+  model-summary and write-pitch find those rows and columns by exact label. The weekly EPS header says "EPS (TTM
+  <basis>)" (paid: "EPS (NTM consensus)"); the forward rows say "EPS (<basis>)", "P/E (<basis>)", "FCF after SBC",
+  "FCF yield (after SBC)"; the comp sheet's EPS and P/E headers say "(Street basis)" with a note (Yahoo's consensus,
+  usually adjusted).
+- **Comp list (C12).** SKILL.md Step 4: start from the sub-industry peers (research / web until GICS data exists),
+  prune by business model, add look-alikes from outside with their group label. Text only; the GICS data is still
+  missing.
+
+## 2026-11-28: subject EPS and EBITDA with SBC as a cost (B3, R-110)
+- `subject.eps_pick` / `ebitda_pick` (with `valbasis.py`, a copy of model-kpis's; keep in sync) choose the subject's
+  P/E EPS and EV/EBITDA EBITDA on a non-GAAP basis: the "(SBC as a cost)" rows; else the non-GAAP rows when their
+  bridges add no SBC back; else GAAP. Used by the weekly history (`quarters`) and the forward table. `basis_notes`
+  puts an "EPS: ..." and "EBITDA: ..." line (and any older-model warning) in the build's warnings; the ranges table's
+  Basis cells say the basis ("TTM EPS (<basis>)", "TTM, <EBITDA basis>") with the why as a note.
+- Comps stay on Yahoo's basis, labelled "(Street basis)" (G4.4, equalizing peers' SBC, is later work). The relative
+  rows stay GAAP vs GAAP.
+- Tests: `tests/test_sbc_basis.py`; test_subject's two fallback tests now remove the pick from valbasis, not a role.

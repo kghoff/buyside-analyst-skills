@@ -4,6 +4,8 @@ from conftest import FIX
 import plan
 P = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "plan.py"
 BASE = json.loads((FIX / "plan_example.json").read_text())
+# an override that meets the twelve-word floor on its reason (R19 / R20)
+OVR = {"reason": "The next print resets guidance, which the Street has not yet put in its models.", "evidence": "e"}
 
 def check(tmp, plan, *extra):
     f = tmp / "p.json"; f.write_text(json.dumps(plan))
@@ -51,7 +53,7 @@ def test_support_needs_section(tmp_path):
 def test_long_below_both_hurdles(tmp_path):
     p = copy.deepcopy(BASE); p["numbers"]["base_ret"]["value"] = 0.10
     rc, out = check(tmp_path, p, "--valuation-verdict", "Buy"); assert rc == 1 and "hurdle" in out
-    p["call"] = "Watch"; p["override"] = {"reason": "r", "evidence": "e"}
+    p["call"] = "Watch"; p["override"] = dict(OVR)
     assert check(tmp_path, p, "--valuation-verdict", "Buy")[0] == 0
 
 def test_long_missing_hurdle_numbers():
@@ -117,7 +119,7 @@ def test_short_with_alpha_short_passes(tmp_path):
 
 def test_long_below_hurdles_with_hurdle_override_passes():
     p = copy.deepcopy(BASE); p["numbers"]["base_ret"]["value"] = 0.10
-    p["hurdle_override"] = {"reason": "r", "evidence": "e"}
+    p["hurdle_override"] = dict(OVR)
     assert plan.check(p, "Buy") == []
 
 # why: every text kind is measured, not only takeaways
@@ -292,7 +294,8 @@ at(SWEEP_BASE, "risk_reward").update(short={"type": "Alpha short", "borrow": "Ge
                                      lead="Buy below {buy_price}")
 at(SWEEP_BASE, "text_chart").update(image={"png": "Filings_Charts_p1_r1c1.png"})
 at(SWEEP_BASE, "two_column")["caption"] = "A caption"
-SHEET_READS = ("ticker", "call", "action", "numbers", "pitch_20s", "pitch_sheet")    # all build_sheet reads
+SHEET_READS = ("ticker", "call", "action", "numbers", "pitch_20s", "pitch_sheet", "slides", "ways_to_win",
+               "stress_test")    # all build_sheet reads
 
 
 def _paths(x, pre=()):
@@ -383,6 +386,22 @@ def test_buy_and_nobrainer_prices_follow_the_given_hurdle():
     assert r_lines(plan.check(p, "Buy"), "R23")
 
 
+# why: the buy price is the price at which the IRR over the Valuation tab's horizon equals the hurdle; R24 checks
+# irr_3y over that horizon N, so pricing the buy over a fixed 3 years when N is 2 makes the two rules disagree and
+# tells the PM to buy at a price whose IRR over N years misses the hurdle
+def test_buy_and_nobrainer_prices_use_the_valuation_irr_horizon(tmp_path):
+    p = copy.deepcopy(BASE)                           # priced over 3 years
+    assert not r_lines(plan.check(p, "Buy"), "R23")
+    out = r_lines(plan.check(p, "Buy", hurdles={"irr_years": 2}), "R23")
+    assert len(out) == 2 and all("^2" in l for l in out), out
+    t = p["numbers"]["target_3y"]["value"]
+    for k, irr in (("buy_price", 0.2), ("nobrainer_price", 0.3)):
+        p["numbers"][k].update(value=round(t / (1 + irr) ** 2, 2), shown=f"${t / (1 + irr) ** 2:.2f}")
+    assert not r_lines(plan.check(p, "Buy", hurdles={"irr_years": 2}), "R23")
+    rc, out = check(tmp_path, p, "--valuation-verdict", "Buy", "--irr-years", "2")
+    assert "[R23]" not in out
+
+
 # why: a hurdle check run on numbers anchors.py could not prove checks nothing; the Long must not pass on them
 def test_hurdle_check_names_unverified_numbers(tmp_path):
     ap = tmp_path / "anchor_problems.json"
@@ -396,7 +415,7 @@ def test_hurdle_check_names_unverified_numbers(tmp_path):
     ap.write_text("[]")
     assert check(tmp_path, BASE, "--valuation-verdict", "Buy", "--anchor-problems", str(ap))[0] == 0
     ap.write_text(json.dumps([{"key": "target_3y", "rule": "A1", "problem": "x"}]))
-    w = copy.deepcopy(BASE); w["call"] = "Watch"; w["override"] = {"reason": "r", "evidence": "e"}
+    w = copy.deepcopy(BASE); w["call"] = "Watch"; w["override"] = dict(OVR)
     assert check(tmp_path, w, "--valuation-verdict", "Buy", "--anchor-problems", str(ap))[0] == 0   # Long only
 
 
@@ -411,11 +430,11 @@ def test_verdict_outside_buy_hold_sell_is_a_problem():
 # why: overriding the verdict and waiving the hurdles are two different claims; one field must not quietly do both
 def test_override_does_not_waive_the_hurdles():
     p = copy.deepcopy(BASE); p["numbers"]["base_ret"]["value"] = 0.10
-    p["override"] = {"reason": "r", "evidence": "e"}
+    p["override"] = dict(OVR)
     assert r_lines(plan.check(p, "Buy"), "R20")
-    p["override"] = None; p["hurdle_override"] = {"reason": "r", "evidence": "e"}
+    p["override"] = None; p["hurdle_override"] = dict(OVR)
     assert plan.check(p, "Buy") == []
-    p["hurdle_override"] = {"reason": "r", "evidence": ""}
+    p["hurdle_override"] = dict(OVR, evidence="")
     assert r_lines(plan.check(p, "Buy"), "R20")
 
 
@@ -444,3 +463,57 @@ def test_zero_risk_with_no_reward_fails():
 def test_plan_and_sum_boxes_share_one_illegal_set():
     import common, sum_boxes
     assert plan.ILLEGAL is common.ILLEGAL and sum_boxes.ILLEGAL is common.ILLEGAL
+
+
+# why: the setup slide's event labels print on the chart and in the Markdown copy, and the plan's notes print in the
+# report; a "fell 12%" typed there is as unchecked as one typed in a bullet (labels and dates still pass)
+def test_event_labels_and_notes_checked_for_typed_numbers():
+    p = copy.deepcopy(BASE)
+    at(p, "setup")["events"] = [{"date": "2026-02-03", "label": "Fell 12% on the guide cut"},
+                                {"date": "2026-05-01", "label": "Q1 26 print, March 3 call, FY27 guide"}]
+    p["notes"] = ["The bear case leans on a 22x multiple.", "Leaned on the base case at {base_p}."]
+    out = plan.check(p, "Buy")
+    assert "[R14] slide 3 (setup) event 1 label: typed number '12%'; use a {key} from numbers" in out
+    assert "[R14] notes 1: typed number '22x'; use a {key} from numbers" in out
+    assert not [l for l in out if "event 2" in l or "notes 2" in l], out
+
+
+# why: irr_3y is the number the Long's hurdle check rests on; one that does not follow from the plan's own price and
+# 3-year target (a stale cell, a typo) passes or fails the hurdle on a number the deck contradicts
+def test_irr_ties_to_target_and_price(tmp_path):
+    p = copy.deepcopy(BASE)                       # target $130, price $72.40: 3-year IRR 21.5%
+    assert not r_lines(plan.check(p, "Buy"), "R24")
+    p["numbers"]["irr_3y"].update(value=0.25, shown="25.0%")
+    out = r_lines(plan.check(p, "Buy"), "R24")
+    assert len(out) == 1 and "irr_3y" in out[0] and "21.5%" in out[0]
+    # the horizon is the Valuation tab's "IRR: years" (fewer than 3 when the forecast is short)
+    p = copy.deepcopy(BASE)
+    assert r_lines(plan.check(p, "Buy", hurdles={"irr_years": 2}), "R24")
+    v = (130 / 72.4) ** 0.5 - 1
+    p["numbers"]["irr_3y"].update(value=round(v, 4), shown=f"{v:.1%}")
+    assert not r_lines(plan.check(p, "Buy", hurdles={"irr_years": 2}), "R24")
+    rc, out = check(tmp_path, p, "--valuation-verdict", "Buy", "--irr-years", "2")
+    assert "[R24]" not in out
+    # within the rounding the shown numbers imply: $130 could be 129.50 to 130.49
+    p = copy.deepcopy(BASE)
+    p["numbers"]["irr_3y"].update(value=0.2163, shown="21.6%")
+    assert not r_lines(plan.check(p, "Buy"), "R24")
+
+
+# why: an override sets aside the Valuation verdict or the user's hurdles; the house asks for a reason of at least
+# twelve words (the same floor as Valuation's exception reasons), so "catalyst" alone cannot waive a hurdle
+def test_override_reasons_need_twelve_words():
+    short = {"reason": "Catalyst soon.", "evidence": "Valuation!C5"}
+    long_ = {"reason": "The print in two weeks resets guidance higher, which the Street has not modelled yet.",
+             "evidence": "Valuation!C5"}
+    p = copy.deepcopy(BASE); p["numbers"]["base_ret"]["value"] = 0.10
+    p["hurdle_override"] = short
+    out = r_lines(plan.check(p, "Buy"), "R20")
+    assert out and "12 words" in out[0]
+    p["hurdle_override"] = long_
+    assert plan.check(p, "Buy") == []
+    w = copy.deepcopy(BASE); w["call"] = "Watch"; w["override"] = short
+    out = r_lines(plan.check(w, "Buy"), "R19")
+    assert out and "12 words" in out[0]
+    w["override"] = long_
+    assert plan.check(w, "Buy") == []

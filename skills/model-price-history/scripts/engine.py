@@ -110,8 +110,9 @@ def quarter_table(mod, full_dates, cfg):
         prev4 = labels[i - 3:i + 1] if i >= 3 else None
         fy = modmap.fy_of(per, p["year"]) if p["q"] == 4 else None
         g = lambda role, l: V.get(role, {}).get(l)
-        row = {"label": lab, "date": full_dates.get(lab), "eps_g": g("eps_gaap", lab), "eps_n": g("eps_ng", lab),
-               "fy_g": g("eps_gaap", fy["label"]) if fy else None, "fy_n": g("eps_ng", fy["label"]) if fy else None}
+        ng = cfg.get("ng_role", "eps_ng")          # the non-GAAP columns show the valuation EPS (build.ng_role)
+        row = {"label": lab, "date": full_dates.get(lab), "eps_g": g("eps_gaap", lab), "eps_n": g(ng, lab),
+               "fy_g": g("eps_gaap", fy["label"]) if fy else None, "fy_n": g(ng, fy["label"]) if fy else None}
         rows.append(row)
         for key, src, fyk in (("ttm_g", "eps_g", "fy_g"), ("ttm_n", "eps_n", "fy_n")):
             win = [r[src] for r in rows[-4:]] if k >= 3 else []

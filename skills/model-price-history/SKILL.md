@@ -61,7 +61,11 @@ Skills and agents are named here without a prefix. Installed as a plugin, Claude
   EBITDA or the sector trades on EV/EBITDA.
 
 Revenue growth and ROIC (`ROICasset TTM`, or `roic_ex_cash` if the user prefers) always go on. P/E always uses
-non-GAAP EPS when MOD has it (the user's valuation default), whatever the overlay basis. If the non-GAAP EPS row
+the valuation EPS (R-110: non-GAAP with stock compensation kept as a cost), whatever the overlay basis. `valbasis.py`
+reads /model-kpis's bridges: MOD's "Non-GAAP EPS (SBC as a cost)" row when there is one; else non-GAAP EPS when its
+net income bridge adds no SBC back (it already keeps SBC as a cost); else GAAP. A model built before that row existed
+whose bridge adds SBC back keeps non-GAAP EPS, and the build's `warnings` say to rerun /model-kpis: tell the user.
+The build's `eps_basis` (row, basis, why) goes in the report, and the P/E header notes say it. If the non-GAAP EPS row
 has gaps (the company didn't print adjusted EPS for some years), ask the user; on their yes, `"eps_basis": "gaap"` in
 `price_history.json` makes the P/E use GAAP EPS for that model only.
 
@@ -70,6 +74,9 @@ Check its inception date (does it cover the warm-up?), AUM and liquidity (thin E
 stock's own weight** (high weight leaks its own news into the "industry" factor) and **its biggest competitor's
 weight**. Prefer equal-weighted when 1–3 names dominate a cap-weighted fund. Offer the runner-up as the second option,
 with the numbers. DXCM: XHE (equal-weight, 75 names, DXCM 1.65%) over IHI (cap-weight, Abbott 18%, DXCM 4.3%).
+The sub-industry ETF is a **house choice**, and the report says so: the narrowest fund gives the cleanest idio
+return. The book reads the industry's "trade wind" at the industry group level instead; that view belongs to the
+future neighborhood skill, not to this factor.
 
 Write `$W/price_history.json`:
 ```json
@@ -164,7 +171,8 @@ The verify report stays in `$W/verify_report.md` (working files stay in `_model_
 - the price source used (Yahoo or stooq); on stooq, that its prices are dividend-adjusted, so historical P/E runs low
   for a dividend payer
 - **every judgment call**: events added or removed, timings changed, missing dates found (and where), MOD labels
-  matched by fallback patterns, the GAAP / non-GAAP answer
+  matched by fallback patterns, the GAAP / non-GAAP answer, the P/E's EPS row and why (`eps_basis`) and any
+  `warnings`
 - the verification result, and a reminder to open the file in Excel, where it recalculates
 - that the P/E is trailing (TTM), not forward; months with zero or negative TTM EPS have no P/E
 

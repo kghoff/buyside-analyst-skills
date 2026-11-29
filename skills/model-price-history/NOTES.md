@@ -126,3 +126,20 @@ prices.py's fill / stale checks are not exercised by them.
   dividend payer. model-multiples keeps copies of the two .mjs files (its test fails if they drift). Both are thin wrappers over lib/marketdata (2026-11-28); model-summary has the same two files. With a paid provider set, fetch_prices writes <ticker>_us_d.source.json beside the CSV; nothing reads it yet (provenance doesn't reach the workbook).
 - **Tests**: `test_refresh.py` pins the returns to column D by formula (the fixtures pay no dividend, so the values
   of B and D are equal and only the formulas show which one a return reads).
+
+## Industry factor: a house choice (2026-11-28)
+- The idio factor stays the narrowest liquid sub-industry ETF (decided D-C): it strips the most industry noise from
+  the idio return. The book's trade wind is read at the industry group level; that view belongs to the future
+  neighborhood skill, so the report labels the sub-industry pick a house choice. Text only; no script changed.
+
+## 2026-11-28: the P/E prices EPS with SBC as a cost (B3, R-110)
+- `build.eps_role` takes `valbasis.choose` (a copy of model-kpis's helper; keep in sync): MOD's "Non-GAAP EPS (SBC as
+  a cost)" row (new role `eps_sbc`) when there is one; else non-GAAP EPS when its bridge adds no SBC back (DXCM);
+  else GAAP. An older model whose bridge adds SBC back keeps non-GAAP EPS and the build JSON's `warnings` say to rerun
+  /model-kpis. `"eps_basis": "gaap"` in price_history.json still wins.
+- Px Events' non-GAAP EPS columns (D, F, H) link to the P/E's row (`build.ng_role`), so the TTM the P/E divides by
+  is the one shown. Headers are unchanged on purpose (refresh.py and other tabs find columns by header text); the
+  header notes on Px Data's TTM EPS / P/E and Px Events' non-GAAP EPS say which row and why, the P/E chart title names
+  the basis, and the build JSON has `eps_basis` (row, basis, why).
+- `modmap`'s `eps_ng` patterns skip "(SBC as a cost)" labels, so the new row never poses as the company's non-GAAP EPS.
+- The overlays' GAAP / non-GAAP question is unchanged. Tests: `tests/test_sbc_basis.py`.

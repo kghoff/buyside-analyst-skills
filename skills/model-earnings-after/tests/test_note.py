@@ -277,3 +277,39 @@ def test_pdf_is_made_when_render_works(recalc_run, tmp_path):
     import fitz
     assert "TEST" in fitz.open(pdf)[0].get_text()
     assert not os.path.exists(md[:-3] + ".render.md")             # the temporary copy without the contents list
+
+
+def test_fast_headline_reads_the_move_in_idio_sigmas(fake, tmp_path):
+    """R-175: the PM reads the idio move against the idio yardstick first; the total move in total sigmas follows,
+    labelled, and the move table carries both rows."""
+    w, vals = fake
+    md = _md(w, vals, tmp_path / "out")
+    move = next(ln for ln in _section(md, 1).splitlines() if ln.startswith("- The move:"))
+    assert move.index("idio daily sigmas") < move.index("total daily sigmas")
+    rows = _section(md, 2)
+    assert build.IDIO_SIGMAS in rows and build.TOTAL_SIGMAS in rows
+
+
+def test_fast_note_leads_with_the_checkpoint_under_neither(fake, tmp_path):
+    """R-262: for the three-year holder (neither / defense) the wrap opens on the thesis checkpoint, before the
+    headline and the day's move; on offense the headline leads and the checkpoint closes the section."""
+    w, vals = fake
+    s1 = _section(_md(w, vals, tmp_path / "a"), 1)
+    first = next(ln for ln in s1.splitlines()[1:] if ln.strip())
+    assert first.startswith("**Thesis checkpoint:") and "orientation neither" in first
+    p = os.path.join(w, "context.json")
+    ctx = json.load(open(p))
+    ctx["orientation"] = {"value": "offense", "source": "Earnings tab band 8"}
+    json.dump(ctx, open(p, "w"))
+    s1 = _section(_md(w, vals, tmp_path / "b"), 1)
+    first = next(ln for ln in s1.splitlines()[1:] if ln.strip())
+    assert not first.startswith("**Thesis checkpoint") and "thesis checkpoint" in s1
+
+
+def test_fast_react_section_lists_the_exit_plan_triggers(fake, tmp_path):
+    """R-301: the PM reads the written exit plan's triggers beside the react call, as the tab shows them."""
+    w, vals = fake
+    s5 = _section(_md(w, vals, tmp_path), 5)
+    for lab in build.EXIT_LABELS:
+        assert lab.split(": ", 1)[1] in s5
+    assert "not acted on" in s5

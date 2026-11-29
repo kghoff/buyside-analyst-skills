@@ -45,11 +45,17 @@ Street executive summary count double, the rest once. Read its industry and key-
 thing. Tell the user which sections the summary lists as cut or missing.
 
 ## Step 4: Pause: confirm the comps
-If `$W/comps.json` exists, show it and ask whether to keep it. Otherwise propose 8-16 comps grouped by why they are
-comparable (same end market, same business model, same growth / margin profile). Use model-industry's peers
-(`<model dir>/Industry P&L/peers/`) only as a starting point: the comp sheet asks how the market prices businesses
-*like* this one, which is wider than the industry. Also propose 3-5 core peers from that list (the closest
-comparables, used for the P/E-vs-peers history). Ask with AskUserQuestion (first option "(Recommended)"). Write
+If `$W/comps.json` exists, show it and ask whether to keep it. Otherwise propose 8-16 comps in three steps:
+1. **Start from the company's sub-industry peers**: the other names in its GICS sub-industry, found from the research
+   reports and the web until GICS data exists in the repo (model-industry's peers in `<model dir>/Industry P&L/peers/`
+   are a good start).
+2. **Prune by business model**: prune any sub-industry name that makes its money a different way (a different customer,
+   revenue model or margin structure), and say why.
+3. **Add look-alikes from outside the sub-industry**: businesses the market prices *like* this one (same end market,
+   same business model, same growth / margin profile). Each keeps its own group label in `group` (e.g. "Look-alike:
+   subscription medtech"), so the comp sheet shows which names are sub-industry peers and which are look-alikes.
+
+Also propose 3-5 core peers from that list (the closest comparables, used for the P/E-vs-peers history). Ask with AskUserQuestion (first option "(Recommended)"). Write
 `$W/comps.json`:
 `{"subject": "<T>", "comps": [{"ticker", "group", "why"}], "core": ["<T1>", ...], "files": {}}`.
 
@@ -125,6 +131,13 @@ commas are read. Comps still come from Yahoo (free-path step 1).
   takes the peer out of the averages, medians, the line, the scatter and (for a core peer) the weekly peer median when
   Excel recalculates.
 - The new chart of the subject's P/E against the core-peer median (TTM GAAP on the free path, NTM on the paid).
+- Which E: the ranges table's Basis column says each row's basis (GAAP or non-GAAP, TTM or NTM); the forward EPS and
+  P/E rows name the basis; the comp sheet's EPS and P/E are the Street's basis (usually adjusted).
+- FCF: the FCF yield uses MOD's "FCF after SBC" row (stock comp counted as a cost). If the model has no such row the
+  build warns, the yield falls back to plain FCF (SBC added back, so it runs high) and the 10% flag is off: tell the
+  user to rerun /model-ratios. An FCF yield of 10% or more (after SBC) is shaded green: cheap in absolute terms, or
+  the market expects FCF to fall. The paid path's FCF columns stay as exported and are labelled so; they are not
+  flagged.
 - Every judgment call:
   - free history is TTM, not NTM: for fast growers TTM P/E runs above NTM; the paid path is NTM and adds the NTM FCF
     yield;
@@ -134,9 +147,13 @@ commas are read. Comps still come from Yahoo (free-path step 1).
   - core peers count a quarter as known 45 days after quarter end (Q1-Q3) or 90 days (Q4), the latest SEC filing
     deadlines, so never early;
   - net debt = debt-like liabilities less cash and short-term investments; operating leases excluded;
-  - EBITDA is Adjusted EBITDA on a non-GAAP basis, else operating income + D&A (the build notes when it fell back);
+  - R-110, SBC as a cost: on a non-GAAP basis the subject's EPS and EBITDA are /model-kpis's "(SBC as a cost)" rows,
+    else the company's non-GAAP rows when their bridges add no SBC back, else GAAP (EPS, diluted; operating income +
+    D&A). The build's `warnings` carry an "EPS: ..." and an "EBITDA: ..." line saying which and why (also the notes on
+    the Basis cells); a warning that a figure still adds SBC back means an older model: tell the user to rerun
+    /model-kpis. Comps stay on Yahoo's (the Street's) basis, labelled;
   - the scatter and its line use reported, not organic, revenue growth (Yahoo's next year vs this year);
-  - the comp list is wider than the industry players;
+  - the comp list: sub-industry peers first, pruned by business model, then look-alikes with their group label;
   - the paid path took exported files only.
 - The build summary's warnings (dropped weeks, skipped charts, failed comps, currency mismatches, missing S&P column,
   skipped export rows, dangling names).

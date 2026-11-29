@@ -94,3 +94,22 @@ def test_annual_vol():
 
 def test_gap_flag():                        # DCF vs multiple target: over 25% apart is flagged, not averaged away
     assert V.gap(130, 100) is True and V.gap(120, 100) is False
+
+
+# R-214 / R-215 / R-291: the prices set in advance. Buy price = the 3-year target discounted at the hurdle (buy below
+# it and the IRR clears the hurdle); no-brainer = the target discounted at 30% a year; a ladder rung at R/R k on the
+# blended prices is the entry where reward / risk is exactly k: (reward + k x risk) / (1 + k).
+def test_buy_and_no_brainer_prices():       # $120 in 3 years: buy at $69.44 (20% hurdle), no-brainer at $54.62 (30%)
+    assert r(V.buy_price(120, 0.20, 3), 2) == 69.44
+    assert r(V.no_brainer_price(120, 3), 2) == 54.62
+    assert V.irr(V.buy_price(120, 0.20, 3), 120, 3) == pytest.approx(0.20)
+
+
+def test_rung_is_where_reward_over_risk_equals_k():    # reward $80, risk $34.45: the 3:1 entry is $45.84
+    for k in (0.5, 2, 3):
+        e = V.rung(80, 34.45, k)
+        assert V.reward_risk(e, 80, 34.45)[2] == pytest.approx(k)
+        es = V.rung(80, 34.45, k, short=True)            # a short's rung: it gains toward the risk price
+        assert V.reward_risk(es, 80, 34.45, short=True)[2] == pytest.approx(k)
+    assert r(V.rung(80, 34.45, 3), 2) == 45.84
+    assert V.rung(30, 34.45, 3) is None                  # reward below risk: no entry gives any R/R

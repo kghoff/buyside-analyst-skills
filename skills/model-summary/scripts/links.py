@@ -21,6 +21,7 @@ from modmap import ModMap
 NEED = {"MOD": "model-historicals", "Px Data": "model-price-history", "DCF": "model-dcf",
         "Multiples": "model-multiples", "Valuation": "model-valuation"}
 BIG = 10 ** 9
+TACTICAL = "Tactical no-brainer (3:1 rung)"
 # SUM's estimates grid is F:N (4 actual years + 5 forecast years). More would run into the scenario block at P.
 MAX_FORECAST_YEARS = 5
 
@@ -89,6 +90,8 @@ def valuation(g):
     if kind is None:
         stop("Valuation's primary multiple", "model-valuation")
     out["kind"] = kind
+    tr = first(a, lambda t: t == TACTICAL)              # optional: Valuation tabs before 2026-11-28 have no such row
+    out["tactical"] = V("B", tr) if tr else None
     pr = first(a, lambda t: t.startswith("Position (long/short)"))
     out["position"] = {"ref": V("B", pr), "value": g.get((pr, 2))} if pr else None
 
@@ -178,7 +181,9 @@ def multiples(g, kind):
         sr = next((r for (r, c), v in g.items() if c == 2 and r > th and v == "Subject"), None)
         if ac and sr and isinstance(g.get((sr, ac)), (int, float)):
             adv = M(L(ac), sr)
-    return {"ranges": ranges, "street": street, "adv": adv}
+    top = str(g.get((2, 1)) or "")                    # Multiples' basis line: "Trailing (TTM) ..." or "NTM consensus ..."
+    period = "NTM" if re.search(r"\bNTM\b", top) else "TTM" if re.search(r"Trailing|\bTTM\b", top) else None
+    return {"ranges": ranges, "street": street, "adv": adv, "period": period}
 
 
 # The Street metrics SUM compares, by the Consensus tab's "<Metric> mean" header: (SUM key, kind, name on SUM).
@@ -245,9 +250,11 @@ def mod(model):
         n = int(y[:4]) - 1
         prev[y] = next((p for p in (f"{n}E", str(n)) if p in mm.labels), None)
     col = {p: mm.col(p) for p in set(years) | {p for p in prev.values() if p}}
-    refs = [f"MOD!${mm.col(q)}${R['fcf']}" for q in fq]
+    fcf = R.get("fcf_sbc", R["fcf"])         # FCF after SBC; an older model without the row: plain FCF (build warns)
+    refs = [f"MOD!${mm.col(q)}${fcf}" for q in fq]
     return {"years": years, "n_actual": len(actual), "col": col, "prev": prev, "basis": None,
-            "rows": {"rev": R["rev"], "gp": R.get("gp"), "oi": R["oi"], "eps": None, "ebitda": None, "fcf": R["fcf"],
+            "fcf_after_sbc": "fcf_sbc" in R,
+            "rows": {"rev": R["rev"], "gp": R.get("gp"), "oi": R["oi"], "eps": None, "ebitda": None, "fcf": fcf,
                      "eps_gaap": R["eps_gaap"], "eps_ng": R.get("eps_ng"), "ebitda_gaap": [R["oi"], R["da"]],
                      "ebitda_ng": [R["ebitda_ng"]] if "ebitda_ng" in R else None},
             "ntm_fcf": f"IF(COUNT({','.join(refs)})=4,{'+'.join(refs)},NA())", "ntm_quarters": [fq[0], fq[-1]]}

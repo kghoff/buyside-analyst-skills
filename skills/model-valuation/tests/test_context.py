@@ -22,7 +22,11 @@ def test_dump_carries_refs(model, tmp_path):
     assert ctx["brief"]["missing"]                       # no research folder: listed, not silent
     # build.py and anchors.py reuse this recalculated copy instead of recalculating again
     assert ctx["values"] == os.path.join(w, "values", "TEST_model.xlsx") and os.path.exists(ctx["values"])
-    assert set(ctx) == {"ticker", "metrics", "dcf", "dumps", "brief", "reports", "house", "last_plan", "values"}
+    assert set(ctx) == {"ticker", "metrics", "dcf", "dumps", "brief", "reports", "house", "last_plan", "values",
+                        "crosscheck", "crosscheck_results"}
+    # the agent reads the book's lenses in context.md and must say where they disagree with its target (R-210)
+    assert "## Cross-checks" in md and "Payback Time" in md and "Ten Cap" in md
+    assert ctx["crosscheck"]["treasury"] == {"error": "fetch_treasury.mjs was not run"}    # said, not silent
 
 
 def test_missing_tabs_named(model, tmp_path):
@@ -68,7 +72,8 @@ def _dcf_rows(model):
     from conftest import DCF
     code = ("import sys, json; sys.path.insert(0, sys.argv[1]); import context, build;"
             "c = context.build(sys.argv[2]); R = build.layout(c)['rows'];"
-            "print(json.dumps({'g0': R['g0'], 'vps': R['vps'], 'years': R['years'], 'col': build.tcol(c['k'] + 1)}))")
+            "print(json.dumps({'g0': R['g0'], 'vps': R['vps'], 'vps_px': R['vps_px'], 'years': R['years'],"
+            " 'col': build.tcol(c['k'] + 1)}))")
     return json.loads(subprocess.run([sys.executable, "-c", code, DCF, model], check=True, capture_output=True,
                                      text=True).stdout)
 
@@ -92,8 +97,27 @@ def test_old_dcf_layout_stops(model, tmp_path, why, edit):
 
 def test_stale_dcf_value_stops(model, tmp_path):
     """The DCF tab shows a value its inputs no longer give (e.g. MOD changed since /model-dcf ran): the scenarios
-    would not match the tab, so model-valuation stops."""
-    _set_dcf(model, {f"C{_dcf_rows(model)['vps']}": 1.0})
+    would not match the tab, so model-valuation stops. The value checked is the one set against prices: the value at
+    the price date (G0.4)."""
+    _set_dcf(model, {f"C{_dcf_rows(model)['vps_px']}": 1.0})
     with pytest.raises(SystemExit, match=r"out of date \(the tab shows \$1\.00 a share but its inputs give \$\d+\.\d\d\)"
                                          r"\. Rerun /model-dcf"):
         context.run(model, str(tmp_path / "w"), "TEST", research_dir=str(tmp_path / "none"))
+
+
+def test_a_dcf_tab_from_before_the_price_date_rows_stops(tmp_path):
+    """G0.4: a tab built before the valuation-date rows compares the year-end value with today's price, and its rows
+    below the price sit where the current layout has others; model-valuation must stop and ask for /model-dcf, never
+    read the year-end value as the value at the price date."""
+    import shutil
+    from conftest import REFERENCE, MULT_STUB, put_manifest
+    m = str(tmp_path / "TEST_model.xlsx")
+    shutil.copy(REFERENCE, m)                        # its DCF tab predates the change
+    put_manifest(tmp_path)
+    wb = openpyxl.load_workbook(m)
+    ws = wb.create_sheet("Multiples")
+    for ref, v in MULT_STUB:
+        ws[ref] = v
+    wb.save(m)
+    with pytest.raises(SystemExit, match=r"DCF tab is out of date \(.*Value per share at the price date.*\)"):
+        context.run(m, str(tmp_path / "w"), "TEST", research_dir=str(tmp_path / "none"))

@@ -1,6 +1,8 @@
 # skills/write-pitch/scripts/build_md.py
 """Markdown copy of the whole pitch. It leads with the call (model-update's forecast roll reads the newest Pitch/*.md
 first), then title, as-of, contents, the 20-second pitch, every slide, the pitch sheet, the PM verdict, judgment calls.
+Like the decks: the ways to win under the thesis slide, the catalyst calendar (with R/R = up / |down|, up and down
+our estimates) on the catalysts slide, and the pre-mortem (stress_test) as the last slide.
 usage: python3 build_md.py --plan pitch_plan.json --pm-review pm_review.md --out XYZ_pitch.md"""
 import argparse
 import os
@@ -8,7 +10,10 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # run with python3 -I
+from common import catalyst_rr  # noqa: E402
 from common import load  # noqa: E402
+from common import pct_move  # noqa: E402
+from common import PRE_MORTEM  # noqa: E402
 from fill import fill  # noqa: E402
 from fill import label  # noqa: E402
 
@@ -69,6 +74,9 @@ def _slide(s, i, plan, f):
         L += [f"{k}. **{f(p['head'])}**: {f(p['body'])}"]
     if s.get("points"):
         L += [""]
+    if s.get("type") == "thesis" and plan.get("ways_to_win"):
+        L += ["Ways to win (only one or two need to hit):"]
+        L += [f"- {f(w['how'])} (evidence: {w['evidence']})" for w in plan["ways_to_win"]] + [""]
     for r in s.get("risks", []):
         L += [f"- **{f(r['head'])}** (probability {r['prob']:.0%}, our estimate). If it hits: {f(r['if_hits'])} "
               f"Mitigant: {f(r['mitigant'])}"]
@@ -76,6 +84,14 @@ def _slide(s, i, plan, f):
         L += [""]
     if s.get("tripwires"):
         L += ["Tripwires:"] + bl(s["tripwires"])
+    if s.get("calendar"):
+        L += ["Catalyst calendar (up and down are our estimates; R/R = up / |down|):", "",
+              "| Date | Event | Up (our estimate) | Down (our estimate) | R/R | Why | Dated by |",
+              "|" + " --- |" * 7]
+        L += ["| " + " | ".join(_cell(x) for x in (e["date"], f(e["event"]), pct_move(e["up"]), pct_move(e["down"]),
+                                                   f"{catalyst_rr(e['up'], e['down']):.1f}x", f(e["reason"]),
+                                                   e["source"])) + " |" for e in s["calendar"]]
+        L += [""]
     if s.get("table"):
         L += _table(s["table"], f) + [""]
     for side in ("left", "right"):
@@ -132,11 +148,19 @@ def build(plan, pm_review, out):
           f"# {plan['ticker']} pitch", "", f"As of {plan['as_of']}", "", "## Contents", ""]
     L += [f"- [20-second pitch](#20-second-pitch)", "- [Slides](#slides)"]
     L += [f"  - [{i}. {f(s['title'])}](#{_anchor(f'{i}. ' + f(s['title']))})" for i, s in enumerate(plan["slides"], 1)]
+    pm_no = len(plan["slides"]) + 1          # the pre-mortem: the long deck's last slide, built from stress_test
+    if plan.get("stress_test"):
+        L += [f"  - [{pm_no}. {PRE_MORTEM}](#{_anchor(f'{pm_no}. {PRE_MORTEM}')})"]
     L += [f"- [{h}](#{_anchor(h)})" for h in ("Pitch sheet", "PM review", "Judgment calls")]
     L += ["", "## 20-second pitch", "", f(plan["pitch_20s"]), "",
                                                         "## Slides", ""]
     for i, s in enumerate(plan["slides"], 1):
         L += _slide(s, i, plan, f)
+    if plan.get("stress_test"):
+        L += [f"### {pm_no}. {PRE_MORTEM}", "", "**If this doesn't work, why? Written before the position.**", "",
+              "| What kills it | Probability (our estimate) | Tell-tale sign we watch |", "| --- | --- | --- |"]
+        L += [f"| {_cell(f(x['what_kills_it']))} | {x['probability']:.0%} | {_cell(f(x['tell_tale']))} |"
+              for x in plan["stress_test"]] + [""]
     L += ["## Pitch sheet", "", "### 3-minute script", ""]
     L += [f"{k}. {f(t)}" for k, t in enumerate(sheet["script_3min"], 1)] + ["", "### On a napkin", ""]
     L += [f"- {f(t)}" for t in sheet["napkin"]] + ["", "### The hardest questions", ""]

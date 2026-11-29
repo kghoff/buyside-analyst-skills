@@ -25,7 +25,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # run with python3 -I
 import earnmath as em  # noqa: E402
 import variance as va  # noqa: E402
-from tabkit import BLACK, GEN, RED, W, _move_after, _n, changed_parts, resolve_values, sheet_part, tab_parts  # noqa: E402,F401
+from tabkit import BLACK, BLUE, GEN, RED, W, _move_after, _n, changed_parts, resolve_values, sheet_part, tab_parts  # noqa: E402,F401
 from xlsx import CT, Package, Styles, colname, comments_parts  # noqa: E402
 
 TAB = "Earnings"
@@ -45,6 +45,8 @@ INPUTS = [  # key, label (unique in column A), format
     ("p_beat", "Our P(upside case)", PCT), ("key_metric", "Key metric", GEN),
 ]
 LABEL = {k: lab for k, lab, _ in INPUTS}
+ORIENT_LABEL = em.ORIENT_LABEL                       # band 8; model-earnings-after reads it by this label
+FLAG_LABEL = "Orientation check: an add under neither / defense"
 FMT = {k: f for k, _, f in INPUTS}
 HFMT = {"rr_add": MULT, "edge_add": PCT, "edge_trim": PCT, "rr_trim": MULT, "hedge_mult": MULT,
         "margin_range": PCT, "pe_peak": PCT, "pe_low": PCT, "pe_high": PCT, "rel_perf": PCT}
@@ -52,6 +54,10 @@ CHECK_HEADS = ["% yoy", "% yoy, quarter before", "2-year stack", "2-year stack, 
                "% qoq", "Average % qoq (5 years)", "Margin", "Average margin (5 years)", "Incremental margin",
                "Hockey stick?"]
 CHECK_KEYS = ["yoy", "yoy_prev", "st2", "st2_prev", "st3", "qoq", "qoq_avg", "margin", "margin_avg", "incr"]
+ACCEL, DECEL = "FFC6EFCE", "FFFFC7CE"      # R-143 shading: growth accelerating (green) / decelerating (red)
+SHADE, BIG = "FFFFEB9C", "FFFFC7CE"        # R-154: level variance >= 5% shaded, > 20% flagged
+VAR_SHADE, VAR_FLAG = 0.05, 0.20
+TAX_LABEL = "Effective tax rate: this quarter (C: average of the last 20 actual quarters; R-149)"
 FROZEN_RE = re.compile(r"^7\. FROZEN FORECAST: (.+?), frozen (\d{4}-\d{2}-\d{2})")
 AFTER_RE = re.compile(r"^9\. ACTUAL VS FROZEN")                # model-earnings-after's first band (bands 9-15)
 
@@ -143,6 +149,7 @@ def agent_values(plan, ctx):
         v[lab] = plan["risks"][rid]["score"]
     for k, lab in em.HOUSE_LABEL.items():
         v[lab] = em.HOUSE[k]
+    v[ORIENT_LABEL] = em.HOUSE_ORIENTATION
     if ctx["report_date"]["estimated"]:
         v[LABEL["report_date"]] = ctx["report_date"]["value"] or "type the date"
     return v
@@ -193,8 +200,18 @@ def _math(ctx, used, values_tab):
     rd = (_calc(used[LABEL["report_date"]], LABEL["report_date"], values_tab) if ctx["report_date"]["estimated"]
           else ctx["report_date"]["value"])
     prod = lambda a, b: a * b if _n(a) and _n(b) else None   # noqa: E731
+    orient = _calc(used[ORIENT_LABEL], ORIENT_LABEL, values_tab)
+    stance_ = _calc(used[LABEL["stance"]], LABEL["stance"], values_tab)
     return {**s, "inputs": inp, "H": H, "blowups": c2["code"]["blowups"], "days": _days(rd, ctx["today"]),
-            "up_price": prod(inp["up_pe"], inp["up_eps"]), "down_price": prod(inp["down_pe"], inp["down_eps"])}
+            "up_price": prod(inp["up_pe"], inp["up_eps"]), "down_price": prod(inp["down_pe"], inp["down_eps"]),
+            "orientation": str(orient or "").strip().lower(), "orientation_flag": em.orientation_flag(stance_, orient)}
+
+
+def flag_formula(ST, OR):
+    """The tab's twin of earnmath.orientation_flag."""
+    t = em.OFFENSE_FLAG.replace('"', '""')
+    return (f'IF(AND(LOWER(TRIM({ST}))="add",OR(LOWER(TRIM({OR}))="neither",LOWER(TRIM({OR}))="defense")),'
+            f'"{t}","none")')
 
 
 def rule_formula(ref):
@@ -209,6 +226,113 @@ def setup_formula(PP, REL, ref):
     h = lambda k: ref(f"h_{k}")   # noqa: E731
     return (f'IF(AND(ISNUMBER({PP}),ISNUMBER({REL})),IF(AND({PP}<={h("pe_low")},{REL}<=-{h("rel_perf")}),"long",'
             f'IF(AND({PP}>={h("pe_high")},{REL}>={h("rel_perf")}),"short","neutral")),"unknown")')
+
+
+def check_row(w, y, cells):
+    """One model-check row of band 4: the CHECK_KEYS cells and the hockey-stick flag in L. Returns the row."""
+    for k, key in enumerate(CHECK_KEYS):
+        c = cells.get(key)
+        if c:
+            w.formula(f"{colname(2 + k)}{y}", c["formula"], PCT, c["value"])
+    cs = ",".join(f"ISNUMBER({c}{y})" for c in "BCDEGH")
+    w.formula(f"L{y}", f'IF(AND({cs}),IF(AND(B{y}>C{y},D{y}>E{y},G{y}>H{y}),"yes","no"),"?")', GEN, cells["hockey"])
+    return y
+
+
+def accel_shading(w, rows):
+    """R-143: shade yoy (B against C, the quarter before) and the 2-year stack (D against E) green when they
+    accelerate, red when they decelerate."""
+    if not rows:
+        return
+    a, b = rows[0], rows[-1]
+    for col, prev in (("B", "C"), ("D", "E")):
+        both = f"ISNUMBER({col}{a}),ISNUMBER({prev}{a})"
+        w.sh.cf.append((f"{col}{a}:{col}{b}", f"AND({both},{col}{a}>{prev}{a})", w.st.dxf_fill(ACCEL)))
+        w.sh.cf.append((f"{col}{a}:{col}{b}", f"AND({both},{col}{a}<{prev}{a})", w.st.dxf_fill(DECEL)))
+
+
+DISP_HEADS = ["Mean", "Low", "High", "# of estimates", "Range (high − low)", "Range ÷ mean",
+              "Implied σ (range ÷ 4), approximate", "σ ÷ mean", "σ from broker reports (n)", "n"]
+GUIDE_HEADS = ["Guide low", "Guide high", "Midpoint", "Consensus mean", "(mean − midpoint) ÷ implied σ",
+               "Mean vs the guided range", "Guided on, source"]
+
+
+def _fmt(key):
+    return MONEY if key.startswith("eps") else MILL
+
+
+def street_block(w, ctx, put):
+    """R-150 / R-160, the end of band 5: how spread out the Street is around each consensus mean (green links to the
+    Consensus tab's mean, low, high and count; black formulas for the range, the implied sigma and, with 3+ fresh
+    broker reports, their STDEV) and where the current guide sits against the mean. Numbers from context.json's
+    'street' (earnmath), so verify.py compares every one."""
+    st = ctx.get("street") or {"dispersion": [], "guide": {"guides": [], "status": "no current guide found"}}
+    x = put("Street dispersion (Consensus tab; R-150, R-160): how spread out the Street is")
+    for k, t in enumerate(DISP_HEADS):
+        w.text(f"{colname(2 + k)}{x}", t, b=True)
+    sig = {}
+    for d in st["dispersion"]:
+        y, m, fmt = put(f"Street dispersion: {d['head']}"), d["math"], _fmt(d["key"])
+        for col, part, f_ in (("B", "mean", fmt), ("C", "low", fmt), ("D", "high", fmt), ("E", "n", INT)):
+            if d[part]:
+                w.link(f"{col}{y}", d[part]["ref"], f_, d[part]["value"])
+            else:
+                w.text(f"{col}{y}", "n/a", i=True)
+        one = em.ONE_ESTIMATE.replace('"', '""')
+        w.formula(f"F{y}", f'IF(IF(ISNUMBER(E{y}),E{y}<2,FALSE),"{one}",IF(AND(ISNUMBER(C{y}),ISNUMBER(D{y})),'
+                           f'D{y}-C{y},NA()))', fmt, em.ONE_ESTIMATE if m["status"] == em.ONE_ESTIMATE else m["range"])
+        w.formula(f"G{y}", f"IF(ISNUMBER(F{y}),IFERROR(F{y}/B{y},NA()),NA())", PCT, m["range_pct"])
+        w.formula(f"H{y}", f"IF(ISNUMBER(F{y}),F{y}/4,NA())", fmt, m["sigma"])
+        w.formula(f"I{y}", f"IF(ISNUMBER(H{y}),IFERROR(H{y}/B{y},NA()),NA())", PCT, m["sigma_pct"])
+        refs = ",".join(b["ref"] for b in d["brokers"])
+        if m["broker_sigma"] is not None:
+            w.formula(f"J{y}", f"STDEV({refs})", fmt, m["broker_sigma"])
+        else:
+            w.text(f"J{y}", em.FEW_BROKERS, i=True)
+        if refs:
+            w.formula(f"K{y}", f"COUNT({refs})", INT, m["broker_n"])
+        else:
+            w.text(f"K{y}", "0")
+        if d["stale"]:
+            w.notes[f"K{y}"] = f"Stale broker reports left out: {', '.join(d['stale'])}."
+        sig[d["key"]] = (f"B{y}", f"H{y}")
+    if not st["dispersion"]:
+        put("No Consensus tab mean / high / low rows: run /model-consensus for the spread.")
+    gd = st["guide"]
+    x = put("Current guide (Filings Research guidance data; R-160): where the guide sits against the Street")
+    for k, t in enumerate(GUIDE_HEADS):
+        w.text(f"{colname(2 + k)}{x}", t, b=True)
+    if not gd["guides"]:
+        put(f"Current guide: {gd['status']}")
+    for g in gd["guides"]:
+        y = put(f"Current guide: {g['title']} {g['period']}")
+        fmt = _fmt(g["cons"]) if g["cons"] else NUM
+        note = (f"{g['source']} ({g['date']}, {'hard' if g['hard'] else 'soft'}; basis {g['basis']}). From "
+                f"{g['file']}.")
+        for col, v, pv in (("B", g["low"], g["printed"][0]), ("C", g["high"], g["printed"][1])):
+            if g["scale"] == 1:
+                w.typed(f"{col}{y}", v, fmt, note)
+            else:                         # the number as printed, times the block's scale (e.g. $B to $M), in blue
+                w.sh.set(f"{col}{y}", "f", f"{pv:g}*{g['scale']:g}", w.style(BLUE, fmt))
+                w.kinds[f"{col}{y}"], w.fmt[f"{col}{y}"], w.expected[f"{col}{y}"] = "typed", fmt, v
+                w.notes[f"{col}{y}"] = f"Printed as {pv:g} ({g['metric']}), times {g['scale']:g}. {note}"
+        w.formula(f"D{y}", f"IFERROR((B{y}+C{y})/2,NA())", fmt, (g["low"] + g["high"]) / 2)
+        p, d = g.get("position"), next((d for d in st["dispersion"] if d["key"] == g["cons"]), None)
+        if p and d and d["mean"]:
+            M, S = sig[g["cons"]]
+            w.formula(f"E{y}", M, fmt, d["mean"]["value"])
+            w.formula(f"F{y}", f"IFERROR((E{y}-D{y})/{S},NA())", NUM, p["z"])
+            w.formula(f"G{y}", f'IF(ISNUMBER(E{y}),IF(E{y}>C{y},"above",IF(E{y}<B{y},"below","inside")),NA())',
+                      GEN, p["where"])
+        else:
+            w.text(f"E{y}", "n/a: no consensus mean to compare" if not g["cons"] else "n/a: no consensus mean",
+                   i=True)
+        w.text(f"H{y}", f"{g['date']}, {g['source']} (basis {g['basis']})")
+
+
+def grid_note(ctx):
+    return (f"Shaded: a level variance of {VAR_SHADE:.0%} or more; red: over {VAR_FLAG:.0%} (the most backup "
+            f"needed). Margins in bps, no band (R-154). {va.basis(ctx)}")
 
 
 def lay_out(w, ctx, plan, used, users, calc, ticker, unverified, frozen, var, fwd):
@@ -268,6 +392,11 @@ def lay_out(w, ctx, plan, used, users, calc, ticker, unverified, frozen, var, fw
     srow = int(st.split("$")[-1])
     w.formula(f"C{srow}", rule_formula(ref), GEN, calc["rule"] or "?", b=True)
     R["rule"] = f"$C${srow}"
+    x = put(FLAG_LABEL)
+    w.formula(f"B{x}", flag_formula(st, ref("orientation")), GEN, calc["orientation_flag"] or "none", b=True)
+    w.text(f"D{x}", "House seat: the three-year holder (neither / defense, band 8). The stance rule is unchanged; an "
+                    "add needs the offense case (R-262).", i=True)
+    R["orientation_flag"] = f"$B${x}"
     call = plan["call"]
     inp(LABEL["call_q"], GEN, {"value": call["quarter"], "reason": call["reason"]}, "call")
     inp(LABEL["call_g"], GEN, {"value": call["guide"], "reason": call["reason"]}, "call")
@@ -278,7 +407,9 @@ def lay_out(w, ctx, plan, used, users, calc, ticker, unverified, frozen, var, fw
     r += 1
     band("2. PRINT RISK / REWARD (the core formula: P/E x EPS against today's price; section 13.6)")
     ntm = ctx["checks"]["ntm_eps"]
-    x = put(f"NTM EPS: our forecast ({', '.join(ntm['periods'])})")
+    x = put(f"NTM EPS: our forecast ({', '.join(ntm['periods'])}; {ntm.get('basis', 'GAAP diluted')})")
+    if ntm.get("why"):                                  # R-110: which MOD row the print R/R prices, and why
+        w.notes[f"A{x}"] = ntm["why"]
     w.formula(f"B{x}", ntm["formula"], MONEY, ntm["value"])
     NTM = f"$B${x}"
     w.formula(f"B{put('P/E on NTM EPS')}", f"IFERROR({PRICE}/{NTM},NA())", MULT, em.div(price, ntm["value"]))
@@ -365,15 +496,21 @@ def lay_out(w, ctx, plan, used, users, calc, ticker, unverified, frozen, var, fw
     x = put("Line")
     for k, t in enumerate(CHECK_HEADS):
         w.text(f"{colname(2 + k)}{x}", t, b=True)
+    rows4 = []
+    ch = ctx["checks"].get("consensus_hockey")
     for m in ctx["checks"]["metrics"]:
-        y = put(m["name"])
-        for k, key in enumerate(CHECK_KEYS):
-            c = m["cells"].get(key)
-            if c:
-                w.formula(f"{colname(2 + k)}{y}", c["formula"], PCT, c["value"])
-        cs = ",".join(f"ISNUMBER({c}{y})" for c in "BCDEGH")
-        w.formula(f"L{y}", f'IF(AND({cs}),IF(AND(B{y}>C{y},D{y}>E{y},G{y}>H{y}),"yes","no"),"?")', GEN,
-                  m["cells"]["hockey"])
+        rows4.append(check_row(w, put(m["name"]), m["cells"]))
+        if ch and m["row"] == ctx["mod"]["rows"]["rev"]:            # R-272: the Street's quarter, beside ours
+            rows4.append(check_row(w, put(f"{ch['name']} ({ch['ref']}; same three flags, R-272)"), ch["cells"]))
+    accel_shading(w, rows4)
+    y = put(TAX_LABEL)
+    tx = ctx["checks"].get("tax") or {"rate": {"formula": "NA()", "value": None}, "avg": {"formula": "NA()",
+                                                                                         "value": None}}
+    w.formula(f"B{y}", tx["rate"]["formula"], PCT, tx["rate"]["value"])
+    w.formula(f"C{y}", tx["avg"]["formula"], PCT, tx["avg"]["value"])
+    w.text(f"D{y}", "Tax-driven beats don't move stocks: a forecast leaning on a low rate is a low-quality beat."
+           if tx["rate"]["formula"] != "NA()" else "MOD has no Pre-Tax Income and Income Taxes rows: no tax check.",
+           i=True)
     h2 = ctx["checks"]["h2"]
     y = put(f"Second-half share of {ctx['fy']} revenue (C: the 5-year average)")
     w.formula(f"B{y}", h2["share"]["formula"], PCT, h2["share"]["value"])
@@ -457,6 +594,7 @@ def lay_out(w, ctx, plan, used, users, calc, ticker, unverified, frozen, var, fw
                   bl["habitual"])
     if not ctx["guidance"]:
         put("No 'Guidance vs actual' block on Filings Charts: run /research-filings to add the guidance trail.")
+    street_block(w, ctx, put)
 
     # 6. variance grid
     r += 1
@@ -468,6 +606,7 @@ def lay_out(w, ctx, plan, used, users, calc, ticker, unverified, frozen, var, fw
             "the variance formulas in I-K are model-consensus's).")
     else:
         per = ctx["mod"]["periods"]
+        put(grid_note(ctx))
         x = put("Line")
         w.text(f"B{x}", "(MOD units; margins and growth in %)", i=True)
         for cols, grp in (("CDE", "Consensus"), ("FGH", "Internal"), ("IJK", "Variance")):
@@ -496,6 +635,13 @@ def lay_out(w, ctx, plan, used, users, calc, ticker, unverified, frozen, var, fw
                     f = f"IFERROR(IF(AND(ISNUMBER({cc}{rr}),ISNUMBER({ic}{rr})),{ic}{rr}/{cc}{rr}-1,NA()),NA())"
                     want = (iv / cv - 1) if _n(cv) and _n(iv) and cv != 0 else None
                 w.formula(f"{vc}{rr}", f, BPS if pct else PCT, want)
+            if not pct:                                           # R-154: levels only; margins in bps, no band
+                w.sh.cf.append((f"I{rr}:K{rr}", f"ABS(I{rr})>{VAR_FLAG}", w.st.dxf_fill(BIG)))
+                w.sh.cf.append((f"I{rr}:K{rr}", f"ABS(I{rr})>={VAR_SHADE}", w.st.dxf_fill(SHADE)))
+            if lab == "EPS":
+                b = ctx.get("eps_basis") or {}
+                w.text(f"L{rr}", f"Basis: ours {b.get('ours', 'GAAP diluted')} (MOD); Street "
+                                 f"{b.get('street', 'unknown')}", i=True)
         r = rows[-1] + 1
         if var.get("reason"):
             put(var["reason"])
@@ -517,6 +663,11 @@ def lay_out(w, ctx, plan, used, users, calc, ticker, unverified, frozen, var, fw
     # 8. thresholds
     r += 1
     band("8. RULE THRESHOLDS (yours to change; the stance rule, the set-up row and the blow-up flags read them)")
+    R["orientation"] = inp(ORIENT_LABEL, GEN, {"value": em.HOUSE_ORIENTATION, "anchor": "house",
+                                               "reason": "House seat: the three-year holder (R-262). Neither / defense "
+                                                         "leads the note with the thesis checkpoint and flags an add "
+                                                         "without the offense case; type offense to play the print."},
+                           "house.orientation")
     for k, lab in em.HOUSE_LABEL.items():
         R[f"h_{k}"] = inp(lab, HFMT[k], {"value": em.HOUSE[k], "anchor": "house",
                                          "reason": "House default from the spec; change it here and the tab follows."},
@@ -563,6 +714,10 @@ def build(model, work, ticker, out, variance="earnings", force_variance=False, r
         warnings.append("There is no inputs_written.json (the record of what the last build wrote), so every yellow "
                         "cell that differs from the agent's suggestion is treated as yours.")
     used, users = resolve_values(existing, written, agent_values(plan, ctx))
+    o = str(_calc(used[ORIENT_LABEL], ORIENT_LABEL, existing_v) or "").strip().lower()
+    if o not in em.ORIENTATIONS:
+        warnings.append(f"{ORIENT_LABEL!r} holds {used[ORIENT_LABEL]!r}: type offense, defense or neither. The note "
+                        "leads with the thesis checkpoint until it does.")
     for k, lab in em.HOUSE_LABEL.items():
         if not _n(_calc(used[lab], lab, existing_v)):
             warnings.append(f"{lab!r} holds {used[lab]!r}, not a number: the cells that read it show errors. "

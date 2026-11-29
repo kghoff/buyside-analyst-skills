@@ -116,6 +116,13 @@ def check(plan, ctx):
         if words(x.get("reason")) < REASON:
             out.append(f"risks.{rid}: the reason needs at least {REASON} words")
     inp = _inputs(plan, out)
+    pe_now = em.div((ctx.get("price") or {}).get("value"), ((ctx.get("checks") or {}).get("ntm_eps") or {}).get("value"))
+    dp = inp.get("down_pe")
+    if em._n(dp) and em._n(pe_now) and pe_now > 0 and dp >= pe_now - 1e-9 \
+            and words(((plan.get("inputs") or {}).get("down_pe") or {}).get("reason")) < OVERRIDE:
+        out.append(f"inputs.down_pe: the downside case needs a multiple leg (R-007): {dp:g}x is not below today's "
+                   f"P/E on our NTM EPS ({pe_now:.1f}x). Lower it, or say in a reason of at least {OVERRIDE} words why "
+                   "the multiple holds.")
     c = _obj(plan, "call", out)
     if c.get("quarter") not in em.CALL_Q:
         out.append(f"call.quarter: must be one of {', '.join(em.CALL_Q)}")

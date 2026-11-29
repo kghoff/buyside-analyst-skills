@@ -49,7 +49,10 @@ def test_each_ref_is_found_inside_its_own_band(fixture_model):
         band = et.LABELS[k][2]
         lo, hi = t["bands"][band]
         assert lo < int(ref.split("$")[-1]) <= hi, (k, ref)
-    assert t["refs"]["price"] == "$B$10" and t["refs"]["p_beat"] == "$B$30" and t["refs"]["implied"] == "$B$84"
+    a = t["labels"]                                       # each ref's row holds its own label in column A
+    for k, (lab, pre, _) in et.LABELS.items():
+        row = int(t["refs"][k].split("$")[-1])
+        assert a[row].startswith(lab) if pre else a[row] == lab, k
 
 
 def test_a_label_outside_its_band_is_not_used(fixture_model, tmp_path):
@@ -149,21 +152,23 @@ def _add(model, row_xml=None, comment=None, out=None):
 
 
 def test_end_counts_every_column(model, tmp_path):
-    """A value the user typed in E131, under band 8, must move band 9 below it, not be overwritten by it."""
-    out = _add(model, '<row r="131"><c r="E131" t="inlineStr"><is><t>mine</t></is></c></row>',
+    """A value the user typed in column E just under band 8 must move band 9 below it, not be overwritten by it."""
+    u = et.read(model)["end"] + 1
+    out = _add(model, f'<row r="{u}"><c r="E{u}" t="inlineStr"><is><t>mine</t></is></c></row>',
                out=str(tmp_path / "o.xlsx"))
     t = et.read(out)
-    assert t["end"] == 131 and t["start"] == 133
+    assert t["end"] == u and t["start"] == u + 2
 
 
 def test_splice_refuses_to_drop_the_users_cells_or_notes(model, tmp_path):
     """With no band 9 yet, anything in the rows splice would drop is the user's: stop and name it, never delete."""
-    out = _add(model, '<row r="131"><c r="E131" t="inlineStr"><is><t>mine</t></is></c></row>',
-               '<comment ref="E140" authorId="0"><text><t>my note</t></text></comment>', str(tmp_path / "o.xlsx"))
+    u = et.read(model)["end"] + 1
+    out = _add(model, f'<row r="{u}"><c r="E{u}" t="inlineStr"><is><t>mine</t></is></c></row>',
+               f'<comment ref="E{u + 9}" authorId="0"><text><t>my note</t></text></comment>', str(tmp_path / "o.xlsx"))
     pkg = Package(out)
     with pytest.raises(SystemExit) as e:
-        et.splice(pkg, et.part(pkg), 131, Sheet(), {}, None)
-    assert "E131" in str(e.value) and "E140" in str(e.value)
+        et.splice(pkg, et.part(pkg), u, Sheet(), {}, None)
+    assert f"E{u}" in str(e.value) and f"E{u + 9}" in str(e.value)
 
 
 def test_splice_refuses_to_orphan_a_threaded_comment(model, tmp_path):

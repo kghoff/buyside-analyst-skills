@@ -331,3 +331,100 @@ def test_peer_median_chart_and_fitted_scatter_are_drawn(built):
     xml = "".join(z.read(n).decode() for n in z.namelist() if n.startswith("xl/charts/chart"))
     assert "P/E vs core-peer median P/E (TTM, GAAP)" in xml
     assert '<c:trendlineType val="linear"/>' in xml
+
+
+# ---------------------------------------------------------------- phase 2 (2026-11-28): FCF after SBC, which E, 10% flag
+SBC_LABEL = "FCF after SBC"
+
+
+@pytest.fixture(scope="module")
+def built_sbc(built, tmp_path_factory):
+    """The free path on a model that has MOD's "FCF after SBC" row (model-ratios adds it: FCF - SBC). The reference
+    model predates the row, so a test copy gets one (FCF row 373 minus cash-flow SBC row 316), saved by openpyxl:
+    a test copy, never a user's model."""
+    _, _, w0, _ = built
+    w = tmp_path_factory.mktemp("sbc")
+    shutil.copytree(w0, w, dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns("values", "verify", "out.xlsx", "*.png", "layout.json"))
+    model = w / "model_sbc.xlsx"
+    wb = openpyxl.load_workbook(REFERENCE)
+    ws = wb["MOD"]
+    ws["B382"] = SBC_LABEL
+    for c in range(4, ws.max_column + 1):
+        if ws.cell(373, c).value is not None:
+            L = openpyxl.utils.get_column_letter(c)
+            ws.cell(382, c, f"={L}373-{L}316")
+    wb.save(model)
+    out = w / "out.xlsx"
+    return model, out, w, build.build(str(model), str(w), "DXCM", str(out))
+
+
+def _cf(out):
+    import re
+    z = zipfile.ZipFile(out)
+    wbx = z.read("xl/workbook.xml").decode()
+    rid = re.search(r'<sheet name="Multiples"[^>]*r:id="([^"]+)"', wbx).group(1)
+    tgt = re.search(rf'Id="{rid}"[^>]*Target="([^"]+)"', z.read("xl/_rels/workbook.xml.rels").decode()).group(1)
+    x = z.read("xl/" + tgt.lstrip("/").replace("xl/", "")).decode()
+    return [(m.group(1), m.group(2)) for m in
+            re.finditer(r'<conditionalFormatting sqref="([^"]+)">.*?<formula>(.*?)</formula>', x)]
+
+
+def _col_a(ws, top=80):
+    return {ws.cell(i, 1).value: i for i in range(1, top) if ws.cell(i, 1).value}
+
+
+def test_fcf_yield_reads_fcf_after_sbc_and_flags_10pct(built_sbc):
+    # Valuing FCF that adds stock comp back flatters the yield: with the row present, the TTM FCF behind the yield is
+    # FCF after SBC, labelled so, and a yield of 10% or more is flagged (cheap, or the market expects FCF to fall).
+    _, out, w, summary = built_sbc
+    ws, lay, hdr = weekly_header(out, w)
+    assert SBC_LABEL in hdr and "FCF" not in hdr
+    qh = {c.value: c.column_letter for c in ws[lay["W0"] - 1] if c.value}
+    assert "TTM FCF after SBC" in qh and "$382" in ws[f"{qh['TTM FCF after SBC']}{lay['W0']}"].value
+    assert not any(SBC_LABEL in x for x in summary["warnings"])
+    a = _col_a(ws)
+    fy = a["FCF yield"]
+    rules = _cf(out)
+    assert (f"B{fy}", f"AND(ISNUMBER(B{fy}),B{fy}&gt;=0.1)") in rules
+    ffy = a["FCF yield (after SBC)"]                       # the forward table's yield row
+    assert any(s.startswith(f"B{ffy}:") and "&gt;=0.1" in f for s, f in rules)
+    assert ws[f"A{a['FCF after SBC']}"].value == SBC_LABEL   # forward FCF row says what it is
+
+
+def test_no_fcf_after_sbc_row_falls_back_with_a_warning_and_no_flag(built):
+    _, out, w, summary = built
+    assert any(SBC_LABEL in x and "SBC added back" in x for x in summary["warnings"])
+    ws, lay, hdr = weekly_header(out, w)
+    assert "FCF (SBC added back)" in hdr
+    assert "SBC added back" in ws[f"{hdr['FCF (SBC added back)']}{lay['W0'] - 1}"].comment.text
+    assert not [s for s, f in _cf(out) if "0.1)" in f]     # a 10% yield on FCF with SBC added back is not cheap
+
+
+def test_ranges_and_forward_say_which_e(built):
+    # A multiple is unreadable without its E: the ranges table has a Basis column (TTM, GAAP here; the reference model's
+    # Px Data is GAAP), the forward EPS and P/E rows name the basis, the comp sheet says Street basis. Column A labels
+    # other skills match exactly ("P/E", "FCF yield") stay as they were.
+    _, out, w, _ = built
+    ws = openpyxl.load_workbook(out)["Multiples"]
+    a = _col_a(ws)
+    hr = a["Metric"]
+    heads = {c.value: c.column_letter for c in ws[hr] if c.value}
+    assert "Basis" in heads and "P/E" in a and "FCF yield" in a
+    basis = {lab: ws[f"{heads['Basis']}{a[lab]}"].value for lab in ("P/E", "GAAP P/E − S&P 500 P/E", "FCF yield")}
+    assert basis["P/E"] == "TTM EPS (GAAP)"
+    assert basis["GAAP P/E − S&P 500 P/E"].startswith("TTM, GAAP vs GAAP")
+    assert "SBC added back" in basis["FCF yield"]
+    assert "EPS (GAAP)" in a and "P/E (GAAP)" in a
+    comp = [c.value for c in ws[a[next(k for k in a if str(k).startswith("COMPS"))] + 1]]
+    assert "EPS FY1 (Street basis)" in comp and "P/E FY1 (Street basis)" in comp
+
+
+def test_paid_path_basis_is_ntm_and_fcf_fields_stay_as_exported(built_paid):
+    _, out, w, _ = built_paid
+    ws, lay, hdr = weekly_header(out, w)
+    assert "FCF (LTM, as exported)" in hdr and "NTM FCF (as exported)" in hdr
+    a = _col_a(ws)
+    heads = {c.value: c.column_letter for c in ws[a["Metric"]] if c.value}
+    assert ws[f"{heads['Basis']}{a['P/E']}"].value.startswith("NTM")
+    assert not [s for s, f in _cf(out) if s.startswith(f"B{a['FCF yield (LTM)']}")]   # an export's FCF is not judged

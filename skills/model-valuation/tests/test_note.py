@@ -1,3 +1,4 @@
+import re
 # tests/test_note.py
 """The note says every judgment call (CLAUDE.md: a call the user never hears about is the worst outcome) and lists
 what the brief cut; numbers come from the recalculated tab."""
@@ -47,6 +48,9 @@ def test_note_has_sections_and_calls(noted):
         assert rd["why"] in md
     # the fixed calls and the brief's missing sections are told, not left for the user to guess
     assert "first four forecast quarters" in md and "25%" in md
+    # R-214 / R-215 / R-291 / R-905: the prices set in advance and the EPS basis are told, not left on the tab
+    assert "The buy price" in md and "no-brainer price" in md and "### Levels set in advance" in md
+    assert "Tactical no-brainer (3:1 rung)" in md and "EPS: " in md and "EBITDA: " in md   # R-110: which E, and why
     ctx = json.load(open(os.path.join(work, "context.json")))
     for m in ctx["brief"]["missing"]:
         assert m in md
@@ -122,7 +126,8 @@ def test_gap_flag_carries_the_agents_explanation(noted, tmp_path):
     assert "no gap flags" not in md and "**Bear**:" in md and "no explanation for this gap" in md
     p = os.path.join(work, "valuation_plan.json")
     plan = json.load(open(p))
-    plan["notes"].append("The bear DCF sits far below the risk price because the WACC rises to 9%.")
+    plan["notes"].append("The bear DCF sits far below the risk price because unit growth fades to zero by 2031.")
     json.dump(plan, open(p, "w"))
     md = note.write_md(work, "TEST", bent, "2026-11-17")
-    assert "**Bear**: -7.7% from its target. The bear DCF sits far below" in md
+    # the explanation follows the bear case's gap, whatever the gap is on the fixture (it moved when WACC was locked)
+    assert re.search(r"\*\*Bear\*\*: -?\d+\.\d% from its target\. The bear DCF sits far below", md), md[:400]

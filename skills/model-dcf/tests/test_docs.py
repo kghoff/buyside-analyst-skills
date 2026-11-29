@@ -7,9 +7,10 @@ ROOT = os.path.join(os.path.dirname(__file__), "..")
 SKILL = open(os.path.join(ROOT, "SKILL.md")).read()
 
 
-def _flags(script):
+def _flags(script, required=False):
+    """The script's flags; required=True: only those it requires (an optional one, e.g. solve.py --stc, may be left out)."""
     src = open(os.path.join(ROOT, "scripts", script)).read()
-    flags = set(re.findall(r'add_argument\(\s*["\']--([\w-]+)', src))
+    flags = set(re.findall(r'add_argument\(\s*["\']--([\w-]+)' + (r"[^)]*required=True" if required else ""), src))
     for tup in re.findall(r"for \w+ in \(([^)]*)\):\s*\n\s*ap\.add_argument", src):
         flags |= set(re.findall(r'"([\w-]+)"', tup))
     return flags
@@ -24,7 +25,7 @@ def test_every_skill_command_uses_flags_its_script_takes():
             assert not used, "context.py takes positional arguments: <model> <out context.json>"
             continue
         assert used <= _flags(script), f"{script}: unknown flags {used - _flags(script)}"
-        assert _flags(script) <= used, f"{script}: missing required flags {_flags(script) - used}"
+        assert _flags(script, True) <= used, f"{script}: missing required flags {_flags(script, True) - used}"
 
 
 def test_no_agent_plan_or_approval_left():

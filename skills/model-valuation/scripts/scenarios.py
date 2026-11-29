@@ -1,7 +1,7 @@
 """The agent's compact DCF driver sets, expanded into model-dcf inputs ({name: {year: v}} per-year, wacc / tv_mult single).
 
 A case's `inputs` overrides the user's current DCF inputs by model-dcf's input names; anything not listed keeps the
-user's value. A per-year input takes a number (every input year), {"years": {label: v}} (only those years) or
+user's value. `wacc` and `tv_mult` are refused (R-191): they stay the user's in every case. A per-year input takes a number (every input year), {"years": {label: v}} (only those years) or
 {"from": a, "to": b, "over": n} (input year i, 1-based, gets a + (b - a) * min(i, n) / n: dcfmath.defaults' fade).
 Pure: no model-dcf import (scenario_eval.py runs it inside model-dcf's process)."""
 import copy
@@ -21,11 +21,9 @@ def expand(spec, base, years, names):
     for name, v in (spec or {}).items():
         if name not in names:
             raise ValueError(f"unknown DCF input {name!r}; allowed: {', '.join(names)}")
-        if name in SINGLE:
-            if not _num(v):
-                raise ValueError(f"{name} must be a number, got {v!r}")
-            out[name] = float(v)
-            continue
+        if name in SINGLE:              # R-191, decided D-A 2026-11-28: never build a case on WACC or the multiple
+            raise ValueError(f"{name}: cases move the drivers; WACC and the terminal multiple are the user's DCF "
+                             "inputs, the same in all three cases. Remove it from the case.")
         row = dict(out.get(name, {}))
         if _num(v):
             row = {y: v for y in years}

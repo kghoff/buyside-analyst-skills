@@ -221,3 +221,67 @@ def test_the_cli_is_idempotent(cli_run, tmp_path):
     r2 = subprocess.run([sys.executable, SCRIPT, "--model", out, "--out", again], capture_output=True, text=True)
     assert r2.returncode == 0 and "nothing to do" in r2.stdout
     assert open(again, "rb").read() == open(out, "rb").read()   # copied unchanged
+
+
+# ---------------------------------------------------------------- conditional formats (R-143 growth shading)
+MARK = 'N(&quot;model-ratios growth shading&quot;)=0'                 # model-ratios' cf.MARK, as it sits in the XML
+
+
+def _ratios_rule(off):
+    x, p = "INDEX($1:$1048576,ROW(),COLUMN())", f"INDEX($1:$1048576,ROW(),COLUMN()-{off})"
+    return f'<cfRule type="expression" dxfId="0" priority="{off}"><formula>AND({MARK},COUNT({x},{p})=2,{x}&gt;{p})</formula></cfRule>'
+
+
+def with_cf(path, blocks):
+    """Put conditional formats (sqref, rule xml) into the fixture's MOD sheet XML (a fixture edit)."""
+    tmp = str(path) + ".tmp"
+    with zipfile.ZipFile(path) as zi, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zo:
+        for i in zi.infolist():
+            d = zi.read(i.filename)
+            if i.filename == "xl/worksheets/sheet1.xml":
+                cf = "".join(f'<conditionalFormatting sqref="{s}">{r}</conditionalFormatting>' for s, r in blocks)
+                d = d.decode().replace("<pageMargins", cf + "<pageMargins", 1).encode()
+            if i.filename == "xl/styles.xml":
+                d = re.sub(r"<dxfs[^>]*/>|<dxfs.*?</dxfs>", "", d.decode(), flags=re.S)
+                d = d.replace("</cellStyles>", '</cellStyles><dxfs count="1"><dxf><fill><patternFill><bgColor rgb="FFC6EFCE"/>'
+                              "</patternFill></fill></dxf></dxfs>", 1).encode()
+            zo.writestr(i, d)
+    shutil.move(tmp, path)
+    return str(path)
+
+
+def sqrefs(path):
+    x = zipfile.ZipFile(path).read("xl/worksheets/sheet1.xml").decode()
+    return re.findall(r'<conditionalFormatting sqref="([^"]+)"', x)
+
+
+import re  # noqa: E402
+
+BAND = '<cfRule type="expression" dxfId="0" priority="9"><formula>D4&gt;0</formula></cfRule>'
+
+
+def test_model_ratios_growth_shading_follows_the_new_quarters(tmp_path):
+    # model-ratios shades % yoy up to the last year with quarters (Q2-Q4 against the quarter before, Q1 against last
+    # year's Q4, FY against last FY); once 2027E / 2028E get quarters the forecast's acceleration must be shaded too
+    src = with_cf(fixture(tmp_path / "m.xlsx"), [("K5:M5 Q5:S5", _ratios_rule(1)), ("J5 P5", _ratios_rule(3)),
+                                                 ("N5 T5", _ratios_rule(6))])
+    out = str(tmp_path / "out.xlsx")
+    assert A.build(src, out)["status"] == "built"
+    assert sqrefs(out) == ["K5:M5 Q5:S5 W5:Y5 AC5:AE5", "J5 P5 V5 AB5", "N5 T5 Z5 AF5"]
+    assert zipfile.ZipFile(out).read("xl/worksheets/sheet1.xml").decode().count(MARK) == 3   # formulas untouched
+
+
+def test_a_whole_row_band_is_stretched_to_the_new_last_column(tmp_path):
+    # a user's rule over a whole row (to the right edge, or to the last year with quarters) keeps covering the row
+    src = with_cf(fixture(tmp_path / "m.xlsx"), [("D4:X4", BAND), ("D6:T6", BAND), ("D7:G7", BAND)])
+    out = str(tmp_path / "out.xlsx")
+    assert A.build(src, out)["status"] == "built"
+    assert sqrefs(out) == ["D4:AF4", "D6:AF6", "D7:G7"]
+
+
+def test_still_stops_on_a_format_it_does_not_recognise(tmp_path):
+    # a format on part of an annual-only year: no safe way to guess what it should cover after the rebuild
+    src = with_cf(fixture(tmp_path / "m.xlsx"), [("V4", BAND)])
+    with pytest.raises(A.Stop) as e:
+        A.build(src, str(tmp_path / "o.xlsx"))
+    assert "a conditional format on MOD covers V4" in str(e.value)

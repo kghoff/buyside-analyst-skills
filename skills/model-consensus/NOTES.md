@@ -79,3 +79,33 @@
   consensus rows (A and B blank, 32 pt tall).
 - Header rows sized for their wrapped text: rating-shop box 34, chart data headers (R-V) 34, log 17, snapshots 51.
 - A numeric rating-shop score (e.g. StarMine's 7) is written as a number, not text.
+
+## Book alignment (2026-11-28)
+- **Variance shading.** The variance block's level rows (any label `is_bps` says is not a margin, growth or rate)
+  get conditional formats on I:K: beyond +/-20% (`VAR_FLAG`) a dark fill, then at or beyond +/-5% (`VAR_BAND`) green /
+  red; the flag rules come first so they win. bps rows are never shaded. The same rule as SUM's Street variance, but
+  the thresholds sit in the rules (this tab has no house-input cells; SUM's are yellow). A note on the variance
+  header row says so. Shading is per row and follows the label, so a user's own level row is shaded too.
+- **Which E.** The consensus mean / high / low EPS cells and the snapshot block's "EPS mean" header carry a note:
+  Yahoo's consensus is each analyst's own basis, usually adjusted (non-GAAP, SBC added back); Yahoo does not say
+  which. The row labels are unchanged (model-earnings-before finds "Consensus mean" by exact label).
+- **Revisions band (2026-11-29, R-152: revisions drive prices; track direction, not level).** Band "6. CONSENSUS
+  REVISIONS" sits below the snapshot block, one blank row down: model-summary, model-short and
+  model-earnings-before walk the snapshot block's column A down to the first blank cell, and read "<Metric> mean"
+  headers only on the snapshot header row, so the band disturbs neither. Columns A-L only (R-V hold the rating
+  chart's data, which runs about 1,250 rows down). One row per period of the latest snapshot (0q, +1q, 0y, +1y):
+  Yahoo epsTrend now / 7 / 30 / 60 / 90 days ago, % change over 30 and 90 days as formulas, and epsRevisions up /
+  down over 7 and 30 days as printed. Yahoo's counts are not always nested (DXCM FY 26 on 2026-11-12: up 14 in 7
+  days, 12 in 30), so none is derived from another. The % change divides by ABS(earlier figure), so the sign is
+  the direction even when EPS is negative. Yahoo's downLast90days is left out (usually null).
+- **Revision-history chart.** EPS consensus by date for this year and next (the latest snapshot's 0y and +1y
+  labels): every snapshot's epsTrend.current plus the latest snapshot's four lookbacks, dated snapshot date minus n
+  days. One point per date; an actual snapshot beats a lookback on the same date (it is what the Street printed that
+  day). Older snapshots are matched by fiscal label, not Yahoo's period code, so a line stays one fiscal year across
+  the year roll (before the roll, this year's FY was the +1y). Snapshots without epsTrend are skipped and counted
+  (summary `revisions.skipped_no_trend`). Data in X-AA (W blank), chart under the revisions table in A-L, lines with
+  point markers on a monthly date axis. EPS only: Yahoo has no revenue trend. When a paid provider is wired into the
+  lib/marketdata provider slot, it can supply longer point-in-time consensus history (revenue too) here.
+- **Variance-table ownership.** model-consensus writes the skeleton and never fills it; model-earnings-before fills
+  it for the print being previewed (asking first if the user typed in it). SKILL.md said "never fill it" without
+  naming who does; reworded.

@@ -37,10 +37,13 @@ def test_every_plan_input_is_yellow_with_its_anchor(model, work, tmp_path):
     ws = _ws(out)
     plan = json.load(open(os.path.join(work, "valuation_plan.json")))
     lay = json.load(open(os.path.join(work, "layout.json")))
+    xpins = build.xc.default_inputs(json.load(open(os.path.join(work, "context.json")))["crosscheck"], pins=True)
+    pins = {**build.plan_inputs(plan), **xpins}
+    assert set(xpins) and set(xpins) <= set(lay["inputs"])           # the cross-checks' inputs are the user's too
     for key, ref in lay["inputs"].items():
         c = ws[ref]
         assert c.fill.fgColor.rgb == YELLOW, key
-        assert build.plan_inputs(plan)[key]["anchor"] in c.comment.text, key
+        assert pins[key]["anchor"] in c.comment.text, key
     yellow = {c.coordinate for r in ws.iter_rows() for c in r if c.fill and c.fill.fgColor.rgb == YELLOW}
     assert yellow == set(lay["inputs"].values())                     # nothing else is yellow
 
@@ -215,6 +218,29 @@ def test_growth_cagr_mirrors_valmath_on_negative_ends(model, work, tmp_path):
     r = e[1:]
     assert lay["expected"][e] is None
     assert lay["formula_text"][e] == f"IF(AND(B{r}>0,C{r}>0),(C{r}/B{r})^(1/D{r})-1,NA())"
+
+
+def test_users_cross_check_input_survives_rerun(model, work, tmp_path):
+    """The book's maintenance-capex default (70%) is a starting point: a user who knows the company's own split types
+    it, and the next build (each print) must keep it, recompute the Ten Cap on it and say what the default was."""
+    out = str(tmp_path / "out.xlsx")
+    build.build(model, work, "TEST", out)
+    _promote(work)
+    ref = json.load(open(os.path.join(work, "layout.json")))["inputs"]["xc.maint_share"]
+    wb = openpyxl.load_workbook(out)                  # a fixture copy, never the user's file
+    wb["Valuation"][ref] = 0.5
+    wb.save(out)
+    shutil.rmtree(os.path.join(work, "values"))
+    lo.recalc(out, os.path.join(work, "values"))
+    out2 = str(tmp_path / "out2.xlsx")
+    build.build(out, work, "TEST", out2)
+    lay = json.load(open(os.path.join(work, "layout.json")))
+    c = _ws(out2)[lay["inputs"]["xc.maint_share"]]
+    assert c.value == 0.5 and "You typed" in c.comment.text and "Default: 0.7" in c.comment.text
+    ctx = json.load(open(os.path.join(work, "context.json")))
+    v = ctx["crosscheck"]["vals"]
+    want = 10 * build.xc.owner_earnings(v["ocf"], v["capex"], v["tax"], 0.5, v["sbc"]) / v["shares"]
+    assert lay["expected"][lay["ref"]["xc.tencap"].replace("$", "")] == pytest.approx(want)
 
 
 def test_labels_are_unique_and_found_on_the_tab(model, work, tmp_path):

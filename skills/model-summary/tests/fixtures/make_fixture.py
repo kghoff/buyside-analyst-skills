@@ -14,18 +14,19 @@ PRICE = 50.0
 MOD_ROWS = [(3, "INCOME STATEMENT", "Revenue", "rev"), (4, None, "% yoy", None), (5, None, "Gross Profit", "gp"),
             (6, None, "Operating Income", "oi"), (7, None, "Shares, diluted", "shares"), (8, None, "EPS, diluted", "eps"),
             (10, "CASH FLOWS FROM OPERATING ACTIVITIES:", "(+) Depreciation & Amortization", "da"),
-            (12, "FREE CASH FLOW", "(+/-) Free Cash Flow", "fcf"),
+            (12, "FREE CASH FLOW", "(+/-) Free Cash Flow", "fcf"), (13, None, "FCF after SBC", "fcf_sbc"),
             (14, "NON-GAAP METRICS", "Non-GAAP EPS, Diluted", "eps_ng"), (15, None, "Adjusted EBITDA", "ebitda_ng")]
 
 
 def series():
-    out, rev = {k: [] for k in ("q", "y", "rev", "gp", "oi", "shares", "eps", "da", "fcf", "eps_ng", "ebitda_ng")}, 100.0
+    out, rev = {k: [] for k in ("q", "y", "rev", "gp", "oi", "shares", "eps", "da", "fcf", "fcf_sbc", "eps_ng",
+                                "ebitda_ng")}, 100.0
     for y in YEARS:
         for qn in range(1, 5):
             rev *= 1.02
             oi = rev * 0.2
             for k, v in dict(q=f"Q{qn} {y % 100:02d}" + ("E" if y > LAST_ACTUAL else ""), y=y, rev=rev, gp=rev * 0.6,
-                             oi=oi, shares=50.0, eps=oi * 0.75 / 50.0, da=rev * 0.05, fcf=oi * 0.8,
+                             oi=oi, shares=50.0, eps=oi * 0.75 / 50.0, da=rev * 0.05, fcf=oi * 0.8, fcf_sbc=oi * 0.6,
                              eps_ng=oi * 0.75 / 50.0 + 0.1, ebitda_ng=rev * 0.27).items():
                 out[k].append(v)
     return out
@@ -79,6 +80,8 @@ RANGE_HEADS = ["Metric", "Today"] + [f"{y} {s}" for y in ("1 year", "5 years", "
 
 
 def _mult(ws):
+    ws["A2"] = ("Trailing (TTM) multiples as known on each date: a quarter counts from the day after its release "
+                "(Px Events); core peers from 45 / 90 days after quarter end. S&P 500: multpl.com trailing P/E.")
     ws["A5"] = "RANGES (as of 2026-11-14, the last weekly close)"
     for c, h in enumerate(RANGE_HEADS, 1):
         ws.cell(6, c, h)
@@ -101,6 +104,7 @@ def _mult(ws):
 def _val(ws):
     rows = [(3, "Overall verdict (the agent's call: Buy / Hold / Sell)", "Buy"), (5, "Price", PRICE),
             (9, "IRR hurdle", 0.15), (10, "Buy at R/R", 2.0), (11, "Table-pound at R/R", 3.0), (14, "Position (long/short)", "long"),
+            (15, "Buy price", 45.0), (16, "No-brainer price", 40.0), (17, "Tactical no-brainer (3:1 rung)", 42.5),
             (19, "1. Which multiples and why", "Role"), (20, "P/E", "primary"), (21, "EV/EBITDA", "secondary"),
             (22, "Weights sum", 1.0), (32, "4. 12-month roll-forward and reward / risk", None),
             (34, "P/E (primary)", "Ours"), (35, "P/E: NTM EPS (Q1 26E to Q4 26E)", 2.2),
@@ -159,16 +163,23 @@ def _consensus(ws):
     ws["K7"], ws["L7"] = 0.265, 12                            # FY 26 only: EBITDA margin mean, # EBITDA margin
 
 
-def build(path, multiples_adv=True, consensus=True):
+def build(path, multiples_adv=True, consensus=True, fcf_sbc=True, tactical=True):
+    """fcf_sbc=False: an older model with no "FCF after SBC" row (model-ratios added it 2026-11-28). tactical=False: a
+    Valuation tab from before the "Tactical no-brainer (3:1 rung)" row existed."""
     wb = openpyxl.Workbook()
     wb.active.title = "MOD"
     _mod(wb["MOD"])
+    if not fcf_sbc:
+        for c in wb["MOD"][13]:
+            c.value = None
     _px(wb.create_sheet("Px Data"))
     _dcf(wb.create_sheet("DCF"))
     _mult(wb.create_sheet("Multiples"))
     if not multiples_adv:
         wb["Multiples"]["H39"] = None
     _val(wb.create_sheet("Valuation"))
+    if not tactical:
+        wb["Valuation"]["A17"] = wb["Valuation"]["B17"] = None
     if consensus:
         _consensus(wb.create_sheet("Consensus"))
     wb.active = 4                                                 # Valuation open

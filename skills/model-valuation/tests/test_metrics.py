@@ -83,3 +83,25 @@ def test_short_forecast_stops(monkeypatch, fixture_model):
     monkeypatch.setattr(ModMap, "forecast_quarters", lambda self: ["Q1 27E", "Q2 27E"])
     with pytest.raises(SystemExit, match="at least 8 forecast quarters"):
         metrics.collect(fixture_model, fixture_model)
+
+
+# B2 (R-110, decided 2026-11-28): valuation FCF treats stock compensation as a cost. MOD's "FCF after SBC" row (under
+# FREE CASH FLOW, found by label) is the FCF every valuation use prices; a model without it falls back to plain FCF
+# (SBC added back) with a warning the user sees, never silently.
+def test_fcf_is_mod_fcf_after_sbc_when_the_row_exists():
+    from conftest import REFERENCE
+    mm = ModMap(REFERENCE)
+    plain = metrics.fcf_row(mm)[0]
+    mm.keys["FREE CASH FLOW | FCF after SBC"] = plain + 1
+    row, warn = metrics.fcf_row(mm)
+    assert (row, warn) == (plain + 1, None)
+    assert metrics._rows(mm, "gaap")[0]["fcf"] == [plain + 1]
+
+
+def test_fcf_falls_back_to_plain_fcf_with_a_warning():
+    from conftest import REFERENCE
+    mm = ModMap(REFERENCE)
+    row, warn = metrics.fcf_row(mm)
+    assert row == next(r for k, r in mm.keys.items() if k == "FREE CASH FLOW | (+/-) Free Cash Flow")
+    assert "FCF after SBC" in warn and "adds stock compensation back" in warn
+    assert warn in metrics._rows(mm, "gaap")[1]

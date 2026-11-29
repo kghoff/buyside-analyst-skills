@@ -149,5 +149,6 @@ Fed's H.10 series) and `"fx_source"`.
 - Decide, keep going, and tell the user. A call they never hear about is the worst outcome.
 - Fixed (house defaults): annual, 10 calendar years, history only; division players = disclosed segment lines +
   parent × revenue share for the rest; subject linked to MOD; ROIC on the condensed lines (approximation of the
-  invested-capital definition in `/model-ratios`), the same for every company so they compare.
+  invested-capital definition in `/model-ratios`), with ex-cash and tangible (ex goodwill & intangibles) rows beside
+  it, the same for every company so they compare.
 - Never invent a segment split. Never use the full /collect-documents on peers.

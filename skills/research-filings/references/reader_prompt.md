@@ -1,5 +1,7 @@
 # Reader prompt (fill the {BRACES}; dispatch with subagent_type filings-analyst, model sonnet)
 
+**Before anything else**, read the one-page summary at the top of the house manual `{MANUAL}/core.md` (stop at "End of the one-page summary"), then `{SK}/references/framework.md` Part 1.
+
 You are reading part of the company record for {COMPANY} ({TICKER}), as of {AS_OF}. This is the filings research:
 company documents only. Your slice: **{SLICE_TITLE}**.
 

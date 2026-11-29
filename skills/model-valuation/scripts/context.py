@@ -15,6 +15,7 @@ import openpyxl
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # run with python3 -I
 import brief  # noqa: E402
+import crosscheck  # noqa: E402
 import lo  # noqa: E402
 import metrics  # noqa: E402
 import valmath  # noqa: E402
@@ -28,7 +29,7 @@ SCENARIO_EVAL = os.path.join(HERE, "scenario_eval.py")
 NEEDS = {"MOD": "/model-forecast", "Px Data": "/model-price-history", "DCF": "/model-dcf",
          "Multiples": "/model-multiples"}
 HOUSE = {"hurdle": .20, "buy_rr": 2.0, "pound_rr": 3.0, "discount": .15, "horizon_months": 12,
-         "position": "long", "mkt_rev": .05, "mkt_oi": .08, "mkt_eps": .12}
+         "position": "long", "mkt_rev": .05, "mkt_oi": .06, "mkt_eps": .07}     # R-192 (decided C1)
 CONSENSUS_CAP = 250
 
 
@@ -112,7 +113,7 @@ def _mod_metrics(m, mm, ws):
     return L
 
 
-def _md(ticker, m, dcf, dumps, b, reports, last_plan, mod_lines):
+def _md(ticker, m, dcf, dumps, b, reports, last_plan, mod_lines, xc_lines=()):
     def num(x, f="{:,.2f}"):
         return f.format(x) if isinstance(x, (int, float)) else "n/a"
     px = {k: f"${num(v['value'])} on {v['date']}" for k, v in dcf["price"].items()}
@@ -121,24 +122,32 @@ def _md(ticker, m, dcf, dumps, b, reports, last_plan, mod_lines):
          "## Today", "",
          f"- Price: {px['last']} ({dcf['refs']['price']}); 3-year high {px['high3y']}, low {px['low3y']}",
          f"- Net debt {dcf['refs']['net_debt']}, diluted shares {dcf['refs']['shares']}",
-         f"- EPS basis: {'non-GAAP' if m['basis'] == 'ng' else 'GAAP'}; annualized volatility "
-         f"{num(m['vol']['value'], '{:.1%}')} (last 253 closes)", "",
-         f"| metric | NTM | NTM+1 | year {m['years3']} |", "|---|---|---|---|"]
+         f"- EPS basis: {m.get('eps_text') or ('non-GAAP' if m['basis'] == 'ng' else 'GAAP')}; annualized volatility "
+         f"{num(m['vol']['value'], '{:.1%}')} (last 253 closes)",
+         *[f"- {x}" for x in m.get("basis_why") or []],
+         "- FCF: MOD's 'FCF after SBC' row" if not any("'FCF after SBC'" in x for x in m.get("warnings") or [])
+         else "- FCF: plain FCF (SBC added back)"]
+    L += [f"- Warning: {x}" for x in m.get("warnings") or []]
+    L += ["",
+          f"| metric | NTM | NTM+1 | year {m['years3']} |", "|---|---|---|---|"]
     for k in ("eps", "rev", "gp", "ebitda", "fcf"):
         L.append(f"| {k} | " + " | ".join(num(m[k][b_]["value"]) for b_ in ("ntm", "ntm1", "y3")) + " |")
     L += ["", "Growth from the last actual year (CAGR):", ""]
     for k, g in m["growth"].items():
         L.append(f"- {k}: {num(g['start'])} → {num(g['end'])} over {g['years']} years = {num(g['cagr'], '{:.1%}')} "
                  f"({g['start_ref']} → {g['end_ref']})")
-    L += [""] + mod_lines
+    L += [""] + mod_lines + list(xc_lines)
     L += ["## DCF (model-dcf's math, the user's current inputs)", "",
-          f"- Value per share ${num(dcf['value_per_share'])} ({dcf['refs']['vps']}); "
+          f"- Value per share at the price date ${num(dcf['value_per_share'])} ({dcf['refs']['vps']}): the value at "
+          f"the valuation date {dcf.get('valuation_date')} (year 0's fiscal year end), "
+          f"${num(dcf.get('value_year_end'))}, rolled back {num(dcf.get('tau'), '{:.3f}')} years at the WACC. Every "
+          "scenario value below and in the eval results is at the price date, so it compares with prices directly; "
           f"terminal-value share {num(dcf.get('tv_share'), '{:.0%}')}"]
     L += [""] + _dcf_summary(dcf) + ["", "Reverse DCF (what each price implies):", "",
                                     "```", json.dumps(dcf["reverse"], indent=1), "```", ""]
     L += ["## Multiples (tab, down to its weekly data)", "", "```", dumps["Multiples"], "```", "",
           "## Consensus (tab)", "", "```", dumps["Consensus"] or "(no Consensus tab: /model-consensus not run)",
-          "```", "", "## DCF (tab, rows 1-30)", "", "```", dumps["DCF"], "```", "",
+          "```", "", "## DCF (tab, rows 1-33)", "", "```", dumps["DCF"], "```", "",
           "## House defaults", "", "```", json.dumps(HOUSE, indent=1), "```", "",
           "## Brief", "", f"- File: {b['path']} ({b['words']} words; {'reused' if b['reused'] else 'rebuilt'})",
           f"- Reports (research anchors cite these paths): {', '.join(reports) or 'none found'}"]
@@ -148,6 +157,17 @@ def _md(ticker, m, dcf, dumps, b, reports, last_plan, mod_lines):
           "Your previous valuation_plan.json is in context.json (`last_plan`); start from it." if last_plan
           else "None: first run."]
     return "\n".join(L) + "\n"
+
+
+def _treasury(work):
+    """W/treasury.json from fetch_treasury.mjs (the 10-year Treasury for the bond comparison), or why there is none."""
+    p = os.path.join(work, "treasury.json")
+    if not os.path.exists(p):
+        return {"error": "fetch_treasury.mjs was not run"}
+    try:
+        return json.load(open(p))
+    except ValueError as e:
+        return {"error": f"treasury.json is not readable ({e})"}
 
 
 def run(model, work, ticker, research_dir=None):
@@ -172,23 +192,28 @@ def run(model, work, ticker, research_dir=None):
     if dcf.get("stale"):            # build and typecheck would type the scenarios into the wrong cells, or a stale value
         raise SystemExit(f"model-valuation: the DCF tab is out of date ({dcf['stale']}). Rerun /model-dcf, then rerun "
                          "/model-valuation.")
+    dcf["net_debt"], dcf["shares"] = dcf["ctx"]["net_debt"], dcf["ctx"]["shares"]   # plan.py prices the Buy check
     dcf.pop("ctx", None)            # model-dcf's internal context: the eval step reads it from dcf_ctx.json
 
     m = metrics.collect(model, values)
     wb = openpyxl.load_workbook(values, data_only=True)
     dumps = {"Multiples": dump(wb["Multiples"], stop=r"^WEEKLY DATA"),
              "Consensus": dump(wb["Consensus"], cap=CONSENSUS_CAP) if "Consensus" in wb.sheetnames else None,
-             "DCF": dump(wb["DCF"], last=30)}
+             "DCF": dump(wb["DCF"], last=33)}
     mod_lines = _mod_metrics(m, ModMap(model), wb["MOD"])
     b, reports = _brief(work, ticker, research_dir)
     lp = os.path.join(work, "valuation_plan.json")
     last_plan = json.load(open(lp)) if os.path.exists(lp) else None
 
+    xd = crosscheck.collect(model, values, ModMap(model), m["rows"]["eps"], m["rows"]["fcf"])
+    xd["treasury"] = _treasury(work)
+    xr = crosscheck.results(xd, crosscheck.default_inputs(xd), dcf["price"]["last"]["value"], m["eps"]["ntm"]["value"],
+                            HOUSE["hurdle"], dcf["shares"])
     ctx = {"ticker": ticker, "metrics": m, "dcf": dcf, "dumps": dumps, "brief": b, "reports": reports,
-           "house": HOUSE, "last_plan": last_plan, "values": values}
+           "house": HOUSE, "last_plan": last_plan, "values": values, "crosscheck": xd, "crosscheck_results": xr}
     json.dump(ctx, open(os.path.join(work, "context.json"), "w"), indent=1, default=str)
     open(os.path.join(work, "context.md"), "w", encoding="utf-8").write(
-        _md(ticker, m, dcf, dumps, b, reports, last_plan, mod_lines))
+        _md(ticker, m, dcf, dumps, b, reports, last_plan, mod_lines, crosscheck.md_lines(xd, xr)))
     return ctx
 
 
@@ -200,8 +225,13 @@ def main():
     ap.add_argument("--research-dir")
     a = ap.parse_args()
     ctx = run(a.model, a.work, a.ticker.upper(), a.research_dir)
+    xd = ctx["crosscheck"]
+    warns = ctx["metrics"]["warnings"] + (xd.get("warnings") or []) + \
+        ([f"Cross-checks not run: {xd['why']}"] if not xd.get("ok") else []) + \
+        ([f"No 10-year Treasury yield: {xd['treasury']['error']}"] if xd["treasury"].get("error") else [])
     print(json.dumps({"wrote": os.path.join(a.work, "context.json"), "values": ctx["values"],
-                      "brief_missing": ctx["brief"]["missing"]}, indent=1))
+                      "brief_missing": ctx["brief"]["missing"], "warnings": warns,
+                      "crosscheck_flag": ctx["crosscheck_results"].get("flag")}, indent=1))
 
 
 if __name__ == "__main__":

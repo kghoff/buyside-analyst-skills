@@ -34,3 +34,15 @@ def test_note_lists_each_tick_that_overrides_code(model, work, tmp_path):
     calls = md.split("## Judgment calls and flags", 1)[1]
     lab = dict((rid, lab) for rid, _, lab, _ in build.sm.ROWS)["capex"]
     assert f"Tick overridden by the agent: {lab}: code says ✓, the tab uses ✗." in calls
+
+
+def test_note_names_the_wedge_line_rr_line_neighborhood_and_bases(model, work, tmp_path):
+    """R-317, R-326, R-056, R-905: the note says what the tab says: the market return as the wedge line, 1.4x as a
+    house line, the neighborhood, and which EPS and FCF basis the numbers use."""
+    build.build(model, work, "TEST", str(tmp_path / "o.xlsx"))
+    md = open(note.write_md(work, "TEST", str(tmp_path), "2026-11-18")).read()
+    assert "| Market return (wedge line) | 8.0% |" in md and "hurdle" not in md.lower()
+    assert "Alpha-short R/R line (house, not the book's): 1.4x" in md
+    assert "Neighborhood: unknown" in md
+    assert "EPS basis: GAAP diluted" in md and "FCF after SBC ÷ GAAP net income" in md
+    assert "| P/E its revenue growth earns (R-173) | 17.0x |" in md

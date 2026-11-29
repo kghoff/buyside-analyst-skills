@@ -1,6 +1,6 @@
 ---
 name: collect-documents
-description: Collect every raw research document for a public company into one local folder (the first step of any company work-up: collect every raw document before reading any of them): 10 years of 10-Ks, 10 years of 10-Qs (the same fiscal years as the 10-Ks, plus the current year), earnings press releases, earnings call transcripts, investor decks, investor event transcripts, segment recasts and 10 years of annual proxy statements (DEF 14A), saved as PDF + Markdown; also files and converts the sell-side research PDFs the user drops into the ticker's Sellside Research folder. Use when the user runs /collect-documents TICKER or asks to gather/batch all filings and transcripts for a ticker.
+description: Collect every raw research document for a public company into one local folder (the first step of any company work-up: collect every raw document before reading any of them): 10 years of 10-Ks, 10 years of 10-Qs (the same fiscal years as the 10-Ks, plus the current year), earnings press releases, earnings call transcripts, investor decks, investor event transcripts, segment recasts, 10 years of annual proxy statements (DEF 14A) and the SEC correspondence (comment letters and the company's responses) for the same years, saved as PDF + Markdown; also files and converts the sell-side research PDFs the user drops into the ticker's Sellside Research folder. Use when the user runs /collect-documents TICKER or asks to gather/batch all filings and transcripts for a ticker.
 argument-hint: TICKER [--out DIR]
 ---
 
@@ -29,6 +29,8 @@ Run it with the maximum Bash timeout (600000 ms). If it times out, rerun the ide
 File names put the fiscal year first (`DXCM 2024 Q1 10-Q`, `2024 Q1 DXCM release 2024-05-01`) so every folder sorts by date. The script renames any folder gathered with the old quarter-first names (`Q1 24 ...`) before it starts; to rename one without a rerun: `node "$SKILLS/collect-documents/scripts/relabel.mjs" <DIR>`.
 
 Proxy statements: one annual DEF 14A per 10-K, labeled with the fiscal year it reports on (`DXCM 2024 proxy filed 2025-03-27`, the proxy that follows the FY2024 10-K). Special-meeting proxies, extra soliciting material (DEFA14A) and preliminary drafts (PRE 14A) are not collected (house default). A `proxy:` gap for the newest year usually just means it isn't filed yet; a rerun picks it up.
+
+SEC correspondence: every SEC comment letter (form UPLOAD) and company response (CORRESP) filed from the start of the oldest 10-K's fiscal year, in `SEC Correspondence/` (`2023-07-10 DXCM SEC comment letter`, `2023-08-01 DXCM company response`). A PDF letter's Markdown copy is its text layer (`pdftotext`); a scanned letter with no text layer keeps only the PDF (its manifest note says so). Letters are released on EDGAR some weeks after a review closes, so a rerun can add new ones. Targeted runs (`--only`) never collect them.
 
 The first line of output is `TICKER → DIR`. Take DIR from that line; never build the path yourself.
 

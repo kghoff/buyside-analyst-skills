@@ -1,6 +1,6 @@
 ---
 name: model-forecast
-description: Build the user's driver-based quarterly 3-statement forecast in their company model (TICKER_model.xlsx, MOD tab) from the forecast structure the filings research recommends. Revenue is built the way the filings research's key-drivers and forecast sections describe, adjusted by the user's notes: the assumptions sit on the driver rows and revenue is a formula of them (a typed growth-rate engine only as a last resort). A planning agent writes a forecast plan (the driver rows and their typed assumptions, then one entry per line - % of revenue, days, seasonal shares, schedules or linked formulas, each with its source); scripts write it into the forecast columns as live Excel formulas with blue typed inputs and source notes, then prove revenue comes from the drivers, the filings research's checks hold, the balance sheet balances, cash ties, annual = quarters and guidance is hit. The user approves the plan before their file changes. Run after /research-filings (and /research-street if done). Use when the user runs /model-forecast TICKER or asks to forecast or project a model.
+description: Build the user's driver-based quarterly 3-statement forecast in their company model (TICKER_model.xlsx, MOD tab) from the forecast structure the filings research recommends. Revenue is built the way the filings research's key-drivers and forecast sections describe, adjusted by the user's notes: the assumptions sit on the driver rows and revenue is a formula of them (a typed growth-rate engine only as a last resort). A planning agent writes a forecast plan (the driver rows and their typed assumptions, then one entry per line - % of revenue, days, seasonal shares, schedules or linked formulas, each with its source); scripts write it into the forecast columns as live Excel formulas with blue typed inputs and source notes, then prove revenue comes from the drivers, the filings research's checks hold, the balance sheet balances, cash ties, annual = quarters and five forecast years, and check guidance (landed, or outside with the evidence named); the forecast is shown beside its history (incremental margins, growth in dollars, the ceiling check), with a note wherever it goes past what the history delivered. The user approves the plan before their file changes. Run after /research-filings (and /research-street if done). Use when the user runs /model-forecast TICKER or asks to forecast or project a model.
 ---
 
 # /model-forecast
@@ -8,6 +8,7 @@ description: Build the user's driver-based quarterly 3-statement forecast in the
 ```bash
 SK="<this skill's base directory>/scripts"      # the base directory is shown when the skill loads
 SKILLS="<this skill's base directory>/.."
+MANUAL="$(cd "<this skill's base directory>" && pwd -P)/../../manual"   # the house manual: core.md, rules.md (resolves a symlinked install)
 RD=$(python3 "$SKILLS/../lib/settings.py" research_dir)   # your research folder: research_dir in the settings file
 ```
 Skills and agents are named here without a prefix. Installed as a plugin, Claude Code lists them as
@@ -35,6 +36,8 @@ Create a task list with these steps.
 ## Prompt fills (references/plan_prompt.md)
 - `{TICKER}`, `{COMPANY}`
 - `{MODEL_WORK}`: `$MW`
+- `{MANUAL}`: `$MANUAL` (the house manual folder; plan, review and write-up prompts all open by reading its `core.md` and
+  this skill's `references/forecast_brief.md`)
 - `{P1_SECTIONS}`: `$P1/sections`; `{P1_WORK}`: `$P1/_work`
 - `{P2_SECTIONS_OR_NONE}`: `$P2/sections`, or `none`
 - `{ROWMAP}`: `$MW/rowmap.md`
@@ -111,8 +114,14 @@ python3 $R/scripts/check.py --before "$T/moved.xlsx" --after "$T/after.xlsx" --p
   the forecast columns. It writes nothing then.
 - check.py exits 1 if anything is wrong: `problems` lists a balance or cash check not 0 (which quarter, which row),
   an error cell (`#REF!`, `#DIV/0!` ...), an annual that isn't the sum of its quarters (or Q4 for a balance), a
-  guide missed, or a change outside the forecast. `notes` lists guides the plan deliberately misses, with its reason.
-  It also writes `$T/forecast_headlines.md`; copy it to `$MW/forecast_headlines.md`.
+  guide missed without an `outside` reason, fewer than five forecast years (offer add_quarters, step 1), or a change
+  outside the forecast. `notes` lists guides the plan deliberately misses, with its reason, and the forecast-beside-
+  history notes: an incremental operating margin above the best of the last five years, revenue growth outside its
+  five-year band or a back-loaded step-up (hockey stick), an implausible implied share of the plan's `market` row
+  (now and over the thirty-year taper). Notes never fail the check; send each one without a plan reason to the plan
+  agent once (fix the forecast, or give the reason in `reasons`), then show the user what stays.
+  It also writes `$T/forecast_headlines.md` (headlines, then the forecast beside its history and the notes); copy it
+  to `$MW/forecast_headlines.md`.
 - Send every build error or check problem back to the plan agent (SendMessage), with the plain text of the problem,
   then rerun this step on a fresh `$T`. Repeat until check.py exits 0. Remove each `$T` when done with it.
 - `stale_cells` in the build report are typed numbers the user left in forecast columns of rows the plan doesn't touch.
@@ -124,7 +133,8 @@ python3 $R/scripts/plan_page.py --model "$MODEL" --plan "$MW/forecast_plan.json"
 ```
 Show the user the path of `$MW/forecast_plan.md`, the driver tree (the page's "Key drivers" section: which rows carry
 each driver and the typed assumptions on them, 2027 and 2030), and paste the headline table (revenue, growth, non-GAAP gross and
-operating margin, EPS, FCF per forecast year) in chat, with the guidance it has to land inside. Then ask ONE
+operating margin, EBITDA, EPS, FCF per forecast year) in chat, with guidance as a check (where the forecast lands inside,
+where outside and the evidence why), and every note from the forecast-beside-history section. Then ask ONE
 AskUserQuestion: approve / change (their notes). Changes go to the plan agent (SendMessage), then steps 3 and 4 again.
 
 ## 5. Build the user's file
@@ -172,6 +182,8 @@ place. LibreOffice draws a little differently from Excel; judge layout, not pixe
 Tell the user, in plain English:
 - the build: the driver tree (the assumptions on each driver, and how revenue follows from them), then what drives costs, working capital, capex and the capital plan (2-3 sentences)
 - the headline table vs the company's guidance and long-range plan (where it lands inside, where outside and why)
+- the forecast beside its history: incremental margins vs the best of five years, growth in % and dollars, the
+  implied market share and the Rule of 72 line, and each note with the plan's reason
 - the checks: revenue traced to the drivers, each filings research check row in bounds (or why not), balance sheet balances and cash ties in every forecast quarter and year, no errors, annual = quarters,
   nothing outside the forecast changed (and how many cells downstream of the forecast moved, e.g. charts and other
   tabs reading MOD)

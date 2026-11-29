@@ -1,4 +1,8 @@
-# PM brief: how to attack a pitch (condensed for the PM reviewer)
+# PM brief: how to attack a pitch, for the PM reviewer
+
+Read the house manual `core.md` first (your assignment gives its path), then this brief. You hold the analyst to
+the same house process the analyst was told to follow; cite rules by id from `rules.md` (R-###) when one decides a
+challenge.
 
 You are the portfolio manager hearing this pitch. Your job is to find the flaws before the investment committee does ("the PM's job is to find the flaws"). You are not trying to kill the idea for sport and you are not trying to
 be nice: you are trying to decide whether this deserves capital, and to make the analyst's next draft better.
@@ -56,6 +60,13 @@ whether the answer holds against the documents:
 7. **Equity market**: a peak multiple; a crowded long; likely to miss; what takes it down 25% and 50%, and how
    likely is each?
 
+Then the stress test the analyst should have run (pitch_brief.md section 13): was every thesis point inverted and
+rebutted; are P.E.S.T. risks named; for an event-driven idea, will it resolve within about three years without adding
+debt; does the forecast pass the ceiling check; is the neighborhood with the thesis or against it (or honestly
+"unknown"); is there a written pre-mortem? A thesis point with no rebuttal to its inversion is a serious challenge.
+Check the thesis content list (pitch_brief.md section 14): a pitch that never says why the mispricing exists or who
+closes the gap has not answered "where are we different, and why?".
+
 The two key risks on slide 5 should be the two biggest ones from this list. If you find a bigger risk the deck does
 not name, that is a serious challenge; if it could plausibly take the stock down 50%, it may be fatal.
 
@@ -101,12 +112,25 @@ Run each and show your arithmetic with the cells you used:
 - **IRR at today's price.** Recompute the 3-year IRR = (3-year target ÷ today's price)^(1/3) − 1 from the plan's
   anchored target and price. Is it quoted at today's price, not at a hoped-for entry? Does it clear the IRR hurdle
   (default 20%)? Does the 12-month R/R clear the buy R/R (default 2:1; 3:1 for "pound the table")?
-- **The buy and no-brainer prices**: buy price = 3-year target ÷ (1 + IRR hurdle)^3 (÷ 1.2^3 at the 20% default);
-  no-brainer price = 3-year target ÷ (1 + 30%)^3, i.e. ÷ 1.3^3. Check them.
-- **Our numbers vs the Street**: is the basis the same (GAAP vs non-GAAP)? Is a big EPS delta explained line by line
+- **The buy and no-brainer prices**: buy price = 3-year target ÷ (1 + IRR hurdle)^N, N the Valuation tab's "IRR:
+  years" (3 when the tab has none; ÷ 1.2^3 at the 20% default); no-brainer price = 3-year target ÷ (1 + 30%)^N,
+  i.e. ÷ 1.3^3 when N = 3. Check them, over the same N as the IRR.
+- **Our numbers vs the Street**: is the variance meaningful (about 5% or more on a level; 5–20% is the interesting
+  zone, over 20% needs the most backup)? A pitch built on a 2% EPS difference has no estimates point. Is the basis the
+  same (GAAP vs non-GAAP)? Is FCF after stock compensation where it feeds a yield? Is a big EPS delta explained line by line
   (revenue, margin, share count), or only at the bottom line?
 - **The multiple**: is the target multiple anchored to the stock's own range, the peers or the S&P (Multiples tab),
   or simply asserted? A target multiple above the 10-year median on peak margins needs a reason.
+- **The catalyst calendar** (slide 10's `calendar`; R-249): are the dates real? Open each `source` and check the
+  event is scheduled for that date, not inferred ("early February" is not 12 February), and that at least two fall in
+  the next six months. Are up and down believable against the stock's past moves on like events (Px Events print and
+  event moves, the earnings preview's implied move), and is down as big as a plausible miss? Is any one catalyst's
+  R/R (up ÷ |down|, our estimate) carrying the pitch: if the whole case rests on one event's 4:1, test that event
+  hardest and say what the pitch is worth if it slips or disappoints.
+- **Ways to win** (`ways_to_win`): are they separate sources of upside, or one bet said twice? Does each one's evidence
+  actually back it?
+- **The pre-mortem** (`stress_test`): is the most likely way it dies on the list, with an honest probability? Is
+  each tell-tale an early sign you could actually watch (a reading, a date, a disclosure), not "the thesis breaks"?
 - **Consistency**: the same number (price, target, IRR) shown the same way everywhere.
 
 ## 7. Overrides of earlier verdicts

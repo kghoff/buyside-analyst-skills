@@ -63,7 +63,9 @@ def remap_rows(ws, new_of):
     import safe_save                                     # the save replays this move on the user's raw file
     safe_save.log_move(ws, safe_save.remap_fn(new_of, maxr))
     gone = {r for r in range(1, maxr + 1) if r not in new_of}
-    if ws.conditional_formatting._cf_rules or ws.data_validations.dataValidation:
+    from cf import MARK                                  # this skill's growth shading names no row: nothing to warn
+    users = [r for rng in ws.conditional_formatting for r in rng.rules if MARK not in (r.formula or [""])[0]]
+    if users or ws.data_validations.dataValidation:
         print(f"WARNING: {ws.title} has conditional formatting / data validation - not moved")
     edits = []
     for sh in wb.worksheets:

@@ -1,5 +1,7 @@
 # Forecast roll (model-update)
 
+**Before anything else**, read the house manual `{MANUAL}/core.md` in full (how the whole team thinks), then `{MANUAL}/../skills/model-forecast/references/forecast_brief.md` (section 7 is the roll). Cite house rules by id from `{MANUAL}/rules.md` (R-###) when one decides something.
+
 The quarter `{QUARTER}` is now actuals in the model. Revise the forecast plan **only where the evidence contradicts
 it**. You have no shell and no web.
 
@@ -17,7 +19,8 @@ Then:
 ## Rules
 1. Change an assumption only when the print, the call or new guidance contradicts it. Everything else stays exactly
    as it is (code compares the plans; a change you did not list fails).
-2. Land inside new guidance, or miss it on purpose with a reason in the entry's `source` (model-forecast's check
+2. New guidance is a check, not an instruction: land inside it, or outside it when the drivers and the evidence put
+   the number there, with that reason in the entry's `source` (model-forecast's check
    enforces this).
 3. Remove or rewrite any entry that refers to `{QUARTER}E` as a forecast period: that column is actuals now.
 4. Assumptions only, never structure: leave `new_rows`, `move_rows`, `layout` and `driver_sections` exactly as they

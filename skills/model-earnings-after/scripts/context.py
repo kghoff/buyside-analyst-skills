@@ -44,6 +44,8 @@ EMPTY = ("likely the values copy was not recalculated (run without --values to r
 ESTIMATE_KEYS = (("Revenue", r"\| (total )?(net )?(revenues?|sales)$"), ("Gross profit", r"\| gross profit$"),
                  ("Operating income", r"\| operating income"), ("EPS, diluted", r"\| eps,? diluted"))
 STALE_PX_DAYS = 5                       # calendar days: Px Data older than this is not today's price
+ORIENTATIONS, HOUSE_ORIENTATION = ("offense", "defense", "neither"), "neither"   # R-262 (decided C17)
+HISTORY_QUARTERS = 12                   # Call Notes columns the agent gets: the book's language baseline (R-106)
 
 
 def _stop(msg):
@@ -111,6 +113,25 @@ def sigma_before(P, i):
             "value": statistics.stdev(x["ret"] for x in rows), "n": len(rows)}
 
 
+IDIO_HEAD = "Idio return"               # model-price-history's daily idio column: "Idio return  (<T> − β×SPY)"
+
+
+def idio_sigma_before(g_px, P, i):
+    """Stdev of the 252 daily idio returns before index i (R-175: judge the print on its idio move against the idio
+    yardstick), with its formula; None when Px Data has no idio column (an older model-price-history)."""
+    hr, h = rates._header(g_px, "Date")
+    c = next((col for t, col in h.items() if t.startswith(IDIO_HEAD)), None)
+    if c is None:
+        return None
+    rows = [(x["row"], g_px.get((x["row"], c))) for x in P["rows"][:i]]
+    rows = [(r, v) for r, v in rows if am._n(v)][-rates.VOL_DAYS:]
+    if len(rows) < 20:
+        return {"formula": "NA()", "value": None, "n": len(rows)}
+    L = openpyxl.utils.get_column_letter(c)
+    return {"formula": f"IFERROR(STDEV('Px Data'!${L}${rows[0][0]}:${L}${rows[-1][0]}),NA())",
+            "value": statistics.stdev(v for _, v in rows), "n": len(rows)}
+
+
 def _yahoo(work):
     p = os.path.join(work, "yahoo_after.json")
     return json.load(open(p)) if os.path.exists(p) else {"error": "fetch_after.mjs was not run"}
@@ -124,7 +145,7 @@ def add_trading_days(d, n):
     return d
 
 
-def move(g_ev, P, ticker, rel, rx, work, today, warnings):
+def move(g_ev, P, ticker, rel, rx, work, today, warnings, g_px=None):
     idx = {x["date"]: i for i, x in enumerate(P["rows"])}
     day = rx["reaction_day"]
     if P["rows"][-1]["date"] < day:
@@ -139,6 +160,13 @@ def move(g_ev, P, ticker, rel, rx, work, today, warnings):
     rows, c = P["rows"], P["cols"]["close"]
     ref = lambda k: f"'Px Data'!${c}${rows[k]['row']}"   # noqa: E731
     sg = sigma_before(P, i)
+    isg = idio_sigma_before(g_px or {}, P, i)
+    if isg is None:
+        warnings.append("Px Data has no daily idio return column: the idio move is read against the total-return "
+                        "sigma, labelled so on the tab. Rerun /model-price-history for the idio yardstick.")
+        isg = {**sg, "basis": "total"}
+    else:
+        isg["basis"] = "idio"
     run_ok, drift_ok = i - 1 - rates.RUN >= 0, i + rates.DRIFT < len(rows) and am._n(rows[i + rates.DRIFT]["close"])
     due = add_trading_days(day, rates.DRIFT)
     if not drift_ok and today >= due.isoformat():
@@ -159,6 +187,8 @@ def move(g_ev, P, ticker, rel, rx, work, today, warnings):
             "day": pr["move"], "day_ref": pr["refs"]["move"], "idio": pr["idio"], "idio_ref": pr["refs"]["idio"],
             "daily_sigma": sg["value"], "sigma_formula": sg["formula"], "sigma_n": sg["n"],
             "sigmas": am.sigmas(pr["move"], sg["value"]),
+            "idio_sigma": isg["value"], "idio_sigma_formula": isg["formula"], "idio_sigma_n": isg["n"],
+            "idio_sigma_basis": isg["basis"], "idio_sigmas": am.sigmas(pr["idio"], isg["value"]),
             "run_up": pr["run_up"] if run_ok else None,
             "run_up_formula": f"IFERROR({ref(i - 1)}/{ref(i - 1 - rates.RUN)}-1,NA())" if run_ok else None,
             "drift": pr["drift"] if drift_ok else None,
@@ -302,12 +332,13 @@ def consensus(model, values, quarter):
         top = next((r for r, t in a if t.startswith(band)), None)
         if top is None:
             continue
-        head = str(g.get((top + 1, 3)) or "")
+        hr = next((r for r in range(top + 1, top + 4) if str(g.get((r, 3)) or "").startswith("Consensus")), top + 1)
+        head = str(g.get((hr, 3)) or "")              # the header may sit under a note row (the preview's legend)
         if quarter not in head.replace("E", ""):
             continue                                  # a grid for another quarter is not this print's consensus
         end = next((r for r, t in a if r > top and re.match(r"\d+\.", t)), max(r for r, _ in g) + 1)
         rows = [{"label": str(g[(r, lab_col)]).strip(), "q": g[(r, 3)], "q_ref": f"'{tab}'!$C${r}"}
-                for r in range(top + 2, end) if (r, lab_col) in g and am._n(g.get((r, 3)))]
+                for r in range(hr + 1, end) if (r, lab_col) in g and am._n(g.get((r, 3)))]
         if not rows:
             continue
         wb.close()
@@ -391,6 +422,50 @@ def docs(root, ticker, q, warnings):
     return d
 
 
+DATED = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def _newest(root, pattern):
+    """The newest file under root matching the glob, relative to root: by the date in its name (else its modified
+    date), then by modified time (write-pitch's reading_list.newest, in idea)."""
+    hits = [p for p in glob.glob(os.path.join(glob.escape(root), pattern)) if os.path.isfile(p)]
+
+    def key(p):
+        m, mt = DATED.search(os.path.basename(p)), os.path.getmtime(p)
+        return (m.group(0) if m else dt.date.fromtimestamp(mt).isoformat(), mt)
+    return os.path.relpath(max(hits, key=key), root) if hits else None
+
+
+def orientation(ev, refs, warnings):
+    """The seat the preview was written for (R-262): band 8's orientation cell, read by its label; the house default
+    (neither, the three-year holder) when the preview predates the cell or it holds another word."""
+    if "orientation" not in refs:
+        warnings.append("The preview has no orientation cell (an older /model-earnings-before): the wrap uses the "
+                        f"house default, {HOUSE_ORIENTATION}.")
+        return {"value": HOUSE_ORIENTATION, "source": "house default"}
+    v = str(ev.get("orientation") or "").strip().lower()
+    if v in ORIENTATIONS:
+        return {"value": v, "source": "Earnings tab band 8"}
+    warnings.append(f"Band 8's orientation holds {ev.get('orientation')!r}, not offense / defense / neither: the wrap "
+                    f"uses the house default, {HOUSE_ORIENTATION}.")
+    return {"value": HOUSE_ORIENTATION, "source": "house default"}
+
+
+def thesis_docs(root, ticker, warnings):
+    """The thesis the checkpoint is judged against (R-255): the newest pitch Markdown (/write-pitch), its plate file
+    (the analyst's running notes: tripwires, what would change the call) and the latest Valuation Note."""
+    d = {"pitch": _newest(root, "Pitch/*.md"), "plate": _newest(root, "Pitch/_work/plate.md"),
+         "valuation_note": None}
+    vd = os.path.join(root, "Valuation")
+    notes = sorted(f for f in (os.listdir(vd) if os.path.isdir(vd) else [])
+                   if (m := valnote.NOTE_RE.match(f)) and m.group(2) == ticker)
+    d["valuation_note"] = f"Valuation/{notes[-1]}" if notes else None
+    if not d["pitch"] and not d["plate"]:
+        warnings.append("No pitch (Pitch/*.md) or plate (Pitch/_work/plate.md): the thesis checkpoint is judged with "
+                        "no written thesis. Run /write-pitch so the next checkpoint has one.")
+    return d
+
+
 def house(wb):
     """The in-line band: the house 1%, or on a rerun the number the user keeps in band 9 (text ignored)."""
     H = dict(HOUSE)
@@ -417,13 +492,13 @@ def earnings_values(wb, refs):
 
 
 def history(model, quarter):
-    """The 4 newest Call Notes columns before this quarter's, newest first. This quarter's own column (on a rerun) is
+    """The HISTORY_QUARTERS (12) newest Call Notes columns before this quarter's, newest first. This quarter's own column (on a rerun) is
     left out: it holds our earlier output or the user's typing, not a source a figure may be copied from."""
     if not hasattr(callnotes, "read"):
         return []
     g = callnotes.read(model)
     return [{"quarter": q, "head": g["head"].get(q), "cells": {t: v for (qq, t), v in g["cells"].items() if qq == q}}
-            for q in [x for x in g["order"] if x != quarter][:4]]
+            for q in [x for x in g["order"] if x != quarter][:HISTORY_QUARTERS]]
 
 
 def _research(ticker, research):
@@ -476,7 +551,7 @@ def run(model, work, ticker, values=None, research=None, forecast_plan=None, tod
     warnings = []
     rel, rx = release_and_reaction(g["Px Events"], q)
     P = rates.px_data(g["Px Data"], ticker)
-    mv = move(g["Px Events"], P, ticker, rel, rx, work, today, warnings)
+    mv = move(g["Px Events"], P, ticker, rel, rx, work, today, warnings, g["Px Data"])
     for k, what in (("day", "the day move (Px Events)"), ("idio", "the idio move (Px Events)"),
                     ("daily_sigma", "the daily sigma (Px Data returns)")):
         if mv[k] is None:
@@ -512,7 +587,9 @@ def run(model, work, ticker, values=None, research=None, forecast_plan=None, tod
            "move": mv, "estimates": est, "valuation": val, "irr_now": ir, "fade": fade,
            "consensus": consensus(model, values, q),
            "latest_close": {"value": lc["close"], "date": lc["date"].isoformat(), "ref": close_ref},
-           "docs": dd, "topics": callnotes.topics([d["name"] for d in drv]),
+           "docs": dd, "thesis_docs": thesis_docs(root, ticker, warnings),
+           "orientation": orientation(ev, tab["refs"], warnings),
+           "topics": callnotes.topics([d["name"] for d in drv]),
            "drivers": [{"name": d["name"], "key": d["key"], "row": d["row"]} for d in drv],
            "history": history(model, q), "mod_keys": [k for _, k, _ in mm.lines], "mod_periods": dict(mm.labels),
            "house": H,
@@ -541,7 +618,9 @@ def _md(c):
     L = [f"# {c['ticker']} after the print: context ({c['today']})", "",
          f"Quarter reported: {c['quarter']} (fiscal year {c['fy']}); frozen {c['frozen']['date']} as "
          f"{c['frozen']['quarter']}", f"Run: {c['mode']} (drift ready: {c['drift_ready']})",
-         f"In-line band: ±{_f(c['house']['in_line'], 'pct')}", "", "## Warnings"]
+         f"In-line band: ±{_f(c['house']['in_line'], 'pct')}",
+         f"Orientation: {c['orientation']['value']} ({c['orientation']['source']}; R-262: neither / defense judges "
+         "the thesis checkpoint first, not the day's move)", "", "## Warnings"]
     L += [f"- {w}" for w in c["warnings"]] or ["- none"]
     L += ["", "## Actual vs frozen (surprise signed: a smaller cost is a beat)", "",
           "| Line | Frozen | Actual | Surprise | Result |", "|---|---|---|---|---|"]
@@ -550,8 +629,12 @@ def _md(c):
             f"{_f(r['surprise'], 'pct')} | {r['result'] or '?'}"
         L.append(f"| {_c(r['label'])} | {_f(r['frozen'])} | {_f(r['actual'])} | {tail} |")
     L += ["", "## The move", f"- Release {m['release_day']}, reaction day {m['reaction_day']}",
-          f"- Day move {_f(m['day'], 'pct')}, idio {_f(m['idio'], 'pct')}, daily sigma {_f(m['daily_sigma'], 'pct')}"
-          f" ({m['sigma_n']} days before the print), {_f(m['sigmas'])} sigmas",
+          f"- Idio move {_f(m['idio'], 'pct')} = {_f(m['idio_sigmas'])} idio daily sigmas (idio sigma "
+          f"{_f(m['idio_sigma'], 'pct')} over the {m['idio_sigma_n']} days before the print"
+          f"{'' if m['idio_sigma_basis'] == 'idio' else '; no idio column, so the total-return sigma'}): judge "
+          "the print on this (R-175)",
+          f"- Total day move {_f(m['day'], 'pct')} = {_f(m['sigmas'])} total daily sigmas (daily sigma "
+          f"{_f(m['daily_sigma'], 'pct')}, {m['sigma_n']} days before the print)",
           f"- Gap at the open {_f(m['gap'], 'pct')}, open to close {_f(m['open_to_close'], 'pct')} (Yahoo)",
           f"- Run-up T-8 to T-1 {_f(m['run_up'], 'pct')}; drift to T+7 "
           f"{_f(m['drift'], 'pct') if m['drift'] is not None else 'fills on the T+7 rerun'}",
@@ -580,6 +663,8 @@ def _md(c):
     L += ["", "## Documents to read (paths relative to the research folder; cite file.md:line)",
           f"Research folder: {c['research']}"]
     L += [f"- {k}: {p or 'not found'}" for k, p in c["docs"].items()]
+    L += ["", "## Thesis documents (read them before judging the checkpoint; name any tripwire the print hit)"]
+    L += [f"- {k}: {p or 'not found'}" for k, p in (c.get("thesis_docs") or {}).items()]
     L += ["", "## Call Notes topics (answer each)"] + [f"- {t}" for t in c["topics"]]
     L += ["", "## Call Notes history (newest first)"]
     L += [f"- {h['quarter']}: " + "; ".join(f"{t}: {x}" for t, x in h["cells"].items()) for h in c["history"]] \
@@ -603,7 +688,8 @@ def main():
         return
     c = run(a.model, a.work, a.ticker.upper(), a.values, a.research, a.forecast_plan, a.today)
     print(json.dumps({"quarter": c["quarter"], "mode": c["mode"], "drift_ready": c["drift_ready"],
-                      "move": {k: c["move"][k] for k in ("reaction_day", "day", "idio", "sigmas", "drift_due")},
+                      "move": {k: c["move"][k] for k in ("reaction_day", "day", "idio", "idio_sigmas", "sigmas",
+                                                         "drift_due")},
                       "docs": c["docs"], "warnings": c["warnings"]}, indent=1, default=str))
 
 

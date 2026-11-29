@@ -161,6 +161,9 @@ def main():
            f"- other workbook parts changed: {len(changed)}; missing: {len(missing)}",
            f"- typed numbers without a note: {len(sc['no_note'])}",
            f"- colour convention breaks (typed not blue / formula blue): {len(sc['colour'])}",
+           (f"- revisions band (6) at row {L['revisions_band']}; revision-history chart: "
+            f"{'yes' if L.get('revision_chart') else 'no (no EPS trend points)'}" if L.get("revisions_band") else
+            "- revisions band (6): missing"),
            f"- tabs: {sheets}", f"- render: {png} (whole tab; top section: {top})", ""]
     if not ok:
         rep += ["## Failures", ""] + [f"- {x}" for x in fails[:40] + errors[:40] + lost + changed + missing +

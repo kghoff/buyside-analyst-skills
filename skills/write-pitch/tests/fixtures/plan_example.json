@@ -315,7 +315,25 @@
         "Product launch in the spring."
       ],
       "notes": "Say it plainly and move on; the numbers are on the slide.",
-      "source": "XYZ model, Valuation and SUM tabs"
+      "source": "XYZ model, Valuation and SUM tabs",
+      "calendar": [
+        {
+          "date": "2027-02-12",
+          "event": "Q4 26 earnings and the first full-year guide",
+          "up": 0.08,
+          "down": -0.05,
+          "reason": "A guide at the top of the range would show the Street that growth holds into next year.",
+          "source": "Earnings Calls/_md/2026 Q3 XYZ call.md:216"
+        },
+        {
+          "date": "2027-03-18",
+          "event": "Investor day: long-term margin targets",
+          "up": 0.06,
+          "down": -0.04,
+          "reason": "New margin targets above the Street's path would pull the out-year estimates up with them.",
+          "source": "Earnings Calls/_md/2026 Q3 XYZ call.md:217"
+        }
+      ]
     },
     {
       "type": "table",
@@ -554,6 +572,33 @@
       "source": "Plate file and research reports"
     }
   ],
+  "ways_to_win": [
+    {
+      "how": "Growth holds at the guide while the Street models a slowdown.",
+      "evidence": "Earnings Calls/_md/2026 Q3 XYZ call.md:214"
+    },
+    {
+      "how": "Margins expand with scale, lifting EPS above the Street.",
+      "evidence": "SUM!J12"
+    }
+  ],
+  "stress_test": [
+    {
+      "what_kills_it": "Growth stalls as the core market saturates.",
+      "probability": 0.2,
+      "tell_tale": "Two quarters of slowing new-customer adds."
+    },
+    {
+      "what_kills_it": "A price war with the main rival compresses gross margin.",
+      "probability": 0.15,
+      "tell_tale": "The rival cuts list prices or bundles the product for free."
+    },
+    {
+      "what_kills_it": "Buybacks stop as cash goes to a large acquisition.",
+      "probability": 0.1,
+      "tell_tale": "Management talks up deals on the call and slows the buyback."
+    }
+  ],
   "pitch_sheet": {
     "script_3min": [
       "Step 1: one short paragraph.",
@@ -607,7 +652,7 @@
     "Mgmt contact": null
   },
   "notes": [
-    "Chose a Long because Valuation says Buy and R/R clears 2 to 1.",
-    "IRR is under the 20% hurdle, so the call rests on the R/R test."
+    "Chose a Long because Valuation says Buy and the R/R clears two to one.",
+    "The IRR of {irr_3y} clears the hurdle, so the call rests on both tests."
   ]
 }

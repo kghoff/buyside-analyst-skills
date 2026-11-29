@@ -7,6 +7,7 @@ usage: from model_reads import Values, cap_table, typed_prices, estimates_grid, 
   user typed a different number into.
 - estimates_grid(SUM grid): the "Internal estimates" block; its year columns stop at the first header that is blank
   or not year-shaped, because SUM's header row also carries the probability tree (P:U) and the R/R ladder (W:AA).
+  Delta colours follow the book's bands (street_colour): under 5% none, 5-20% by sign, over 20% amber, margins none.
 - price_history(Px Data grid, Px Events grid, ticker): "Date" and "<T> close" columns; "Full-results release date".
 - pe_history(Multiples grid): the "WEEKLY DATA" block. When it has "P/E (GAAP)" (a non-GAAP model) that column is
   the subject's line, since the S&P 500 and core-peer P/Es are GAAP (model-multiples compares GAAP with GAAP).
@@ -110,6 +111,18 @@ def sign_colour(v):
     return None if n is None or n == 0 else ("good" if n > 0 else "bad")
 
 
+STREET_BAND, STREET_FLAG = 0.05, 0.20     # variance vs the Street on levels: none / interesting / needs most backup
+
+
+def street_colour(v, kind):
+    """The Street grid's colour for a delta: a level delta (spct) of 5% or more takes its sign colour, over 20% is
+    flagged amber (the most backup needed); under 5% is no variance and a margin delta (bps) has no band: no colour."""
+    n = num(v)
+    if kind != "spct" or n is None or abs(n) < STREET_BAND - 1e-12:
+        return None
+    return "amber" if abs(n) > STREET_FLAG + 1e-12 else ("good" if n > 0 else "bad")
+
+
 def text_sign(t):
     """good / bad from a shown string's sign ('+31%' good, '-15%' or '(15%)' bad); None if unsigned."""
     t = t.strip()
@@ -206,10 +219,9 @@ def estimates_grid(g):
             continue
         r, t = hit
         kind = grid_kind(t)
-        if kind in ("spct", "bps"):
-            for j, c in enumerate(yc, 1):
-                if sign_colour(cell(g, r, c)):
-                    colours[(len(rows), j)] = sign_colour(cell(g, r, c))
+        for j, c in enumerate(yc, 1):
+            if street_colour(cell(g, r, c), kind):
+                colours[(len(rows), j)] = street_colour(cell(g, r, c), kind)
         rows.append([t] + [show(cell(g, r, c), kind) for c in yc])
     if not rows:
         return None

@@ -1,6 +1,6 @@
 ---
 name: model-short
-description: Add the Short Check tab to a company model (TICKER_model.xlsx) - a short check with a light verdict. An agent (short-analyst) answers the FEV scorecard (fundamentals, expectations, valuation; code ticks the rows numbers can answer: deceleration, incremental and peak margin, capex / D&A, acquisitions / CFO, FCF conversion, revisions, DCF, peer and own-history percentiles, the IRR wedge), names the short type and alpha bucket, the catalyst, the reward / dream / takeout cases and a verdict (alpha short / filler short / watchlist / no short) against a fixed rule. The tab shows the subpar-algorithm IRR wedge, the risk case and R/R, the print move, short interest and days to cover, borrow drag and VaR max position. Every judgment is a yellow cell the user owns; a rerun keeps the user's changes. Also writes a short note (Markdown + PDF). Works for any listed company. Run after /model-valuation. Use when the user runs /model-short TICKER or asks whether a stock is a short, for a short check, short interest, borrow or short sizing.
+description: Add the Short Check tab to a company model (TICKER_model.xlsx) - a short check with a light verdict. An agent (short-analyst) answers the FEV scorecard (fundamentals, expectations, valuation; code ticks the rows numbers can answer: deceleration, incremental and peak margin, capex / D&A, acquisitions / CFO, FCF conversion, revisions, DCF, peer and own-history percentiles, the IRR wedge with the P/E against what growth earns), names the short type and alpha bucket, the catalyst, the reward / dream / takeout cases and a verdict (alpha short / filler short / watchlist / no short) against a fixed rule. The tab shows the subpar-algorithm IRR wedge, the risk case and R/R, the print move, short interest and days to cover, borrow drag and VaR max position. Every judgment is a yellow cell the user owns; a rerun keeps the user's changes. Also writes a short note (Markdown + PDF). Works for any listed company. Run after /model-valuation. Use when the user runs /model-short TICKER or asks whether a stock is a short, for a short check, short interest, borrow or short sizing.
 ---
 
 # /model-short
@@ -12,6 +12,7 @@ every judgment call. Read `NOTES.md` before changing scripts.
 ```bash
 SK="<this skill's base directory>/scripts"      # the base directory is shown when the skill loads
 SKILLS="<this skill's base directory>/.."
+MANUAL="$(cd "<this skill's base directory>" && pwd -P)/../../manual"   # the house manual: core.md, rules.md (resolves a symlinked install)
 RD=$(python3 "$SKILLS/../lib/settings.py" research_dir)   # your research folder: research_dir in the settings file
 ```
 Skills and agents are named here without a prefix. Installed as a plugin, Claude Code lists them as `buyside:<name>`.
@@ -58,7 +59,8 @@ Ask the user once: "What borrow rate does your prime broker quote for <T>? (Say 
 and 20%.)" Keep the number as `B` (a fraction: 3% = 0.03) or leave it unset; unset shows "check with PB".
 
 ## Step 5: Agent
-Dispatch the `short-analyst` agent with the assignment `references/assignment.md` (the skill's folder) and the paths:
+Dispatch the `short-analyst` agent with the house manual folder `$MANUAL` (it reads `core.md` first), the assignment
+`references/assignment.md` (the skill's folder) and the paths:
 `W`, `$W/context.md`, `$W/context.json`, `$W/rowmap.md`, the research root `$RD/<T>/`, the brief
 `references/short_brief.md` and the example plan `tests/fixtures/plan_example.json` (both in the skill's folder).
 Wait for `PLAN WRITTEN`.
@@ -110,8 +112,15 @@ another as-of date). It writes `<T> short check <date>.md` and `.pdf` in that fo
 Then tell the user, in plain English:
 - The verdict and the rule's verdict (`verdict_agent`, `verdict_rule`), and why they differ if they do.
 - The short type and alpha bucket, the three dimension scores (F of 9, E of 4, V of 4) and which pass.
-- The IRR wedge (hurdle minus the roll-forward IRR), the reward and the risk case (dream, roll-forward, takeout:
-  the largest is the risk), R/R against 1.4x, and the print move.
+- The IRR wedge (the market return, i.e. the wedge line, minus the roll-forward IRR) and whether the NTM P/E is above
+  what the revenue growth earns (R-173), the reward and the risk case (dream, roll-forward, takeout: the largest is
+  the risk), R/R against the 1.4x alpha-short R/R line (a house line, not the book's), and the print move.
+- The neighborhood (rolling over / confirmed / mixed / unknown) and, when it is confirmed with no dated catalyst,
+  that the rule turned a filler short into Watchlist.
+- The EPS basis and why (context.json `mod.basis.eps` / `eps_why`: R-110's valuation EPS, non-GAAP with stock
+  compensation kept as a cost where /model-kpis's bridges allow, else GAAP diluted) and the FCF conversion basis; if
+  the build's `warnings` say MOD has no "FCF after SBC" row, that conversion still has stock compensation added back
+  and /model-ratios should be rerun; if they say the EPS still adds SBC back (an older model), /model-kpis should be.
 - Max position (VaR budget ÷ risk) and its share of the short book; crowding (short % of float against the 10% line,
   days to cover); borrow and dividend drag (or "check with PB", with the 5% and 20% cases).
 - Every judgment call with its reason: each tick the agent overrode or made (`overrides` lists every computed row

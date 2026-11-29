@@ -1,0 +1,12 @@
+{
+ "status": 1,
+ "stdout": "FAILED Yahoo ^TNX: fetch failed\n",
+ "stderr": "Yahoo ^TNX failed (fetch failed); retrying in 5s\nYahoo ^TNX failed (fetch failed); retrying in 15s\nYahoo ^TNX failed (fetch failed); retrying in 45s\n",
+ "files": {
+  "treasury.json": {
+   "sha256": "1b743d633b8bebbaee2e8d261246c65d7aa4947c2e3ec277e784a4f51e40efbb",
+   "bytes": 63,
+   "text": "{\n \"asof\": \"2026-11-29\",\n \"error\": \"Yahoo ^TNX: fetch failed\"\n}"
+  }
+ }
+}

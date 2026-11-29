@@ -6,6 +6,8 @@
 // the targeted fetch other skills use for a peer's call or filing (see SKILL.md "Targeted fetch").
 
 import { mkdir, writeFile, mkdtemp, rm } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname, basename } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -14,7 +16,7 @@ import { researchDir } from '../../../lib/settings.mjs';
 import {
   resolveCik, fetchSubmissions, fetchFiscalTags, selectFilings, fetchExhibits, classifyExhibit, filingUrl,
 } from './sec.mjs';
-import { cleanEdgarHtml, convertToMarkdown } from './convert.mjs';
+import { cleanEdgarHtml, convertToMarkdown, plainTextToMarkdown } from './convert.mjs';
 import { renderHtmlToPdf, withBaseHref, markdownToHtmlDoc } from './render.mjs';
 import { loadAvKeys, createTranscriptFetcher, formatTranscript, isKnownMiss } from './transcripts.mjs';
 import {
@@ -24,7 +26,7 @@ import { shortLabel, quarterKey } from './fiscal.mjs';
 import { relabel } from './relabel.mjs';
 import { parseOnly, parseQuarters, filterSelection, requestedIds, localStatus } from './only.mjs';
 
-const CATEGORIES = ['10-Ks', '10-Qs', 'Earnings Calls', 'Press Releases', 'Investor Decks', 'Investor Events', 'Segment Recasts', 'Proxy Statements', 'Sellside Research'];
+const CATEGORIES = ['10-Ks', '10-Qs', 'Earnings Calls', 'Press Releases', 'Investor Decks', 'Investor Events', 'Segment Recasts', 'Proxy Statements', 'SEC Correspondence', 'Sellside Research'];
 
 function fail(msg) {
   process.stderr.write(`gather: ${msg}\n`);
@@ -100,21 +102,41 @@ async function main() {
     return { status: 'found', files: [mdPath, `${base}.pdf`] };
   }
 
-  async function saveSecDocument(url, category, label) {
+  // textCopy (SEC letters): a PDF's text layer becomes its Markdown copy (letters are text; decks are not, so decks
+  // keep no copy here and go through slides.mjs), and a plain-text filing is kept as text, not run through HTML.
+  async function saveSecDocument(url, category, label, { textCopy = false } = {}) {
     const base = join(category, safe(label));
     const res = await secFetch(url);
     if (/\.pdf$/i.test(url)) {
       await writeFile(join(dir, `${base}.pdf`), Buffer.from(await res.arrayBuffer()));
+      if (textCopy) {
+        let text = '';
+        try {
+          text = (await promisify(execFile)('pdftotext', ['-layout', join(dir, `${base}.pdf`), '-'], { maxBuffer: 64 << 20 })).stdout;
+        } catch { /* no poppler or a broken PDF: keep the PDF alone */ }
+        const md = plainTextToMarkdown(text);
+        if (md) {
+          const mdPath = join(category, '_md', `${safe(label)}.md`);
+          await mkdir(join(dir, category, '_md'), { recursive: true });
+          await writeFile(join(dir, mdPath), `<!-- source: ${url} -->\n\n${md}\n`);
+          return { status: 'found', files: [mdPath, `${base}.pdf`] };
+        }
+        return { status: 'found', files: [`${base}.pdf`], note: 'PDF has no text layer (or pdftotext is missing); no Markdown copy' };
+      }
       return { status: 'found', files: [`${base}.pdf`], note: 'original is a PDF; no Markdown copy' };
+    }
+    if (textCopy && /\.txt$/i.test(url)) {
+      const md = plainTextToMarkdown(await res.text());
+      return writeMdAndPdf(base, `<!-- source: ${url} -->\n\n${md}\n`, markdownToHtmlDoc(label, md));
     }
     const html = await res.text();
     const md = `<!-- source: ${url} -->\n\n${convertToMarkdown(cleanEdgarHtml(html))}\n`;
     return writeMdAndPdf(base, md, withBaseHref(html, url));
   }
 
-  async function saveFiling(id, category, label, url) {
+  async function saveFiling(id, category, label, url, opts) {
     const final = claim(category, label, id, id);
-    await step(id, { category, label: final, url }, () => saveSecDocument(url, category, final));
+    await step(id, { category, label: final, url }, () => saveSecDocument(url, category, final, opts));
   }
 
   // 8-K exhibits: press releases + decks (2.02), decks only (7.01). The index
@@ -166,6 +188,12 @@ async function main() {
           reason: 'no DEF 14A on EDGAR after this 10-K yet (annual proxies usually follow the 10-K within 4 months)',
         });
       }
+    }
+    // SEC correspondence: the SEC's comment letters (UPLOAD) and the company's responses (CORRESP), same years as the 10-Ks
+    for (const f of sel.correspondence) {
+      const kind = f.form === 'UPLOAD' ? 'SEC comment letter' : 'company response';
+      await saveFiling(`corresp:${f.accn}`, 'SEC Correspondence', `${f.filingDate} ${ticker} ${kind}`,
+        filingUrl(company.cik, f), { textCopy: true });
     }
     saveManifest(dir, manifest);
 

@@ -48,3 +48,19 @@ def test_every_path_skill_deletes_is_one_the_scripts_create():
     for name, marker in (("$W/out.xlsx", "out.xlsx"), ("$W/values/", '"values"'), ("$W/verify/", '"verify"')):
         assert name in step7 and marker in (scripts + TEXT), name
     assert "_recalc" not in TEXT
+
+
+def test_comp_list_starts_from_the_sub_industry_then_prunes_then_adds_look_alikes():
+    # The house comp list (decided 2026-11-28): start from the company's sub-industry peers (from research / the web
+    # until GICS data exists), prune by business model, then add look-alikes from outside it, each with its group
+    # label. The old "wider than the industry" starting point is gone.
+    step4 = TEXT.split("## Step 4")[1].split("## Step 5")[0]
+    for must in ("sub-industry", "prune", "business model", "look-alike", "group label"):
+        assert must in step4, must
+    assert "wider than the industry" not in TEXT
+
+
+def test_skill_tells_the_user_which_e():
+    # Which E: the Basis column and the FCF after SBC fallback must reach the user's report.
+    for must in ("Basis", "FCF after SBC", "10%"):
+        assert must in TEXT, must

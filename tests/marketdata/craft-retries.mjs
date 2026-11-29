@@ -42,6 +42,13 @@ write('comps-retry', retryOnce(read('comps-mix'), 'quoteSummary'),
   "comps-mix's answers with one 'fetch failed' before the subject's quoteSummary.");
 write('consensus-retry', retryOnce(read('consensus-brkb'), 'quoteSummary'),
   "consensus-brkb's answers with one 'fetch failed' before the quoteSummary.");
+write('treasury-retry', retryOnce(read('treasury'), 'chart'),
+  "treasury's answer with one 'fetch failed' before the ^TNX chart (the first retry wait).");
+// Yahoo down for every try: fetch_treasury writes {asof, error}, exits 1, and model-valuation's tab says so
+const tr = read('treasury');
+const trChart = tr.calls.find((c) => c.method === 'chart');
+write('treasury-down', { ...tr, calls: [...tr.calls.filter((c) => c.method !== 'chart'), ...Array(4).fill(fail(trChart))] },
+  "treasury's tape with every ^TNX chart try failing ('fetch failed' four times): the error file and exit 1.");
 
 // Nasdaq: the forecast call is refused (403, empty body); the ratings call answers 200 without `data`
 const cb = read('consensus-brkb');

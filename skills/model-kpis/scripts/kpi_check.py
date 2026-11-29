@@ -19,7 +19,7 @@ accepted value, and full years summed from quarters match the reported full year
 import argparse, glob, json, os, re, sys
 import openpyxl
 from ng_extract import classify_doc, period_of
-from xlmodel import PeriodMap, Evaluator, section_bounds, norm
+from xlmodel import mod_sheet, PeriodMap, Evaluator, section_bounds, norm
 
 KPI_TITLE = "KEY OPERATING METRICS"
 PER = re.compile(r"^(Q[1-4]|FY) \d\d$")
@@ -77,7 +77,7 @@ def main():
     plan = json.load(open(a.plan)); metrics = {m["key"]: m for m in plan["metrics"]}
     ws = pm = None
     if a.model:
-        wb = openpyxl.load_workbook(a.model); ws = wb["MOD"] if "MOD" in wb.sheetnames else wb.worksheets[0]; pm = PeriodMap(ws)
+        wb = openpyxl.load_workbook(a.model); ws = mod_sheet(wb); pm = PeriodMap(ws)
     model_periods = {pm.key(c) for c in pm.per if c not in pm.estimate} if pm else None
     accepted, rejected, conflicts, signed = {}, [], [], []
     for path in sorted(glob.glob(os.path.join(a.work, "values", "*.json"))):

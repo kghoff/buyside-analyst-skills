@@ -9,10 +9,10 @@ import pytest
 import anchors
 import metrics
 from conftest import FIX
+from context import HOUSE
 
 OK = json.load(open(os.path.join(FIX, "plan_example.json")))
-CTX = {"ticker": "TEST", "house": {"hurdle": .2, "buy_rr": 2.0, "pound_rr": 3.0, "discount": .15,
-                                   "horizon_months": 12, "position": "long", "mkt_rev": .05, "mkt_oi": .08, "mkt_eps": .12}}
+CTX = {"ticker": "TEST", "house": dict(HOUSE)}      # the real house defaults, so the fixture plan cannot drift from them
 
 
 @pytest.fixture(scope="module")
@@ -68,8 +68,8 @@ def test_house_and_tree(fixture_model, fixture_values, tmp_path, ctx):
                                        "so the cost of being wrong is higher than usual.")
     assert anchors.check(p, v, str(tmp_path), ctx) == []
     p = copy.deepcopy(OK)
-    p["tree"][4]["target"]["anchor_value"] = 60.0                    # DCF!$C$40 holds 54.84
-    assert any("DCF!$C$40" in x for x in anchors.check(p, v, str(tmp_path), ctx))
+    p["tree"][4]["target"]["anchor_value"] = 60.0                    # DCF!$C$43 holds 54.84 (the 3-year low in the reverse table)
+    assert any("DCF!$C$43" in x for x in anchors.check(p, v, str(tmp_path), ctx))
 
 
 def test_missing_sheet_or_file_is_named(fixture_model, fixture_values, tmp_path):

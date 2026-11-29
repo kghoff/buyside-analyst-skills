@@ -4,6 +4,8 @@ behind it so the tab's links equal what Python used. Also the annualized volatil
 and revenue / operating income / EPS growth from the last actual year.
 
 collect(model, values): model = the user's workbook (formulas), values = its recalculated copy (lo.recalc)."""
+import re
+
 import openpyxl
 
 import subject
@@ -11,16 +13,35 @@ import valmath
 from modmap import ModMap
 
 
-def _rows(mm, basis):
-    """{metric: [MOD rows summed per quarter]} for every metric in valmath.METRIC, plus 'oi'."""
+FCF_AFTER_SBC = "fcf after sbc"       # MOD's row under FREE CASH FLOW (B2, the shared contract of 2026-11-28)
+
+
+def fcf_row(mm):
+    """(MOD row, warning or None): the FCF valuation prices. MOD's "FCF after SBC" row (FCF - SBC, under FREE CASH
+    FLOW) when it exists (R-110); else subject's plain FCF row, with a warning, since that FCF adds SBC back."""
+    hits = [r for k, r in mm.keys.items() if re.search(r"^free cash flow", k.split(" | ", 1)[0].lower())
+            and subject.norm(re.sub(r" #\d+$", "", k.split(" | ", 1)[1])) == FCF_AFTER_SBC]
+    if hits:
+        return hits[-1], None
+    return subject.find_rows(mm)["fcf"], ("MOD has no 'FCF after SBC' row under FREE CASH FLOW, so FCF here is plain "
+                                          "FCF, which adds stock compensation back. Rerun /model-ratios to add the row.")
+
+
+def _rows(mm, basis, vb=None):
+    """({metric: [MOD rows summed per quarter]} for every metric in valmath.METRIC plus 'oi', [warnings], {eps,
+    ebitda: basis text}). EPS and EBITDA keep stock compensation as a cost where the model can (R-110, valbasis)."""
     R = subject.find_rows(mm)
-    if basis == "ng" and "eps_ng" not in R:
+    vb = vb or subject.valbasis.choose([])            # no NON-GAAP section read: GAAP picks
+    if basis == "ng" and vb["eps"]["row"] is None:
         raise SystemExit("model-valuation: Px Data uses non-GAAP EPS but MOD has no 'Non-GAAP EPS, Diluted' row. Add "
                          "the row (run /model-kpis) or rebuild Px Data on the GAAP basis.")
-    eps = R["eps_ng"] if basis == "ng" else R["eps_gaap"]
-    ebitda = [R["ebitda_ng"]] if basis == "ng" and "ebitda_ng" in R else [R["oi"], R["da"]]
-    rows = {"rev": [R["rev"]], "gp": [R["gp"]], "eps": [eps], "ebitda": ebitda, "fcf": [R["fcf"]], "oi": [R["oi"]]}
-    return {k: rows[k] for k in (*valmath.METRIC.values(), "oi")}
+    eps, eps_text = subject.eps_pick(R, basis, vb)
+    ebitda, ebitda_text = subject.ebitda_pick(R, basis, vb)
+    fcf, warn = fcf_row(mm)
+    rows = {"rev": [R["rev"]], "gp": [R["gp"]], "eps": [eps], "ebitda": ebitda, "fcf": [fcf], "oi": [R["oi"]]}
+    warns = ([warn] if warn else []) + ([w for w in (vb["eps"]["warning"], vb["ebitda"]["warning"]) if w]
+                                        if basis == "ng" else [])
+    return {k: rows[k] for k in (*valmath.METRIC.values(), "oi")}, warns, {"eps": eps_text, "ebitda": ebitda_text}
 
 
 def _block(mm, g, rows, quarters):
@@ -76,10 +97,13 @@ def collect(model, values):
         raise SystemExit(f"model-valuation: MOD needs at least 8 forecast quarters (NTM and NTM+1); it has {len(fq)}. "
                          "Extend the forecast (/model-forecast).")
     basis = subject.eps_basis(model)
-    rows = _rows(mm, basis)
+    vb = subject.val_basis(model)
+    rows, warnings, texts = _rows(mm, basis, vb)
     g = subject.grid(values, max(r for rs in rows.values() for r in rs) + 5)
     Y = min(3, len(fq) // 4 - 1)
-    out = {"basis": basis, "years3": Y, "vol": _vol(model), "growth": _growth(mm, g, rows)}
+    out = {"basis": basis, "years3": Y, "vol": _vol(model), "growth": _growth(mm, g, rows), "warnings": warnings,
+           "eps_text": texts["eps"], "ebitda_text": texts["ebitda"], "basis_why": subject.basis_notes(basis, vb)[:2],
+           "rows": {"eps": rows["eps"][0], "fcf": rows["fcf"][0]}}     # MOD rows the cross-checks read by year
     for k in valmath.METRIC.values():
         out[k] = {"ntm": _block(mm, g, rows[k], fq[0:4]), "ntm1": _block(mm, g, rows[k], fq[4:8]),
                   "y3": _block(mm, g, rows[k], fq[4 * Y:4 * Y + 4])}

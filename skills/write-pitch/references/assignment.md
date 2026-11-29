@@ -1,5 +1,7 @@
 # pitch-analyst assignment: {TICKER} ({COMPANY}), as of {AS_OF}
 
+**Before anything else**, read the house manual `{MANUAL}/core.md` in full (how the whole team thinks), then `{SKILL}/references/pitch_brief.md` (section 1 below repeats it). Cite house rules by id from `{MANUAL}/rules.md` (R-###) when one decides something.
+
 You are the analyst. You will read everything the earlier skills produced on {TICKER}, keep a plate file, make the
 call, and write the pitch plan. A separate PM will then attack your draft, and you will answer.
 
@@ -59,8 +61,9 @@ of the plate before you write the plan.
 
 ## 6. Write the plan
 Write `{WORK}/pitch_plan.json` exactly as `plan_schema.md` describes: the ten core slides in order, 10-25 support
-slides (at least one per thesis point and per risk), the appendix slides the brief lists, the pitch sheet, the SUM
-boxes and every judgment call in `notes`. Every number through a `{key}` with an anchor; every quote verbatim with its
+slides (at least one per thesis point and per risk), the appendix slides the brief lists, the catalyst calendar on
+slide 10, the ways to win, the stress test (your pre-mortem), the pitch sheet, the SUM boxes and every judgment call
+in `notes`. Every number through a `{key}` with an anchor; every quote verbatim with its
 line. The PM has not run yet, so attack your own draft: put the hardest questions you expect in
 `pitch_sheet.hard_questions` (with your answers) and the challenges you expect on the "PM challenges" appendix slide;
 you will replace both after the review. Check your own work against the rule list at the end of `plan_schema.md`

@@ -1,5 +1,7 @@
 # Ledger prompt (fill the {BRACES}; dispatch with subagent_type street-analyst, model opus)
 
+**Before anything else**, read the one-page summary at the top of the house manual `{MANUAL}/core.md` (stop at "End of the one-page summary"), then `{SK}/references/street_brief.md`.
+
 You are building the claims ledger for the street research on {COMPANY} ({TICKER}), as of {AS_OF}. The filings research formed a
 view from the company's own documents. The street research will score every outside view (sell-side reports, web sources)
 against this ledger, so it must hold every company claim worth testing, and nothing the filings research doesn't say.

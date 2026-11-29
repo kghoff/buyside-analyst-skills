@@ -1,6 +1,6 @@
 ---
 name: research-filings
-description: Fundamental research on one company from ONLY what the company itself released (10-Ks, 10-Qs, earnings calls, press releases / 8-Ks, decks, investor events, segment recasts, proxies) in the /collect-documents folder - no sell-side, no investor letters, no web. Every document is read (repeat text filtered), the key drivers (usually 3) are found with code-backed driver math and a PM-style challenge, and a forecasting structure is recommended from the disclosures that exist. Delivers a cited, illustrated PDF report (about 20k words, 8 sections) and writes the charts the user keeps using into their model (a Filings Charts tab: fixed vs variable costs, profit bridge, price vs volume, guidance vs actual; plus annotations, yearly returns vs the market with eras, and the stock tables on the Idio Chart tab). Run after /collect-documents, /model-historicals, /model-ratios, /model-kpis and /model-price-history. Use when the user runs /research-filings TICKER or asks for filings research.
+description: Fundamental research on one company from ONLY what the company itself released (10-Ks, 10-Qs, earnings calls, press releases / 8-Ks, decks, investor events, segment recasts, proxies, SEC correspondence) in the /collect-documents folder - no sell-side, no investor letters, no web. Every document is read (repeat text filtered), the key drivers (usually 3) are found with code-backed driver math and a PM-style challenge, and a forecasting structure is recommended from the disclosures that exist. Delivers a cited, illustrated PDF report (about 20k words, 8 sections) and writes the charts the user keeps using into their model (a Filings Charts tab: fixed vs variable costs, profit bridge, price vs volume, guidance vs actual; plus annotations, yearly returns vs the market with eras, and the stock tables on the Idio Chart tab). Run after /collect-documents, /model-historicals, /model-ratios, /model-kpis and /model-price-history. Use when the user runs /research-filings TICKER or asks for filings research.
 ---
 
 # /research-filings
@@ -8,6 +8,7 @@ description: Fundamental research on one company from ONLY what the company itse
 ```bash
 SK="<this skill's base directory>/scripts"      # the base directory is shown when the skill loads
 SKILLS="<this skill's base directory>/.."
+MANUAL="$(cd "<this skill's base directory>" && pwd -P)/../../manual"   # the house manual: core.md, rules.md (resolves a symlinked install)
 ```
 Skills and agents are named here without a prefix. Installed as a plugin, Claude Code lists them as
 `buyside:<name>` (e.g. skill `buyside:model-historicals`, agent `buyside:filings-analyst`): use the name as listed.
@@ -37,6 +38,7 @@ Create a task list with these steps.
 ## Prompt fills (used in every dispatch)
 - `{COMPANY}`, `{TICKER}`, `{AS_OF}`: the company name, ticker and confirmed as-of date
 - `{SK}`: `$R` (the skill folder, not the scripts folder)
+- `{MANUAL}`: `$MANUAL` (the house manual folder; every prompt opens by reading its `core.md`)
 - `{WORK}`: `$W`; `{PHASE}`: `$P`
 - `{NOTES_OR_NONE}`: the paths of `$W/user_notes.md` and `$W/questions.md` that exist, or `none`
 - `{MODEL_REQUESTS}`: anything the user asked to have put in the model (charts, KPI rows), or `none`
@@ -94,7 +96,7 @@ non-citation in square brackets, which the reader fixes in a minute when sent th
 ## 2b. Digests
 About 40 reader notes are far too much for one agent to read (DXCM: ~370,000 words). Group the slices by document
 type, about 6 slices or 60,000 words per group (e.g. 10-Ks early / late, 10-Qs early / late, calls, releases,
-decks + events, proxies). For each group, write `$W/digests/<group>.assignment.md` from
+decks + events, proxies + SEC correspondence). For each group, write `$W/digests/<group>.assignment.md` from
 `$R/references/digest_prompt.md` (`{GROUP_TITLE}`, `{NOTES_LIST}` = that group's notes paths, `{OUT}` =
 `$W/digests/<group>.md`) and dispatch one digest agent (sonnet), at most 6 at a time. Every later agent reads the
 digests, not the reader notes.
@@ -110,7 +112,7 @@ digests, not the reader notes.
     "splits": {"<split name, e.g. Geography>": ["<metric>", "..."]},
     "units": [{"name": "<e.g. Revenue per user>", "revenue": "<metric>", "units": "<metric>"}],
     "net_income": "<metric>", "da": "<metric>", "sbc": "<metric>", "wc": "<metric>", "cfo": "<metric>",
-    "capex": "<metric>"}
+    "capex": "<metric>", "diluted_shares": "<metric>"}
    ```
    Choose:
    - the revenue, cost of revenue, opex and operating-income rows; `last_year` = the last full fiscal year
@@ -118,6 +120,13 @@ digests, not the reader notes.
    - every revenue split the coverage matrix shows the company disclosing
    - unit metrics, if any
    - the six cash-flow rows (net income, D&A, SBC, working capital change, CFO, capex); the FCF bridge needs all six
+   - `diluted_shares`: the diluted weighted-average share count (FCF per share and the net share change need it)
+   The run also writes, as Calc the writers cite: incremental operating margin by year with the best and average of
+   five years, revenue added in dollars and its ten-year high, capex ÷ D&A, FCF per diluted share, FCF after SBC and
+   per diluted share beside FCF (the valuation basis, R-110; cite it for value, never FCF with SBC added back), net
+   diluted share change, normalized FCF before and after SBC (an estimate, labelled so), years of consecutive net
+   income and FCF growth, and the beat
+   record against the first guide by metric (from guidance_track.csv).
 4. `python3 $R/scripts/drivers.py --src "$SRC" run`. If it names a metric not in series.csv, fix the config. If the
    anatomy shows a split differing from revenue by more than 1%, fix the config (wrong rows) or say why in the
    judgment calls.

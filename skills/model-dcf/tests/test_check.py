@@ -10,6 +10,14 @@ def test_value_per_share_tolerance_is_a_cent():
     assert "value per share" in check.cmp_value(10.02, 10.0)
 
 
+def test_value_at_the_price_date_must_be_rolled_back_by_the_contexts_years():
+    """G0.4: a tab whose roll-back is off (wrong years, or none) is caught even when its year-end value is right."""
+    ctx, o = {"tau": 0.5}, {"value_at_price_date": 96.23}
+    assert check.cmp_price_date(0.5, 96.234, ctx, o) is None
+    assert "years from the price date" in check.cmp_price_date(0.0, 96.23, ctx, o)
+    assert "value per share at the price date" in check.cmp_price_date(0.5, 100.0, ctx, o)
+
+
 def test_rows_tolerance_is_relative_001_percent():
     assert check.cmp_rows("rev", [100.0, 200.0], [100.005, 200.0]) is None
     assert "rev" in check.cmp_rows("rev", [100.0, 200.0], [100.5, 200.0])
@@ -71,6 +79,17 @@ def test_cli_fails_when_another_tab_was_changed(built):
     pkg.save(bad)
     r = _run(built, bad)
     assert r.returncode == 1 and "After" in r.stdout
+
+
+@pytest.mark.slow
+def test_cli_fails_when_the_value_set_against_the_price_is_not_rolled_back(built):
+    """G0.4: a tab that compares the year-end value with today's price (no roll-back) overstates the value by
+    (1 + WACC)^tau - 1; check.py must catch it, whatever value per share at year end shows."""
+    R = build.layout(built["ctx"])["rows"]
+    bad = str(built["tmp"] / "no_rollback.xlsx")
+    _edit_dcf(built["out"], bad, {f"C{R['tau']}": ("n", 0.0, 0)})
+    r = _run(built, bad)
+    assert r.returncode == 1 and "price date" in r.stdout
 
 
 @pytest.mark.slow

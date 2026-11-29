@@ -36,3 +36,16 @@ def test_calc_lines_and_roic():
     assert a["an"]["roic"][2023] is None                            # first year: no prior IC
     assert abs(a["an"]["share"][2025] - 150 / 451) < 1e-12
     assert S["ind_an"]["count"][2023] == 1
+
+
+def test_ex_cash_and_tangible_roic_variants():
+    # R-069: the house reads ROIC with and without cash, and tangible ROIC (ex goodwill & intangibles) beside it,
+    # so an acquirer's return on the business it runs shows next to its return on what it paid
+    I2 = json.loads(json.dumps(I))
+    I2["companies"][0]["lines"]["gwi"] = {"2024": {"v": 20, "kind": "typed", "note": ""}, "2025": {"v": 30, "kind": "typed", "note": ""}}
+    a = compute.run(I2)["co"]["AAA"]["an"]
+    assert a["ic"][2025] == 170 and a["ic_xc"][2025] == 120 and a["ic_t"][2025] == 140
+    assert abs(a["roic"][2025] - 24 / 155) < 1e-12
+    assert abs(a["roic_xc"][2025] - 24 / 105) < 1e-12               # avg (90, 120): cash out
+    assert abs(a["roic_t"][2025] - 24 / 130) < 1e-12                # avg (120, 140): goodwill & intangibles out
+    assert a["roic_t"][2025] > a["roic"][2025] and a["roic_xc"][2023] is None

@@ -55,10 +55,55 @@ Why things are the way they are. Read before changing scripts.
   `override` (call vs the Valuation verdict) and `hurdle_override` (waives the hurdle check) are separate fields, so
   one cannot quietly do the other's job. A Valuation verdict outside Buy / Hold / Sell is a problem, not skipped.
 - plan.py --anchor-problems takes anchors.py's --json: a Long whose hurdle numbers failed their anchors gets [R20].
-- plan.py rule ids [R1]-[R23] are kept in sync with plan_schema section 12 by a test.
+- plan.py rule ids [R1]-[R24] are kept in sync with plan_schema section 12 by a test.
 - plan.py rejects every plan the builders cannot build: a field's shape is checked on any slide that carries it
   (build_md prints any field wherever it is), and a test feeds single-field breakages of the example plan through
   plan.py and builds every one it accepts. plan.py runs before the build; anchors.py problems do not stop it.
+
+## Book alignment, 2026-11-28 (phase-two audit)
+- R14 now also scans each setup `events` label and each top-level `notes` line: both print (chart, Markdown copy,
+  report), and typed numbers there had slipped past the check (audit G0.2). The example plan's notes were rewritten
+  with words and `{key}`s.
+- [R24] ties `irr_3y` to the plan's own `target_3y` and `price`: (target / price)^(1/N) - 1 within the rounding the
+  three shown numbers imply (G0.3). N is the Valuation tab's "IRR: years" (labels.py reads it; model-valuation uses
+  fewer than 3 when the forecast is short), else 3.
+- 2026-11-28: [R23] now discounts the buy and no-brainer prices over the same N (target_3y / (1 + hurdle)^N,
+  target_3y / 1.3^N): over a fixed 3 years, a tab with N = 2 made R23 and R24 disagree, and the buy price's IRR
+  over N missed the hurdle. The briefs keep `1.2^3` / `1.3^3` as the N = 3 example (test_docs derives them from
+  common.HURDLES) and must also state the ^N rule with "IRR: years" (test_docs checks it).
+- `override.reason` and `hurdle_override.reason` need at least 12 words (R19 / R20), the floor model-valuation puts on
+  its Buy exception reason (B9, R-231).
+- Slide 2's Street grid colours a level delta (Expected Delta, Revenue delta) only at 5% or more, by sign; over 20% it
+  is amber (the book: needs the most backup); margin (bps) rows are never coloured (R-154, mirrors SUM's B4). The
+  bands are constants in model_reads.py, not read from SUM's band input.
+- Slide 9 shows "Max position at 2% risk budget" = common.RISK_BUDGET / |risk_ret| (R-293), computed by build_deck
+  from the anchored risk_ret (rule 5: code answers), capped at 100% of the book (our choice; the book names no cap),
+  not on a Short (its short block carries the VaR size). risk_ret's UNVERIFIED line follows it to slide 9's notes.
+- pitch_brief: the 10-core + support deck is labelled a house extension of the book's fifteen-page deck (decision
+  D-B, R-248); the ten first-look questions (R-042) open section 13. The brief is at about 5,990 words of the 6,000
+  cap (2026-11-29): new material goes in plan_schema.md, and any brief addition must be paid for with a cut.
+- 2026-11-29, R-249 / R-245 as plan fields (G4.8). Before, the catalyst calendar, the ways to win and the pre-mortem
+  were prose or skipped and code could not tell. Now:
+  - `calendar` on the catalysts slide [R25]: {date, event, up, down, reason, source}, 2-6 rows, at least 2 within six
+    calendar months after `as_of` (the same day six months on counts), none before it (a past event is not a catalyst;
+    events further out are allowed but do not count: our choice). up > 0 and down < 0 are the agent's estimated moves:
+    judgment, so no anchor, but a reason of at least 12 words (the house floor) and "our estimate" wherever shown.
+    R/R per catalyst = up / |down| is computed by code (common.catalyst_rr), never typed. `source` is file:line or
+    Tab!Cell, and anchors.py [A6] checks the date is printed there (ISO, month-name forms with or without a year, US
+    M/D/YYYY; a cell holding the date): a miss is UNVERIFIED on slide 10's notes, not a stop, like a number.
+  - `ways_to_win` [R26]: 1-3 {how, evidence}; evidence must be file:line or Tab!Cell (a calc proves nothing here) and
+    anchors.py [A7] checks it points at a non-blank line or a non-empty cell.
+  - `stress_test` [R27]: 3-5 {what_kills_it, probability (0-1, our estimate), tell_tale}. pitch_brief section 13's
+    pre-mortem asks only "if this doesn't work, why?", so these three fields cover it; the 25% / 50% drawdown
+    question stays on the risk checklist slide. Five is our cap so the pitch sheet stays two pages.
+  - Where they show (decision D-B: the core deck stays ten slides): the calendar is a table across the bottom of
+    slide 10 (template idx 14; the brief's content list maps it there), so slide 10's bullets dropped from 3-6 to 2-4
+    (the dated events moved into the table; full-budget mocks fit at 13pt). The ways to win are a strip under slide
+    4's three points (idx 15; the thesis boxes shortened to 4.05in, full budget still fits). The pre-mortem is a
+    code-built last slide of the long deck only, on the `table` layout; code-built slides go last so plan.py's slide
+    numbers stay the deck's. The agent no longer writes a pre-mortem appendix slide.
+  - Pitch sheet page 2 adds the calendar (a five-column table), the ways to win and the pre-mortem; to keep the
+    full-budget sheet at two pages, "Know cold" became one run-on line instead of a line per key.
 
 ## SUM boxes
 - XML-only writes (copied from model-summary's xlsx.py); verify.py proves every other part is byte-identical.

@@ -12,6 +12,7 @@ nothing here is specific to one stock. Explain everything in plain English, and 
 ```bash
 SK="<this skill's base directory>/scripts"      # the base directory is shown when the skill loads
 SKILL="<this skill's base directory>"           # absolute: it fills {SKILL} in the assignments
+MANUAL="$(cd "<this skill's base directory>" && pwd -P)/../../manual"   # the house manual: core.md, rules.md (resolves a symlinked install)
 ```
 Skills and agents are named here without a prefix. Installed as a plugin, Claude Code lists them as `buyside:<name>`.
 
@@ -80,6 +81,7 @@ and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it i
    | `{AS_OF}` | today, YYYY-MM-DD |
    | `{MODE}` | `MODE` |
    | `{SKILL}` | `$SKILL`, the absolute skill folder (the agent runs elsewhere; a relative path points nowhere) |
+   | `{MANUAL}` | `$MANUAL`, the house manual folder (absolute; the agent reads its `core.md` first) |
    | `{WORK}`, `{RESEARCH}` | `$W`, `$R` (absolute) |
    | `{DIGEST}`, `{TAB_INDEX}` | `$W/digest.md`, `$W/tabs/index.md` |
    | `{READING_LIST}` | reading_list.py's whole output |
@@ -95,7 +97,7 @@ and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it i
 
 ## Step 6: The PM
 1. Fill `$SKILL/references/pm_assignment.md` the same way into `$W/pm.assignment.md` (it uses `{TICKER}`, `{WORK}`,
-   `{RESEARCH}`, `{DIGEST}`, `{SKILL}`); the grep must print nothing.
+   `{RESEARCH}`, `{DIGEST}`, `{SKILL}`, `{MANUAL}`); the grep must print nothing.
 2. Dispatch a second, separate `pitch-analyst` agent (model opus) with: "Read `$W/pm.assignment.md` and follow it
    exactly." Wait for `REVIEW WRITTEN`; tell the user the verdict line.
 3. SendMessage the analyst (by its id): "The PM review is in `$W/pm_review.md`; follow 'When you get the PM review'
@@ -105,18 +107,22 @@ and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it i
 1. The verdicts and hurdles: `python3 -I "$SK/labels.py" --values "$V"`. It reads, by their labels in column A
    (values in B), Valuation's "Overall verdict (the agent's call: Buy / Hold / Sell)" (empty = Hold), Short Check's
    "Verdict (agent's call)" (else "Verdict (the rule)"; no tab = none), and Valuation's "IRR hurdle", "Buy at R/R"
-   and "Table-pound at R/R". It prints JSON whose keys are plan.py's flags; pass each non-null one. Keep its `notes`
-   for the report (each is a fallback the user must hear).
+   and "Table-pound at R/R", and its "IRR: years" (the IRR horizon). It prints JSON whose keys are plan.py's flags;
+   pass each non-null one. Keep its `notes` for the report (each is a fallback the user must hear).
 2. Run both, anchors.py first:
    ```bash
    python3 -I "$SK/anchors.py" --plan "$W/pitch_plan.json" --values "$V" --research "$R" --json "$W/anchor_problems.json"
    python3 -I "$SK/plan.py" --plan "$W/pitch_plan.json" --valuation-verdict "<valuation_verdict>" \
        --short-verdict "<short_verdict>" --irr-hurdle <irr_hurdle> --buy-rr <buy_rr> --pound-rr <pound_rr> \
-       --anchor-problems "$W/anchor_problems.json"
+       --irr-years <irr_years> --anchor-problems "$W/anchor_problems.json"
    ```
    Each prints one problem per line (or `anchors OK` / `plan OK`) and exits 1 on any. anchors.py rewrites
    `$W/anchor_problems.json` on every run (`[]` when it finds none; Step 4 cleared the last run's), so plan.py always
-   reads this round's. plan.py checks the call against the hurdles: a Long must clear both the IRR hurdle and the buy
+   reads this round's. anchors.py also checks that each catalyst-calendar `source` prints its event's date ([A6])
+   and that each ways-to-win `evidence` points at a real line or cell ([A7]). plan.py checks the thesis-content
+   fields' shape: the six-month catalyst calendar on slide 10 ([R25]: at least two events within six months of
+   `as_of`, up above 0 and down below 0 with a twelve-word reason, a dating source), the ways to win ([R26], 1-3)
+   and the stress test, the pre-mortem ([R27], 3-5). plan.py checks the call against the hurdles: a Long must clear both the IRR hurdle and the buy
    R/R, and it reports [R20] when that check rests on a number anchors.py could not prove. The plan's
    `hurdle_override` (a reason and evidence) waives the hurdle check; it is separate from `override`, which permits a
    call that differs from the Valuation verdict.
@@ -126,8 +132,8 @@ and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it i
    - plan.py problems stop the run: tell the user each one in plain English and build nothing. The model is
      untouched. Delete the model copies: `rm -rf "$MW/values" "$MW/out.xlsx" "$W/build"`.
    - anchors.py problems: `cp "$W/anchor_problems.json" "$W/unverified.json"`. build_deck.py names each one as
-     UNVERIFIED in the speaker notes of the slides that use it (nowhere on the slide face), and the report lists
-     every one. With none, make sure no old file is left:
+     UNVERIFIED in the speaker notes of the slides that use it (nowhere on the slide face; a calendar date on slide
+     10, a ways-to-win evidence on slide 4), and the report lists every one. With none, make sure no old file is left:
      `rm -f "$W/unverified.json" "$W/anchor_problems.json"`.
 
 ## Step 8: Build
@@ -145,7 +151,10 @@ and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it i
    python3 -I "$SK/build_md.py" --plan "$W/pitch_plan.json" --pm-review "$W/pm_review.md" --out "$B/<md name>"
    python3 -I "$SK/export_pdf.py" "$B/<long name>" --out-dir "$B"      # and the same for the core deck and the sheet
    ```
-   Each PDF lands next to its source with the same name. Slide 2's buy and no-brainer prices are always the plan's
+   Each PDF lands next to its source with the same name. Code adds, from the plan: the ways to win under slide 4's
+   thesis points; the catalyst calendar table on slide 10 (date, event, up, down, R/R = up ÷ |down|, up and down
+   labelled "our estimate"); and, in the long deck only, a last slide "Pre-mortem: what kills it" from
+   `stress_test`. The core deck stays slides 1-10. The pitch sheet's page 2 and the Markdown copy carry all three. Slide 2's buy and no-brainer prices are always the plan's
    (SUM's boxes still hold last run's until Step 10); if SUM holds a number the user typed instead, the slide's
    speaker notes say so ("SUM's Buy price box holds ... (typed by you); the pitch uses ...").
 
@@ -190,10 +199,14 @@ Tell the user, in plain English:
   both the IRR hurdle and the buy R/R) with its reason and evidence.
 - The most important thing, the three thesis points, the two risks, the 12-month base / risk and R/R, the 3-year IRR,
   the buy and no-brainer prices.
+- The catalyst calendar (each date, event, our up / down and the R/R; say if one catalyst's R/R carries the pitch),
+  the ways to win, and the pre-mortem's items with their probabilities: up, down and the probabilities are the
+  analyst's estimates, not reported numbers.
 - The PM's verdict (pass to IC / not good enough yet / kill), what the analyst conceded, and every challenge left
   standing (they are on the "PM challenges" slide and the hard questions).
 - The file paths in `$P`: long deck, core deck, pitch sheet, Markdown copy and their PDFs.
-- The anchors result, and **every UNVERIFIED item** (`unverified.json`: the number or quote and why it failed). The
+- The anchors result, and **every UNVERIFIED item** (`unverified.json`: the number, quote, calendar date or
+  ways-to-win evidence, and why it failed). The
   run is not done until the user has seen them.
 - SUM boxes: written (`written`), kept because the user typed in them (`kept`), left alone (`skipped_null`), not
   found (`missing`: rerun /model-summary), and sum_boxes' `warnings`; or that the model was not changed.

@@ -1,6 +1,6 @@
 ---
 name: model-earnings-after
-description: Wrap the print in a company model (TICKER_model.xlsx) - the after-print review. Adds bands 9-15 ("AFTER THE PRINT") under the preview on the Earnings tab - actual against the forecast frozen before the print (beat / in line / miss, placeholders named), SFOT (surprise, fundamentals, outlook, tone), the move (gap at the open, day, idio, move in daily sigma against the expected and implied move, run-up, and the T+7 drift on a rerun), estimates before and now, valuation before (the pre-print Valuation Note) and after (the Valuation tab), the IRR at today's price and the fade table, guidance and the long-term target pace, the thesis checkpoint, and the react call and reaction pattern; keeps a Call Notes tab (one column per quarter, topics down the side, near-verbatim lines with file:line) and writes an after-print reaction note (Markdown + PDF). An agent (earnings-analyst) reads the call transcript and makes the judgments; code checks every quote and number. Every judgment is a yellow cell the user owns; a rerun keeps the user's changes. Works for any listed company. Run after the call and /model-update (and the reruns model-update lists); rerun on or after T+7 for the drift. Use when the user runs /model-earnings-after TICKER or asks to wrap the print, for an after-print or reaction note, a call summary, or the T+7 drift.
+description: Wrap the print in a company model (TICKER_model.xlsx) - the after-print review. Adds bands 9-15 ("AFTER THE PRINT") under the preview on the Earnings tab - actual against the forecast frozen before the print (beat / in line / miss, placeholders named), SFOT (surprise, fundamentals, outlook, tone), the move (gap at the open, day, idio, the idio move in idio daily sigmas with the total beside it, against the expected and implied move, run-up, and the T+7 drift on a rerun), estimates before and now, valuation before (the pre-print Valuation Note) and after (the Valuation tab), the IRR at today's price and the fade table, guidance and the long-term target pace, the thesis checkpoint (judged against the pitch, its plate and the latest valuation note), the react call and reaction pattern, and the exit plan's triggers (shown, not acted on); keeps a Call Notes tab (one column per quarter, topics down the side, near-verbatim lines with file:line) and writes an after-print reaction note (Markdown + PDF). An agent (earnings-analyst) reads the call transcript and makes the judgments; code checks every quote and number. Every judgment is a yellow cell the user owns; a rerun keeps the user's changes. Works for any listed company. Run after the call and /model-update (and the reruns model-update lists); rerun on or after T+7 for the drift. Use when the user runs /model-earnings-after TICKER or asks to wrap the print, for an after-print or reaction note, a call summary, or the T+7 drift.
 ---
 
 # /model-earnings-after
@@ -14,6 +14,7 @@ user every judgment call. Read `NOTES.md` before changing scripts.
 ```bash
 SK="<this skill's base directory>/scripts"      # the base directory is shown when the skill loads
 SKILLS="<this skill's base directory>/.."
+MANUAL="$(cd "<this skill's base directory>" && pwd -P)/../../manual"   # the house manual: core.md, rules.md (resolves a symlinked install)
 RD=$(python3 "$SKILLS/../lib/settings.py" research_dir)   # your research folder: research_dir in the settings file
 ```
 Skills and agents are named here without a prefix. Installed as a plugin, Claude Code lists them as `buyside:<name>`.
@@ -79,7 +80,8 @@ closes only).
 `python3 -I "$SK/context.py" --model "$M" --work "$W" --ticker <T>`. It recalculates a copy of the model in
 LibreOffice into `$W/values/` (a minute or two), then writes `$W/context.json` and `$W/context.md`: actual against
 frozen, the move, estimates before (model-update's pre-print snapshot) and now, valuation before and after, the IRR
-now and the fade table, the Call Notes history. It prints the quarter, `mode` (`rerun` when bands 9-15 were
+now and the fade table, the Call Notes history (up to 12 quarters), the thesis documents (newest pitch, plate, latest
+valuation note) and the orientation (band 8 of the preview). It prints the quarter, `mode` (`rerun` when bands 9-15 were
 already built for this quarter: on the tab, or in the Call Notes record after a preview rerun cleared them; a plan
 left by a run that stopped at Step 7 does not count; otherwise `first`), `drift_ready`,
 the move (with `drift_due`, the T+7 date), the documents found and the warnings. It stops, naming the skill to run,
@@ -87,7 +89,8 @@ when a tab it needs is missing or Px Data stops short of the reaction day; then 
 (`rm -rf "$W/out.xlsx" "$W/values" "$W/values_out"`) and pass the message on.
 
 ## Step 6: Agent
-Dispatch the `earnings-analyst` agent with the assignment `references/after_assignment.md` (the skill's folder) and
+Dispatch the `earnings-analyst` agent with the house manual folder `$MANUAL` (it reads `core.md` first), the assignment
+`references/after_assignment.md` (the skill's folder) and
 the paths: `W`, `$W/context.md`, `$W/context.json`, the research root `$RD/<T>/`, the brief
 `references/after_brief.md` and the example plan `tests/fixtures/plan_example.json` (both in the skill's folder).
 Wait for `PLAN WRITTEN`. It writes `$W/after_plan.json`. On a rerun once the drift is in (mode `rerun`,
@@ -148,12 +151,13 @@ a quarter's preview and wrap sort together. If `"pdf"` is null, tell the user th
 of the model.
 
 Then tell the user, in plain English:
-- The headline: the quarter, the move, the key metric beat or miss, guidance raised / held / cut, the react call and
-  the checkpoint colour.
+- The headline: under neither / defense (the preview's orientation) the checkpoint colour first, then the quarter,
+  the move, the key metric beat or miss, guidance raised / held / cut and the react call.
 - Beats and misses on the key lines against the frozen forecast (and against consensus where the preview's variance
   grid holds it); name every line still an "estimate, awaiting 10-Q" placeholder (`placeholders`).
 - SFOT: surprise, fundamentals, outlook, tone, each with its reason.
-- The move: day and idio move in daily sigmas, against the expected (band 2's up / down cases) and the implied move;
+- The move: the idio move in idio daily sigmas first, the total day move in total sigmas beside it, against the
+  expected (band 2's up / down cases) and the implied move;
   gap at the open and open to close (or `?` because Yahoo failed); the run-up; the drift if in.
 - Estimates and valuation before → after (price, each multiple's target, blended target, R/R, the IRR), or `?`
   and why (no Valuation Note before the print; no /model-valuation note dated on or after the release day). The
@@ -161,7 +165,8 @@ Then tell the user, in plain English:
   value that did not move shows no change.
 - The IRR at today's price on the after target, and the fade table.
 - Guidance before and now, and the long-term target pace (the pace needed against the ratable path), if any.
-- The checkpoint, the react call and the reaction pattern, what would prove it wrong; "played out?" when it was asked.
+- The checkpoint, the react call and the reaction pattern, what would prove it wrong; "played out?" when it was asked;
+  the exit plan's triggers (band 15) and which fired.
 - Every judgment call (the plan's `judgment_calls`, each yellow cell's reason), the UNVERIFIED names (from
   `$W/unverified.json`) and which cells they marked red, the cells the
   user had changed (`users_kept`, `call_notes_users_kept`) and that they were kept, and every warning.

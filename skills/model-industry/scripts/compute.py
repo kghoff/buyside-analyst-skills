@@ -3,7 +3,7 @@ build.py writes Excel formulas that must reproduce these; verify.py checks every
 import lines
 
 AN = ("growth", "share", "gm", "om", "em", "capex_sales", "capex_da", "fcf_m", "tax_rate", "nopat", "ic", "roic",
-      "d_rev", "prior_rev")
+      "ic_xc", "roic_xc", "ic_t", "roic_t", "d_rev", "prior_rev")
 
 
 def _div(a, b):
@@ -34,10 +34,14 @@ def _analysis(L, years, ind_rev=None):
         an["nopat"][y] = oi * (1 - an["tax_rate"][y]) if oi is not None else None
         an["ic"][y] = (sum(g(k, y) or 0 for k in ("cash", "receivables", "inventory", "ppe", "gwi")) - (g("payables", y) or 0)
                        if rev is not None else None)
-        icp = an["ic"].get(p) if p else None
-        an["roic"][y] = (an["nopat"][y] / ((icp + an["ic"][y]) / 2)
-                         if an["nopat"][y] is not None and icp is not None and an["ic"][y] is not None
-                         and (icp + an["ic"][y]) != 0 else None)
+        # R-069 variants: ex cash (cash & short-term securities out) and tangible (goodwill & intangibles out)
+        for k, drop in (("ic_xc", "cash"), ("ic_t", "gwi")):
+            an[k][y] = an["ic"][y] - (g(drop, y) or 0) if an["ic"][y] is not None else None
+        for ick, rk in (("ic", "roic"), ("ic_xc", "roic_xc"), ("ic_t", "roic_t")):
+            icp = an[ick].get(p) if p else None
+            an[rk][y] = (an["nopat"][y] / ((icp + an[ick][y]) / 2)
+                         if an["nopat"][y] is not None and icp is not None and an[ick][y] is not None
+                         and (icp + an[ick][y]) != 0 else None)
     return an
 
 

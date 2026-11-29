@@ -10,12 +10,17 @@ Everything is driven by the row LABELS in the template's column B, so rows can m
 import argparse, json, os, re
 from copy import copy
 import openpyxl
+from openpyxl.comments import Comment
 from openpyxl.formula.translate import Translator
 from openpyxl.styles import Color, Font, PatternFill
 from openpyxl.utils import get_column_letter as L, column_index_from_string as CI
 from openpyxl.worksheet.dimensions import ColumnDimension
 
 BLUE, GREEN, BLACK = "FF0000FF", "FF008000", "FF000000"
+# a number the build worked out that no filing prints as such (derived Q4 share counts, rounding plugs): the same
+# orange as model-update's placeholders ("not a printed number"), with a note starting "derived, not printed:" (D-D, 2026-11-28)
+ORANGE = "FFC65911"
+DERIVED = "derived, not printed: "
 # the house convention: FY columns are grey ("Background 2", darker 10%) so years stand out from quarters
 FY_FILL = PatternFill("solid", fgColor=Color(theme=2, tint=-0.0999786370433668))
 DATA_WIDTH, SPACER_WIDTH = 11.0, 2.0       # 11.0 = 66 px in Mac Excel (Aptos Narrow 12): The user's standard
@@ -126,6 +131,28 @@ def color_for(v, input_row=False):
     if re.search(r"(?<![A-Z\d.])\d+\.?\d*(?![\d:])", re.sub(r"[A-Z]{1,3}\d+", "", body)) and re.search(r"[A-Z]{1,3}\d+", body):
         return BLUE                                                                    # hard-coded YTD number - prior quarters
     return BLACK
+
+
+def derived_note(per, q4, key, role):
+    """the cell note for a number no filing prints ("derived, not printed: <how>"), or None for a printed one:
+    a Q4 share count derived as 4 x FY - (Q1 + Q2 + Q3), or a cell that carries a rounding plug"""
+    if role in ("SB", "SD") and key.startswith("Q4"):
+        if (q4.get(key) or {}).get("derived"):
+            return (DERIVED + f"4 x FY {key[3:]} - (Q1 + Q2 + Q3) weighted-average shares; no Q4 release prints Q4 share "
+                    "counts. Approximate (unequal quarters, anti-dilution in loss quarters).")
+        return None
+    p = per.get(key) or {}
+    items = [x for st in ("IS", "BS", "CF") for x in (p.get(st) or {}).get(role, [])]
+    if role == "FX": items += (p.get("CF") or {}).get("FX_ROUND", [])
+    plugs = [(lab, v) for lab, v, tag in items if tag == "rounding"]
+    if not plugs: return None
+    return DERIVED + "; ".join(f"includes {fmt(v) if v < 0 else '+' + fmt(v)} {lab[0].lower() + lab[1:]}" for lab, v in plugs) + \
+        " (the filing's lines don't add to its own printed subtotal by a reporting unit or two)."
+
+
+def cell_color(v, input_row=False, note=None):
+    """color_for, except a derived (not printed) number is orange"""
+    return ORANGE if note and v is not None else color_for(v, input_row)
 
 
 def find_rows(ws, hdr=2):
@@ -365,6 +392,7 @@ def main():
         else: vals["BEG"] = f"={col(q - 1)}{row['END']}"
         inputs = {row[k]: v for k, v in vals.items() if k in row}
         blue_rows = {row[k] for k in INPUT_ROLES if k in row}
+        role_of = {row[k]: k for k in vals if k in row}
         tk = "Q4" if q == 4 else ("FY" if q == 5 else f"Q{q}")
         for r in range(HDR + 1, maxr + 1):
             if r in inputs: v = inputs[r]
@@ -372,7 +400,9 @@ def main():
                 v = translate(tk, r, cc)
                 if v is None and isinstance(tform[tk][r], str) and not tform[tk][r].startswith("=") and r > HDR: v = None
             cell = ws.cell(r, cc); cell.value = v
-            colr = color_for(v, r in blue_rows)
+            note = derived_note(per, q4, key, role_of[r]) if r in inputs and v is not None else None
+            if note: cell.comment = Comment(note, "model-historicals")
+            colr = cell_color(v, r in blue_rows, note)
             if colr: cell.font = Font(**{**{k: getattr(cell.font, k) for k in ("name", "sz", "b", "i", "u")}, "color": colr})
     ws["A1"] = f"{a.ticker} - Model"
     wb.calculation.fullCalcOnLoad = True

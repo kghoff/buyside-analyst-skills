@@ -54,7 +54,7 @@ def test_mod_years_and_ntm_fcf_are_internal(L):
     md = L["mod"]
     assert md["years"] == ["2022", "2023", "2024", "2025", "2026E", "2027E", "2028E", "2029E"]
     assert md["ntm_quarters"] == ["Q1 26E", "Q4 26E"]
-    assert md["ntm_fcf"].startswith("IF(COUNT(") and md["ntm_fcf"].count("$12") == 8   # 4 quarters x (COUNT + sum)
+    assert md["ntm_fcf"].startswith("IF(COUNT(") and md["ntm_fcf"].count("$13") == 8   # FCF after SBC, 4 q x (COUNT + sum)
     r = md["rows"]                       # both bases' rows; street_basis (test_basis) picks one, so none yet
     assert md["basis"] is None and r["eps"] is None and r["ebitda"] is None
     assert (r["eps_gaap"], r["eps_ng"], r["ebitda_gaap"], r["ebitda_ng"]) == (8, 14, [6, 10], [15])   # GAAP: OI + D&A

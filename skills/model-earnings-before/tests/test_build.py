@@ -12,6 +12,7 @@ import openpyxl
 import pytest
 
 import build
+import earnmath as em
 import make_fixture as mf
 
 
@@ -71,7 +72,8 @@ def test_grid_on_the_earnings_tab_when_asked(model, work, tmp_path):
     assert a.read(cp) == b.read(cp)
     ws = openpyxl.load_workbook(out)["Earnings"]
     r = next(r for r in range(1, ws.max_row + 1) if str(ws.cell(r, 1).value or "").startswith("6. VARIANCE GRID"))
-    assert ws.cell(r + 1, 3).value == "Consensus Q4 26E" and ws.cell(r + 2, 1).value == "Revenue"
+    assert ws.cell(r + 1, 1).value.startswith("Shaded: a level variance")          # the grid's header note
+    assert ws.cell(r + 2, 3).value == "Consensus Q4 26E" and ws.cell(r + 3, 1).value == "Revenue"
 
 
 def test_users_own_variance_entries_stop_the_build_until_they_choose(tmp_path, work):
@@ -234,3 +236,112 @@ def test_new_quarter_clears_the_wrap_without_stopping(model, work, tmp_path):
     a, names = _col_a(out2)
     assert not any(build.AFTER_RE.match(t) for t in a)
     assert "Call Notes" in names
+
+
+def test_orientation_cell_and_the_add_flag(built, tmp_path):
+    """Band 8 carries the orientation, a yellow cell defaulting to neither (the three-year holder, R-262). A stance of
+    add under neither / defense shows the offense-case flag beside the stance; the user's typed orientation survives
+    a rerun, and offense clears the flag. The formula and code's expected value agree (verify compares them)."""
+    _, work, out, _ = built
+    ws = openpyxl.load_workbook(out)["Earnings"]
+    o = ws.cell(_find(ws, build.ORIENT_LABEL), 2)
+    assert o.value == "neither" and o.fill.fgColor.rgb == "FFFFFF00"
+    assert _find(ws, build.ORIENT_LABEL) > _find(ws, next(c.value for c in ws["A"]
+                                                          if str(c.value).startswith("8. RULE THRESHOLDS")))
+    lay = json.load(open(os.path.join(work, "layout.json")))
+    flag = lay["refs"]["orientation_flag"].replace("$", "")
+    assert lay["expected"][flag] == "none" and "add" in ws[flag].value and "neither" in ws[flag].value
+    _promote(work)
+    m2 = str(tmp_path / "m2.xlsx")
+    wb = openpyxl.load_workbook(out)
+    wb["Earnings"].cell(_find(wb["Earnings"], build.LABEL["stance"]), 2).value = "add"
+    wb.save(m2)
+    build.build(m2, work, "TEST", str(tmp_path / "o2.xlsx"), variance="earnings")
+    lay = json.load(open(os.path.join(work, "layout.json")))
+    assert lay["expected"][lay["refs"]["orientation_flag"].replace("$", "")] == em.OFFENSE_FLAG
+    _promote(work)
+    wb = openpyxl.load_workbook(str(tmp_path / "o2.xlsx"))
+    wb["Earnings"].cell(_find(wb["Earnings"], build.ORIENT_LABEL), 2).value = "offense"
+    m3 = str(tmp_path / "m3.xlsx")
+    wb.save(m3)
+    res = build.build(m3, work, "TEST", str(tmp_path / "o3.xlsx"), variance="earnings")
+    assert build.ORIENT_LABEL in res["users_kept"]
+    ws3 = openpyxl.load_workbook(str(tmp_path / "o3.xlsx"))["Earnings"]
+    assert ws3.cell(_find(ws3, build.ORIENT_LABEL), 2).value == "offense"
+    lay = json.load(open(os.path.join(work, "layout.json")))
+    assert lay["expected"][lay["refs"]["orientation_flag"].replace("$", "")] == "none"
+
+
+def _cf(ws):
+    """{cell range: [(formula, fill colour)]} of the tab's conditional formats."""
+    out = {}
+    for rng, rules in ws.conditional_formatting._cf_rules.items():
+        for r in rules:
+            out.setdefault(str(rng.sqref), []).append((r.formula[0], r.dxf.fill.bgColor.rgb if r.dxf and r.dxf.fill
+                                                        else None))
+    return out
+
+
+def test_band_4_runs_the_hockey_test_on_the_consensus_quarter_beside_ours(built):
+    """R-272: the Street's quarter gets the same three flags as our forecast, on the row right below ours, labelled,
+    and its numbers are code's (verify compares them)."""
+    _, work, out, _ = built
+    ws = openpyxl.load_workbook(out)["Earnings"]
+    ours = _find(ws, "Revenue")
+    lab = ws.cell(ours + 1, 1).value
+    assert lab.startswith("Revenue: consensus quarter") and "Consensus!$M$10" in lab
+    assert "Consensus!$M$10" in ws.cell(ours + 1, 2).value                          # yoy on the consensus mean
+    ctx = json.load(open(os.path.join(work, "context.json")))
+    lay = json.load(open(os.path.join(work, "layout.json")))
+    h = ctx["checks"]["consensus_hockey"]["cells"]
+    assert lay["expected"][f"B{ours + 1}"] == pytest.approx(h["yoy"]["value"])
+    assert lay["expected"][f"L{ours + 1}"] == h["hockey"]
+
+
+def test_band_4_tax_rate_row(built):
+    """R-149: the quarter's effective tax rate beside its 20-quarter average; n/a when MOD has no tax rows."""
+    _, _, out, _ = built
+    ws = openpyxl.load_workbook(out)["Earnings"]
+    r = _find(ws, build.TAX_LABEL)
+    assert "20" in build.TAX_LABEL and str(ws.cell(r, 2).value) == "=NA()"
+
+
+def test_band_4_shades_acceleration_and_deceleration(built):
+    """R-143: green where growth (or the 2-year stack) accelerates against the quarter before, red where it
+    decelerates, on every check row including the consensus quarter."""
+    _, _, out, _ = built
+    ws = openpyxl.load_workbook(out)["Earnings"]
+    first, cons = _find(ws, "Revenue"), _find(ws, "Revenue") + 1
+    cf = _cf(ws)
+    rules = [x for k, v in cf.items() if k.startswith(f"B{first}") for x in v]
+    assert (f"AND(ISNUMBER(B{first}),ISNUMBER(C{first}),B{first}>C{first})", build.ACCEL) in rules
+    assert (f"AND(ISNUMBER(B{first}),ISNUMBER(C{first}),B{first}<C{first})", build.DECEL) in rules
+    rules = [x for k, v in cf.items() if k.startswith(f"D{first}") for x in v]
+    assert (f"AND(ISNUMBER(D{first}),ISNUMBER(E{first}),D{first}>E{first})", build.ACCEL) in rules
+    assert any(k.startswith(f"B{first}:B") and int(k.split(":B")[1]) >= cons for k in cf)   # the range covers it
+
+
+def test_variance_grid_shades_levels_and_flags_big_ones_and_says_the_eps_basis(model, work, tmp_path):
+    """R-154: a level variance of 5% or more is shaded, over 20% flagged (the most backup); margins (bps) get no
+    band. R-905: the EPS row says each side's basis and the header note says when they may differ."""
+    out = str(tmp_path / "o.xlsx")
+    build.build(model, work, "TEST", out, variance="earnings")
+    ws = openpyxl.load_workbook(out)["Earnings"]
+    top = next(c.row for c in ws["A"] if str(c.value or "").startswith("6. VARIANCE GRID"))
+    note = ws.cell(top + 1, 1).value
+    assert "5%" in note and "20%" in note and "EPS basis" in note and "GAAP diluted" in note
+    rev, eps, gm = (next(c.row for c in ws["A"] if c.row > top and c.value == t)
+                    for t in ("Revenue", "EPS", "Gross margin"))
+    assert "GAAP diluted" in ws.cell(eps, 12).value                                  # the basis beside the EPS row
+    cf = _cf(ws)
+    rules = [x for k, v in cf.items() if k.startswith(f"I{rev}") for x in v]
+    assert rules[0] == (f"ABS(I{rev})>{build.VAR_FLAG}", build.BIG) and \
+        (f"ABS(I{rev})>={build.VAR_SHADE}", build.SHADE) in rules
+    assert not any(k.startswith(f"I{gm}") for k in cf)                                 # margins: no band
+    assert build.VAR_SHADE == 0.05 and build.VAR_FLAG == 0.20
+
+
+def test_consensus_block_note_says_the_eps_basis(built):
+    _, _, out, _ = built
+    c = openpyxl.load_workbook(out)["Consensus"]
+    assert "EPS basis" in c["L21"].value and "GAAP diluted" in c["L21"].value

@@ -60,7 +60,8 @@ def outlier_flags(wb, layout, keys, p, notes):
               ("ROIC_A", lambda v: v > 1.0, "ROIC (asset) {v:.1%} is above 100%"),
               ("ROIC_M", lambda v: v > 1.0, "ROIC (minus cash) {v:.1%} is above 100%"),
               ("ICAVG_A", lambda v: v <= 0, "average invested capital (asset) {v:,.1f} is zero or negative"),
-              ("ICAVG_M", lambda v: v <= 0, "average invested capital (minus cash) {v:,.1f} is zero or negative")]
+              ("ICAVG_M", lambda v: v <= 0, "average invested capital (minus cash) {v:,.1f} is zero or negative"),
+              ("ICAVG_T", lambda v: v <= 0, "average tangible invested capital {v:,.1f} is zero or negative; tangible ROIC is not meaningful")]
     for key, bad, msg in checks:
         if key not in keys: continue
         for c, (q, y, est) in p.cols.items():
@@ -262,6 +263,7 @@ def run(model, work, src=None, decisions=None, replace=False):
         cell.comment = Comment((cell.comment.text + "\n" if cell.comment else "") + text, AUTHOR)
     wb.calculation.fullCalcOnLoad = True
     import safe_save; safe_save.safe_save(wb, model, model)   # never openpyxl's save: it drops the user's text boxes / shapes
+    import cf; cf.fix(model, cf.plan(mod))   # R-143 growth shading by row label; replaces only this skill's rules
     import modfill; modfill.fix(model, model)   # the user's MOD fill convention (quarters plain, years grey), every save
     import notebox; notebox.fix(model, model)   # note boxes open readable (none squashed next to spacer / hidden columns), every save
     os.makedirs(work, exist_ok=True)

@@ -1,5 +1,7 @@
 # Forecast write-up for {TICKER} ({COMPANY})
 
+**Before anything else**, read the one-page summary at the top of the house manual `{MANUAL}/core.md` (stop at "End of the one-page summary"), then `{MANUAL}/../skills/model-forecast/references/forecast_brief.md`.
+
 The forecast is built into the user's model. The user opens MOD, sees many new rows and needs to know why each is there. Write
 them a guide to the forecast: what each section does, how its rows work together, where the key numbers come from,
 and which assumptions carry the result. The user is the portfolio manager, so write plain

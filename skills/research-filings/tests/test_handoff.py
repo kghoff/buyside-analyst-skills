@@ -29,6 +29,20 @@ def test_guide_path_keeps_each_change_and_drops_actuals(tmp_path):
                                                   ("2025-10-30", 4630, 4650)]
 
 
+def test_quarter_guides_never_join_the_annual_guide_path(tmp_path):
+    # Filings Charts' "Guidance vs actual" plots full-year guides; a next-quarter guide ("Q4 2026", "1Q26", "H2 2026")
+    # is a different, smaller number and would show up as a collapse in the annual guide if filed under 2026
+    work = _guides(tmp_path, [
+        ["FY2026", "revenue ($M)", "reported", "hard", "2026-02-12", "5000", "5100", "", "rel A"],
+        ["Q4 2026", "revenue ($M)", "reported", "hard", "2026-10-29", "1400", "1450", "", "rel B"],
+        ["4Q26 2026", "revenue ($M)", "reported", "hard", "2026-10-29", "1400", "1450", "", "rel B"],
+        ["H2 2026", "revenue ($M)", "reported", "soft", "2026-07-30", "2700", "2800", "", "call C"],
+        ["2026", "revenue ($M)", "reported", "hard", "2026-10-29", "5200", "5250", "", "rel B"]])
+    spec = {"names": ["revenue ($M)"], "scale": {}, "basis": ["reported"]}
+    p = guide_paths(work, spec, 2026)[2026]
+    assert [(d, lo, hi) for d, lo, hi, _ in p] == [("2026-02-12", 5000, 5100), ("2026-10-29", 5200, 5250)]
+
+
 def test_alpha_axis_matches_excels_automatic_range():
     # annotation arrows are placed by value: the axis bounds must be the ones Excel draws (-100% to 150% for DXCM)
     assert _auto_axis(-0.7105, 1.2854) == (-1.0, 1.5)

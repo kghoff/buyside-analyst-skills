@@ -4,12 +4,15 @@ the 3-year high and low. No scenarios, blend, grid or tree."""
 import pytest
 
 import solve as S
-from dcfmath import defaults, prepare, to_scn, value_only
-from test_dcfmath import _ctx2
+from dcfmath import defaults, prepare, to_scn, value_at_price_date, value_only
+from test_dcfmath import _ctx2, _with_history
+
+TAU = 0.4                     # price date to the end of year 0, in years (a Q2-ish price date)
 
 
 def _ctx(last=60.0):
-    c = _ctx2()
+    c = _with_history(_ctx2())          # history for the sales-to-capital default
+    c["tau"], c["valuation_date"] = TAU, {"date": "2026-12-31", "source": "test"}
     c["price"] = {"last": {"date": "2026-11-06", "value": last}, "high3y": {"date": "2024-06-03", "value": 90.0},
                   "low3y": {"date": "2025-03-03", "value": 20.0}}
     return c
@@ -19,13 +22,16 @@ def _shifted_value(d, x):
     ctx = _ctx()
     inp = S.shift(defaults(ctx), ctx, d, x)
     c = prepare(ctx, inp)
-    return value_only(to_scn(inp, c), c)
+    return value_at_price_date(to_scn(inp, c), c)
 
 
 def test_value_per_share_is_dcfmath_for_the_inputs():
     out = S.solve(_ctx())
     c = prepare(_ctx(), out["inputs"])
     assert out["value_per_share"] == pytest.approx(value_only(to_scn(out["inputs"], c), c))
+    # the value set against the price is the year-end value rolled back TAU years at the WACC (G0.4)
+    assert out["value_at_price_date"] == pytest.approx(out["value_per_share"] / 1.08 ** TAU)
+    assert out["tau"] == TAU and out["valuation_date"] == "2026-12-31"
     assert set(out) >= {"inputs", "value_per_share", "tv_share", "reverse", "kept", "defaulted", "as_of", "user",
                         "shift_years"}
     for gone in ("scenario_values", "expected_value", "grid", "implied", "implied_note"):
@@ -74,7 +80,7 @@ def test_kept_and_defaulted_cover_every_input_cell():
 def test_driver_cagr_of_a_negative_driver_is_its_own_growth_rate():
     """A 'revenue lost' driver is negative; its levels grow as level x (1 + g), so its CAGR is (end / start)^(1/5) - 1,
     not 'no value' (which reached the sheet as nan and broke the file)."""
-    ctx = _ctx2()
+    ctx = _ctx()
     ctx["factors"].append({"name": "Revenue lost", "average": False, "long_run": 0.02, "level_prev": 0.0,
                            "level0": 0.0, "mod": [-40.0, -50.0]})
     ctx["terms"] = [[0, 1], [2], [3]]
@@ -85,3 +91,27 @@ def test_driver_cagr_of_a_negative_driver_is_its_own_growth_rate():
     for y in S.shift_years(ctx):
         lv.append(lv[-1] * (1 + d["Revenue lost"][y]))
     assert m["driver_cagr5"] == pytest.approx((lv[-1] / lv[0]) ** (1 / 5) - 1)
+
+
+def test_the_reverse_dcf_solves_the_value_at_the_price_date_not_the_year_end_value():
+    """G0.4: the reverse DCF asks what makes the value equal today's price, so it must solve the value at the price
+    date. Solving the year-end value would leave the implied drivers too low by about (1 + WACC)^tau."""
+    ctx = _ctx()
+    out = S.solve(ctx)
+    p = out["value_at_price_date"]
+    r = S.reverse(p, out["inputs"], ctx)
+    for d in ("Units", "Price", "dgm"):                  # at the user's own value, no driver needs to move
+        assert r[d]["shift"] == pytest.approx(0.0, abs=1e-6 if d != "dgm" else 1e-3)
+    r = S.reverse(out["value_per_share"], out["inputs"], ctx)
+    assert r["Units"]["shift"] > 0                       # the year-end value is higher than the value today
+
+
+def test_stc_flag_sets_sales_to_capital_when_no_default_can_be_computed():
+    """A first build on a model with no capex history and no net PP&E stops (no invented constant) and asks for the
+    number; --stc is how the user gives it before a tab exists. It counts as theirs, so later reruns keep it."""
+    ctx = _ctx()
+    ctx.pop("history"), ctx.pop("capex0"), ctx.pop("da0")
+    with pytest.raises(ValueError, match="--stc"):
+        S.solve(ctx)
+    out = S.solve(ctx, kept=S.stc_kept(ctx, 3.0))
+    assert set(out["inputs"]["stc"].values()) == {3.0} and len(out["kept"]["stc"]) == 28

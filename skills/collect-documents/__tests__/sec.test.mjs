@@ -171,3 +171,28 @@ describe('selectProxies', () => {
     expect(selectProxies([p('2025-02-01')], tenKs)[1].proxy.filingDate).toBe('2025-02-01');
   });
 });
+
+// SEC comment letters (UPLOAD) and the company's answers (CORRESP) show what the SEC challenged in the accounting and
+// disclosure: part of the book's reading stack (R-063). Collected for the same fiscal years as the 10-Ks.
+describe('selectFilings: SEC correspondence', () => {
+  const filings = decemberCompany();
+  let n = 900;
+  const add = (form, filingDate, primaryDocument = 'filename1.pdf') =>
+    filings.push({ accn: `0000000000-00-${++n}`, form, reportDate: '', filingDate, primaryDocument, items: '' });
+  add('UPLOAD', '2015-11-02');                 // before FY2016, the oldest 10-K year: not collected
+  add('UPLOAD', '2016-03-01');
+  add('CORRESP', '2016-03-20', 'filename1.htm');
+  add('UPLOAD', '2023-07-10');
+  add('CORRESP', '2023-08-01', 'filename1.htm');
+  add('LETTER', '2023-09-01');                 // not a comment-letter form
+  const sel = selectFilings({ filings, fiscalTags: new Map(), fiscalYearEnd: '1231' });
+
+  it('takes every UPLOAD and CORRESP filing from the start of the oldest 10-K year, newest first', () => {
+    expect(sel.correspondence.map((f) => [f.form, f.filingDate])).toEqual([
+      ['CORRESP', '2023-08-01'], ['UPLOAD', '2023-07-10'], ['CORRESP', '2016-03-20'], ['UPLOAD', '2016-03-01'],
+    ]);
+  });
+  it('is empty, not missing, for a company with no periodic filings', () => {
+    expect(selectFilings({ filings: [], fiscalTags: new Map(), fiscalYearEnd: '1231' }).correspondence).toEqual([]);
+  });
+});

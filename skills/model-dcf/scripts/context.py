@@ -1,9 +1,11 @@
 """Reads the user's model (MOD, Px Data) into context.json: the values the DCF needs and where each came from.
 
 usage: python3 context.py <model.xlsx> <out context.json> [forecast_plan.json]
-Read only (cached values). Revenue's drivers come from the forecast plan's `revenue_identity` (default: the model's
+Read only (cached values). The valuation date (year 0's fiscal year end) comes from /collect-documents'
+_manifest.json beside the model (each 10-K's period end); MOD and Px Events hold no period-end dates. Revenue's drivers come from the forecast plan's `revenue_identity` (default: the model's
 _model_work/forecast/forecast_plan.json); without one, revenue itself is the single driver (a growth engine, flagged).
 KEYS are the template's statement rows; an unknown row stops with its name."""
+import calendar
 import datetime as dt
 import json
 import os
@@ -33,7 +35,15 @@ ROLES = [
     ("da", r"operating activities", r"depreciation", True),
     ("wc", r"operating activities", r"working capital changes, net", True),
     ("capex", r"investing activities", r"capex|purchase of pp&e|property", True),
+    # invested capital's start (G4.5): model-ratios' row, else net PP&E + working capital from the balance sheet
+    ("ic", r"^roic", r"^invested capital \(minus cash\)", False),
+    ("ppe", r"^assets", r"^net pp&e|pp&e,? net|property,? plant,? (and|&) equipment,? net", False),
+    ("tca", r"^assets", r"^total current assets", False),
+    ("tcl", r"liabilities", r"^total current liabilities", False),
 ]
+# Balance-sheet items EV = market cap + net debt leaves out (G4.3, R-342): warned about, not bridged
+EV_ITEMS = r"preferred (stock|shares|equity)|^preferred\b|non-?controlling|minority interest|equity[- ]method|" \
+           r"long[- ]term investments|^investments\b"
 DEBT = r"debt|notes|borrowing|convertible|credit facilit|commercial paper|finance lease|loan"
 NOT_DEBT = r"^total|accounts payable|operating lease|interest payable|accrued|deferred"
 KEYS = {"rev": "INCOME STATEMENT | Revenue:"}     # the fallback driver's key (only when there is no identity)
@@ -196,6 +206,15 @@ def _build(path, orig=None, plan=None):
         v, r = need("capex", lab); mod["capex"].append(-v); mr["capex"].append(r)
         v, r = need("wc", lab); mod["wc"].append(v); mr["wc"].append(r)
     out["mod"], refs["mod"] = mod, mr
+    out["da0"], refs["da0"] = need("da", year0)
+    capex0, refs["capex0"] = need("capex", year0)
+    out["capex0"] = -capex0                                  # capex is stored negative in MOD
+    out["ppe0"] = None
+    if "ppe" in rows:
+        v, r = cell("ppe", year0)
+        out["ppe0"] = {"value": v, "ref": r} if v else None
+    out["ic0"] = _ic0(rows, lambda r, p: (_num(grid[r][openpyxl.utils.column_index_from_string(mm.col(p)) - 1]),
+                                          f"MOD!{mm.col(p)}{r}"), year0)
 
     eps = {"gaap": {}, "non_gaap": {}}
     for nm, n in (("gaap", "eps"), ("non_gaap", "eps_ng")):
@@ -220,6 +239,9 @@ def _build(path, orig=None, plan=None):
     out["cap"] = cap
     out["net_debt"] = cap["debt"] - cap["cash"] - cap["st_securities"]
     out["shares"] = cap["shares"]
+    ev_rows = [(r, l_) for k, r in mm.keys.items() for s_, l_ in [k.split(" | ", 1)]
+               if re.search(r"^assets|liabilities", s_.lower()) and re.search(EV_ITEMS, l_.lower())
+               and not l_.lower().startswith("total")]
 
     hist = []
     for lab in fy:
@@ -252,9 +274,112 @@ def _build(path, orig=None, plan=None):
     hi, lo_ = max(win, key=lambda x: x[1]), min(win, key=lambda x: x[1])
     f = lambda x: {"date": x[0].strftime("%Y-%m-%d"), "value": x[1]}
     out["price"] = {"last": f((ld, lv)), "high3y": f(hi), "low3y": f(lo_)}
+    mcap = lv * cap["shares"]
+    out["ev_warnings"] = []
+    for r, l_ in ev_rows:                    # G4.3: EV stays simple; say when a company needs the full bridge
+        v, ref = _need_row(r)
+        if v:
+            lab_ = re.sub(r" #\d+$", "", l_)
+            out["ev_warnings"].append({"label": lab_, "value": v, "ref": ref, "pct_mcap": v / mcap if mcap else None,
+                                       "text": f"EV uses market cap + net debt; this company has {lab_} of ${v:,.1f}M "
+                                               f"({v / mcap:.1%} of market cap); consider the full bridge (R-342)"})
+    out["valuation_date"] = valuation_date(src, year0)
+    vd = dt.date.fromisoformat(out["valuation_date"]["date"])
+    out["tau"] = (vd - ld.date()).days / 365.25       # price date -> valuation date, years (< 0 once year 0 has ended)
 
     out["source_model"] = os.path.basename(src)
     return out
+
+
+def _ic0(rows, at, year0):
+    """Invested capital at year 0: model-ratios' 'Invested Capital (minus cash)' (cash sits in net debt), else net PP&E
+    + (current assets - cash - securities) - (current liabilities - current debt); None when MOD has neither.
+    at(row, period) -> (value or None, ref)."""
+    if "ic" in rows:
+        v, r = at(rows["ic"], year0)
+        if v is not None:
+            return {"value": v, "refs": [r], "formula": r,
+                    "source": f"MOD's 'Invested Capital (minus cash)' (model-ratios), {year0}"}
+    if not all(n in rows for n in ("ppe", "tca", "tcl")):
+        return None
+    got = {n: at(rows[n], year0) for n in ("ppe", "tca", "tcl")}
+    if any(v is None for v, _ in got.values()):
+        return None
+    less = [at(rows[n], year0) for n in ("cash", "st") if n in rows]         # blank = 0
+    dc = [at(r, year0) for r in rows["debt_current"]]
+    v = (got["ppe"][0] + got["tca"][0] - sum(x or 0.0 for x, _ in less)
+         - (got["tcl"][0] - sum(x or 0.0 for x, _ in dc)))
+    minus = lambda xs: "".join(f"-{r}" for _, r in xs)
+    return {"value": v, "refs": [r for _, r in list(got.values()) + less + dc],
+            "formula": f"{got['ppe'][1]}+{got['tca'][1]}{minus(less)}-({got['tcl'][1]}{minus(dc)})",
+            "source": f"Net PP&E + working capital (current assets - cash - securities - (current liabilities - current "
+                      f"debt)), {year0}; MOD has no 'Invested Capital (minus cash)' row (run /model-ratios to use it)"}
+
+
+MANIFEST = "_manifest.json"
+
+
+def _research_dir():
+    """The settings file's research_dir (lib/settings.py, the one settings reader)."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "lib"))
+    import settings
+    return settings.research_dir()
+
+
+def _manifest_path(model):
+    """(folder, path) of /collect-documents' _manifest.json: beside the model first; else <research_dir>/<TICKER>/,
+    the ticker from the house file name <TICKER>_model.xlsx (a model kept elsewhere, e.g. a copy in Downloads, still
+    finds its documents' record). Returns the beside-the-model path when neither exists, for the stop message."""
+    folder = os.path.dirname(os.path.abspath(model))
+    beside = os.path.join(folder, MANIFEST)
+    if os.path.exists(beside):
+        return folder, beside
+    m = re.match(r"(.+?)_model\b", os.path.basename(model))
+    if m:
+        try:
+            rfolder = os.path.join(_research_dir(), m.group(1))
+        except Exception:                          # no settings file: only the beside-the-model place is known
+            rfolder = None
+        if rfolder and os.path.exists(os.path.join(rfolder, MANIFEST)):
+            return rfolder, os.path.join(rfolder, MANIFEST)
+    return folder, beside
+
+
+def valuation_date(model, year0):
+    """{date, source}: year 0's fiscal year end, the DCF's valuation date. MOD and Px Events record no period ends, so
+    it comes from /collect-documents' _manifest.json beside the model: each 10-K's period end (SEC reportDate) is in its
+    item id ('10-K:2025-12-31') and its fiscal year in its label ('DXCM 2025 10-K'). Year 0's own 10-K gives the date;
+    else the year before's, one year on: the same month end for a year that ends on a month end, else 52 weeks on
+    (a 52/53-week year; a 53-week year ends a week later, and the source says so). None found = stop: never assume
+    December."""
+    folder, path = _manifest_path(model)
+    y0 = int(year0[:4])
+    ends = {}                                     # fiscal year -> (period end, label)
+    if os.path.exists(path):
+        for k, item in (json.load(open(path)).get("items") or {}).items():
+            m = re.search(r"\b(\d{4}) 10-K\b", str((item or {}).get("label", "")))
+            if k.startswith("10-K:") and m:
+                d = dt.date.fromisoformat(k[5:15])
+                if int(m.group(1)) not in ends or d > ends[int(m.group(1))][0]:
+                    ends[int(m.group(1))] = (d, item["label"])
+    if y0 in ends:
+        d, lab = ends[y0]
+        return {"date": d.isoformat(), "source": f"the period end of {lab} ({path})"}
+    if y0 - 1 not in ends:
+        raise SystemExit(f"model-dcf: can't find year 0's ({year0}) fiscal year end, the DCF's valuation date. It comes "
+                         f"from the 10-K period ends /collect-documents records in {MANIFEST}, looked for beside the model "
+                         f"and in <research_dir>/<TICKER>/ ({folder}), and " + ("there is no such file" if not os.path.exists(path) else
+                                                f"it has no 10-K for fiscal {y0 - 1} or {y0}") +
+                         ". Run /collect-documents for this ticker (or put its research folder's "
+                         f"{MANIFEST} beside the model) and rerun. The skill never assumes a December year end.")
+    d, lab = ends[y0 - 1]
+    if d.day == calendar.monthrange(d.year, d.month)[1]:
+        nd = dt.date(d.year + 1, d.month, calendar.monthrange(d.year + 1, d.month)[1])
+        how = "one year on (the year ends on a month end)"
+    else:
+        nd = d + dt.timedelta(weeks=52)
+        how = "52 weeks on (a 52/53-week year: in a 53-week year it ends 7 days later)"
+    return {"date": nd.isoformat(), "source": f"the period end of {lab} ({d.isoformat()}, {path}), {how}"}
 
 
 def mm_unit(mm, key):

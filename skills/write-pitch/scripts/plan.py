@@ -4,12 +4,13 @@
 check(plan, valuation_verdict, short_verdict, hurdles) returns plain-English problems, one per line; [] means the plan
 is sound. Each line starts with its rule id ([R1] ...), the same id plan_schema.md section 12 gives the rule.
 usage: python3 plan.py --plan pitch_plan.json [--valuation-verdict Buy] [--short-verdict "Alpha short"]
-       [--irr-hurdle 0.2] [--buy-rr 2] [--pound-rr 3] [--anchor-problems anchor_problems.json]
+       [--irr-hurdle 0.2] [--buy-rr 2] [--pound-rr 3] [--irr-years 3] [--anchor-problems anchor_problems.json]
 (the hurdles are the Valuation tab's inputs; common.HURDLES when not given. --anchor-problems is anchors.py's --json
 output, [{"key" or "quote", "rule", "problem"}]: a Long whose irr_3y, base_ret, risk_ret, target_3y, buy_price or
 nobrainer_price is in it gets [R20], since the hurdle check would rest on unproved numbers; so run anchors.py first.
 Prints the problems, or "plan OK"; exit 1 if any)"""
 import argparse
+import calendar
 import datetime
 import math
 import os
@@ -18,6 +19,9 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # run with python3 -I
 from common import BUDGET  # noqa: E402
+from common import CALENDAR  # noqa: E402
+from common import STRESS_TEST  # noqa: E402
+from common import WAYS_TO_WIN  # noqa: E402
 from common import CALLS  # noqa: E402
 from common import CORE_TYPES  # noqa: E402
 from common import HURDLES  # noqa: E402
@@ -25,7 +29,7 @@ from common import ILLEGAL  # noqa: E402
 from common import SUM_BOXES  # noqa: E402
 from common import SUPPORT_LAYOUTS  # noqa: E402
 from common import load  # noqa: E402
-from anchors import _tolerance, parse_shown  # noqa: E402
+from anchors import CALC, CELL, LINE, _tolerance, parse_shown  # noqa: E402
 
 HOLDER = re.compile(r"\{(\w+)\}")
 VERDICT_CALL = {"buy": "Long", "sell": "Short", "hold": "Watch"}
@@ -33,7 +37,7 @@ REQUIRED = ("price", "base_ret", "risk_ret", "irr_3y", "target_3y", "buy_price",
 KNOW_COLD = ("price", "base_ret", "risk_ret", "irr_3y", "buy_price")
 HURDLE_KEYS = ("irr_3y", "base_ret", "risk_ret", "target_3y", "buy_price", "nobrainer_price")    # the call check's
 BULLETS = {"summary": (0, 3), "setup": (3, 5), "why_now": (3, 5), "valuation": (2, 4), "different": (2, 4),
-           "catalysts": (3, 6), "text_chart": (2, 5)}       # bullets per slide type; summary's are optional (0-3)
+           "catalysts": (2, 4), "text_chart": (2, 5)}       # bullets per slide type; summary's are optional (0-3)
 SUPPORTS = ("thesis.1", "thesis.2", "thesis.3", "risks.1", "risks.2")
 SUPPORT_COUNT = (10, 25)                                     # support slides in the long deck
 CHECKLIST_ITEMS = (3, 15)
@@ -120,6 +124,10 @@ def _fields(slide, quotes):
     for q in _as_list(slide.get("quotes")):
         if isinstance(q, str) and q in quotes:
             yield f"quote {q}", "quote", quotes[q]
+    for i, e in enumerate(_as_list(slide.get("calendar")), 1):
+        if isinstance(e, dict):
+            yield f"calendar {i} event", "row", e.get("event")
+            yield f"calendar {i} reason", "bullet", e.get("reason")
 
 
 def _holders(plan):
@@ -127,7 +135,7 @@ def _holders(plan):
     slides = plan.get("slides") if isinstance(plan.get("slides"), list) else []
     parts = [("slide %d" % i, s) for i, s in enumerate(slides, 1)]
     parts += [(k, plan.get(k)) for k in ("action", "pitch_20s", "most_important_thing", "override", "hurdle_override",
-                                         "pitch_sheet", "sum_boxes", "notes")]
+                                         "ways_to_win", "stress_test", "pitch_sheet", "sum_boxes", "notes")]
     for where, part in parts:
         for s in _strings(part):
             for m in HOLDER.findall(s):
@@ -358,7 +366,21 @@ def _text_checks(plan, slides, nums, out):
     boxes = plan.get("sum_boxes") if isinstance(plan.get("sum_boxes"), dict) else {}
     for name, t in boxes.items():
         _budget(f"sum_boxes {name}", "box", t, nums, out)
-    for where, t in [("action", plan.get("action"))] + [
+    for n, w in enumerate(_as_list(plan.get("ways_to_win")), 1):
+        if isinstance(w, dict):
+            _budget(f"ways_to_win {n} how", "bullet", w.get("how"), nums, out)
+    for n, x in enumerate(_as_list(plan.get("stress_test")), 1):
+        if isinstance(x, dict):
+            for k in ("what_kills_it", "tell_tale"):
+                _budget(f"stress_test {n} {k}", "bullet", x.get(k), nums, out)
+    for i, s in slides:     # event labels print on the setup chart and in the Markdown copy (no budget, R14 only)
+        for j, ev in enumerate(_as_list(s.get("events")), 1):
+            if isinstance(ev, dict) and isinstance(ev.get("label"), str):
+                for w in _typed(ev["label"]):
+                    out.append(f"[R14] slide {i} ({s.get('type')}) event {j} label: typed number {w!r}; "
+                               f"use a {{key}} from numbers")
+    notes = [(f"notes {n}", t) for n, t in enumerate(plan["notes"], 1)] if isinstance(plan.get("notes"), list) else []
+    for where, t in [("action", plan.get("action"))] + notes + [
             (f"{k} {f}", plan[k].get(f)) for k in ("override", "hurdle_override") if isinstance(plan.get(k), dict)
             for f in ("reason", "evidence")]:
         if isinstance(t, str):
@@ -457,8 +479,12 @@ def _top(plan, out):
         out.append("[R22] notes: must be a list of sentences")
 
 
+REASON_WORDS = 12      # the house floor on an exception reason (Valuation's Buy exception uses the same)
+
+
 def _override_ok(o):
-    return isinstance(o, dict) and _text(o.get("reason")) and _text(o.get("evidence"))
+    return (isinstance(o, dict) and _text(o.get("reason")) and len(o["reason"].split()) >= REASON_WORDS
+            and _text(o.get("evidence")))
 
 
 def _call(plan, nums, val, short, hurdles, out, unverified=()):
@@ -476,7 +502,7 @@ def _call(plan, nums, val, short, hurdles, out, unverified=()):
         out.append(f"[R19] call is Short but the short verdict is {short!r}; a short needs the verdict 'alpha short'")
     if val in VERDICT_CALL and VERDICT_CALL[val] != call and not ov:
         out.append(f"[R19] override: the call {call} differs from the Valuation verdict {val} ({VERDICT_CALL[val]}); "
-                   f"override needs a non-empty reason and evidence")
+                   f"override needs a reason of at least {REASON_WORDS} words and non-empty evidence")
     if call != "Long":
         return
     nums = nums or {}
@@ -499,7 +525,8 @@ def _call(plan, nums, val, short, hurdles, out, unverified=()):
         missed.append(f"R/R {rr:.1f} under {h['buy_rr']:g}")
     if missed and not _override_ok(plan.get("hurdle_override")):
         out.append(f"[R20] call is Long but misses {' and '.join(missed)}; a Long must clear both the IRR hurdle and "
-                   f"the buy R/R: make the call Watch or give a hurdle_override with a reason and evidence")
+                   f"the buy R/R: make the call Watch or give a hurdle_override with a reason of at least {REASON_WORDS} words "
+                   f"and evidence")
     act = plan.get("action")
     if isinstance(act, str) and "pound" in act.lower() and rr < h["pound_rr"]:
         out.append(f"[R21] action {act!r} pounds the table but the R/R is {rr:.1f}, under {h['pound_rr']:g}; "
@@ -507,18 +534,150 @@ def _call(plan, nums, val, short, hurdles, out, unverified=()):
 
 
 def _prices(nums, h, out):
-    """[R23] buy_price and nobrainer_price are target_3y discounted 3 years at the IRR hurdle and the no-brainer IRR."""
+    """[R23] buy_price and nobrainer_price are target_3y discounted N years (the Valuation tab's IRR horizon, the same
+    N R24 uses; 3 by default) at the IRR hurdle and the no-brainer IRR."""
+    n = h.get("irr_years") or 3
     val = {k: nums[k].get("value") if isinstance(nums.get(k), dict) else None
            for k in ("target_3y", "buy_price", "nobrainer_price")}
     if not all(_num(x) for x in val.values()):
         return          # R3 / R4 report a missing or bad number
     for k, irr, name in (("buy_price", h["irr"], "IRR hurdle"), ("nobrainer_price", h["nobrainer_irr"], "no-brainer IRR")):
-        want = val["target_3y"] / (1 + irr) ** 3
+        want = val["target_3y"] / (1 + irr) ** n
         p = parse_shown(nums[k].get("shown"))
         tol = max(0.005 * abs(want), _tolerance(p) if p else 0)
         if abs(val[k] - want) > tol + 1e-9:
-            out.append(f"[R23] {k} {val[k]:g} is not target_3y / (1 + {irr:.0%})^3 = {want:.2f}, the 3-year target at "
-                       f"the {name} of {irr:.0%}; anchor it as calc: target_3y/{1 + irr:g}^3")
+            out.append(f"[R23] {k} {val[k]:g} is not target_3y / (1 + {irr:.0%})^{n:g} = {want:.2f}, the 3-year target "
+                       f"discounted over the Valuation tab's {n:g}-year IRR horizon at the {name} of {irr:.0%}; anchor it "
+                       f"as calc: target_3y/{1 + irr:g}^{n:g}")
+
+
+def _irr(nums, years, out):
+    """[R24] irr_3y is (target_3y / price)^(1 / years) - 1, years the Valuation tab's IRR horizon (default 3), within
+    the rounding the three shown numbers imply."""
+    val = {k: nums[k].get("value") if isinstance(nums.get(k), dict) else None for k in ("irr_3y", "target_3y", "price")}
+    if not all(_num(x) for x in val.values()) or val["target_3y"] <= 0 or val["price"] <= 0 or not years > 0:
+        return          # R3 / R4 report a missing or bad number; anchors.py reports a nonsense price or target
+
+    def tol(k):
+        p = parse_shown(nums[k].get("shown"))
+        return _tolerance(p) if p else 0
+    t, p = val["target_3y"], val["price"]
+    lo = (max(t - tol("target_3y"), 1e-9) / (p + tol("price"))) ** (1 / years) - 1
+    hi = ((t + tol("target_3y")) / max(p - tol("price"), 1e-9)) ** (1 / years) - 1
+    want = (t / p) ** (1 / years) - 1
+    if not lo - tol("irr_3y") - 1e-9 <= val["irr_3y"] <= hi + tol("irr_3y") + 1e-9:
+        out.append(f"[R24] irr_3y {val['irr_3y']:.1%} is not (target_3y / price)^(1/{years:g}) - 1 = {want:.1%}, the "
+                   f"IRR from the plan's own 3-year target and price over the Valuation tab's {years:g}-year horizon; "
+                   f"anchor it as calc: (target_3y/price)^(1/{years:g})-1")
+
+
+def _anchor_form(a):
+    """A document line or a cell: the two anchors a date or a piece of evidence can be checked against."""
+    return isinstance(a, str) and not CALC.match(a) and bool(CELL.match(a) or LINE.match(a))
+
+
+def _plus_months(d, n):
+    y, m = divmod(d.month - 1 + n, 12)
+    year, month = d.year + y, m + 1
+    return datetime.date(year, month, min(d.day, calendar.monthrange(year, month)[1]))
+
+
+def _calendar(plan, slides, out):
+    """[R25] the six-month catalyst calendar with R/R per catalyst (R-249), on the catalysts slide."""
+    for i, s in slides:
+        if s.get("calendar") is not None and s.get("type") != "catalysts":
+            out.append(f"[R25] slide {i} ({s.get('type')}): calendar goes only on the catalysts slide")
+    cat = next((s for _, s in slides if s.get("type") == "catalysts"), None)
+    if cat is None:
+        return              # R5 reports the missing slide
+    cal, lo, hi, months = cat.get("calendar"), CALENDAR["min"], CALENDAR["max"], CALENDAR["months"]
+    if not isinstance(cal, list):
+        out.append(f"[R25] catalysts calendar: missing; list {lo} to {hi} dated catalysts, at least {lo} within "
+                   f"{months} months after as_of, each {{date, event, up, down, reason, source}}")
+        return
+    if len(cal) > hi:
+        out.append(f"[R25] catalysts calendar: at most {hi} entries (the slide's table holds {hi}), has {len(cal)}")
+    try:
+        start = datetime.date.fromisoformat(plan.get("as_of"))
+    except (TypeError, ValueError):
+        start = None
+        out.append(f"[R25] catalysts calendar: as_of must be YYYY-MM-DD so the calendar's {months} months can be "
+                   f"counted, got {plan.get('as_of')!r}")
+    end = _plus_months(start, months) if start else None
+    inside = 0
+    for j, e in enumerate(cal, 1):
+        where = f"[R25] catalysts calendar {j}"
+        if not isinstance(e, dict):
+            out.append(f"{where}: must be an object with date, event, up, down, reason and source")
+            continue
+        for k in ("event", "reason", "source"):
+            if not _text(e.get(k)):
+                out.append(f"{where}: needs a non-empty {k}")
+        try:
+            d = datetime.date.fromisoformat(e.get("date")) if isinstance(e.get("date"), str) else None
+        except ValueError:
+            d = None
+        if d is None:
+            out.append(f"{where}: date must be YYYY-MM-DD, got {e.get('date')!r}")
+        elif start and d < start:
+            out.append(f"{where}: dated {d} before as_of {start}; a past event is not a catalyst ahead")
+        elif start and d <= end:
+            inside += 1
+        up, down = e.get("up"), e.get("down")
+        if not (_num(up) and math.isfinite(up) and up > 0):
+            out.append(f"{where}: up (our estimated move if it goes our way, a fraction: 0.08 for +8%) must be a "
+                       f"number above 0, got {up!r}")
+        if not (_num(down) and math.isfinite(down) and down < 0):
+            out.append(f"{where}: down (our estimated move if it goes against us, a fraction: -0.05 for -5%) must be "
+                       f"a number below 0, got {down!r}")
+        if _text(e.get("reason")) and len(e["reason"].split()) < REASON_WORDS:
+            out.append(f"{where}: reason needs at least {REASON_WORDS} words: why the stock moves up or down that "
+                       f"much on this event (up and down are our estimates)")
+        if _text(e.get("source")) and not _anchor_form(e["source"]):
+            out.append(f"{where}: source {e['source']!r} must be the document line (file:line) or cell (Tab!Cell) "
+                       f"that dates the event")
+    if start and inside < lo:
+        out.append(f"[R25] catalysts calendar: needs at least {lo} catalysts dated within {months} months after "
+                   f"as_of ({start} to {end}), has {inside}")
+
+
+def _ways(plan, out):
+    """[R26] the ways the idea can win (R-249): 1-3 {how, evidence}, evidence a document line or a cell."""
+    ways, (lo, hi) = plan.get("ways_to_win"), WAYS_TO_WIN
+    if not isinstance(ways, list) or not lo <= len(ways) <= hi:
+        n = len(ways) if isinstance(ways, list) else "none"
+        out.append(f"[R26] ways_to_win: needs a list of {lo} to {hi} {{how, evidence}}, has {n}")
+        return
+    for j, w in enumerate(ways, 1):
+        if not isinstance(w, dict):
+            out.append(f"[R26] ways_to_win {j}: must be an object with how and evidence")
+            continue
+        if not _text(w.get("how")):
+            out.append(f"[R26] ways_to_win {j}: needs a non-empty how")
+        if not _anchor_form(w.get("evidence")):
+            out.append(f"[R26] ways_to_win {j}: evidence {w.get('evidence')!r} must be a document line (file:line) "
+                       f"or a cell (Tab!Cell)")
+
+
+def _stress(plan, out):
+    """[R27] the stress test, the pre-mortem written now (R-245): 3-5 {what_kills_it, probability, tell_tale}."""
+    st, (lo, hi) = plan.get("stress_test"), STRESS_TEST
+    if not isinstance(st, list) or not lo <= len(st) <= hi:
+        n = len(st) if isinstance(st, list) else "none"
+        out.append(f"[R27] stress_test: needs a list of {lo} to {hi} {{what_kills_it, probability, tell_tale}}, "
+                   f"has {n}")
+        return
+    for j, x in enumerate(st, 1):
+        if not isinstance(x, dict):
+            out.append(f"[R27] stress_test {j}: must be an object with what_kills_it, probability and tell_tale")
+            continue
+        for k in ("what_kills_it", "tell_tale"):
+            if not _text(x.get(k)):
+                out.append(f"[R27] stress_test {j}: needs a non-empty {k}")
+        p = x.get("probability")
+        if not (_num(p) and 0 < p < 1):
+            out.append(f"[R27] stress_test {j}: probability (our estimate) must be a number between 0 and 1, "
+                       f"got {p!r}")
 
 
 def _verdict(x):
@@ -526,7 +685,7 @@ def _verdict(x):
 
 
 def check(plan, valuation_verdict=None, short_verdict=None, hurdles=None, unverified=()):
-    """hurdles: {"irr", "buy_rr", "pound_rr"} from the Valuation tab; any key left out falls back to common.HURDLES.
+    """hurdles: {"irr", "buy_rr", "pound_rr", "irr_years"} from the Valuation tab; any key left out falls back to common.HURDLES.
     unverified: number keys anchors.py could not prove (its --json output)."""
     h = dict(HURDLES)
     h.update({k: v for k, v in (hurdles or {}).items() if v is not None})
@@ -539,10 +698,14 @@ def check(plan, valuation_verdict=None, short_verdict=None, hurdles=None, unveri
     _shapes(slides, out)
     _text_checks(plan, slides, nums, out)
     _sheet(plan, nums, out)
+    _calendar(plan, slides, out)
+    _ways(plan, out)
+    _stress(plan, out)
     sv = plan.get("starting_verdicts") if isinstance(plan.get("starting_verdicts"), dict) else {}
     _call(plan, nums, valuation_verdict or _verdict(sv.get("valuation")),
           short_verdict or _verdict(sv.get("short")), h, out, set(unverified))
     _prices(nums or {}, h, out)
+    _irr(nums or {}, h.get("irr_years") or 3, out)
     return out
 
 
@@ -554,6 +717,7 @@ def main(argv=None):
     ap.add_argument("--irr-hurdle", type=float, help="Valuation tab's IRR hurdle as a fraction (0.2)")
     ap.add_argument("--buy-rr", type=float, help="Valuation tab's Buy at R/R (2)")
     ap.add_argument("--pound-rr", type=float, help="Valuation tab's Table-pound at R/R (3)")
+    ap.add_argument("--irr-years", type=float, help="Valuation tab's \"IRR: years\" (3)")
     ap.add_argument("--anchor-problems", help="anchors.py --json output: the numbers it could not prove")
     a = ap.parse_args(argv)
     try:
@@ -569,7 +733,7 @@ def main(argv=None):
             print(f"plan.py: cannot read --anchor-problems {a.anchor_problems} ({e}); run anchors.py --json first")
             return 1
     problems = check(plan, a.valuation_verdict, a.short_verdict,
-                     {"irr": a.irr_hurdle, "buy_rr": a.buy_rr, "pound_rr": a.pound_rr}, unverified)
+                     {"irr": a.irr_hurdle, "buy_rr": a.buy_rr, "pound_rr": a.pound_rr, "irr_years": a.irr_years}, unverified)
     print("\n".join(problems) if problems else "plan OK")
     return 1 if problems else 0
 

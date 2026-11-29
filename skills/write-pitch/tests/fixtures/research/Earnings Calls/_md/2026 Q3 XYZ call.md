@@ -213,3 +213,5 @@ Filler line 212 of the made-up XYZ Q3 2026 call, no figures of interest.
 Filler line 213 of the made-up XYZ Q3 2026 call, no figures of interest.
 ...We expect to grow 15% next year....
 Filler line 215 about something else.
+We will report fourth-quarter results on February 12, 2027.
+Our investor day is set for March 18th in New York.

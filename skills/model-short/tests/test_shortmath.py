@@ -88,7 +88,7 @@ def test_verdict_rule_top_to_bottom():
 def test_code_ticks_follow_the_thresholds():
     t = sm.code_ticks({"decel": -0.02, "incr": 0.10, "opm": 0.20, "peak_ratio": 0.5, "capex_da": 1.6,
                        "acq_cfo": 0.1, "fcf_conv": 0.65, "revision": 0.0, "price": 50, "dcf_base": 60,
-                       "peer_pct": 0.7, "pe_pct": None, "wedge": 0.01})
+                       "peer_pct": 0.7, "pe_pct": None, "wedge": 0.01, "ntm_pe": 25.0, "pe_line": 17.0})
     assert t == {"decel": "yes", "incr_margin": "yes", "capex": "yes", "leaky": "no", "fcf": "yes",
                  "revisions": "no", "vs_dcf": "no", "vs_peers": "yes", "vs_history": "unknown", "vs_algo": "yes"}
 
@@ -107,3 +107,45 @@ def test_a_guarded_metric_gives_a_question_mark():
     assert t["incr_margin"] == "unknown" and t["fcf"] == "unknown"
     t = sm.code_ticks({"incr": 0.05, "opm": 0.10, "peak_ratio": None})
     assert t["incr_margin"] == "yes"
+
+
+def test_fcf_tick_line_is_75_percent():
+    """R-085 (decided C15): 75% is the house prior for FCF conversion. A company turning 72% of net income into free
+    cash flow is weak on cash and must tick, which the old 70% line missed."""
+    assert sm.THRESH["fcf_conv"] == 0.75
+    assert sm.code_ticks({"fcf_conv": 0.72})["fcf"] == "yes"
+    assert sm.code_ticks({"fcf_conv": 0.75})["fcf"] == "no"
+
+
+def test_pe_line_follows_the_books_growth_to_pe_pairs():
+    """R-173: flat / declining growth earns 8-10x (10x the top), 4-6% earns 14-17x, 8-10% earns 22-30x; structural
+    10%+ earns 30x+ with no ceiling. The line is the top of the band the growth sits in, straight between bands."""
+    assert sm.pe_line(-0.03) == 10.0 and sm.pe_line(0.0) == 10.0
+    assert sm.pe_line(0.04) == A(17.0) and sm.pe_line(0.05) == A(17.0) and sm.pe_line(0.06) == A(17.0)
+    assert sm.pe_line(0.02) == A(13.5)                          # halfway from 10x to 17x
+    assert sm.pe_line(0.07) == A(23.5)                          # halfway from 17x to 30x
+    assert sm.pe_line(0.08) == A(30.0) and sm.pe_line(0.10) == A(30.0)
+    assert sm.pe_line(0.12) is None and sm.pe_line(None) is None   # 30x+ has no top: the book gives no line
+
+
+def test_expensive_vs_algorithm_needs_the_multiple_too():
+    """R-173: a 3% grower on 8x is not expensive vs its growth algorithm, even though it returns less than the market
+    (wedge > 0). The row ticks only when the wedge is positive AND the P/E sits above what the growth earns."""
+    t = lambda **k: sm.code_ticks(k)["vs_algo"]              # noqa: E731
+    assert t(wedge=0.04, ntm_pe=8.0, pe_line=sm.pe_line(0.03)) == "no"       # cheap subpar grower: not this row
+    assert t(wedge=0.04, ntm_pe=25.0, pe_line=sm.pe_line(0.03)) == "yes"     # rich subpar grower: filler material
+    assert t(wedge=-0.02, ntm_pe=40.0, pe_line=17.0) == "no"                 # beats the market return: no wedge
+    assert t(wedge=0.04, ntm_pe=25.0, pe_line=None) == "unknown"
+    assert t(wedge=None, ntm_pe=25.0, pe_line=17.0) == "unknown"
+
+
+def test_a_confirmed_neighborhood_without_a_dated_catalyst_is_watchlist():
+    """R-056 (decided C16): never short a stock whose group is confirmed (momentum and revisions rising) on valuation
+    alone; the group has to roll over or the catalyst be dated. A filler short is a valuation-led short."""
+    filler = (_ticks(1, 0, 2), False, None, 0.02)
+    assert sm.verdict(*filler) == "Filler short"                                  # unknown neighborhood: unchanged
+    assert sm.verdict(*filler, neighborhood="confirmed") == "Watchlist"
+    assert sm.verdict(*filler, neighborhood="Confirmed ") == "Watchlist"          # as Excel compares text
+    assert sm.verdict(*filler, neighborhood="rolling over") == "Filler short"
+    assert sm.verdict(_ticks(1, 0, 2), True, None, 0.02, neighborhood="confirmed") == "Filler short"   # dated catalyst
+    assert sm.verdict(_ticks(5, 2, 2), True, 1.4, -0.1, neighborhood="confirmed") == "Alpha short"

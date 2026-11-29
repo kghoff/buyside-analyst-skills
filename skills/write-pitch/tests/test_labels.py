@@ -23,7 +23,7 @@ def book(tmp, val_rows, short_rows=None):
 # the house hurdle when the user changed the tab's) would reject a sound plan or pass a wrong one
 def test_reads_by_label(tmp_path):
     p = book(tmp_path, [("Price", 72.4), (labels.VAL_VERDICT, "Buy"), ("IRR hurdle", 0.15), ("Buy at R/R", 2.5),
-                        ("Table-pound at R/R", 4)],
+                        ("Table-pound at R/R", 4), (labels.IRR_YEARS, 3)],
              [(labels.SHORT_RULE, "Watchlist"), (labels.SHORT_AGENT, "No short"), ("IRR hurdle", 0.3)])
     out = labels.read(p)
     assert (out["valuation_verdict"], out["short_verdict"]) == ("Buy", "No short")
@@ -39,5 +39,13 @@ def test_fallbacks_noted(tmp_path):
     out = labels.read(p)
     assert out["valuation_verdict"] == "Hold" and out["short_verdict"] == "Watchlist"
     assert out["irr_hurdle"] == 0.2 and out["buy_rr"] is None and out["pound_rr"] is None
-    assert len(out["notes"]) == 5
+    assert len(out["notes"]) == 6           # the five above and the missing IRR horizon
     assert labels.read(book(tmp_path, [(labels.VAL_VERDICT, "Sell")]))["short_verdict"] is None
+
+
+# why: plan.py ties irr_3y to the target and price over the Valuation tab's own IRR horizon ([R24]); Valuation
+# shortens it below 3 years when the forecast is short, so the horizon must come from the tab, not be assumed
+def test_reads_the_irr_horizon(tmp_path):
+    assert labels.read(book(tmp_path, [(labels.VAL_VERDICT, "Buy"), (labels.IRR_YEARS, 2)]))["irr_years"] == 2.0
+    out = labels.read(book(tmp_path, [(labels.VAL_VERDICT, "Buy")]))
+    assert out["irr_years"] is None and any(labels.IRR_YEARS in n for n in out["notes"])

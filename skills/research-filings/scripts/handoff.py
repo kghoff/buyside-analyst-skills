@@ -69,6 +69,9 @@ def check_rows(model, M, metrics):
             raise SystemExit(f"model_series.csv is stale: '{k}' is not on MOD row {hit[1]}. Rerun modeldata.py first.")
 
 
+_PART_YEAR = re.compile(r"\b(Q[1-4]|[1-4]Q\d*|H[12]|[12]H\d*)\b", re.I)
+
+
 def guide_paths(work, spec, last_year):
     """{fiscal_year: [(date, low, high, source), ...]} for one guided metric: dated guides only, in date order,
     consecutive repeats dropped, nothing dated after the year ended (those are actuals)."""
@@ -83,7 +86,7 @@ def guide_paths(work, spec, last_year):
         if name not in names or g["basis"].strip() not in spec["basis"] or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", g["date"].strip()):
             continue
         y4 = re.search(r"\d{4}", g["fiscal_year"] or "")      # readers write 2018 or FY2018
-        if not y4:
+        if not y4 or _PART_YEAR.search(g["fiscal_year"]):    # a quarter or half guide is not the year's guide
             continue
         fy = int(y4.group(0))
         if g["date"] > f"{fy}-12-31" or fy > last_year + 1:

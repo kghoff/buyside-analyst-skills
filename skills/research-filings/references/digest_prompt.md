@@ -1,5 +1,7 @@
 # Digest prompt (fill the {BRACES}; dispatch with subagent_type filings-analyst, model sonnet)
 
+**Before anything else**, read the one-page summary at the top of the house manual `{MANUAL}/core.md` (stop at "End of the one-page summary").
+
 You are condensing reader notes on {COMPANY} ({TICKER}), as of {AS_OF}, for the senior analyst and the report
 writers, who can't read all ~40 reader notes. Your group: **{GROUP_TITLE}**.
 

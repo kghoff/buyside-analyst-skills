@@ -14,14 +14,15 @@ Placeholder idx convention (same on every layout)
   title      12 pic (the cover picture)
   summary    12 area (cap table, left)  13 area (our-vs-Street grid, right)  14 text (bullets, bottom)
   setup      12 text (bullets, left)  13 pic (price chart, right)
-  thesis     12, 13, 14 headbox: three columns, one per point
+  thesis     12, 13, 14 headbox: three columns, one per point  15 strip (the ways to win, bottom, bulleted)
   risks      12 headbox (risk 1, left)  13 headbox (risk 2, right)  14 strip (tripwires, bottom, every paragraph bulleted)
   why_now    12 text (bullets, left)  13 box (the alpha bucket, right, plain)
   valuation  12 text (bullets, left)  13 pic (P/E history chart, right)
   different  12 area (ours vs Street table, top)  13 text (bullets, bottom)
   risk_reward 12 area (cases table, top left)  13 area (R/R ladder, below it)  14 pic (chart, top right)
              15 text (IRR line, three R's line, Watch lead; bottom left)  16 small (the 5 short-pitch lines; bottom right)
-  catalysts  12 text (bullets, left)  13 bulbox (tripwires, right, bulleted)
+  catalysts  12 text (bullets, left)  13 bulbox (tripwires, right, bulleted)  14 area (the catalyst calendar table,
+             bottom, full width: a header and six rows)
   text_chart 12 text (bullets, left)  13 pic (right)
   table      12 area (one wide table)
   quote      12 text (the quotes, wide)  13 text (what they prove, bottom)
@@ -121,8 +122,9 @@ LAYOUTS = {
     "summary": {12: ("area", (LM, TOP, 4.0, 3.7)), 13: ("area", (4.6, TOP, 8.33, 3.7)),
                 14: ("text", (LM, 5.2, CW, BOT - 5.2))},   # 3 bullets x 170 chars at 13pt = 6 lines, fits
     "setup": {12: ("text", (LM, TOP, 4.9, BOT - TOP)), 13: ("pic", (5.5, TOP, 7.43, BOT - TOP))},
-    "thesis": {12: ("headbox", (LM, TOP, 4.0, BOT - TOP)), 13: ("headbox", (4.67, TOP, 4.0, BOT - TOP)),
-               14: ("headbox", (8.93, TOP, 4.0, BOT - TOP))},
+    # three points over the ways to win (3 x 170 chars at 11pt full width = 6 lines)
+    "thesis": {12: ("headbox", (LM, TOP, 4.0, 4.05)), 13: ("headbox", (4.67, TOP, 4.0, 4.05)),
+               14: ("headbox", (8.93, TOP, 4.0, 4.05)), 15: ("strip", (LM, 5.5, CW, BOT - 5.5))},
     "risks": {12: ("headbox", (LM, TOP, 6.1, 3.5)), 13: ("headbox", (6.83, TOP, 6.1, 3.5)),
               14: ("strip", (LM, 4.95, CW, BOT - 4.95))},
     "why_now": {12: ("text", (LM, TOP, 7.4, BOT - TOP)), 13: ("box", (8.0, TOP, 4.93, 2.6))},
@@ -133,7 +135,9 @@ LAYOUTS = {
     "risk_reward": {12: ("area", (LM, TOP, 6.3, 1.75)), 13: ("area", (LM, 3.2, 6.3, 1.7)),
                     14: ("pic", (6.9, TOP, 6.03, 2.6)), 15: ("text", (LM, 5.0, 6.3, BOT - 5.0)),
                     16: ("small", (6.9, 4.05, 6.03, BOT - 4.05))},
-    "catalysts": {12: ("text", (LM, TOP, 7.6, BOT - TOP)), 13: ("bulbox", (8.2, TOP, 4.73, 3.4))},
+    # bullets (2-4) and tripwires on top, the calendar table (header + 6 rows at 0.27in) across the bottom
+    "catalysts": {12: ("text", (LM, TOP, 7.6, 3.25)), 13: ("bulbox", (8.2, TOP, 4.73, 3.25)),
+                  14: ("area", (LM, 4.75, CW, BOT - 4.75))},
     "text_chart": {12: ("text", (LM, TOP, 4.9, BOT - TOP)), 13: ("pic", (5.5, TOP, 7.43, BOT - TOP))},
     "table": {12: ("area", (LM, TOP, CW, BOT - TOP))},
     "quote": {12: ("text", (LM, TOP, CW, 3.9)), 13: ("text", (LM, 5.4, CW, BOT - 5.4))},

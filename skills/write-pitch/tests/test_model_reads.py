@@ -45,7 +45,20 @@ def test_estimates_grid_stops_at_its_own_years():
     assert hd == ["$M except per share", "2025A", "2026E", "2027E", "2028E"]
     assert all(len(r) == 5 for r in rows)
     assert rows[-1] == ["Expected Delta (ours vs Street)", "n/a", "-1.7%", "+8.2%", "+11.8%"]
-    assert colours[(3, 2)] == "bad" and colours[(3, 3)] == "good"
+    assert (3, 2) not in colours and colours[(3, 3)] == "good"       # -1.7% is no variance; +8.2% is
+
+
+# why: the book judges variance against the Street on levels: under about 5% is no variance (don't colour it as one),
+# 5-20% is the interesting zone (sign colour), over 20% needs the most backup (flagged apart), and margins get no band;
+# SUM uses the same bands, so the deck and the PM's one-pager must agree on which gaps count
+def test_street_delta_bands():
+    assert [M.street_colour(v, "spct") for v in (0.049, -0.03, 0.05, -0.12, 0.20, 0.21, -0.35, None)] == \
+        [None, None, "good", "bad", "good", "amber", "amber", None]
+    assert M.street_colour(120, "bps") is None and M.street_colour(-80, "bps") is None
+    g = sum_like()
+    g[7][6:9] = [-0.06, 0.25, 0.03]          # Expected Delta 2026-2028: -6% bad, +25% flagged, +3% none
+    colours = M.estimates_grid(g)[2]
+    assert colours == {(3, 2): "bad", (3, 3): "amber"}
 
 
 def test_year_headers_typed_as_numbers_count():

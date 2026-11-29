@@ -16,6 +16,7 @@ import openpyxl
 import pytest
 
 import context
+import earnings_tab as et
 import make_fixture as mf
 
 SCRIPT = os.path.join(os.path.dirname(__file__), "..", "scripts", "context.py")
@@ -74,12 +75,13 @@ def test_consensus_tab_block_and_skeleton(model):
     assert c["where"] == "consensus" and [(x["label"], x["q"]) for x in c["rows"]] == [("EPS", 0.6)]
 
 
-def test_quarter_and_surprise(ctx):
+def test_quarter_and_surprise(ctx, model):
     """The surprise is signed against the frozen line: revenue came in 4% above, operating income 3% below."""
     assert ctx["quarter"] == "Q4 26" and ctx["quarter_e"] == "Q4 26E"
     rev = next(r for r in ctx["frozen"]["rows"] if r["label"].endswith("| Revenue"))
     assert rev["surprise"] == pytest.approx(0.04, abs=1e-9) and rev["result"] == "beat"
-    assert rev["mod_ref"] == "'MOD'!$AP$3" and rev["frozen_ref"] == "$B$109"
+    band7 = next(r["row"] for r in et.read(model)["frozen"]["rows"] if r["label"].endswith("| Revenue"))
+    assert rev["mod_ref"] == "'MOD'!$AP$3" and rev["frozen_ref"] == f"$B${band7}"
     oi = next(r for r in ctx["frozen"]["rows"] if r["label"].endswith("| Operating Income"))
     assert oi["surprise"] == pytest.approx(-0.03, abs=1e-9) and oi["result"] == "miss"
 
@@ -297,9 +299,12 @@ def test_docs_mode_and_house(ctx, model, fixture_research, work):
     # a run stopped at Step 7 leaves a plan but built nothing: still a first run (no T+7 copy-the-plan section)
     assert _run(model, fixture_research, work)["mode"] == "first"
 
+    s9 = et.read(model)["start"]                                   # where band 9 goes, under band 8
+
     def band9(wb):
         ws = wb["Earnings"]
-        ws["A131"], ws["A133"], ws["B133"] = "9. ACTUAL VS FROZEN: Q4 26", "In-line band (±, for the beat / miss column)", 0.02
+        ws[f"A{s9}"], ws[f"A{s9 + 2}"], ws[f"B{s9 + 2}"] = ("9. ACTUAL VS FROZEN: Q4 26",
+                                                         "In-line band (±, for the beat / miss column)", 0.02)
     _edit(model, band9)
     c = _run(model, fixture_research, work)
     assert c["mode"] == "rerun" and c["house"]["in_line"] == 0.02
@@ -310,18 +315,19 @@ def test_mode_is_rerun_only_when_this_quarter_was_built(model, fixture_research,
     for this quarter, not that a plan file exists. Bands built for another quarter, or a record of another quarter,
     are a first run; the record of this quarter (bands cleared by a preview rerun) is a rerun."""
     json.dump({"quarter": "Q4 26"}, open(os.path.join(work, "after_plan.json"), "w"))     # a leftover plan
-    _edit(model, lambda wb: wb["Earnings"].__setitem__("A131", "9. ACTUAL VS FROZEN: Q3 26"))
+    s9 = et.read(model)["start"]
+    _edit(model, lambda wb: wb["Earnings"].__setitem__(f"A{s9}", "9. ACTUAL VS FROZEN: Q3 26"))
     assert _run(model, fixture_research, work)["mode"] == "first"
     rec = os.path.join(work, "call_notes_written.json")
     json.dump({"Q3 26": {"Tone": "x"}}, open(rec, "w"))
-    _edit(model, lambda wb: wb["Earnings"].__setitem__("A131", None))
+    _edit(model, lambda wb: wb["Earnings"].__setitem__(f"A{s9}", None))
     assert _run(model, fixture_research, work)["mode"] == "first"
     json.dump({"Q3 26": {"Tone": "x"}, "Q4 26": {"Tone": "y"}}, open(rec, "w"))
     assert _run(model, fixture_research, work)["mode"] == "rerun"
     os.remove(rec)
     _edit(model, lambda wb: wb["Earnings"].__setitem__(
-        "A130", "TEST after the print: Q4 26 (model-earnings-after, 2027-02-28)"))
-    _edit(model, lambda wb: wb["Earnings"].__setitem__("A131", "9. ACTUAL VS FROZEN: Q4 26"))
+        f"A{s9 - 1}", "TEST after the print: Q4 26 (model-earnings-after, 2027-02-28)"))
+    _edit(model, lambda wb: wb["Earnings"].__setitem__(f"A{s9}", "9. ACTUAL VS FROZEN: Q4 26"))
     assert _run(model, fixture_research, work)["mode"] == "rerun"
 
 
@@ -336,14 +342,16 @@ def test_stop_when_actuals_missing(model, fixture_research, tmp_path):
 
 
 def test_stop_when_band_7_froze_another_quarter(model, fixture_research, tmp_path):
+    b7 = et.read(model)["bands"][7][0]
     _edit(model, lambda wb: wb["Earnings"].__setitem__(
-        "A107", "7. FROZEN FORECAST: Q3 26E, frozen 2026-08-01 (values: model-earnings-after compares)"))
+        f"A{b7}", "7. FROZEN FORECAST: Q3 26E, frozen 2026-08-01 (values: model-earnings-after compares)"))
     with pytest.raises(SystemExit, match="Q3 26E.*Q4 26"):
         _run(model, fixture_research, str(tmp_path / "w"))
 
 
 def test_stop_without_band_7(model, fixture_research, tmp_path):
-    _edit(model, lambda wb: wb["Earnings"].__setitem__("A107", "notes"))
+    b7 = et.read(model)["bands"][7][0]
+    _edit(model, lambda wb: wb["Earnings"].__setitem__(f"A{b7}", "notes"))
     with pytest.raises(SystemExit, match="/model-earnings-before"):
         _run(model, fixture_research, str(tmp_path / "w"))
 
@@ -400,3 +408,82 @@ def test_drift_due_date_is_reported(ctx):
     trading days), not be worked out by hand in the report."""
     assert ctx["move"]["drift_due"] == context.add_trading_days(
         dt.date.fromisoformat(ctx["move"]["reaction_day"]), 7).isoformat()
+
+
+def test_call_notes_history_carries_twelve_quarters(monkeypatch):
+    """Tone is judged against a baseline of twelve calls (R-106): four quarters is too short a memory to see a shift
+    in management's language, so the agent gets up to 12 earlier columns, newest first, never this quarter's own."""
+    order = ["Q4 26"] + [f"Q{q} {y}" for y in range(26, 21, -1) for q in (3, 2, 1, 4) if not (y == 26 and q == 4)]
+    g = {"order": order, "head": {q: {} for q in order}, "cells": {(q, "Tone"): f"tone {q}" for q in order}}
+    monkeypatch.setattr(context.callnotes, "read", lambda path: g)
+    h = context.history("ignored.xlsx", "Q4 26")
+    assert [x["quarter"] for x in h] == order[1:13]
+    assert len(h) == context.HISTORY_QUARTERS == 12
+
+
+def test_move_read_in_idio_sigmas(ctx, model, work):
+    """About three-quarters of a day's move is systematic (R-175): the print is judged on its idio move against the
+    idio daily sigma (the 252 idio returns before the reaction day), with the total move in total sigmas beside it."""
+    m = ctx["move"]
+    wb = openpyxl.load_workbook(model, read_only=True, data_only=True)
+    idio = [(r[0].row, r[0].value.date(), r[mf.IDIO_COL - 1].value) for r in wb["Px Data"].iter_rows(min_row=5)
+            if isinstance(r[0].value, dt.datetime)]
+    wb.close()
+    i = next(k for k, x in enumerate(idio) if x[1] == mf.REACTION_DAY)
+    win = [x for x in idio[:i] if isinstance(x[2], (int, float))][-252:]
+    assert m["idio_sigma"] == pytest.approx(statistics.stdev(x[2] for x in win), rel=1e-12)
+    assert m["idio_sigma_n"] == 252 and m["idio_sigma_basis"] == "idio"
+    assert m["idio_sigma_formula"] == f"IFERROR(STDEV('Px Data'!$E${win[0][0]}:$E${win[-1][0]}),NA())"
+    assert m["idio_sigmas"] == pytest.approx(mf.IDIO / m["idio_sigma"])
+    assert m["sigmas"] == pytest.approx(mf.DAY_MOVE / m["daily_sigma"])          # the total, kept beside it
+    assert "idio daily sigmas" in open(os.path.join(work, "context.md")).read()             # what the agent reads
+
+
+def test_no_idio_column_falls_back_to_the_total_sigma_and_says_so(model, fixture_research, work):
+    """An older Px Data without the daily idio column: the idio move is divided by the total-return sigma, labelled
+    as such, and the user is told to rerun /model-price-history rather than left with a silent mix."""
+    _edit(model, lambda wb: setattr(wb["Px Data"].cell(4, mf.IDIO_COL), "value", None))
+    c = _run(model, fixture_research, work)
+    m = c["move"]
+    assert m["idio_sigma_basis"] == "total" and m["idio_sigma"] == pytest.approx(m["daily_sigma"])
+    assert m["idio_sigmas"] == pytest.approx(mf.IDIO / m["daily_sigma"])
+    assert any("no daily idio return column" in w for w in c["warnings"])
+
+
+def test_thesis_documents_reach_the_checkpoint(model, fixture_research, work, tmp_path):
+    """The checkpoint asks whether the thesis is on track (R-255: the thesis document becomes the trading plan), so
+    the agent must be handed the thesis itself: the newest pitch Markdown, the pitch plate and the latest valuation
+    note. Without a pitch the user hears that the checkpoint is judged without a written thesis."""
+    r = str(tmp_path / "research")
+    shutil.copytree(fixture_research, r)
+    c = _run(model, r, work)
+    assert c["thesis_docs"]["pitch"] is None and c["thesis_docs"]["plate"] is None
+    assert c["thesis_docs"]["valuation_note"] == mf.VALNOTE
+    assert any("no written thesis" in w for w in c["warnings"])
+    os.makedirs(os.path.join(r, "Pitch", "_work"))
+    for f in ("2026-10-01 TEST pitch.md", "2026-11-20 TEST pitch.md"):
+        open(os.path.join(r, "Pitch", f), "w").write("# pitch\n")
+    open(os.path.join(r, "Pitch", "_work", "plate.md"), "w").write("# plate\n")
+    open(os.path.join(r, "Valuation", "2027-02-12 TEST Valuation Note.md"), "w").write("# after\n")
+    c = _run(model, r, work)
+    assert c["thesis_docs"] == {"pitch": "Pitch/2026-11-20 TEST pitch.md", "plate": "Pitch/_work/plate.md",
+                                "valuation_note": "Valuation/2027-02-12 TEST Valuation Note.md"}
+    assert not any("no written thesis" in w for w in c["warnings"])
+    md = open(os.path.join(work, "context.md")).read()
+    sec = md.split("## Thesis documents", 1)[1].split("\n## ", 1)[0]
+    assert "Pitch/2026-11-20 TEST pitch.md" in sec and "Pitch/_work/plate.md" in sec and "tripwire" in sec
+
+
+def test_orientation_read_from_the_preview_tab(model, fixture_research, work):
+    """The wrap is written for the seat the preview was (R-262): the orientation is read from the Earnings tab's
+    band 8 cell, the house default (neither) when the preview predates it or holds another word, with a warning."""
+    c = _run(model, fixture_research, work)
+    assert c["orientation"] == {"value": "neither", "source": "Earnings tab band 8"}
+    t = et.read(model)
+    r = int(t["refs"]["orientation"].split("$")[-1])
+    _edit(model, lambda wb: wb["Earnings"].__setitem__(f"B{r}", "Offense"))
+    assert _run(model, fixture_research, work)["orientation"]["value"] == "offense"
+    _edit(model, lambda wb: wb["Earnings"].__setitem__(f"B{r}", "attack"))
+    c = _run(model, fixture_research, work)
+    assert c["orientation"]["value"] == "neither" and any("attack" in w for w in c["warnings"])
+    assert "Orientation: neither" in open(os.path.join(work, "context.md")).read()

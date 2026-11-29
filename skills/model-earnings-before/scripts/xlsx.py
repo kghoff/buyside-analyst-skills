@@ -1,4 +1,4 @@
-"""(Copied from model-multiples, Nov 2026; keep in sync. Adds merged cells.) Raw-XML workbook editing: add / remove whole tabs (with their drawings, charts and comments) without loading the
+"""(Copied from model-multiples, Nov 2026; keep in sync. Adds merged cells and Styles.dxf_fill.) Raw-XML workbook editing: add / remove whole tabs (with their drawings, charts and comments) without loading the
 workbook in openpyxl, which would drop the user's text boxes, shapes, images and equations and re-serialize their charts.
 
 Every other part of the package is copied byte for byte. Only workbook.xml, its rels, [Content_Types].xml and
@@ -291,6 +291,11 @@ class Styles:
 
     def dxf_font(self, rgb):
         return self._add("dxfs", f'<dxf><font><color rgb="{rgb}"/></font></dxf>')
+
+    def dxf_fill(self, rgb):
+        """A conditional-format fill (shading); dxf fills take bgColor."""
+        return self._add("dxfs", f'<dxf><fill><patternFill patternType="solid"><bgColor rgb="{rgb}"/></patternFill>'
+                                 "</fill></dxf>")
 
     def render(self):
         x = self.xml

@@ -3,11 +3,11 @@
 usage: python3 ng_verify.py --model <model.xlsx> --work <work_dir> --plan <plan.json> [--before <model before build>]
 
 Checks: every bridge total = the reported non-GAAP figure (each quarter + FY); every FY = reported FY;
-EPS = reported EPS (split-adjusted); links still equal the reconciliation lines; no #errors; colours;
+EPS = reported EPS (split-adjusted); the "(SBC as a cost)" rows (sbc_cost.check); links still equal the reconciliation lines; no #errors; colours;
 and (with --before) that nothing outside the new section changed value. Writes <work>/verify_report.md; exit 1 on failure."""
 import argparse, json, os, re, sys
 import openpyxl
-from xlmodel import PeriodMap, Evaluator, section_bounds, norm, color_for, map_formula, sheet_refs, BLUE, GREEN
+from xlmodel import mod_sheet, PeriodMap, Evaluator, section_bounds, norm, color_for, map_formula, sheet_refs, BLUE, GREEN
 KPI_TITLE = "KEY OPERATING METRICS"
 from ng_build import order
 from ng_extract import period_of
@@ -19,7 +19,7 @@ def main():
     ap.add_argument("--before", default=None)
     a = ap.parse_args()
     plan = json.load(open(a.plan)); C = json.load(open(os.path.join(a.work, "candidates.json")))["candidates"]
-    wb = openpyxl.load_workbook(a.model); ws = wb["MOD"] if "MOD" in wb.sheetnames else wb.worksheets[0]
+    wb = openpyxl.load_workbook(a.model); ws = mod_sheet(wb)
     ev, pm = Evaluator(ws), PeriodMap(ws)
     nb = section_bounds(ws, plan.get("section_title", "NON-GAAP METRICS"))
     if plan["metrics"] and not nb: raise SystemExit("no NON-GAAP METRICS section in the model - run ng_build.py first")
@@ -65,6 +65,10 @@ def main():
             n += 1
             if abs(v - rep["value"] / f) > 0.005 / f + 0.0005:                  # reported to the cent
                 fails.append(f"EPS {key}: model {round(v, 4)} vs reported {rep['value']}{f' / {f}' if f != 1 else ''}")
+    # R-110: the "(SBC as a cost)" rows exist exactly where a bridge adds SBC back, and equal their definition
+    import sbc_cost
+    k, sbc_fails = sbc_cost.check(ws)
+    n += k; fails += sbc_fails
     # the inserted sections (non-GAAP + KPI); everything else must be exactly as before
     ours = [b for b in (section_bounds(ws, t) for t in (plan.get("section_title", "NON-GAAP METRICS"), KPI_TITLE)) if b]
     inside = lambda r: any(b0 <= r < b1 for b0, b1 in ours)

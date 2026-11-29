@@ -81,7 +81,7 @@ def test_rerun_keeps_the_users_change(model, work, tmp_path):
     shutil.copy(out, model)
     out2 = str(tmp_path / "o2.xlsx")
     res = build.build(model, work, "TEST", out2)
-    assert "IRR hurdle" in res["users_kept"]
+    assert "Market return (wedge line)" in res["users_kept"]
     assert openpyxl.load_workbook(out2)["Short Check"][lay["refs"]["hurdle"].replace("$", "")].value == 0.10
 
 
@@ -172,3 +172,111 @@ def test_build_lists_every_tick_that_is_not_codes(model, work, tmp_path):
     shutil.copy(out, model)
     res = build.build(model, work, "TEST", str(tmp_path / "o2.xlsx"))
     assert res["overrides"] == [{"row": lab["decel"], "code": "✓", "used": "?", "who": "user"}, agent]
+
+
+def _cell_of(ws, label):
+    return next(r[1] for r in ws.iter_rows(max_col=2) if r[0].value == label)
+
+
+def _rerun(model, work, out, tmp_path, edit, written_edit=None):
+    """Build, record what was written, let edit(ws, lay) change the test copy (never a user's model), rerun."""
+    build.build(model, work, "TEST", out)
+    wp = os.path.join(work, "inputs_written.json")
+    os.replace(os.path.join(work, "inputs_written.next.json"), wp)
+    lay = json.load(open(os.path.join(work, "layout.json")))
+    wb = openpyxl.load_workbook(out)
+    edit(wb["Short Check"], lay)
+    wb.save(out)
+    if written_edit:
+        json.dump(written_edit(json.load(open(wp))), open(wp, "w"))
+    shutil.copy(out, model)
+    out2 = str(tmp_path / "o2.xlsx")
+    return build.build(model, work, "TEST", out2), openpyxl.load_workbook(out2)["Short Check"], lay
+
+
+def test_an_old_tabs_code_formulas_are_still_codes_on_a_rerun(model, work, tmp_path):
+    """B6 / R-173 rerun trap: a tab built before the 75% FCF line (0.7 in its formula) or before the multiple joined
+    the growth-algorithm row holds code's OLD formula. Read as the user's, it would freeze the 70% line and the
+    multiple-blind tick forever. It must read as code's and be replaced by today's formula."""
+    lab = dict((rid, lab) for rid, _, lab, _ in build.sm.ROWS)
+    old = {"fcf": '=IF(ISNUMBER(C{r}),IF(C{r}<0.7,"✓","✗"),"?")', "vs_algo": '=IF(ISNUMBER(C{r}),IF(C{r}>0,"✓","✗"),"?")'}
+
+    def edit(ws, lay):
+        for rid, f in old.items():
+            ref = lay["refs"][f"tick_{rid}"].replace("$", "")
+            ws[ref] = f.format(r=ref[1:])
+    res, ws, lay = _rerun(model, work, str(tmp_path / "o.xlsx"), tmp_path, edit)
+    assert lab["fcf"] not in res["users_kept"] and lab["vs_algo"] not in res["users_kept"]
+    assert "<0.75" in ws[lay["refs"]["tick_fcf"].replace("$", "")].value
+    assert "D" in ws[lay["refs"]["tick_vs_algo"].replace("$", "")].value      # the P/E column now in the test
+
+
+def test_a_hurdle_typed_under_the_old_label_is_kept(model, work, tmp_path):
+    """B5 rerun trap: an old tab calls the wedge line "IRR hurdle". The user's 10% typed there must survive the
+    rename to "Market return (wedge line)", not be silently replaced by the agent's 8%."""
+    def edit(ws, lay):
+        ref = lay["refs"]["hurdle"].replace("$", "")
+        ws["A" + ref[1:]] = "IRR hurdle"
+        ws[ref] = 0.10
+
+    def old_record(w):
+        w["IRR hurdle"] = w.pop("Market return (wedge line)")
+        return w
+    res, ws, _ = _rerun(model, work, str(tmp_path / "o.xlsx"), tmp_path, edit, old_record)
+    assert "Market return (wedge line)" in res["users_kept"]
+    assert _cell_of(ws, "Market return (wedge line)").value == 0.10
+    assert not any(r[0].value == "IRR hurdle" for r in ws.iter_rows(max_col=1))
+
+
+def test_wedge_line_rr_line_and_bases_are_labelled(built):
+    """R-317: the wedge line is the market return, not the long hurdle. R-326: 1.4x is a house line, shown. R-905:
+    the tab says which EPS (and which FCF) it uses."""
+    _, work, out, _ = built
+    ws = openpyxl.load_workbook(out)["Short Check"]
+    a = [str(r[0].value) for r in ws.iter_rows(max_col=1) if r[0].value]
+    assert "Market return (wedge line)" in a and not any("hurdle" in x.lower() for x in a)
+    assert any(x.startswith("Wedge: market return (wedge line) − IRR") for x in a)
+    assert _cell_of(ws, "Alpha-short R/R line (house, not the book's)").value == 1.4
+    assert any("NTM EPS (GAAP diluted" in x for x in a) and any("NTM P/E (on GAAP diluted EPS" in x for x in a)
+    lay = json.load(open(os.path.join(work, "layout.json")))
+    r = lay["refs"]["tick_fcf"].split("$")[-1]
+    assert "75%" in ws[f"F{r}"].value and "FCF after SBC ÷ GAAP net income" in ws[f"F{r}"].value
+    assert "$" + lay["refs"]["rr_line"].replace("$", "") in ws["B5"].value or lay["refs"]["rr_line"] in ws["B5"].value
+
+
+def test_growth_algorithm_row_shows_wedge_pe_and_the_line(built):
+    """R-173: the row shows the wedge (C), the NTM P/E (D) and the P/E the revenue growth earns (E)."""
+    _, work, _, _ = built
+    lay = json.load(open(os.path.join(work, "layout.json")))
+    r = lay["refs"]["tick_vs_algo"].split("$")[-1]
+    E, s = lay["expected"], lay["summary"]
+    assert E[f"C{r}"] == s["wedge"] and E[f"D{r}"] == s["ntm_pe"] and E[f"E{r}"] == build.sm.pe_line(s["rev_cagr3"])
+    assert E[f"E{r}"] == pytest.approx(17.0)                    # the fixture's 4% grower earns 14-17x
+    assert s["code"]["vs_algo"] == "no"                         # 14.9x is not above 17x, though the wedge is > 0
+
+
+def test_neighborhood_is_shown_and_a_confirmed_group_blocks_a_filler_short(model, work, tmp_path):
+    """R-056: the neighborhood is a yellow cell (default unknown); typed "confirmed" with no dated catalyst, the rule's
+    Filler short becomes Watchlist, on the tab's formula and in shortmath alike."""
+    out = str(tmp_path / "o.xlsx")
+    build.build(model, work, "TEST", out)
+    ws = openpyxl.load_workbook(out)["Short Check"]
+    assert _cell_of(ws, "Neighborhood (group rolling over?)").value == "unknown"
+    assert '"confirmed"' in ws["B5"].value
+    p = os.path.join(work, "short_plan.json")
+    plan = json.load(open(p))
+    plan["neighborhood"] = {"value": "confirmed", "reason": "The group's revisions and price momentum are both rising."}
+    plan["verdict"] = {"value": "Watchlist", "reason": "The rule's call."}
+    json.dump(plan, open(p, "w"))
+    res = build.build(model, work, "TEST", out)
+    assert res["verdict_rule"] == "Watchlist"
+
+
+def test_context_warnings_reach_the_build_report(model, work, tmp_path):
+    """The FCF-basis fallback warning from context.py is a flag the user must hear: build passes it on."""
+    p = os.path.join(work, "context.json")
+    c = json.load(open(p))
+    c["warnings"] = ["MOD has no 'FCF after SBC' row"]
+    json.dump(c, open(p, "w"))
+    res = build.build(model, work, "TEST", str(tmp_path / "o.xlsx"))
+    assert "MOD has no 'FCF after SBC' row" in res["warnings"]

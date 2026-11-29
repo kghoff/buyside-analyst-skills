@@ -16,7 +16,15 @@ const sel = {
   window: [q(2026, 3), q(2026, 2), q(2026, 1), q(2025, 4)],
   releaseWindow: [q(2026, 3), q(2026, 2), q(2026, 1), q(2025, 4)],
   skipped: [{ accn: 's1' }],
+  correspondence: [{ accn: 'c1', form: 'UPLOAD' }],
 };
+
+// A targeted run fetches only what another skill asked for; SEC letters are never part of one.
+describe('filterSelection and SEC correspondence', () => {
+  it('drops the SEC letters from a targeted run', () => {
+    expect(filterSelection(sel, parseOnly('10-K'), ['2025Q4']).correspondence).toEqual([]);
+  });
+});
 
 describe('parseOnly', () => {
   it('reads a comma list of kinds', () => {

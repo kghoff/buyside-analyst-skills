@@ -10,6 +10,7 @@ import re
 import openpyxl
 from openpyxl.utils import column_index_from_string as ci
 
+import valbasis
 from modmap import ModMap
 
 ROLES = [  # (name, section regex, label regex, required): the same anchors as model-dcf/scripts/context.py
@@ -27,6 +28,7 @@ ROLES = [  # (name, section regex, label regex, required): the same anchors as m
 DEBT = r"debt|notes|borrowing|convertible|credit facilit|commercial paper|finance lease|loan"
 NOT_DEBT = r"^total|accounts payable|operating lease|interest payable|accrued|deferred"
 FCF = r"free cash flow$"                      # the last match: the FREE CASH FLOW section sits lowest in MOD
+FCF_SBC = r"^fcf after sbc$"                  # FCF - SBC (model-ratios, 2026-11-28): the FCF a yield is judged on
 METRICS = ("rev", "gp", "ebitda", "eps", "fcf")
 MILLIONS = r"(?i)\b(\$\s*)?(m|mm|mn|mil|millions?)\b"                    # MOD's unit column (C) for revenue and shares should say millions
 
@@ -58,11 +60,19 @@ def find_rows(mm):
         out["fcf"] = fcf[-1]
     else:
         missing.append("fcf")
+    sbc = [r for r, s, l in lines if re.search(FCF_SBC, l)]
+    if sbc:
+        out["fcf_sbc"] = sbc[-1]
     out["debt"] = [r for r, s, l in lines if "liabilities" in s and re.search(DEBT, l) and not re.search(NOT_DEBT, l)]
     if missing:
         raise SystemExit("model-multiples: MOD has no row for " + ", ".join(missing) + ". It looks for these by label "
                          "within their statement section (as model-dcf does). Check the row labels in the model.")
     return out
+
+
+def fcf_row(R):
+    """MOD's "FCF after SBC" row when the model has it; else the plain FCF row (SBC added back; build.py warns)."""
+    return R.get("fcf_sbc", R["fcf"])
 
 
 def _wb(x, data_only=True):
@@ -76,6 +86,39 @@ def eps_basis(model):
     hdr = next(ws.iter_rows(min_row=4, max_row=4, values_only=True))
     pe = next((str(h) for h in hdr if h and str(h).startswith("P/E")), "")
     return "ng" if "non-gaap" in pe.lower() else "gaap"
+
+
+def val_basis(model):
+    """valbasis.choose on MOD: which EPS and EBITDA keep stock compensation as a cost (R-110)."""
+    return valbasis.choose(valbasis.lines(_wb(model)["MOD"]))
+
+
+def eps_pick(R, basis, vb):
+    """(MOD row, basis text) the P/E divides by. Px Data on GAAP: GAAP diluted. On non-GAAP: valbasis's EPS (the
+    "(SBC as a cost)" row, else non-GAAP EPS when its bridge adds no SBC back or on an older model, with a warning)."""
+    if basis != "ng":
+        return R["eps_gaap"], "GAAP"
+    if vb["eps"]["row"] is None:
+        raise SystemExit("model-multiples: Px Data uses non-GAAP EPS but MOD has no 'Non-GAAP EPS, Diluted' row. Add "
+                         "the row (run /model-kpis) or rebuild Px Data on the GAAP basis.")
+    return vb["eps"]["row"], vb["eps"]["text"]
+
+
+def ebitda_pick(R, basis, vb):
+    """([MOD rows summed], basis text): on non-GAAP, valbasis's EBITDA (the "(SBC as a cost)" row, else Adjusted
+    EBITDA); on GAAP or with no Adjusted EBITDA row, operating income + D&A (SBC already a cost)."""
+    if basis == "ng" and vb["ebitda"]["row"] is not None:
+        return [vb["ebitda"]["row"]], vb["ebitda"]["text"]
+    return [R["oi"], R["da"]], "EBITDA = operating income + D&A"
+
+
+def basis_notes(basis, vb):
+    """Plain-English lines for the build summary: which EPS and EBITDA, why, and any fallback warning."""
+    if basis != "ng":
+        return ["EPS: GAAP diluted (Px Data's basis), where stock compensation is already a cost.",
+                "EBITDA: operating income + D&A (GAAP), where stock compensation is already a cost."]
+    out = [f"EPS: {vb['eps']['text']}. {vb['eps']['why']}", f"EBITDA: {vb['ebitda']['text']}. {vb['ebitda']['why']}"]
+    return out + [w for w in (vb["eps"]["warning"], vb["ebitda"]["warning"]) if w]
 
 
 def grid(values, maxrow):
@@ -116,12 +159,11 @@ def quarters(model, values):
     R = find_rows(mm)
     basis = eps_basis(mwb)
     notes = unit_notes(mm, R)
-    if basis == "ng" and "eps_ng" not in R:
-        raise SystemExit("model-multiples: Px Data uses non-GAAP EPS but MOD has no 'Non-GAAP EPS, Diluted' row. Add "
-                         "the row (run /model-kpis) or rebuild Px Data on the GAAP basis.")
-    eps_row = R["eps_ng"] if basis == "ng" else R["eps_gaap"]
-    ebitda_rows = [R["ebitda_ng"]] if basis == "ng" and "ebitda_ng" in R else [R["oi"], R["da"]]
-    if basis == "ng" and "ebitda_ng" not in R:
+    vb = val_basis(mwb)                             # R-110: the EPS and EBITDA that keep SBC as a cost
+    eps_row, _ = eps_pick(R, basis, vb)
+    ebitda_rows, _ = ebitda_pick(R, basis, vb)
+    notes += basis_notes(basis, vb)
+    if basis == "ng" and vb["ebitda"]["row"] is None:
         notes.append("EBITDA = operating income + D&A (no Adjusted EBITDA row in MOD)")
     g = grid(vwb, max(v for k, v in R.items() if k != "debt") + 5)
     rel = release_dates(mwb)
@@ -152,7 +194,7 @@ def quarters(model, values):
         out.append({"label": p, "date": rel[p][0], "pxe_row": rel[p][1],
                     "rev": ttm([R["rev"]]), "gp": ttm([R["gp"]]), "ebitda": ttm(ebitda_rows), "eps": ttm([eps_row]),
                     "eps_gaap": ttm([R["eps_gaap"]]),
-                    "fcf": ttm([R["fcf"]]),
+                    "fcf": ttm([fcf_row(R)]),
                     "shares": (num(g, R["shares"], mm.col(p)), ref(p, R["shares"])),
                     "net_debt": (debt - (cash[0] or 0) - (cash[1] or 0) if cash[0] is not None else None, nd_f)})
     return sorted(out, key=lambda q: q["date"]), notes

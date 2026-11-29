@@ -23,16 +23,18 @@ from tabkit import W, changed_parts, move_first, resolve_values, tab_parts  # no
 from xlsx import CT, Package, Styles, comments_parts  # noqa: E402
 
 TAB = "SUM"
+OLD_BAND = 0.03          # the Street variance band's default before 2026-11-28 (now 5%); a rerun warns if it remains
 
 
 def defaults(L):
-    return {"Action": "=" + L["val"]["action"], "Buy price": "", "No-brainer price": "", layout.BAND: 0.03,
-            layout.BASIS: "auto", layout.MBAND: 50,
+    return {"Action": "=" + L["val"]["action"], "Buy price": "", "No-brainer price": "", layout.BAND: 0.05,
+            layout.FLAG: 0.20, layout.BASIS: "auto", layout.FCF_FLAG: 0.10,
             "Mgmt contact": "", "Thesis Summary": "", "Trading Plan": "", "Valuation Thoughts": ""}
 
 
 def read_existing(model):
-    """{label: value now} for every yellow cell on the current SUM tab (None: no SUM tab)."""
+    """{label: value now} for every yellow cell on the current SUM tab, and the retired ones (layout.LEGACY) so the
+    build can say they are gone (None: no SUM tab)."""
     wb = openpyxl.load_workbook(model, read_only=True)
     try:
         if TAB not in wb.sheetnames:
@@ -42,8 +44,9 @@ def read_existing(model):
         wb.close()
     out = {}
     for (r, c), v in g.items():
-        if isinstance(v, str) and v.strip() in layout.INPUT_OFFSET:
-            dc, dr = layout.INPUT_OFFSET[v.strip()]
+        at = {**layout.INPUT_OFFSET, **layout.LEGACY}
+        if isinstance(v, str) and v.strip() in at:
+            dc, dr = at[v.strip()]
             out[v.strip()] = g.get((r + dr, c + dc))
     return out
 
@@ -83,6 +86,16 @@ def build(model, work, ticker, out, research_dir, fetch=advmod.yahoo, today=None
         warnings.append("There is no inputs_written.json (the record of what the last build wrote), so every yellow "
                         "cell that differs from the default is treated as typed by you or write-pitch.")
     used, users = resolve_values(existing, written, defaults(L))
+    if existing and layout.MBAND in existing:
+        warnings.append(f"The old yellow '{layout.MBAND}' cell (it held {existing[layout.MBAND]!r}) is gone: margins "
+                        "now show in bps, unshaded; only levels (EPS, revenue, EBITDA, FCF) are shaded.")
+    if layout.BAND in users and written is None and isinstance(used[layout.BAND], (int, float)) \
+            and abs(used[layout.BAND] - OLD_BAND) < 1e-12:
+        warnings.append("The Street variance band holds 3%, the old default, and there is no record of who typed it, "
+                        "so it is kept. The house band is now 5%: type 0.05 there (or your own) and rerun.")
+    if not L["mod"]["fcf_after_sbc"]:
+        warnings.append("MOD has no 'FCF after SBC' row, so SUM's NTM FCF and FCF yield use the plain FCF row (SBC "
+                        "added back; it runs high) and the 10% cheap flag is off. Rerun /model-ratios to add the row.")
     L["street_basis"] = sb = links.street_basis(L, model, work, used[layout.BASIS], warnings)
     St = L["street"]
     if "gm" in St["metrics"] and not L["mod"]["rows"]["gp"]:

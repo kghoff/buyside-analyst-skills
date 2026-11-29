@@ -1,6 +1,6 @@
 ---
 name: model-dcf
-description: Add the user's 30-year key-driver DCF tab (assessing what the market expects) to their company model (TICKER_model.xlsx) - the revenue drivers come from the forecast plan's revenue identity (whatever the key drivers are for that company: e.g. units x price, stores x sales per store, segments), each with its growth per year, plus gross margin; the forecast years link to MOD, each driver fades to its long-run rate after that, cost inputs, WACC and terminal multiple, all as yellow input cells the user owns; value per share, terminal-value share, implied P/E, a '% of EV covered by discounted FCF' chart (the cumulative PV of each year's FCF as a share of EV, years 1-30), and a reverse DCF snapshot (what today's price and the 3-year high and low imply for each driver). A rerun keeps every value the user typed. No scenarios, no agent, no approval step. Run after /model-forecast and /model-price-history. Use when the user runs /model-dcf TICKER or asks for a DCF, a reverse DCF or what the price implies.
+description: Add the user's 30-year key-driver DCF tab (assessing what the market expects) to their company model (TICKER_model.xlsx) - the revenue drivers come from the forecast plan's revenue identity (whatever the key drivers are for that company: e.g. units x price, stores x sales per store, segments), each with its growth per year, plus gross margin; the forecast years link to MOD, each driver fades to its long-run rate after that, cost inputs (capex follows new revenue through a sales-to-capital ratio, so invested capital grows with revenue), WACC and terminal multiple, all as yellow input cells the user owns; invested capital and ROIC with a flag when terminal ROIC is under the WACC, a ceiling check (revenue added, years to double, optional implied market share); value per share, terminal-value share, implied P/E, a '% of EV covered by discounted FCF' chart (the cumulative PV of each year's FCF as a share of EV, years 1-30), and a reverse DCF snapshot (what today's price and the 3-year high and low imply for each driver). A rerun keeps every value the user typed. No scenarios, no agent, no approval step. Run after /model-forecast and /model-price-history. Use when the user runs /model-dcf TICKER or asks for a DCF, a reverse DCF or what the price implies.
 ---
 
 # /model-dcf
@@ -42,7 +42,13 @@ python3 $R/scripts/context.py "$MODEL" "$MW/context.json"
 ```
 Read only. The revenue drivers (the identity's factors: their MOD rows, levels in the last actual year, year 0 and
 each forecast year, and long-run growth), MOD's year 0 and forecast years, history, the cap table and the price (last
-Px Data close, 3-year high and low), each with the cell it came from. Statement rows are found by role (a label
+Px Data close, 3-year high and low), each with the cell it came from.
+- The valuation date is year 0's fiscal year end (`valuation_date`, with its source). MOD and Px Events hold no
+  period-end dates, so it comes from `_manifest.json` beside the model, where /collect-documents records each 10-K's
+  period end: year 0's own 10-K if filed, else the year before's one year on (52 weeks on for a 52/53-week year; a
+  53-week year ends 7 days later, and the source says so: tell the user). `tau` = years from the last close to that
+  date (negative once year 0 has ended). No 10-K for year 0 or the year before = it stops with a plain message (pass
+  it on: run /collect-documents); it never assumes a December year end. Statement rows are found by role (a label
 pattern within their section, as /model-historicals reads its template), so any company's labels work: debt is every
 debt-like liability row summed (`cap.debt_current_labels`, `cap.debt_lt_labels` say which; tell the user in step 6),
 short-term securities are 0 if the model has none, and opex is gross profit - operating income (all operating
@@ -50,6 +56,12 @@ expenses, however the company splits them). A driver that is a term on its own (
 starts in the forecast, such as revenue lost to a contract, counts as 0 before it. A missing required row stops with its plain name; pass it on. If the forecast plan has no revenue identity
 (a forecast built before identities existed), revenue itself becomes the only driver and `identity_fallback` is
 true: tell the user in step 6 that the DCF is a growth engine until /model-forecast is rerun.
+- `ic0`: invested capital at year 0, from MOD's "Invested Capital (minus cash)" row (/model-ratios), else net PP&E +
+  working capital (current assets - cash - securities - (current liabilities - current debt)), else none (the
+  invested-capital and ROIC rows stay blank and say so). `ppe0`, `capex0`, `da0` feed the sales-to-capital default.
+- `ev_warnings`: EV is market cap + net debt (the user's choice, G4.3). Any non-zero balance-sheet row for preferred
+  stock, noncontrolling / minority interest, or equity-method / long-term investments is listed with its value and
+  % of market cap; it is also a note on the net debt cell and in build.py's `warnings`.
 
 ## 2. Solve
 ```bash
@@ -64,6 +76,16 @@ Read only. It prints value per share, the terminal-value share and which inputs 
 - Defaults: the forecast years are MOD (links, not inputs); after them each driver's growth fades in a straight
   line over 10 years from its last forecast-year growth to its long-run rate from the forecast plan, gross margin
   change to 0 bps, then holds; cost inputs hold MOD's last-year values; WACC 8%, multiple 10x.
+- Capex after the forecast = D&A + new revenue / sales-to-capital (`stc`, floored at 0): invested capital grows with
+  revenue (R-168), so capex falls toward D&A as growth fades. The `stc` default (held flat) is revenue added over the
+  5 years ending at the last forecast year / capex - D&A summed over them (actuals + forecast from MOD); if that sum
+  is not positive, year-0 revenue / net PP&E; if neither exists, solve.py stops: pass on its message, and with the
+  user's number rerun it with `--stc <value>`:
+  `python3 $R/scripts/solve.py --model "$MODEL" --ctx "$MW/context.json" --written "$MW/inputs_written.json" --out "$MW/solved.json" --stc <value>`
+  The first stc cell's note says which default and the numbers used.
+- Market size and growth are blank (no ceiling check) and the share ceiling is 50% (a house extension).
+- A tab built before sales-to-capital still has a "Capex % of revenue" row: it is dropped, `stc` takes its default,
+  and `orphans` / `warnings` list the old capex % values (tell the user, step 6).
 - A formula the user types that points at cells inside the DCF tab can move if the tab's layout changes in a later
   version of this skill; check.py flags a formula that no longer gives the value the reverse DCF used.
 - A value they type that equals the default is treated as the default and refreshes with MOD.
@@ -72,7 +94,8 @@ Read only. It prints value per share, the terminal-value share and which inputs 
   the user's inputs.
 - Reverse DCF: one driver at a time (each revenue driver, then gross margin), the same amount added to its five
   yellow cells after the forecast (DXCM: 2031E-2035E) (the others at their
-  inputs) until value per share equals the price; the user can reproduce any row by typing it in. "out of range" means
+  inputs) until the value per share at the price date equals the price (the 3-year high and low are set against the
+  value at today's price date too: they are price levels); the user can reproduce any row by typing it in. "out of range" means
   no move in the searched range reaches it.
 
 ## 3. Build on a copy and check
@@ -83,7 +106,8 @@ python3 $R/scripts/build.py --model "$T/before.xlsx" --ctx "$MW/context.json" --
 python3 $R/scripts/check.py --before "$T/before.xlsx" --after "$T/after.xlsx" --ctx "$MW/context.json" --solved "$MW/solved.json" --work "$T" > "$MW/check_report.json"
 ```
 check.py exits 1 if anything is wrong (`problems`): broken XML, a change outside the DCF tab, the tab's value per
-share or revenue / operating income differing from the Python math, the forecast years off MOD by more than 0.5%, an error
+share (at the valuation date and at the price date, and the years between) or revenue / operating income differing
+from the Python math, the forecast years off MOD by more than 0.5%, an error
 cell, or a reverse-DCF row that, typed into a copy of the tab and recalculated, doesn't give its price within $0.02.
 A failure is a bug: stop and tell the user.
 
@@ -105,7 +129,9 @@ cut off. Judge layout, not pixels. Remove `$MW/preview` after.
 
 ## 6. Deliver
 Tell the user, in plain English (numbers from `$MW/solved.json` and `$MW/check_report.json`):
-- value per share and the return from today's price
+- the valuation date (year 0's fiscal year end, and where it came from), value per share there, the value per share
+  at the price date (rolled back `tau` years at the WACC) and the return from today's price on it; the implied P/E at
+  value, the reverse DCF and model-valuation all use the value at the price date
 - the reverse DCF in words, per driver, e.g. "today's price needs <driver> growth N points a year higher in
   <the five years after the forecast> than yours, with your other inputs"; the same for the 3-year high and low;
   any "out of range" (a driver too small to reach the price)
@@ -117,7 +143,11 @@ Tell the user, in plain English (numbers from `$MW/solved.json` and `$MW/check_r
 - the drivers and their long-run rates (from the forecast plan), and any `orphans` or `identity_fallback`
 - every `blank_as_0` cell (context.py also prints a warning for each): a revenue term that starts in the forecast is
   blank in the last actual year and year 0, and those blanks count as 0; ask the user to fill any that should have a value
-- which MOD rows were counted as debt (from context.json)
+- which MOD rows were counted as debt (from context.json), and every `warnings` line from build.py: EV items left
+  out of market cap + net debt (consider the full bridge, R-342) and old capex % values that sales-to-capital replaced
+- the sales-to-capital default and where it came from; invested capital's starting point (`ic0.source`); terminal
+  ROIC against the WACC (the flag says when growth destroys value); the ceiling rows (revenue added, years to
+  double); that typing a market size and growth turns on the implied-share check against the 50% ceiling
 - the check: tab equals the Python math, the forecast years equal MOD, nothing outside the DCF tab changed, no errors
 - how to use it: change any yellow cell and the tab recalculates live. The forecast years are links to MOD (change
   the forecast to change them); the yellow cells start the year after. The price follows the last close in Px Data. The

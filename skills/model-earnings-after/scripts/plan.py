@@ -18,6 +18,7 @@ PLAYED = ("yes", "no", "partly")
 # the surprise is against something: its reason names what (the chapter's "versus what number?")
 SURPRISE_VS = ("frozen", "forecast", "consensus", "expected", "implied", "preview")
 SILENT = "none"            # an SFOT anchor for a row the call and release were silent on
+REUNDERWRITE = "re-underwrit"   # an add into a red checkpoint must say it was re-underwritten (R-299)
 MAX_POINTS = 3
 QUOTE_WORDS = 4
 LINE = re.compile(r"^(?P<path>.+\.md):\d+$")
@@ -174,6 +175,10 @@ def check(p, ctx):
         out.append(f"react.pattern must be one of: {'; '.join(PATTERNS)}")
     if words(r.get("reason")) < 12:
         out.append("react.reason: needs at least 12 words")
+    if r.get("call") == "add" and c.get("value") == "red" and not (
+            REUNDERWRITE in str(r.get("reason", "")).lower() and words(r.get("reason")) >= 12):
+        out.append("react.call: add with a red checkpoint doubles down into a broken thesis (R-299); call hold, trim "
+                   "or exit, or say in react.reason that the position was re-underwritten, with the case (12+ words)")
     for k in ("wrong_if", "watch"):
         if words(r.get(k)) < 5:
             out.append(f"react.{k}: needs at least 5 words")

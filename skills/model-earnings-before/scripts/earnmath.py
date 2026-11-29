@@ -20,6 +20,11 @@ HOUSE_LABEL = {
     "pe_high": "Set-up short: P/E 5-year percentile at or above",
     "rel_perf": "Set-up: move against SPY since the last print, at least",
 }
+ORIENTATIONS = ("offense", "defense", "neither")   # R-262: how the seat plays the print
+HOUSE_ORIENTATION = "neither"                       # the three-year holder (decided C17): checkpoint first
+ORIENT_LABEL = "Orientation (offense / defense / neither)"   # band 8's yellow cell; model-earnings-after reads it
+OFFENSE_FLAG = ("add needs the offense case (counter-trend, surprise, print R/R ≥ 2:1): the orientation is neither "
+                "/ defense")
 STANCES = ("add", "hold", "trim", "hedge")
 SIDES = ("long", "short", "neutral", "unknown")
 SETUP = [  # (id, label on the tab, long set-up, short set-up, code answers it) -- section 13.4's table
@@ -155,6 +160,49 @@ def stance(rr_, edge, net_, nblow, down, implied, H=HOUSE):
     if (_n(implied) and _n(down) and abs(down) >= H["hedge_mult"] * implied - 1e-9) or nblow >= 2:
         return "hedge"
     return "hold"
+
+
+def orientation_flag(stance_, orientation):
+    """R-262: the stance rule is unchanged, but an add under neither / defense needs the book's offense case (a
+    counter-trend bet with a surprise factor and a print R/R of at least 2:1). The flag text, or None."""
+    s, o = str(stance_ or "").strip().lower(), str(orientation or "").strip().lower()
+    return OFFENSE_FLAG if s == "add" and o in ("neither", "defense") else None
+
+
+def checkpoint_first(orientation):
+    """The note leads with the thesis checkpoint unless the seat plays the print on offense (R-262)."""
+    return str(orientation or HOUSE_ORIENTATION).strip().lower() != "offense"
+
+
+ONE_ESTIMATE = "n/a: one estimate"
+NO_SPREAD = "n/a: no high / low on the Consensus tab"
+FEW_BROKERS = "n/a: fewer than 3 broker reports"
+BROKER_MIN = 3
+
+
+def dispersion(mean, low, high, n, brokers):
+    """R-150 / R-160: how spread out the Street is around its mean. range = high - low; implied sigma = range / 4
+    (an approximation: the high and low of a dozen estimates sit about two sigmas either side); both also over the
+    mean. With 3 or more broker reports typed on the Consensus tab, the sample standard deviation of those (Excel's
+    STDEV). Fewer than 2 estimates: no spread (status ONE_ESTIMATE)."""
+    bs = [b for b in brokers if _n(b)]
+    out = {"status": "ok", "range": None, "range_pct": None, "sigma": None, "sigma_pct": None,
+           "broker_sigma": statistics.stdev(bs) if len(bs) >= BROKER_MIN else None, "broker_n": len(bs)}
+    if _n(n) and n < 2:
+        return {**out, "status": ONE_ESTIMATE}
+    if not (_n(low) and _n(high)):
+        return {**out, "status": NO_SPREAD}
+    rng = high - low
+    return {**out, "range": rng, "range_pct": div(rng, mean), "sigma": rng / 4, "sigma_pct": div(rng / 4, mean)}
+
+
+def guide_position(mean, low, high, sigma):
+    """Where the Street sits against the guide: midpoint, (mean - midpoint) / implied sigma, and whether the mean is
+    above, inside or below the guided range."""
+    mid = (low + high) / 2
+    where = None if not _n(mean) else "above" if mean > high else "below" if mean < low else "inside"
+    return {"mid": mid, "z": div(mean - mid, sigma) if _n(mean) and _n(sigma) and sigma > 0 else None,
+            "where": where}
 
 
 def base_stats(moves):

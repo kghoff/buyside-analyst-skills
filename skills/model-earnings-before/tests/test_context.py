@@ -143,3 +143,63 @@ def test_no_forecast_plan_leaves_drivers_out_and_says_so(fixture_model, tmp_path
                     forecast_plan=str(tmp_path / "none.json"), today=TODAY)
     assert "Units" not in [m["name"] for m in c["checks"]["metrics"]]
     assert any("forecast plan" in x for x in c["warnings"])
+
+
+def test_orientation_house_default_then_the_users_from_the_tab(work, model, tmp_path):
+    """The agent writes the preview for the seat the user plays: neither (the three-year holder) by default, the
+    user's typed orientation on a rerun (read from band 8 by its label), and an unknown word falls back to the default
+    and says so."""
+    import build
+    c = json.load(open(os.path.join(work, "context.json")))
+    assert c["orientation"] == {"value": "neither", "source": "house default"}
+    out = str(tmp_path / "out.xlsx")
+    build.build(model, work, "TEST", out, variance="earnings")
+    wb = openpyxl.load_workbook(out)
+    ws = wb[build.TAB]
+    r = next(r for r in range(1, ws.max_row + 1) if ws.cell(r, 1).value == build.ORIENT_LABEL)
+    for typed, want in (("Offense", "offense"), ("attack", "neither")):
+        ws.cell(r, 2).value = typed
+        vals = str(tmp_path / f"v_{typed}.xlsx")
+        wb.save(vals)
+        w = tmp_path / f"w_{typed}"
+        w.mkdir()
+        (w / "earnings.json").write_text(json.dumps(mf.EARN))
+        c = context.run(out, str(w), "TEST", values=vals, research=RESEARCH, forecast_plan=FPLAN, today=TODAY)
+        assert c["orientation"]["value"] == want, typed
+        assert f"Orientation: {want}" in open(os.path.join(str(w), "context.md")).read()
+    assert any("attack" in x for x in c["warnings"])
+
+
+def test_consensus_quarter_hockey_row_is_in_the_context(work):
+    c = json.load(open(os.path.join(work, "context.json")))
+    h = c["checks"]["consensus_hockey"]
+    assert h["ref"] == "Consensus!$M$10" and h["cells"]["hockey"] in ("yes", "no", "?")
+
+
+def _ng_eps(tmp_path, fy_ng):
+    """The fixture plus a NON-GAAP METRICS 'Adjusted EPS, diluted' row (fy_ng in the fiscal year being previewed)."""
+    p = mf.build(str(tmp_path / "ng.xlsx"))
+    wb = openpyxl.load_workbook(p)
+    ws = wb["MOD"]
+    ws["B16"] = "Adjusted EPS, diluted"
+    for c in range(4, ws.max_column + 1):
+        if ws.cell(2, c).value == "2026E":
+            ws.cell(16, c, fy_ng)
+    wb.save(p)
+    return p
+
+
+def test_eps_basis_by_evidence(work, tmp_path):
+    """R-905, say which E: our grid EPS is MOD's GAAP diluted; Yahoo's mean is usually adjusted. The Street's basis
+    is read from the evidence (its current-year mean sits closer to our GAAP or our non-GAAP EPS) and the context
+    says whether the two sides differ; with no non-GAAP row it says the Street's basis is unknown, not 'same'."""
+    c = json.load(open(os.path.join(work, "context.json")))
+    assert c["eps_basis"]["ours"] == "GAAP diluted" and c["eps_basis"]["status"] == "unknown"
+    for fy_ng, street, status in ((2.46, "non-GAAP (adjusted)", "differ"), (9.0, "GAAP", "same")):
+        p = _ng_eps(tmp_path, fy_ng)
+        w = tmp_path / f"w{fy_ng}"
+        w.mkdir()
+        (w / "earnings.json").write_text(json.dumps(mf.EARN))
+        b = context.run(p, str(w), "TEST", values=p, research=RESEARCH, forecast_plan=FPLAN, today=TODAY)["eps_basis"]
+        assert (b["street"], b["status"]) == (street, status), fy_ng
+        assert "EPS basis" in open(os.path.join(str(w), "context.md")).read()

@@ -127,8 +127,10 @@ def test_expected_values_are_the_chapter_math(built, work):
     rv, oi = _row(ws, "INCOME STATEMENT | Revenue"), _row(ws, "INCOME STATEMENT | Operating Income")
     assert ex[f"E{rv}"] == pytest.approx(0.04) and ex[f"F{rv}"] == "beat"
     assert ex[f"E{oi}"] == pytest.approx(-0.03) and ex[f"F{oi}"] == "miss"
-    sg = _row(ws, "Move in daily sigmas")
+    sg = _row(ws, build.TOTAL_SIGMAS)
     assert ex[f"B{sg}"] == pytest.approx(0.08 / ctx["move"]["daily_sigma"])
+    isg = _row(ws, build.IDIO_SIGMAS)
+    assert ex[f"B{isg}"] == pytest.approx(mf.IDIO / ctx["move"]["idio_sigma"])
     close = ctx["latest_close"]["value"]
     ir = _row(ws, "IRR at the latest close on the after horizon price (section 13.7)")
     assert ex[f"B{ir}"] == pytest.approx((140 / close) ** (1 / 3) - 1)
@@ -283,18 +285,19 @@ def test_an_open_year_labels_the_latest_and_warns(model, work, tmp_path):
 def test_estimate_before_from_band_7_is_a_same_tab_formula(model, work, tmp_path):
     """With no model-update snapshot, this year's 'before' is band 7's frozen value: a live formula onto it, not a
     second typed copy that could drift from the record."""
+    b7 = next(r["row"] for r in et.read(model)["frozen"]["rows"] if r["label"].endswith("| Revenue"))
     def fall_back(c):
         e = c["estimates"][0]["fy"]
-        e["before_src"] = {"kind": "band 7", "ref": "$C$109"}
+        e["before_src"] = {"kind": "band 7", "ref": f"$C${b7}"}
     _edit_ctx(work, fall_back)
     out = str(tmp_path / "o.xlsx")
     build.build(model, work, "TEST", out)
     ws = openpyxl.load_workbook(out)["Earnings"]
     lay = json.load(open(os.path.join(work, "layout.json")))
     y = _row(ws, "Estimate: Revenue")
-    assert ws[f"B{y}"].value == "=IF(ISNUMBER($C$109),$C$109,NA())"
+    assert ws[f"B{y}"].value == f"=IF(ISNUMBER($C${b7}),$C${b7},NA())"
     assert lay["kinds"][f"B{y}"] == "formula" and ws[f"B{y}"].font.color.rgb == "FF000000"
-    assert lay["expected"][f"B{y}"] == pytest.approx(ws["C109"].value)
+    assert lay["expected"][f"B{y}"] == pytest.approx(ws[f"C{b7}"].value)
 
 
 def test_a_shrinking_cost_reads_as_a_beat(model, work, tmp_path):
@@ -513,3 +516,46 @@ def test_rerun_history_leaves_out_this_quarters_own_column(model, work, tmp_path
                for x in anchors.check(p, None, fixture_research, ctx, md))
     p["guidance"][0]["before"] = "$587 million"
     assert anchors.check(p, None, fixture_research, ctx, md) == []
+
+
+def test_band_11_leads_with_the_idio_move_in_idio_sigmas(built):
+    """R-175: the print is judged on its idio move against the idio sigma; the total move in total sigmas stays,
+    below it and labelled, so nobody reads a market day as the company's news. The formulas read the tab's own rows."""
+    out, _, lay = built
+    ws = openpyxl.load_workbook(out)["Earnings"]
+    isg, tsg = _row(ws, build.IDIO_SIGMAS), _row(ws, build.TOTAL_SIGMAS)
+    assert isg < tsg
+    idio, sig_i = _row(ws, "Idio move (Px Events)"), _row(ws, [c.value for c in ws["A"]
+                                                              if str(c.value).startswith("Daily sigma of idio")][0])
+    assert ws[f"B{isg}"].value == f"=IFERROR($B${idio}/$B${sig_i},NA())"
+    assert str(ws[f"B{sig_i}"].value).startswith("=IFERROR(STDEV('Px Data'!$E$")
+    assert "total" in build.TOTAL_SIGMAS.lower() and "idio" in build.IDIO_SIGMAS.lower()
+
+
+def test_exit_plan_triggers_are_shown_not_acted_on(model, work, tmp_path):
+    """R-301: every position has a written exit plan. Band 15 shows its triggers where the data allows: the blended
+    R/R after the print at or below 0.5x is the trim level; a red checkpoint with a guide cut asks 'second miss?';
+    withdrawn guidance is an exit trigger. They are formulas over the tab's own cells, shown, never acted on: the
+    react call stays the agent's and the user's."""
+    out = str(tmp_path / "o.xlsx")
+    build.build(model, work, "TEST", out)
+    ws = openpyxl.load_workbook(out)["Earnings"]
+    lay = json.load(open(os.path.join(work, "layout.json")))
+    trim, miss, pulled = (_row(ws, lab) for lab in build.EXIT_LABELS)
+    assert [lay["expected"][f"B{r}"] for r in (trim, miss, pulled)] == ["no", "no", "no"]
+    rr = _row(ws, "Blended reward / risk")
+    assert ws[f"B{trim}"].value == f'=IF(ISNUMBER($C${rr}),IF($C${rr}<={build.TRIM_RR},"trim level","no"),"?")'
+    assert build.TRIM_RR == 0.5 and "not acted on" in ws[f"D{trim}"].value
+
+    def red_cut(p):
+        p["checkpoint"]["value"] = "red"
+        p["guidance"][0]["change"] = "cut"
+        p["guidance"].append(dict(p["guidance"][0], item="2028 operating margin", change="withdrawn"))
+    _plan(work, red_cut)
+    _edit_ctx(work, lambda c: c["valuation"]["after"]["cells"]["Blended reward / risk"].update(value=0.4))
+    build.build(model, work, "TEST", str(tmp_path / "o2.xlsx"))
+    ws = openpyxl.load_workbook(str(tmp_path / "o2.xlsx"))["Earnings"]
+    lay = json.load(open(os.path.join(work, "layout.json")))
+    got = [lay["expected"][f"B{_row(ws, lab)}"] for lab in build.EXIT_LABELS]
+    assert got == ["trim level", "second miss?", "exit trigger"]
+    assert build.REACT[0][1] in lay["inputs"]                                 # the call is still an input

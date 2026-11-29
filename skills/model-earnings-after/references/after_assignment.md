@@ -1,16 +1,21 @@
 # earnings-analyst assignment: after the print
 
+**Before anything else**, read the house manual `core.md` in full (how the whole team thinks; the controller names its folder in your dispatch message), then `references/after_brief.md`. Cite house rules by id from `rules.md` in the same folder when one decides something.
+
 You are given: W (work folder), W/context.md and W/context.json, the research root R (`<research_dir>/<TICKER>/`;
 context.json `research`), references/after_brief.md and the example plan (the skill's
 tests/fixtures/plan_example.json). Read the brief first.
 
 ## Read, in this order (Markdown before PDF)
-1. context.md: the quarter, the mode (first run or T+7 rerun), actual against the frozen forecast, the move in
-   sigmas, gap, run-up and drift, estimates before and now, valuation before and after, the IRR now and the fade
-   table, the Call Notes topics and history, and the warnings.
+1. context.md: the quarter, the mode (first run or T+7 rerun), the orientation, actual against the frozen forecast,
+   the move (the idio move in idio sigmas first, the total beside it), gap, run-up and drift, estimates before and
+   now, valuation before and after, the IRR now and the fade table, the Call Notes topics and history (up to 12
+   quarters), the thesis documents and the warnings.
 2. The transcript (context.json `docs.transcript`), all of it, every line.
 3. The release (`docs.release`) and the preview note (`docs.preview`), if listed.
 4. The previous Call Notes columns (context.md "Call Notes history"), to judge tone and guidance against them.
+5. The thesis documents (context.md "Thesis documents": the newest pitch, its plate file Pitch/_work/plate.md, the
+   latest valuation note), all of them, before you judge the checkpoint.
 Paths are relative to R. Note the line numbers of everything you will cite.
 
 ## Decide
@@ -32,11 +37,16 @@ Paths are relative to R. Note the line numbers of everything you will cite.
   0.20 (a number before % on the line is read x100). A ratio target must lie between 0 and 1.5. Use null for a
   target that is not one number in MOD's units ("$1.5 billion" against a MOD in millions, "low double digits"),
   and list that as a judgment call.
-- checkpoint: value green / yellow / red, reason >= 8 words.
+- checkpoint: value green / yellow / red, reason >= 8 words, judged against the thesis documents (step 5): say
+  which thesis point the print tested and name any tripwire it hit (in words; figures only from context.md).
 - react: call, pattern, reason (>= 12 words: does the move fit what the print justified?), wrong_if and watch
   (>= 5 words each).
   - call: add (buy more), hold, trim (sell some), press (add to a short or a winning trade), exit (sell all).
-  - pattern, from the brief section 9, exactly one of:
+    An add with a red checkpoint is refused (R-299) unless the reason says the position was re-underwritten
+    ("re-underwritten: ...", the case in 12+ words). Say in the reason which exit-plan trigger fires, if any (R-301;
+    band 15 shows them): blended reward / risk after at or below 0.5x (context.md's valuation table), a red
+    checkpoint with a guide cut, guidance withdrawn.
+  - pattern, from the brief section 10, exactly one of:
     "hedge-fund dump that bounces", "short squeeze that rolls over", "under-reaction",
     "conservative-guide panic", "sustainable deceleration", "weird reaction", "none".
 - catalysts: a list of {text, when} (text required; when may be "" if no date is known).

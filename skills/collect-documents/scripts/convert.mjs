@@ -108,6 +108,20 @@ export function convertToMarkdown(cleanHtml) {
   return md.trim();
 }
 
+// Plain text (pdftotext output of a PDF letter, or an old .txt filing) → Markdown: the text itself, with page breaks
+// (form feeds) as rules, EDGAR's SGML wrapper lines (<DOCUMENT>, <TEXT>, <PAGE>) dropped and blank runs collapsed.
+export function plainTextToMarkdown(text) {
+  return String(text)
+    .replace(/\r\n?/g, '\n')
+    .replace(/\f/g, '\n\n---\n\n')
+    .split('\n')
+    .filter((line) => !/^\s*<\/?[A-Z][A-Z-]*>\s*$/.test(line))
+    .map((line) => line.trimEnd())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 function cli() {
   const [input, output] = process.argv.slice(2);
   if (!input || !output) {

@@ -3,7 +3,7 @@ import hashlib, json, os, re
 
 # Everything the company itself released. The filings research reads these and nothing else.
 COMPANY = ["10-Ks", "10-Qs", "Earnings Calls", "Press Releases", "Investor Decks", "Investor Events",
-           "Segment Recasts", "Proxy Statements"]
+           "Segment Recasts", "Proxy Statements", "SEC Correspondence"]   # SEC comment letters and the company's replies
 EXCLUDED = {"Sellside Research", "Investor Letters"}   # outside voices: the street research, never the filings research
 NO_FILES = {"_index"}                                  # manifest bookkeeping (8-K index rows), no documents
 OUT = "Filings Research"

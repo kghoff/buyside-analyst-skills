@@ -20,7 +20,7 @@ def test_assignment_carries_the_schema_and_loop():
 
 def test_skill_md_names_every_script_and_the_loop():
     s = open(os.path.join(HERE, "..", "SKILL.md")).read()
-    for x in ("context.py", "scenario_eval.py", "plan.py", "anchors.py", "build.py", "verify.py", "note.py",
+    for x in ("fetch_treasury.mjs", "context.py", "scenario_eval.py", "plan.py", "anchors.py", "build.py", "verify.py", "note.py",
               "TRY <n> WRITTEN", "inputs_written.next.json", "shasum"):
         assert x in s
 

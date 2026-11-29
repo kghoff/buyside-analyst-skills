@@ -1,5 +1,7 @@
 # Checker prompt (fill the {BRACES}; dispatch with subagent_type street-analyst, model sonnet)
 
+**Before anything else**, read the one-page summary at the top of the house manual `{MANUAL}/core.md` (stop at "End of the one-page summary").
+
 You are checking sections {SECTION_FILES} of the street research report on {COMPANY} ({TICKER}). The scripts flagged the
 items in `{NUMCHECK_FILES}` and `{WORK}/repeat.md`.
 

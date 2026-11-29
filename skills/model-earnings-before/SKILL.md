@@ -13,6 +13,7 @@ scripts.
 ```bash
 SK="<this skill's base directory>/scripts"      # the base directory is shown when the skill loads
 SKILLS="<this skill's base directory>/.."
+MANUAL="$(cd "<this skill's base directory>" && pwd -P)/../../manual"   # the house manual: core.md, rules.md (resolves a symlinked install)
 RD=$(python3 "$SKILLS/../lib/settings.py" research_dir)   # your research folder: research_dir in the settings file
 ```
 Skills and agents are named here without a prefix. Installed as a plugin, Claude Code lists them as `buyside:<name>`.
@@ -55,12 +56,13 @@ and the warnings. If there are no new documents, tell the user to rerun /collect
 previews into Sellside Research, and carry on.
 
 ## Step 4: Web pass
-Fill `references/web_assignment.md` (`{COMPANY}`, `{TICKER}`, `{AS_OF}` = today, `{SINCE}` = context.json
+Fill `references/web_assignment.md` (`{MANUAL}` = `$MANUAL`, `{COMPANY}`, `{TICKER}`, `{AS_OF}` = today, `{SINCE}` = context.json
 `last_release` (the last print's release date), `{QUARTER}`, `{OUT_DIR}` = `$RD/<T>/Earnings Previews/_web/<quarter>`; `mkdir -p` it) and dispatch one
 `street-researcher` agent (model sonnet) with it. Wait for its reply. Nothing found is fine: say so in the report.
 
 ## Step 5: Agent
-Dispatch the `earnings-analyst` agent with the assignment `references/assignment.md` (the skill's folder) and the
+Dispatch the `earnings-analyst` agent with the house manual folder `$MANUAL` (it reads `core.md` first), the assignment
+`references/assignment.md` (the skill's folder) and the
 paths: `W`, `$W/context.md`, `$W/context.json`, `$W/rowmap.md`, the research root `$RD/<T>/`, the web folder from
 Step 4, the brief `references/earnings_brief.md` and the example plan `tests/fixtures/plan_example.json` (both in
 the skill's folder). Wait for `PLAN WRITTEN`.
@@ -124,13 +126,26 @@ build.py's `warnings` too (they often explain the problem, e.g. a threshold cell
 PDF was skipped and why.
 
 Then tell the user, in plain English:
+- The orientation (band 8; neither by default, the three-year holder): under neither / defense lead with what this
+  print will tell us about the thesis, as the note does, and say so if the offense-case flag fired on an add.
 - The stance and the rule's answer (`stance_used`, `stance_rule`); the call (quarter, guide, expected move).
 - The upside and downside cases (P/E x EPS, price, move), R/R, the implied PSUC, P(upside) and the edge.
 - The set-up (each row's side, net), the blow-up flags, the risk scores and the key metric.
-- The model-check flags that fired (hockey stick, margin or second-half share off the 5-year average), the base
+- The model-check flags that fired (hockey stick on our quarter or the consensus quarter, margin or second-half share
+  off the 5-year average, the tax rate against its 20-quarter average), the base
   rates (average and median print move, up / down, move in sigmas) and the implied move (or why there is none).
 - The guidance trail: habitual raiser or not.
-- Where the variance grid went, and that the forecast for <quarter> is frozen (or the earlier freeze was kept).
+- How spread out the Street is (band 5's Street dispersion; context.md): for the quarter and the year, EPS and
+  revenue, the range and the implied σ (range ÷ 4, approximate) as a % of the mean, the true σ of the broker reports
+  where 3+ are typed, or "n/a: one estimate". The current guide (low / high / midpoint, its date and source, read
+  from `Filings Research/_work/readers/*/guidance.csv` filtered by `model_handoff.json`) and where the consensus mean
+  sits: above, inside or below the range, in implied σs from the midpoint (R-150, R-160). If context.md says "no
+  current guide found", say so (rerun /research-filings, or /model-update after the last print).
+- Where the variance grid went, the EPS basis on each side (and that they differ, when they do), and that the
+  forecast for <quarter> is frozen (or the earlier freeze was kept).
+- The print R/R's NTM EPS basis and why (context.json `checks.ntm_eps.basis` / `why`: the valuation EPS, R-110), and
+  a warning that it still adds SBC back on an older model (rerun /model-kpis).
+- The points of maximum risk the agent named in its judgment calls.
 - Every judgment call (the plan's `judgment_calls`, each input's anchor and reason), the report date if estimated,
   UNVERIFIED names, the cells the user had changed (`users_kept`) and that they were kept, every warning, the
   missing optional tabs, and the web pass result.

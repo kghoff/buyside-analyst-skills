@@ -87,3 +87,20 @@ def test_page_renders_per_year_formulas_and_history_only_rows(tmp_path):
         {"key": "ASSETS: | Other Assets #2", "method": "annual", "kind": "annual", "values": {}, "source": "y"}]}
     t = render(plan, _M(_b(tmp_path)))
     assert "2026E: {q3:Revenue:}; 2027E: stops" in t
+
+
+def test_guidance_is_shown_as_a_check_not_a_target(m):
+    """R-155: the forecast is built from the evidence; guidance is a check it lands inside or misses with a reason.
+    A page telling the user the forecast 'must land inside' guidance teaches the sell side's habit."""
+    t = P.render(PLAN, m)
+    assert "must land inside" not in t
+    assert "## Guidance (a check: landed, or outside with the evidence named)" in t
+
+
+def test_page_shows_the_ceiling_market_and_the_plans_reasons(m):
+    """The user approves the market the ceiling check runs on and every reason the plan gives for going past history."""
+    plan = {**PLAN, "market": {"key": "INCOME STATEMENT | Other", "long_run": 0.03, "long_run_source": "industry body"},
+            "reasons": {"incremental_margin": "plant absorbed"}}
+    t = P.render(plan, m)
+    assert "Other" in t and "3%" in t and "industry body" in t
+    assert "plant absorbed" in t
