@@ -304,7 +304,7 @@ def blank_consensus(snap):
     return {**c, "eps": {k: dict(empty) for k in snapshots.CODES}, "rev": {k: dict(empty) for k in snapshots.CODES}}
 
 
-def build(model, work, ticker, out):
+def build(model, work, ticker, out, relink=()):
     T = ticker.upper()
     snaps = snapshots.load_all(work)
     if not snaps:
@@ -361,9 +361,13 @@ def build(model, work, ticker, out):
     old_pos = views = None
     if TAB in have:
         refs = consensus_refs(pkg)
-        if refs:
+        named = {f"tab '{t}'" for t in relink}
+        if refs and not set(refs) <= named:      # --relink: only tabs a chain rerun rebuilds next, never names / charts
             print(json.dumps({"status": "referenced", "tabs": refs}))
             raise SystemExit(3)
+        for r in refs:
+            warnings.append(f"{r[5:-1]} links into the old Consensus tab; those links point at the old cells' places "
+                            f"until you rerun the skill that builds {r[5:-1]} (--relink)")
         old_pos, views = have.index(TAB), view_state(pkg)
         pkg.remove_sheet(TAB)
     st = Styles(pkg.text("xl/styles.xml"))
@@ -979,5 +983,7 @@ if __name__ == "__main__":
     ap.add_argument("--work", required=True)
     ap.add_argument("--ticker", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--relink", nargs="*", default=(), help="tabs that link into Consensus and that you will rebuild "
+                    "next (a chain rerun: SUM, Valuation); without it such links stop the build (exit 3)")
     a = ap.parse_args()
-    print(json.dumps(build(a.model, a.work, a.ticker, a.out), indent=1, default=str))
+    print(json.dumps(build(a.model, a.work, a.ticker, a.out, tuple(a.relink)), indent=1, default=str))

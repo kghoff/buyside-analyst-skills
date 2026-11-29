@@ -635,3 +635,21 @@ def test_snapshot_without_eps_trend_is_skipped_in_the_chart_and_counted(tmp_path
     summary = build.build(REFERENCE, str(w), "DXCM", str(tmp_path / "b.xlsx"))
     assert summary["revisions"]["skipped_no_trend"] == 1
     assert summary["revisions"]["chart_points"] == 5
+
+
+def test_relink_lets_a_chain_rerun_replace_the_tab_when_the_named_tabs_will_be_rebuilt(built, tmp_path):
+    # a finished model (SFM, 2026-11-29): SUM and Valuation link the latest snapshot and the consensus rows, which
+    # move on every rebuild. Alone the guard stops (exit 3); a chain rerun that rebuilds those tabs next names them
+    # with --relink, and the build goes ahead and says their links are stale until they rerun
+    w, out, _ = built
+
+    def ed(pkg):
+        x = pkg.text("xl/worksheets/sheet1.xml")
+        pkg.put("xl/worksheets/sheet1.xml", re.sub(r"<f>[^<]*</f>", "<f>Consensus!C9+0</f>", x, count=1))
+    p = raw_copy(out, tmp_path, ed)
+    first = build.consensus_refs(Package(p))
+    tab = first[0].split("'")[1]
+    with pytest.raises(SystemExit):
+        build.build(p, str(w), "DXCM", str(tmp_path / "a.xlsx"), relink=("Some other tab",))
+    res = build.build(p, str(w), "DXCM", str(tmp_path / "b.xlsx"), relink=(tab,))
+    assert any(tab in x and "rerun" in x for x in res["warnings"])

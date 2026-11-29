@@ -90,7 +90,10 @@ row. Tell the user which rows came from a page rather than Yahoo (the build summ
 ## Step 5: Build and verify
 1. `shasum "$M"`.
 2. `python3 "$SK/build.py" --model "$M" --work "$W" --ticker <T> --out "$W/built.xlsx"`. Exit 3: another tab, a defined
-   name, a chart, pivot or table points into the old Consensus tab; show the user what it lists and stop. Keep the printed summary for the report.
+   name, a chart, pivot or table points into the old Consensus tab; show the user what it lists and stop. A finished
+   model's SUM and Valuation link the consensus rows and the latest snapshot, which move on every rebuild: in a chain
+   rerun that rebuilds them next, add `--relink SUM Valuation` (tabs only, never names or charts). The build warns
+   that their links are stale until /model-valuation and /model-summary rerun: run them, and tell the user. Keep the printed summary for the report.
 3. `python3 "$SK/verify.py" --before "$M" --built "$W/built.xlsx" --work "$W"`. Must say PASS. On FAIL fix the cause
    and rebuild; never hand-edit the output.
 4. Read `$W/consensus_top.png` (the top section; `consensus.png` is the whole tab and very tall because the chart's
