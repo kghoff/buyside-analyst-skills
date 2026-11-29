@@ -261,3 +261,22 @@ def test_replace_still_refuses_a_link_into_a_row_with_no_rebuilt_twin(mod_path, 
     with pytest.raises(ValueError, match=r"SUM!B2"):
         run(mod_path, work, replace=True)
     assert hashlib.sha256(open(mod_path, "rb").read()).hexdigest() == before
+
+
+def test_replace_never_takes_the_users_own_growth_inputs(mod_path, tmp_path):
+    # the user's revenue build has its own "% yoy" row of typed growth rates that the forecast multiplies by (DXCM
+    # rows 89-90: US revenue = last year x (1 + % yoy)). This skill only ever writes formulas into its growth rows,
+    # so a "% yoy" row holding a typed number is the user's: --replace must leave it, never delete it
+    work = str(tmp_path / "work")
+    run(mod_path, work)
+    wb = load(mod_path); ws = wb["MOD"]
+    r = find(ws, "Revenue:")
+    ws.insert_rows(r + 4, 2)
+    ws.cell(r + 4, 2, "US revenue"); ws.cell(r + 4, 11, f"=J{r + 4}*(1+K{r + 5})"); ws.cell(r + 4, 10, 100.0)
+    ws.cell(r + 5, 2, "% yoy"); ws.cell(r + 5, 11, 0.118)
+    wb.save(mod_path)
+    assert run(mod_path, work, replace=True)["code"] == 0
+    ws = load(mod_path)["MOD"]
+    u = find(ws, "US revenue")
+    assert ws.cell(u + 1, 2).value == "% yoy" and ws.cell(u + 1, 11).value == 0.118
+    assert ws.cell(u, 11).value == f"=J{u}*(1+K{u + 1})"

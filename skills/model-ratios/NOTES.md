@@ -101,3 +101,7 @@ agent step.
 - An old row with no twin is deleted as before, and a link into it still refuses before anything is written.
 - verify.py: `analyze_rowmap.json` gains `"rebuilt"`; other tabs' links are expected to follow rebuilt rows; the
   "values unchanged" check stays on the user's own rows (a rebuilt row may change, e.g. FCF after SBC).
+- A metric-labelled row ("% yoy", "% margin"...) holding a typed number is the user's, never this skill's
+  (`analyze.typed_number`): DXCM's REVENUE BUILD has "% yoy" rows of typed growth inputs under US / International
+  revenue (rows 90, 93) and a typed "% margin" under "Buybacks: 50% of FCF floor" (625). The old our_rows claimed
+  them by label, so --replace would have deleted the user's forecast inputs; only the link refusal stopped it.

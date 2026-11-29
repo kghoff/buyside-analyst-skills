@@ -41,13 +41,21 @@ SUB_FILL = PatternFill("solid", fgColor=Color(theme=3, tint=0.249977111117893))
 METRIC_LABELS = set(LABELS.values())
 
 
+def typed_number(mod, r):
+    """a typed number anywhere in the row's data columns: this skill writes only formulas into its rows"""
+    return any(isinstance(v, (int, float)) and not isinstance(v, bool)
+               for c in range(4, mod.max_column + 1) for v in [mod.cell(r, c).value])
+
+
 def our_rows(mod):
     """rows this skill inserted: its three sections (+ the blank row before FREE CASH FLOW) and the standard
-    analysis rows (% yoy, % margin...) outside the non-GAAP / KPI sections, which carry their own"""
+    analysis rows (% yoy, % margin...) outside the non-GAAP / KPI sections, which carry their own. A "% yoy" row
+    holding a typed number is the user's (a revenue build's growth inputs), never this skill's."""
     addon, out = addon_rows(mod), set(analysis_section_rows(mod))
     for r in range(1, mod.max_row + 1):
         lab = mod.cell(r, 2).value
-        if r not in addon and isinstance(lab, str) and lab.strip() in METRIC_LABELS: out.add(r)
+        if r not in addon and isinstance(lab, str) and lab.strip() in METRIC_LABELS and not typed_number(mod, r):
+            out.add(r)
         if norm(mod.cell(r, 1).value).startswith("free cash flow") and r > 1 and \
                 all(mod.cell(r - 1, c).value in (None, "") for c in range(1, mod.max_column + 1)):
             out.add(r - 1)
