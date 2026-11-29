@@ -2,7 +2,8 @@
 
 usage: python3 check.py --before M.xlsx --after OUT.xlsx --ctx context.json --solved solved.json --work DIR
 Checks (one LibreOffice recalculation of each file): XML parts valid; every other tab unchanged; the tab's value per
-share (to $0.01) and revenue / operating-income rows (to 0.01%) equal dcfmath for the inputs in solved.json; revenue
+share at the valuation date and at the price date (to $0.01; the years between to 1e-9) and revenue / operating-income
+rows (to 0.01%) equal dcfmath for the inputs in solved.json; revenue
 and operating income for the MOD years equal MOD to 0.5%; no error cells; each reverse-DCF row, typed into a copy
 of the tab (its shift added to the driver's yellow cells) and recalculated, gives its price to $0.02; every formula
 the user typed in an input cell recalculates to the value solve.py used (1e-9). Prints a JSON report; exit 1 on any problem."""
@@ -30,6 +31,14 @@ def cmp_value(a, b):
         return f"value per share {a!r} vs dcfmath {b:.4f}"
 
 
+def cmp_price_date(tau, vps_px, ctx, o):
+    """The roll-back to the price date (G0.4): the years between and the value there must equal dcfmath."""
+    if not isinstance(tau, (int, float)) or abs(tau - ctx["tau"]) > 1e-9:
+        return f"years from the price date to the valuation date {tau!r} vs context {ctx['tau']:.6f}"
+    if not isinstance(vps_px, (int, float)) or abs(vps_px - o["value_at_price_date"]) >= 0.01:
+        return f"value per share at the price date {vps_px!r} vs dcfmath {o['value_at_price_date']:.4f}"
+
+
 def cmp_rows(name, tab, ref, rel=1e-4):
     for t, (a, b) in enumerate(zip(tab, ref), start=1):
         if not isinstance(a, (int, float)) or abs(a - b) > rel * abs(b) + 1e-6:
@@ -51,7 +60,8 @@ def error_cells(grid):
 
 def reverse_in_tab(after, solved, ctx, work):
     """Each reverse-DCF row, as the user would reproduce it: add its shift (column E) to the driver's yellow cells in the
-    shift years on a copy of the built tab, recalculate, and require value per share = its price (column C) to $0.02."""
+    shift years on a copy of the built tab, recalculate, and require value per share at the price date = its price
+    (column C) to $0.02."""
     L = build.layout(ctx)
     R, rows = L["rows"], L["reverse_rows"]
     pkg0 = Package(after)
@@ -72,7 +82,7 @@ def reverse_in_tab(after, solved, ctx, work):
         pkg = Package(after)
         pkg.put(part, set_cells(pkg.text(part), cells, replace=True)[0])
         pkg.save(p)
-        v = xlverify._grid(lo.recalc(p, os.path.join(work, f"rr{row}")))[build.TAB].get((R["vps"], 3))
+        v = xlverify._grid(lo.recalc(p, os.path.join(work, f"rr{row}")))[build.TAB].get((R["vps_px"], 3))
         n += 1
         if not isinstance(v, (int, float)) or abs(v - price) > 0.02:
             out.append(f"reverse row {row} ({pk}, {d}): typing the shift into the tab gives {v!r}, price ${price:.2f}")
@@ -144,7 +154,9 @@ def main():
     vps = g.get((R["vps"], 3))
     rev = [g.get((R["rev"], 9 + t)) for t in range(30)]
     oi = [g.get((R["oi"], 9 + t)) for t in range(30)]
-    problems += [m for m in (cmp_value(vps, o["value_per_share"]), cmp_rows("revenue", rev, o["rev"]),
+    problems += [m for m in (cmp_value(vps, o["value_per_share"]),
+                             cmp_price_date(g.get((R["tau"], 3)), g.get((R["vps_px"], 3)), ctx, o),
+                             cmp_rows("revenue", rev, o["rev"]),
                              cmp_rows("operating income", oi, o["oi"])) if m]
     k = ctx["k"]
     mod_oi = [gp - ox for gp, ox in zip(ctx["mod"]["gp"], ctx["mod"]["opex"])]
@@ -156,6 +168,8 @@ def main():
     rp, n = reverse_in_tab(a.after, dict(solved, inputs=inputs), ctx0, a.work)
     problems += rp
     print(json.dumps(report(problems, tab_value_per_share=vps, dcfmath_value_per_share=o["value_per_share"],
+                            tab_value_at_price_date=g.get((R["vps_px"], 3)),
+                            dcfmath_value_at_price_date=o["value_at_price_date"],
                             tv_share=o["tv_share"], reverse_rows_recalculated=n), indent=1))
     sys.exit(1 if problems else 0)
 

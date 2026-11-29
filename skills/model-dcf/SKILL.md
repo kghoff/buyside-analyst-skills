@@ -42,7 +42,13 @@ python3 $R/scripts/context.py "$MODEL" "$MW/context.json"
 ```
 Read only. The revenue drivers (the identity's factors: their MOD rows, levels in the last actual year, year 0 and
 each forecast year, and long-run growth), MOD's year 0 and forecast years, history, the cap table and the price (last
-Px Data close, 3-year high and low), each with the cell it came from. Statement rows are found by role (a label
+Px Data close, 3-year high and low), each with the cell it came from.
+- The valuation date is year 0's fiscal year end (`valuation_date`, with its source). MOD and Px Events hold no
+  period-end dates, so it comes from `_manifest.json` beside the model, where /collect-documents records each 10-K's
+  period end: year 0's own 10-K if filed, else the year before's one year on (52 weeks on for a 52/53-week year; a
+  53-week year ends 7 days later, and the source says so: tell the user). `tau` = years from the last close to that
+  date (negative once year 0 has ended). No 10-K for year 0 or the year before = it stops with a plain message (pass
+  it on: run /collect-documents); it never assumes a December year end. Statement rows are found by role (a label
 pattern within their section, as /model-historicals reads its template), so any company's labels work: debt is every
 debt-like liability row summed (`cap.debt_current_labels`, `cap.debt_lt_labels` say which; tell the user in step 6),
 short-term securities are 0 if the model has none, and opex is gross profit - operating income (all operating
@@ -72,7 +78,8 @@ Read only. It prints value per share, the terminal-value share and which inputs 
   the user's inputs.
 - Reverse DCF: one driver at a time (each revenue driver, then gross margin), the same amount added to its five
   yellow cells after the forecast (DXCM: 2031E-2035E) (the others at their
-  inputs) until value per share equals the price; the user can reproduce any row by typing it in. "out of range" means
+  inputs) until the value per share at the price date equals the price (the 3-year high and low are set against the
+  value at today's price date too: they are price levels); the user can reproduce any row by typing it in. "out of range" means
   no move in the searched range reaches it.
 
 ## 3. Build on a copy and check
@@ -83,7 +90,8 @@ python3 $R/scripts/build.py --model "$T/before.xlsx" --ctx "$MW/context.json" --
 python3 $R/scripts/check.py --before "$T/before.xlsx" --after "$T/after.xlsx" --ctx "$MW/context.json" --solved "$MW/solved.json" --work "$T" > "$MW/check_report.json"
 ```
 check.py exits 1 if anything is wrong (`problems`): broken XML, a change outside the DCF tab, the tab's value per
-share or revenue / operating income differing from the Python math, the forecast years off MOD by more than 0.5%, an error
+share (at the valuation date and at the price date, and the years between) or revenue / operating income differing
+from the Python math, the forecast years off MOD by more than 0.5%, an error
 cell, or a reverse-DCF row that, typed into a copy of the tab and recalculated, doesn't give its price within $0.02.
 A failure is a bug: stop and tell the user.
 
@@ -105,7 +113,9 @@ cut off. Judge layout, not pixels. Remove `$MW/preview` after.
 
 ## 6. Deliver
 Tell the user, in plain English (numbers from `$MW/solved.json` and `$MW/check_report.json`):
-- value per share and the return from today's price
+- the valuation date (year 0's fiscal year end, and where it came from), value per share there, the value per share
+  at the price date (rolled back `tau` years at the WACC) and the return from today's price on it; the implied P/E at
+  value, the reverse DCF and model-valuation all use the value at the price date
 - the reverse DCF in words, per driver, e.g. "today's price needs <driver> growth N points a year higher in
   <the five years after the forecast> than yours, with your other inputs"; the same for the 3-year high and low;
   any "out of range" (a driver too small to reach the price)

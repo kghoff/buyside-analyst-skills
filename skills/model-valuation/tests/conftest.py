@@ -24,6 +24,18 @@ MULT_STUB = [
 ]
 
 
+# /collect-documents' record of the 10-K period ends, beside the model: model-dcf's valuation date comes from it
+# (DXCM's FY2025 10-K covers the year ended 2025-12-31, so year 0, 2026E, ends 2026-12-31)
+MANIFEST = {"ticker": "DXCM", "fiscalYearEnd": "1231",
+            "items": {"10-K:2025-12-31": {"label": "DXCM 2025 10-K"}, "10-K:2024-12-31": {"label": "DXCM 2024 10-K"}}}
+
+
+def put_manifest(folder):
+    import json
+    with open(os.path.join(str(folder), "_manifest.json"), "w") as f:
+        json.dump(MANIFEST, f)
+
+
 def _dcf_build(model):
     """Build model-dcf's DCF tab into `model` (in place: a test copy) through its own scripts, in its own process."""
     code = (
@@ -45,6 +57,7 @@ def fixture_model(tmp_path_factory):
     d = tmp_path_factory.mktemp("fx")
     m = str(d / "TEST_model.xlsx")
     shutil.copy(REFERENCE, m)
+    put_manifest(d)
     wb = openpyxl.load_workbook(m)
     ws = wb.create_sheet("Multiples")
     for ref, v in MULT_STUB:
@@ -66,6 +79,7 @@ def fixture_values(fixture_model, tmp_path_factory):
 def model(fixture_model, tmp_path):
     p = str(tmp_path / "TEST_model.xlsx")
     shutil.copy(fixture_model, p)
+    put_manifest(tmp_path)
     return p
 
 

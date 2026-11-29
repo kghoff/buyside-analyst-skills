@@ -73,7 +73,12 @@ def dcf(fixture_model, tmp_path_factory):
 def test_context_matches_dcf_tab(dcf):
     """The bridge reads the same inputs and value the DCF tab shows; the tab's cells are found by layout, not hardcoded."""
     _, c = dcf
-    assert c["value_per_share"] == pytest.approx(67.92, abs=0.05)
+    # G0.4 (2026-11-28): the value model-valuation sets against prices is the DCF value at the price date, the year-0-end
+    # value ($67.92 on this fixture) rolled back from 2026-12-31 to the last close (2026-11-04) at the 8% WACC
+    assert c["valuation_date"] == "2026-12-31" and c["tau"] == pytest.approx(57 / 365.25)
+    assert c["value_year_end"] == pytest.approx(67.92, abs=0.05)
+    assert c["value_per_share"] == pytest.approx(c["value_year_end"] / (1 + c["inputs"]["wacc"]) ** c["tau"])
+    assert c["value_per_share"] == pytest.approx(67.11, abs=0.05)
     assert "stale" not in c
     assert c["refs"]["vps"].startswith("DCF!$C$") and c["refs"]["price"].startswith("DCF!$C$")
     assert c["names"][-2:] == ["wacc", "tv_mult"] and "dgm" in c["names"]
@@ -94,6 +99,10 @@ def test_eval_matches_dcf_tab_for_unchanged_base(dcf, tmp_path):
     assert r["base"]["value_per_share"] == pytest.approx(c["value_per_share"], abs=1e-9)
     assert r["bull"]["value_per_share"] > r["base"]["value_per_share"] > r["bear"]["value_per_share"]
     assert r["base"]["implied_pe_ntm"] == pytest.approx(r["base"]["value_per_share"] / 2.5)
+    assert r["base"]["pct_vs_price"] == pytest.approx(c["value_per_share"] / c["price"]["last"]["value"] - 1)
+    # the reverse DCF on the base case: at the user's own inputs the base case's value at the price date is not today's
+    # price, so drivers move; solving it on the year-end value would ask too little of them
+    assert r["implied"]["price"] == c["price"]["last"]["value"]
     assert set(r["implied"]) >= {"price"}
 
 

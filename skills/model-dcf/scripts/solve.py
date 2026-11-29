@@ -5,7 +5,8 @@ Inputs: what the user typed in the yellow cells of the model's DCF tab (read onl
 the last build wrote (inputs_written.json) or holds a formula. Every other cell takes the defaults (dcfmath.defaults).
 Reverse DCF: for today's price and the 3-year high and low, the shift in one driver at a time (each revenue-identity
 factor's growth, and the gross-margin change), added to its first five input years after MOD (others at the user's
-inputs), that makes value per share equal the price. Writes solved.json and prints which inputs were kept and which defaulted."""
+inputs), that makes the value per share at the price date equal the price. All three prices are set against the value
+at today's price date (the last close's): the high and low are price levels, their dates only labels. Writes solved.json and prints which inputs were kept and which defaulted."""
 import argparse
 import datetime as dt
 import json
@@ -13,7 +14,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from dcfmath import defaults, factor_names, label, prepare, run, to_scn, value_only  # noqa: E402
+from dcfmath import defaults, factor_names, label, prepare, run, to_scn, value_at_price_date  # noqa: E402
 
 SHIFT_YEARS = 5
 
@@ -63,19 +64,19 @@ def shift(inputs, ctx, driver, x):
 
 def _value(inputs, ctx):
     c = prepare(ctx, inputs)
-    return value_only(to_scn(inputs, c), c)
+    return value_at_price_date(to_scn(inputs, c), c)
 
 
 def metrics(inputs, ctx, driver=None):
     """Over the shift years (last MOD year -> 5 years on): revenue CAGR, gross margin at the end, and the moved
-    driver's own CAGR (a factor) or end gross margin (dgm)."""
+    driver's own CAGR (a factor) or end gross margin (dgm). value = value per share at the price date."""
     c = prepare(ctx, inputs)
     r = run(to_scn(inputs, c), c)
     a, e = ctx["k"] - 1, ctx["k"] + SHIFT_YEARS - 1
     # same sign: a negative driver (e.g. revenue lost) grows as level x (1 + g) too
     cagr = lambda x, y: (y / x) ** (1 / SHIFT_YEARS) - 1 if x and y and (x > 0) == (y > 0) else float("nan")
     out = {"rev_cagr5": cagr(r["rev"][a], r["rev"][e]), "rev_end": r["rev"][e], "gm_end": r["gm"][e],
-           "value": r["value_per_share"]}
+           "value": r["value_at_price_date"]}
     if driver and driver != "dgm":
         j = factor_names(ctx).index(driver)
         out["driver_cagr5"] = cagr(r["levels"][a][j], r["levels"][e][j])
@@ -98,7 +99,9 @@ def solve(ctx, kept=None, kept_from=None, as_of=None, formulas=None):
     r = run(to_scn(inputs, c), c)
     rev = {name: reverse(p["value"], inputs, ctx) for name, p in ctx["price"].items()}
     return {"as_of": as_of or dt.date.today().isoformat(), "inputs": inputs, "formulas": formulas or {},
-            "value_per_share": r["value_per_share"], "tv_share": r["tv_share"], "user": metrics(inputs, ctx),
+            "value_per_share": r["value_per_share"], "value_at_price_date": r["value_at_price_date"],
+            "tau": ctx["tau"], "valuation_date": ctx["valuation_date"]["date"],
+            "tv_share": r["tv_share"], "user": metrics(inputs, ctx),
             "shift_years": shift_years(ctx), "reverse": rev, "kept_from": kept_from,
             **dict(zip(("kept", "defaulted"), summary(kept or {}, ctx)))}
 
@@ -128,6 +131,8 @@ def main():
     out["orphans"] = orphans
     json.dump(out, open(a.out, "w"), indent=1)
     print(json.dumps({"wrote": a.out, "value_per_share": round(out["value_per_share"], 2),
+                      "valuation_date": out["valuation_date"], "tau": round(out["tau"], 3),
+                      "value_at_price_date": round(out["value_at_price_date"], 2),
                       "tv_share": round(out["tv_share"], 3), "existing_tab": kind, "orphans": orphans,
                       "identity_fallback": ctx.get("identity_fallback"),
                       "kept": {n: build.span(v) for n, v in out["kept"].items()},

@@ -112,6 +112,10 @@ def test_nothing_else_changed_and_tab_equals_dcfmath(built):
     for t in range(1, c["k"] + 1):
         assert ws[f"{build.tcol(t)}{R['rev']}"].value == pytest.approx(c["mod"]["rev"][t - 1], rel=1e-9)
     assert ws[f"C{R['price']}"].value == built["ctx"]["price"]["last"]["value"]
+    # G0.4: the value set against the price is the year-end value rolled back to the price date, in the tab as in dcfmath
+    assert ws[f"C{R['tau']}"].value == pytest.approx(built["ctx"]["tau"], abs=1e-12)
+    assert abs(ws[f"C{R['vps_px']}"].value - o["value_at_price_date"]) < 0.01
+    assert ws[f"C{R['ret']}"].value == pytest.approx(o["value_at_price_date"] / ws[f"C{R['price']}"].value - 1)
 
 
 def test_price_is_the_last_close_whatever_px_data_grows_to(built):
@@ -404,3 +408,46 @@ def test_rerun_replaces_the_chart_instead_of_adding_another(built):
     n = lambda p: sum(1 for k in Package(p).parts if k.startswith("xl/charts/chart"))
     assert n(out2) == n(built["out"]) == n(built["model"]) + 1
     assert xlverify.bad_parts(out2) == []
+
+
+def test_the_value_set_against_todays_price_is_rolled_back_to_the_price_date(built):
+    """G0.4 (2026-11-28): the DCF values the company at the end of year 0 (its fiscal year end, from the 10-K record),
+    but the price is today's. The tab shows the valuation date beside the price date, the years between, and the value
+    at the price date (live formulas, so a new Px Data close moves it), and every comparison with a price uses that."""
+    ws = _ws(built["out"])
+    R = build.layout(built["ctx"])["rows"]
+    import datetime as dt
+    assert ws[f"B{R['val_date']}"].value.startswith("Valuation date")
+    assert ws[f"C{R['val_date']}"].value == dt.datetime(2026, 12, 31)
+    assert ws[f"C{R['val_date']}"].font.color.rgb == BLUE and "TEST 2025 10-K" in ws[f"C{R['val_date']}"].comment.text
+    assert ws[f"C{R['tau']}"].value == f"=(C{R['val_date']}-D{R['price']})/365.25"
+    assert ws[f"B{R['vps_px']}"].value == "Value per share at the price date" and ws[f"C{R['vps_px']}"].font.b
+    assert ws[f"C{R['vps_px']}"].value == f"=C{R['vps']}/(1+C{R['wacc']})^C{R['tau']}"
+    assert ws[f"C{R['ret']}"].value == f"=C{R['vps_px']}/C{R['price']}-1"
+    for i in range(1, 7):                                 # the P/E at value sits beside the P/E at today's price
+        v = ws[f"E{R['eps_hdr'] + i}"].value
+        assert v is None or f"$C${R['vps_px']}" in v
+    s = built["solved"]
+    kv = R["rev_user"]
+    assert ws[f"C{kv}"].value == pytest.approx(s["value_at_price_date"])
+    row, pk, d = next(r for r in build.layout(built["ctx"])["reverse_rows"] if s["reverse"][r[1]][r[2]]["status"] == "ok")
+    assert ws[f"J{row}"].value == pytest.approx(s["value_at_price_date"] / s["reverse"][pk]["price"] - 1)
+
+
+def test_a_tab_built_before_the_price_date_rows_still_gives_up_the_users_inputs(tmp_path):
+    """Rerun-safe: the example model's DCF tab was built before the valuation-date rows moved everything below row 18
+    down. Inputs are read by row label and year, so the old tab still reads back (its WACC, multiple and cost rows)."""
+    import shutil
+    here = os.path.dirname(__file__)
+    m = str(tmp_path / "DXCM_model.xlsx")
+    shutil.copy(os.path.join(here, "..", "..", "..", "examples", "DXCM", "DXCM_model.xlsx"), m)
+    (tmp_path / "_manifest.json").write_text(json.dumps({"items": {"10-K:2025-12-31": {"label": "DXCM 2025 10-K"}}}))
+    ctx = context.build(m)
+    old = openpyxl.load_workbook(m)["DCF"]
+    rows = {old[f"B{r}"].value: r for r in range(1, 60) if isinstance(old[f"B{r}"].value, str)}
+    assert "Value per share at the price date" not in rows            # really a tab from before the change
+    kept, _, kind, _ = build.read_inputs(m, ctx, None)
+    assert kind == "existing"
+    assert kept["wacc"] == old[f"C{rows[build.WACC_LABEL]}"].value
+    assert kept["tv_mult"] == old[f"C{rows[build.MULT_LABEL]}"].value
+    assert len(kept["tax"]) == 26 and len(kept["capex_pct"]) == 26

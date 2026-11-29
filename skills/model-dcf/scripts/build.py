@@ -30,6 +30,7 @@ HIST0, Y0C, TVC = 3, 8, 39            # history C..G (5 years), year 0 in H, t =
 PXB = "'Px Data'!$B:$B"
 YEARS_LABEL = "$M, fiscal years"
 WACC_LABEL, MULT_LABEL = "WACC", "Terminal multiple (x year-30 unlevered FCF)"
+VPS_PX_LABEL = "Value per share at the price date"     # model-valuation finds the row by this label: keep both in step
 HOUSE_NOTE = {
     "wacc": f"{WACC_DEFAULT:.1%} is the house default (R-907); the user's input: type over it. About the cost of capital "
             "the market's ~16x multiple implies (R-192). model-valuation's bear / base / bull cases never move it.",
@@ -81,7 +82,8 @@ def layout(ctx):
     block per revenue driver), so check.py can find every cell."""
     rows = {"title": 1, "val_hdr": 2, "wacc": 3, "mult": 4, "pv_fcf": 5, "tv": 6, "pv_tv": 7, "tv_share": 8, "ev": 9,
             "cash": 10, "st": 11, "debt_cur": 12, "debt_lt": 13, "net_debt": 14, "equity": 15, "shares": 16, "vps": 17,
-            "price": 18, "ret": 19, "eps_hdr": 21, "rev_hdr": 30, "rev_user": 32}
+            "price": 18, "val_date": 19, "tau": 20, "vps_px": 21, "ret": 22, "eps_hdr": 24, "rev_hdr": 33,
+            "rev_user": 35}
     dr = drivers(ctx)
     blk = len(dr) + 1                     # per price: a label row, then one row per driver (names in column B)
     rows.update({f"price_{pk}": rows["rev_user"] + 1 + blk * i for i, (pk, _) in enumerate(PRICES)})
@@ -324,12 +326,15 @@ def build(model, ctx, solved, out, written_path=None):
     T.sh.widths.update({col: w for col in range(3, TVC + 1)})
 
     # ---------------------------------------------------------------- title and legend
+    vdate = ctx["valuation_date"]["date"]
     ticker = ctx.get("source_model", "").split("_")[0].split(".")[0].upper()
     T.sh.set(f"B{R['title']}", "s", f"{ticker} 30 yr DCF".lstrip(), T.title)
     T.sh.heights[R["title"]] = 24
     T.note(f"B{R['title']}", "Yellow = your input: type over it (rerunning /model-dcf keeps what you typed). Green = link "
                              "to MOD / Px Data. Black = formula. Grey italic = reverse-DCF snapshot from the last /model-dcf "
-                             f"run. Year 0 = {y0}; forecast {lab(1)}-{lab(30)}; valuation date = end of {y0[:4]}. "
+                             f"run. Year 0 = {y0}; forecast {lab(1)}-{lab(30)}; valuation date = {vdate}, the end of "
+                             f"fiscal {y0[:4]}: each year's FCF is discounted to it. Set against a price, the value is "
+                             "rolled back to the price date (Value per share at the price date). "
                              f"{lab(1)}-{lab(k)}: the revenue drivers, gross profit and costs link to MOD, so revenue "
                              "and operating income equal your MOD forecast; your inputs start in "
                              f"{lab(k + 1)}. Revenue = " + " + ".join(
@@ -357,9 +362,12 @@ def build(model, ctx, solved, out, written_path=None):
          BLACK, MNY),
         ("equity", "Equity value (MCAP)", f"C{R['ev']}-C{R['net_debt']}", BLACK, MNY),
         ("shares", f"Diluted shares, M ({q})", _q(refs["cap_shares"]), GREEN, MNY),
-        ("vps", "Value per share", f"C{R['equity']}/C{R['shares']}", BLACK, PX),
+        ("vps", "Value per share at the valuation date", f"C{R['equity']}/C{R['shares']}", BLACK, PX),
         ("price", "Price (last close in Px Data; date beside it)", f"INDEX({PXB},MATCH(9.99E+307,{PXB}))", GREEN, PX),
-        ("ret", "% return to value", f"C{R['vps']}/C{R['price']}-1", BLACK, PCT),
+        ("tau", "Years from the price date to the valuation date", f"(C{R['val_date']}-D{R['price']})/365.25", BLACK,
+         "0.000"),
+        ("vps_px", VPS_PX_LABEL, f"C{R['vps']}/(1+C{R['wacc']})^C{R['tau']}", BLACK, PX),
+        ("ret", "% return to value", f"C{R['vps_px']}/C{R['price']}-1", BLACK, PCT),
     ]
     for key, text, fmt in (("wacc", WACC_LABEL, PCT), ("tv_mult", MULT_LABEL, MULT)):
         r = R["wacc" if key == "wacc" else "mult"]
@@ -370,8 +378,16 @@ def build(model, ctx, solved, out, written_path=None):
         if not f and key not in kept:
             written[key] = float(inputs[key])
     for key, text, f, color, fmt in rows_v:
-        T.label(R[key], text, key in ("vps", "ev", "equity"))
-        P(f"C{R[key]}", "f", f, color, fmt, b=key in ("vps", "equity"))
+        T.label(R[key], text, key in ("vps", "vps_px", "ev", "equity"))
+        P(f"C{R[key]}", "f", f, color, fmt, b=key in ("vps", "vps_px", "equity"))
+    T.label(R["val_date"], f"Valuation date (end of fiscal {y0[:4]}, year 0)")
+    import datetime as dt
+    P(f"C{R['val_date']}", "n", (dt.date.fromisoformat(vdate) - dt.date(1899, 12, 30)).days, BLUE, "yyyy-mm-dd")
+    T.note(f"C{R['val_date']}", f"Year 0's fiscal year end: {ctx['valuation_date']['source']}. Every year's FCF is "
+                                "discounted to this date.")
+    T.note(f"C{R['vps_px']}", "The value at the valuation date discounted back to the price date at the WACC, so it "
+                              "can be set against today's price (a negative number of years rolls it forward). % return "
+                              "to value, the implied P/E at value and the reverse DCF use it.")
     P(f"D{R['price']}", "f", f"INDEX('Px Data'!$A:$A,MATCH(9.99E+307,{PXB}))", GREEN, "yyyy-mm-dd")
     P(f"D{R['tv_share']}", "f", f'IF(C{R["tv_share"]}>0.25,"above 25%: check","ok")', BLACK)
     T.sh.cf.append((f"C{R['tv_share']}:D{R['tv_share']}", f"$C${R['tv_share']}>0.25", st.dxf_font(RED)))
@@ -395,7 +411,7 @@ def build(model, ctx, solved, out, written_path=None):
         T.label(i, text)
         P(f"C{i}", "f", ref, GREEN, "0.00")
         P(f"D{i}", "f", f"$C${R['price']}/C{i}", BLACK, '0.0"x"')
-        P(f"E{i}", "f", f"$C${R['vps']}/C{i}", BLACK, '0.0"x"')
+        P(f"E{i}", "f", f"$C${R['vps_px']}/C{i}", BLACK, '0.0"x"')
 
     # ---------------------------------------------------------------- reverse DCF snapshot
     sy = solved["shift_years"]
@@ -406,15 +422,16 @@ def build(model, ctx, solved, out, written_path=None):
     T.sh.heights[R["rev_hdr"]] = 68
     T.note(f"B{R['rev_hdr']}", f"One driver at a time, shift on {sy[0]}-{y5}: the amount added to each of that "
                                f"driver's yellow cells {sy[0]}-{y5} (others at your inputs) that makes value per share "
-                               f"equal the price (growth in % points, gross margin in bps). Values from the /model-dcf run "
+                               f"at the price date equal the price (growth in % points, gross margin in bps). All "
+                               f"three prices are set against the value at today's price date. Values from the /model-dcf run "
                                f"on {as_of}; editing inputs does not move them (rerun /model-dcf to refresh).")
     def grey(ref, v, fmt):
         if v == v:                       # a figure with no value (nan) stays blank: 'nan' is not a number to Excel
             P(ref, "n", float(v), GREY, fmt, i=True)
     kv, user_vals = R["rev_user"], solved["user"]
     T.label(kv, "Your inputs", True)
-    grey(f"C{kv}", solved["value_per_share"], PX)
-    T.sh.set(f"D{kv}", "s", "(value per share)", T.grey_txt)
+    grey(f"C{kv}", solved["value_at_price_date"], PX)
+    T.sh.set(f"D{kv}", "s", "(value per share at the price date)", T.grey_txt)
     mcols = (("G", "rev_cagr5", PCT), ("H", "rev_end", MNY), ("I", "gm_end", PCT))
     for col, key, fmt in mcols:
         grey(f"{col}{kv}", user_vals[key], fmt)
@@ -436,7 +453,7 @@ def build(model, ctx, solved, out, written_path=None):
             grey(f"F{row}", x["driver_cagr5"], PCT)
         for col, key, fmt in mcols:
             grey(f"{col}{row}", x[key], fmt)
-        grey(f"J{row}", solved["value_per_share"] / res["price"] - 1, PCT)
+        grey(f"J{row}", solved["value_at_price_date"] / res["price"] - 1, PCT)
 
     # ---------------------------------------------------------------- year header
     hist = ctx["history"][-5:]
@@ -593,7 +610,7 @@ def build(model, ctx, solved, out, written_path=None):
     if pe_row:                                   # (LibreOffice never does), so it carries the same P/E as the cell
         eps = _saved_value(model, pe_ref)
         if isinstance(eps, (int, float)) and eps > 0:
-            cached_title = f"{base} ({o['value_per_share'] / eps:.1f}x {pe_text} P/E at your value)"
+            cached_title = f"{base} ({o['value_at_price_date'] / eps:.1f}x {pe_text} P/E at your value)"
         P(f"B{rc}", "f", f'IF(E{pe_row}>0,"{base} ("&TEXT(E{pe_row},"0.0")&"x {pe_text} P/E at your value)","{base}")',
           BLACK, b=True)
     else:

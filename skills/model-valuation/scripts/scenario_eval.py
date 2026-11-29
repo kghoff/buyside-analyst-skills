@@ -24,7 +24,7 @@ STALE = 0.02
 
 
 def _cached_vps(model, row, work):
-    """The DCF tab's value per share as last calculated; a file never recalculated is recalculated under
+    """The DCF tab's value per share at the price date as last calculated; a file never recalculated is recalculated under
     work/dcf_stale/ (removed after)."""
     import openpyxl
     import lo
@@ -53,13 +53,16 @@ def cmd_context(a):
     solved = solve.solve(ctx, kept, kind, formulas=formulas)
     R = build.layout(ctx)["rows"]
     ref = lambda n: f"{build.TAB}!$C${R[n]}"
-    out = {"ctx": ctx, "inputs": solved["inputs"], "value_per_share": solved["value_per_share"],
+    # value_per_share = the value at the price date (G0.4): the one model-valuation sets against prices and targets
+    out = {"ctx": ctx, "inputs": solved["inputs"], "value_per_share": solved["value_at_price_date"],
+           "value_year_end": solved["value_per_share"], "valuation_date": solved["valuation_date"],
+           "tau": solved["tau"],
            "tv_share": solved["tv_share"], "price": ctx["price"],
            "input_years": [dcfmath.label(ctx, t) for t in range(ctx["k"] + 1, 31)],
            "names": dcfmath.factor_names(ctx) + ["dgm", *dcfmath.COST, "wacc", "tv_mult"],
-           "refs": {"net_debt": ref("net_debt"), "shares": ref("shares"), "vps": ref("vps"), "price": ref("price")},
+           "refs": {"net_debt": ref("net_debt"), "shares": ref("shares"), "vps": ref("vps_px"), "price": ref("price")},
            "reverse": solved["reverse"], "fade_years": dcfmath.FADE_YEARS}
-    tab = _cached_vps(a.model, R["vps"], a.work)
+    tab = _cached_vps(a.model, R["vps_px"], a.work)
     if not isinstance(tab, (int, float)) or abs(tab - out["value_per_share"]) > STALE:
         shown = f"${tab:.2f}" if isinstance(tab, (int, float)) else repr(tab)
         out["stale"] = f"the tab shows {shown} a share but its inputs give ${out['value_per_share']:.2f}"
@@ -77,7 +80,10 @@ def _layout_problems(model, ctx, orphans):
     at = lambda r, c: grid[r][c] if r in grid and c < len(grid[r]) else None
     norm = lambda v: " ".join(v.split()) if isinstance(v, str) else v
     factors = [f["name"] for f in ctx["factors"]]
-    why = [f"it has a '{o['row_label']}' row that the current forecast plan does not" for o in orphans]
+    want_px = build.VPS_PX_LABEL
+    why = [] if norm(at(R["vps_px"], 1)) == want_px else [
+        f"row {R['vps_px']} should be '{want_px}' (a tab built before the value was rolled back to the price date)"]
+    why += [f"it has a '{o['row_label']}' row that the current forecast plan does not" for o in orphans]
     for name in build.input_cells(ctx):
         row = (build.driver_row(ctx, R, name) if name in factors else R["mult"] if name == "tv_mult" else R[name])
         want = " ".join(build.input_label(name, ctx).split())
@@ -107,8 +113,9 @@ def cmd_eval(a):
     out = {}
     for name in scenarios.CASES:
         inputs, o, mt = _case(dcf, cases[name].get("inputs"), ctx)
-        v = o["value_per_share"]
-        out[name] = {"value_per_share": v, "tv_share": o["tv_share"], "rev_cagr5": mt["rev_cagr5"],
+        v = o["value_at_price_date"]            # set against prices and targets (G0.4)
+        out[name] = {"value_per_share": v, "value_year_end": o["value_per_share"], "tv_share": o["tv_share"],
+                     "rev_cagr5": mt["rev_cagr5"],
                      "gm_end": mt["gm_end"], "pct_vs_price": v / px["last"]["value"] - 1,
                      "pct_vs_high3y": v / px["high3y"]["value"] - 1, "pct_vs_low3y": v / px["low3y"]["value"] - 1,
                      "implied_pe_ntm": v / a.ntm_eps, "implied_pe_ntm1": v / a.ntm1_eps, "inputs": inputs,
@@ -130,7 +137,7 @@ def cmd_eval(a):
 
 def cmd_typecheck(a):
     """Each final case typed into the DCF tab's yellow cells (model-dcf check.reverse_in_tab's method), recalculated
-    in LibreOffice: its value per share must equal the plan's to $0.02."""
+    in LibreOffice: its value per share at the price date must equal the plan's to $0.02."""
     import lo
     import xlverify
     from xledit import set_cells
@@ -161,7 +168,7 @@ def cmd_typecheck(a):
         pkg.put(part, set_cells(xml, {r: (k, v, _style(xml, r)) for r, (k, v, _) in cells.items()}, replace=True)[0])
         p = os.path.join(a.work, f"typecheck_{name}.xlsx")
         pkg.save(p)
-        v = xlverify._grid(lo.recalc(p, os.path.join(a.work, f"tc_{name}")))[build.TAB].get((R["vps"], 3))
+        v = xlverify._grid(lo.recalc(p, os.path.join(a.work, f"tc_{name}")))[build.TAB].get((R["vps_px"], 3))
         n += 1
         want = final[name].get("value_per_share")
         if not isinstance(v, (int, float)) or not isinstance(want, (int, float)) or abs(v - want) > STALE:

@@ -39,9 +39,9 @@ checks every number, and the report tells the user every call. A rerun keeps any
 folder is not the setting's). It writes `$W/context.json`, `$W/context.md`, `$W/dcf_ctx.json` and
 `$W/valuation_brief.md` (reused if newer than both reports). It stops, naming the skill to run, when MOD's forecast,
 the DCF, Multiples or Px Data tab is missing, or MOD has fewer than 8 forecast quarters.
-- It also stops when the DCF tab is out of date: its value per share is not what its own inputs give, or its rows
-  and year columns are not where model-dcf now puts them (e.g. the tab was built for other revenue drivers than the
-  current forecast plan's). Tell the user the printed reason and to rerun /model-dcf, then /model-valuation. Do not
+- It also stops when the DCF tab is out of date: its value per share at the price date is not what its own inputs
+  give, or its rows and year columns are not where model-dcf now puts them (e.g. the tab was built for other revenue
+  drivers than the current forecast plan's, or before the value was rolled back to the price date). Tell the user the printed reason and to rerun /model-dcf, then /model-valuation. Do not
   carry on: the scenarios would be typed into the wrong cells.
 - Tell the user which brief sections were cut or missing (`brief_missing`, and the brief's summary).
 - Tell the user each printed `warnings` entry: without MOD's "FCF after SBC" row, FCF (and FCF yield) falls back to
@@ -112,7 +112,9 @@ untouched.
 - The buy price (the 3-year target discounted at the hurdle), the no-brainer price (at 30% a year) and the ladder's
   levels set in advance: trim at 0.5:1, buy at 2:1, the tactical no-brainer at 3:1.
 - The EPS basis (Px Data's: non-GAAP usually adds stock compensation back; say so where SBC is material).
-- The DCF bear / base / bull values and what today's price implies, driver by driver.
+- The DCF bear / base / bull values and what today's price implies, driver by driver. Every DCF value here is per
+  share at today's price date: model-dcf values at the end of year 0 (its fiscal year end) and rolls that back at
+  the WACC, so it compares with prices and targets directly.
 - The gap flags (a DCF case more than 25% from its multiple-based target) and the agent's explanation of each.
 - The probability-weighted value and where today's price sits.
 - Which cells the user had changed (`user_kept`) and that they were kept.

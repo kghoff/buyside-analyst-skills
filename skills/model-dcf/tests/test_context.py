@@ -81,7 +81,15 @@ def model(tmp_path):
     fp = tmp_path / "_model_work" / "forecast"
     fp.mkdir(parents=True)
     (fp / "forecast_plan.json").write_text(json.dumps({"revenue_identity": IDENTITY}))
+    _manifest(tmp_path, {"2024-12-31": "TEST 2024 10-K", "2025-12-31": "TEST 2025 10-K"})
     return str(p)
+
+
+def _manifest(folder, tenks, **extra):
+    """/collect-documents' _manifest.json beside the model: each 10-K's period end in its id, its fiscal year in its label."""
+    items = {f"10-K:{d}": {"label": lab} for d, lab in tenks.items()}
+    items["10-Q:2026-09-30"] = {"label": "TEST Q3 2026 10-Q"}
+    (folder / "_manifest.json").write_text(json.dumps({"ticker": "TEST", "items": items, **extra}))
 
 
 IDENTITY = {"terms": [
@@ -241,3 +249,70 @@ def test_a_layout_title_named_like_its_line_does_not_take_the_lines_key(model):
     c = context.build(model)
     units = next(f for f in c["factors"] if f["name"] == "Units")
     assert units["row"] == 32 and units["level0"] == 4.0
+
+
+def test_valuation_date_is_year_0s_fiscal_year_end_from_the_10k_record(model):
+    """G0.4 (2026-11-28): the DCF values the company at the end of year 0 and sets that value against today's price, so
+    it needs year 0's real fiscal year end. MOD and Px Events hold no period ends; /collect-documents records each 10-K's
+    period end. FY2025 ended 2025-12-31, so year 0 (2026E) ends 2026-12-31; the last close is 2026-11-06, 55 days before."""
+    c = context.build(model)
+    assert c["valuation_date"]["date"] == "2026-12-31"
+    assert "TEST 2025 10-K" in c["valuation_date"]["source"]
+    assert c["tau"] == pytest.approx(55 / 365.25)
+
+
+def test_a_non_december_year_end_gets_its_own_valuation_date(model, tmp_path):
+    """Never assume December: a May year end (Nike-like) values at the end of May. Here the last close (2026-11-06) is
+    after that date, so the years between are negative and the value is rolled forward, not back."""
+    _manifest(tmp_path, {"2025-05-31": "TEST 2025 10-K"}, fiscalYearEnd="0531")
+    c = context.build(model)
+    assert c["valuation_date"]["date"] == "2026-05-31"
+    assert c["tau"] == pytest.approx(-159 / 365.25)
+
+
+def test_a_february_month_end_stays_a_month_end(model, tmp_path):
+    _manifest(tmp_path, {"2025-02-28": "TEST 2025 10-K"})
+    assert context.build(model)["valuation_date"]["date"] == "2026-02-28"
+
+
+def test_a_52_53_week_year_is_52_weeks_on_and_says_so(model, tmp_path):
+    """A year that ends on a weekday, not a month end (Sprouts: 2025-12-28): the next one is 52 weeks on, and the source
+    says a 53-week year would end a week later, so the user can correct it."""
+    _manifest(tmp_path, {"2025-12-28": "TEST 2025 10-K"})
+    c = context.build(model)
+    assert c["valuation_date"]["date"] == "2026-12-27"
+    assert "52 weeks" in c["valuation_date"]["source"] and "53-week" in c["valuation_date"]["source"]
+
+
+def test_year_0s_own_10k_wins(model, tmp_path):
+    _manifest(tmp_path, {"2025-12-28": "TEST 2025 10-K", "2027-01-03": "TEST 2026 10-K"})
+    assert context.build(model)["valuation_date"]["date"] == "2027-01-03"
+
+
+@pytest.mark.parametrize("tenks", [None, {}, {"2023-12-31": "TEST 2023 10-K"}])
+def test_no_fiscal_year_end_on_record_stops_rather_than_guess(model, tmp_path, tenks):
+    if tenks is None:
+        (tmp_path / "_manifest.json").unlink()
+    else:
+        _manifest(tmp_path, tenks)
+    with pytest.raises(SystemExit) as e:
+        context.build(model)
+    assert "fiscal year end" in str(e.value) and "/collect-documents" in str(e.value)
+
+
+def test_manifest_found_in_the_research_folder_when_the_model_lives_elsewhere(model, tmp_path, monkeypatch):
+    """The user keeps models outside the research folder (a copy in Downloads, say); /collect-documents writes the
+    manifest to <research_dir>/<TICKER>/. Looking only beside the model would stop a valid run with 'run
+    /collect-documents' when the documents are already collected."""
+    import shutil
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    moved = elsewhere / "TEST_model.xlsx"
+    shutil.copy(model, moved)
+    research = tmp_path / "research"
+    (research / "TEST").mkdir(parents=True)
+    _manifest(research / "TEST", {"2025-12-31": "TEST 2025 10-K"})
+    monkeypatch.setattr(context, "_research_dir", lambda: str(research))
+    c = context.build(str(moved))
+    assert c["valuation_date"]["date"] == "2026-12-31"
+    assert str(research / "TEST") in c["valuation_date"]["source"] or "research" in c["valuation_date"]["source"]

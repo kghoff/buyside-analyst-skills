@@ -4,7 +4,10 @@ Revenue = the forecast plan's revenue identity: the sum over terms of the produc
 row; an `average` factor uses (this year + last year) / 2). Years 1..k (MOD's forecast years) take the factor levels
 and gross margin from MOD, so revenue and gross profit equal MOD; after that each factor grows at the user's yearly input.
 inputs (the user's yellow cells, by year label, years k+1..30 only): one growth row per factor (keyed by its name), dgm,
-opex_inc / tax / da_pct / capex_pct / wc_inc; plus wacc, tv_mult."""
+opex_inc / tax / da_pct / capex_pct / wc_inc; plus wacc, tv_mult.
+Valuation date = the end of year 0 (its fiscal year end): year t's FCF is discounted t years back to it. Set against
+today's price, the value is rolled back tau years more (ctx["tau"] = years from the price date to the valuation date,
+negative once year 0 has ended): value at the price date = value per share / (1 + WACC)^tau."""
 
 COST = ("opex_inc", "tax", "da_pct", "capex_pct", "wc_inc")
 DGM_LONG_RUN = 0.0
@@ -80,6 +83,8 @@ def run(scn, ctx):
     o["ev"] = o["pv_fcf"] + o["pv_tv"]
     o["equity"] = o["ev"] - ctx["net_debt"]
     o["value_per_share"] = o["equity"] / ctx["shares"]
+    if "tau" in ctx:                     # the value set against today's price (G0.4)
+        o["value_at_price_date"] = o["value_per_share"] / (1 + wacc) ** ctx["tau"]
     o["tv_share"] = o["pv_tv"] / o["ev"] if o["ev"] else float("nan")
     cum, run_sum = [], 0.0
     for v in o["pv"]:
@@ -91,6 +96,13 @@ def run(scn, ctx):
 
 def value_only(scn, ctx):
     return run(scn, ctx)["value_per_share"]
+
+
+def value_at_price_date(scn, ctx):
+    """Value per share at the price date: what is compared with a price (return to value, the reverse DCF)."""
+    if "tau" not in ctx:
+        raise ValueError("the context has no valuation date (tau): rerun context.py")
+    return run(scn, ctx)["value_at_price_date"]
 
 
 def to_scn(inputs, ctx):

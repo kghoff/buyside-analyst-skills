@@ -155,3 +155,15 @@ the DCF tab was rebuilt with /model-dcf because the forecast plan had gained a r
   without it, plain FCF (SBC added back) and a warning in context.md and context.py's printed `warnings`.
 - Fast tests for the new rows build sections 2, 4c/4d and 5 into a `W` without LibreOffice (`test_levels.py`); the
   slow `test_note` checks the note quotes them.
+
+## DCF value at the price date (2026-11-28, G0.4 in model-dcf's NOTES)
+- model-dcf values the company at the end of year 0 and now rolls that back to the price date. `scenario_eval`
+  reports **the value at the price date as `value_per_share`** (context and eval; `value_year_end` beside it), so the
+  section-6 "DCF value per share" row, % vs today's price, the gap flags and the tree's `dcf_*` links all compare like
+  with like. The label stays "DCF value per share" (model-short reads it); its note says "at today's price date".
+- `refs.vps`, the stale check and typecheck read model-dcf's "Value per share at the price date" row (`vps_px`).
+  `_layout_problems` stops on a tab without that row (one built before the fix) and says so first.
+- Fixture numbers moved: the user-input DCF $67.92 at year end is $67.11 at the price date (τ 57 days / 365.25 at
+  8%); the example plan's final cases are now bear $66.35, base $82.79, bull $102.03 (were $67.15 / $83.79 /
+  $103.26). The Bust anchor (the 3-year low in the reverse table) moved from DCF!$C$40 to DCF!$C$43 with the rows.
+- Test fixtures put a `_manifest.json` (DXCM's 10-K period ends) beside the model: model-dcf's valuation date needs it.

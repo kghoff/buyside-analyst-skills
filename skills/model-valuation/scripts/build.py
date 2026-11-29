@@ -745,7 +745,9 @@ def sec6_dcf(b, r):
     for lab, get, fmt, e in rows:
         w.text(f"A{r}", lab)
         for col, c in zip("BCD", cases):
-            w.typed_(f"{col}{r}", get(c), fmt, note, fill=GREY)
+            w.typed_(f"{col}{r}", get(c), fmt, note + ("; at today's price date: model-dcf's value at the end of year 0 "
+                                                       "rolled back at the WACC" if lab == "DCF value per share" else ""),
+                     fill=GREY)
         if e is not None:
             w.typed_(f"E{r}", e, fmt, f"reverse DCF on the base case, one driver at a time; {note}",
                      kind="s" if isinstance(e, str) else "n", fill=GREY)

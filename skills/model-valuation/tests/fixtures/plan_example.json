@@ -138,7 +138,7 @@
   ],
   "final": {
    "base": {
-    "value_per_share": 83.793200208955,
+    "value_per_share": 82.79283417140792,
     "story": "Growth slows from 9% to a 3% long-run rate; margins hold.",
     "inputs": {
      "Revenue": {
@@ -149,7 +149,7 @@
     }
    },
    "bull": {
-    "value_per_share": 103.26164147943189,
+    "value_per_share": 102.02885124275646,
     "story": "New products keep growth at 12% early and gross margin expands with scale.",
     "inputs": {
      "Revenue": {
@@ -165,7 +165,7 @@
     }
    },
    "bear": {
-    "value_per_share": 67.14988585253593,
+    "value_per_share": 66.34821620554156,
     "story": "Competition slows growth to 6% fading to 2% and pricing costs gross margin.",
     "inputs": {
      "Revenue": {
@@ -235,7 +235,7 @@
    "name": "Bust",
    "target": {
     "value": 50.0,
-    "anchor": "DCF!$C$40",
+    "anchor": "DCF!$C$43",
     "anchor_value": 54.84,
     "reason": "Below the 3-year low close: a second leg down if competition takes share for more than one year."
    },
@@ -251,7 +251,7 @@
   "P/E is the primary multiple and EV/EBITDA the secondary, weighted 60/40, because the stock is priced on earnings and EBITDA checks the net cash.",
   "The risk case cuts NTM EPS and 2026E EBITDA by about 5% and puts the multiples below their recent troughs, because a miss would reset the growth story.",
   "The fixture's Multiples tab has no EV/EBITDA trough, so the EV/EBITDA risk multiple is the 1-year median cut by about 30%.",
-  "The base DCF replaces the user's fade to zero revenue growth with a fade to 3%, which lifts value per share from $67.92 to $83.79.",
+  "The base DCF replaces the user's fade to zero revenue growth with a fade to 3%, which lifts value per share at the price date from $67.11 to $82.79.",
   "No Consensus tab, so there are no Street EPS links."
  ]
 }

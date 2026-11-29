@@ -135,13 +135,16 @@ def _md(ticker, m, dcf, dumps, b, reports, last_plan, mod_lines):
                  f"({g['start_ref']} → {g['end_ref']})")
     L += [""] + mod_lines
     L += ["## DCF (model-dcf's math, the user's current inputs)", "",
-          f"- Value per share ${num(dcf['value_per_share'])} ({dcf['refs']['vps']}); "
+          f"- Value per share at the price date ${num(dcf['value_per_share'])} ({dcf['refs']['vps']}): the value at "
+          f"the valuation date {dcf.get('valuation_date')} (year 0's fiscal year end), "
+          f"${num(dcf.get('value_year_end'))}, rolled back {num(dcf.get('tau'), '{:.3f}')} years at the WACC. Every "
+          "scenario value below and in the eval results is at the price date, so it compares with prices directly; "
           f"terminal-value share {num(dcf.get('tv_share'), '{:.0%}')}"]
     L += [""] + _dcf_summary(dcf) + ["", "Reverse DCF (what each price implies):", "",
                                     "```", json.dumps(dcf["reverse"], indent=1), "```", ""]
     L += ["## Multiples (tab, down to its weekly data)", "", "```", dumps["Multiples"], "```", "",
           "## Consensus (tab)", "", "```", dumps["Consensus"] or "(no Consensus tab: /model-consensus not run)",
-          "```", "", "## DCF (tab, rows 1-30)", "", "```", dumps["DCF"], "```", "",
+          "```", "", "## DCF (tab, rows 1-33)", "", "```", dumps["DCF"], "```", "",
           "## House defaults", "", "```", json.dumps(HOUSE, indent=1), "```", "",
           "## Brief", "", f"- File: {b['path']} ({b['words']} words; {'reused' if b['reused'] else 'rebuilt'})",
           f"- Reports (research anchors cite these paths): {', '.join(reports) or 'none found'}"]
@@ -182,7 +185,7 @@ def run(model, work, ticker, research_dir=None):
     wb = openpyxl.load_workbook(values, data_only=True)
     dumps = {"Multiples": dump(wb["Multiples"], stop=r"^WEEKLY DATA"),
              "Consensus": dump(wb["Consensus"], cap=CONSENSUS_CAP) if "Consensus" in wb.sheetnames else None,
-             "DCF": dump(wb["DCF"], last=30)}
+             "DCF": dump(wb["DCF"], last=33)}
     mod_lines = _mod_metrics(m, ModMap(model), wb["MOD"])
     b, reports = _brief(work, ticker, research_dir)
     lp = os.path.join(work, "valuation_plan.json")

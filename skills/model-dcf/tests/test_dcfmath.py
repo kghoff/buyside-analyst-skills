@@ -2,7 +2,7 @@
 reproduce MOD, each factor's growth fades to its own long-run rate after MOD, costs hold MOD's last year."""
 import pytest
 
-from dcfmath import defaults, identity, prepare, run, to_scn, value_only
+from dcfmath import defaults, identity, prepare, run, to_scn, value_at_price_date, value_only
 
 MOD2 = {"rev": [5000.0, 5500.0], "gp": [3100.0, 3465.0], "opex": [1900.0, 2000.0], "tax_rate": [0.2, 0.21],
         "da": [250.0, 275.0], "capex": [350.0, 385.0], "wc": [-50.0, -60.0]}
@@ -118,3 +118,22 @@ def test_an_additive_term_that_is_0_through_mod_stays_0_and_defaults_do_not_divi
     assert all(lv[3] == 0 for lv in r["levels"])
     base = prepare(_ctx2(), d)
     assert r["value_per_share"] == pytest.approx(run(to_scn(d, base), base)["value_per_share"])
+
+
+def test_value_compared_with_todays_price_is_the_year_end_value_discounted_back_to_the_price_date():
+    """G0.4: the 30 years are discounted to the end of year 0, but the price is today's. Set against the price, the value
+    must be rolled back the years between (tau) at the WACC, or it is overstated by (1 + WACC)^tau - 1. tau < 0 (year 0
+    already ended) rolls it forward."""
+    c = _flat_ctx()
+    year_end = run(_scn(1), c)["value_per_share"]
+    for tau in (0.156, 0.65, -0.2, 0.0):
+        c["tau"] = tau
+        r = run(_scn(1), c)
+        assert r["value_per_share"] == pytest.approx(year_end)                    # the year-end value is unchanged
+        assert r["value_at_price_date"] == pytest.approx(year_end / 1.08 ** tau)
+        assert value_at_price_date(_scn(1), c) == pytest.approx(year_end / 1.08 ** tau)
+
+
+def test_no_valuation_date_is_an_error_not_a_silent_year_end_value():
+    with pytest.raises(ValueError, match="valuation date"):
+        value_at_price_date(_scn(1), _flat_ctx())

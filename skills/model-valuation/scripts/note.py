@@ -237,7 +237,9 @@ def write_md(work, ticker, values, date):
     dcf = t.block("6. ")
     L += ["## 4 The DCF scenarios", "",
           "The agent wrote bear, base and bull driver sets, and model-dcf's own math valued each one (verify re-typed "
-          "each case into a copy of the DCF tab to prove the value per share). The last column is what today's price "
+          "each case into a copy of the DCF tab to prove the value per share). Each value is per share at today's price "
+          "date: model-dcf values the company at the end of year 0 (its fiscal year end) and rolls that back at the "
+          "WACC, so it compares with the price directly. The last column is what today's price "
           "implies: the reverse DCF.", "", t.table(dcf, "ABCDE"), ""]
     imp = [r for r in dcf[1:] if t.ws[f"E{r}"].value is not None]
     if imp:

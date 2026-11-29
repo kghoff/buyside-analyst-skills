@@ -68,8 +68,8 @@ def test_house_and_tree(fixture_model, fixture_values, tmp_path, ctx):
                                        "so the cost of being wrong is higher than usual.")
     assert anchors.check(p, v, str(tmp_path), ctx) == []
     p = copy.deepcopy(OK)
-    p["tree"][4]["target"]["anchor_value"] = 60.0                    # DCF!$C$40 holds 54.84
-    assert any("DCF!$C$40" in x for x in anchors.check(p, v, str(tmp_path), ctx))
+    p["tree"][4]["target"]["anchor_value"] = 60.0                    # DCF!$C$43 holds 54.84 (the 3-year low in the reverse table)
+    assert any("DCF!$C$43" in x for x in anchors.check(p, v, str(tmp_path), ctx))
 
 
 def test_missing_sheet_or_file_is_named(fixture_model, fixture_values, tmp_path):
