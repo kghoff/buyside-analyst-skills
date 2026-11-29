@@ -335,6 +335,12 @@ def check(model, work, decisions=None, src=None):
                     fail(f"{L(c)}{r}: references rows {sorted(refs)} outside its line")
     # ---- estimate columns, #REF, colours, adjustment comments
     est_cols = [c for c, (_, _, e) in hdr.items() if e]
+
+    def inherited(f):
+        """an error carried in from a cell this formula reads (a forecast cell the evaluator cannot compute), so the
+        error is that cell's, not this skill's; an error of our own making is flagged where it starts"""
+        refs = re.findall(r"(?<![A-Za-z!$])\$?([A-Z]{1,3})\$?(\d+)\b", f) if isinstance(f, str) and f.startswith("=") else []
+        return any(b.value("MOD", f"{col}{row}") is ERR for col, row in refs)
     for r in range(3, an.max_row + 1):
         if r in kept: continue
         for c in hdr:
@@ -342,8 +348,10 @@ def check(model, work, decisions=None, src=None):
             v = cell.value
             if v is None: continue
             if isinstance(v, str) and "#REF" in v: fail(f"{cell.coordinate}: #REF")
-            if c in est_cols and b.value("MOD", cell.coordinate) is ERR:
+            if c in est_cols and b.value("MOD", cell.coordinate) is ERR and not inherited(v):
                 fail(f"{cell.coordinate}: error in estimate column")
+            if r in adj_rows and c in est_cols:
+                continue                        # the forecast's own cells: only reported quarters are typed + noted here
             if r in adj_rows:
                 exp_col = BLUE
                 if cell.comment is None: fail(f"{cell.coordinate}: FCF adjustment without a comment")

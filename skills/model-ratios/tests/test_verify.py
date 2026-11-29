@@ -175,3 +175,43 @@ def test_array_formulas_on_other_tabs_are_compared_by_their_text(mod_path, tmp_p
     wb.save(mod_path)
     run(mod_path, work)
     assert not [f for f in check(mod_path, work)[0] if "Px Data" in f]
+
+
+def test_an_error_inherited_from_the_forecast_is_not_this_skills(mod_path, tmp_path):
+    # SFM (2026-11-29): the checker's evaluator cannot compute /model-forecast's estimate cells (net income, CFO), so a
+    # link to one "errors" too. The error belongs to the forecast cell, not to this skill's link
+    import openpyxl
+    from analyze import run
+    from verify import check
+    work = str(tmp_path / "work")
+    run(mod_path, work)
+    wb = openpyxl.load_workbook(mod_path); ws = wb["MOD"]
+    ni = next(r for r in range(1, ws.max_row + 1) if ws.cell(r, 2).value == "Net Income")
+    est = next(c for c in range(4, ws.max_column + 1) if str(ws.cell(2, c).value or ws.cell(1, c).value).endswith("24E"))
+    ws.cell(ni, est, "=NOTAFUNCTION(1)")                   # a forecast formula the evaluator cannot compute
+    wb.save(mod_path)
+    run(mod_path, work, replace=True)
+    assert not [f for f in check(mod_path, work)[0] if "error in estimate column" in f]
+
+
+def test_forecast_cells_in_an_fcf_adjustment_row_are_not_held_to_its_blue_rule(mod_path, tmp_path):
+    # the forecast fills the adjustment row's estimate columns with its own (black) formulas; only the reported
+    # quarters are this skill's typed, noted numbers
+    import json
+    import openpyxl
+    from analyze import run
+    from verify import check
+    work = tmp_path / "work"; work.mkdir()
+    (work / "filings.json").write_text(json.dumps({
+        "Q1 22": {"tables": {"CF": [["Capitalized software", [-1.0]]]}},
+        "FY 22": {"tables": {"CF": [["Capitalized software", [-10.0]]]}}}))
+    dec = {"fcf_adjustments": [{"label": "(-) Capitalized software", "pattern": "capitalized software", "note": "x."}]}
+    run(mod_path, str(work), decisions=dec)
+    wb = openpyxl.load_workbook(mod_path); ws = wb["MOD"]
+    r = next(k for k in range(1, ws.max_row + 1) if ws.cell(k, 2).value == "(-) Capitalized software")
+    est = next(c for c in range(4, ws.max_column + 1) if str(ws.cell(2, c).value or ws.cell(1, c).value).endswith("24E")
+               and ws.cell(r, c).value is None)
+    ws.cell(r, est, "=-2.5")
+    wb.save(mod_path)
+    run(mod_path, str(work), decisions=dec, replace=True)
+    assert not [f for f in check(mod_path, str(work), dec)[0] if "FCF adjustment" in f or "colour" in f]
