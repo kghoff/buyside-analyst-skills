@@ -174,3 +174,11 @@ ng_verify 226 checks, 0 other tabs changed. /model-ratios rerun: no "edited" sto
   SBC x (1 - 20%) / shares; forecast columns; rerun; tax sign; verify; older-model fallback; copies identical).
 - On a copy of the valuation test fixture (DXCM, 2026-11-28): one row, "Adjusted EBITDA (SBC as a cost)", in 68
   columns; no EPS row; check 45 values, 0 failed; fill convention clean.
+
+## ng_verify on a rerun (2026-11-29)
+- `compare_before` skips the NON-GAAP / KPI sections in the before copy too: it assumed the before copy had none, so a
+  rerun (sections already there; SFM ran only sbc_cost.py) reported a byte-identical file as 20,791 cells changed and
+  1,074 other-tab cells changed. Other tabs' array formulas compare by text.
+- `section_cell_checks` holds colours and notes only to what this skill writes: reported columns, plus the
+  "(SBC as a cost)" rows' formulas in every column. Other rows' estimate columns are /model-forecast's (its black
+  links were 192 "colour exceptions" and 175 "missing notes" on SFM). Errors are still checked everywhere.
