@@ -108,3 +108,75 @@ def test_subject_asked_with_a_dash_is_still_left_out_of_its_own_members():
     look = {"BRK-B": {**official("BRK.B")["BRK.B"]}}
     res = CA.candidates("BRK-B", fake_cli(look, [{"ticker": "BRK.B"}, {"ticker": "MKL"}]))
     assert [m["ticker"] for m in res["members"]] == ["MKL"]
+
+
+BRK_CAND = {"subject": {"ticker": "PGR", "status": "official", "sub_industry": {"code": "40301050", "name": "P&C"}},
+            "members": [{"ticker": "BRK.B"}, {"ticker": "CINF"}]}
+
+
+def test_tickers_are_compared_in_the_layers_spelling_not_as_typed():
+    """The layer lists BRK.B upper case; a user typing brk-b or cinf must not get false 'not a member' lines."""
+    c = {"subject": "PGR", "gics": {"code": "40301050"}, "core": ["BRK-B"], "pruned": [],
+         "comps": [{"ticker": "BRK-B", "group": "Sub-industry: P&C"}, {"ticker": " cinf", "group": "Sub-industry: P&C"}]}
+    assert CC.check(c, BRK_CAND) == []
+    assert CC.new_members(c, BRK_CAND) == []
+
+
+def test_a_repeated_ticker_is_named():
+    c = good()
+    c["comps"].append(dict(c["comps"][0], ticker="abt"))
+    c["pruned"].append(dict(c["pruned"][0]))
+    probs = CC.check(c, CAND)
+    assert any("ABT is listed twice" in p for p in probs) and any("MDT is listed twice" in p for p in probs)
+
+
+def test_the_subject_may_not_be_its_own_comp():
+    c = good()
+    c["comps"].append({"ticker": "dxcm", "group": "Look-alike: itself", "why": "x"})
+    assert any("the subject DXCM is listed as a comp" in p for p in CC.check(c, CAND))
+
+
+def test_a_comps_file_from_before_gics_says_so():
+    c = good()
+    del c["gics"]
+    probs = CC.check(c, CAND)
+    assert any("predates GICS" in p for p in probs) and not any("None" in p for p in probs)
+
+
+def test_official_subject_whose_sub_industry_did_not_join_is_not_called_off_index():
+    look = {"DXCM": {"status": "official", "ticker": "DXCM", "sub_industry": {"code": None, "name": None},
+                     "problem": 'sub-industry "X" is not in the GICS hierarchy'}}
+    res = CA.candidates("DXCM", fake_cli(look))
+    assert res["members"] == [] and "did not join to a GICS code" in res["warnings"][-1]
+    assert "not in the S&P 1500" not in res["warnings"][-1] and "is not in the GICS hierarchy" in res["warnings"][-1]
+    # and comps_check treats that subject as unclassified, as candidates does
+    c = {"subject": "DXCM", "gics": None, "core": [], "comps": [
+        {"ticker": "TNDM", "group": "Look-alike: devices", "why": "w"}]}
+    assert CC.check(c, {"subject": res["subject"], "members": []}) == []
+
+
+def test_unclassified_subject_cannot_have_sub_industry_labelled_comps():
+    cand = {"subject": {"ticker": "PRIV", "status": "not_classified"}, "members": []}
+    c = {"subject": "PRIV", "gics": None, "core": [], "comps": [{"ticker": "TNDM", "group": "Sub-industry: devices"}]}
+    assert any("TNDM" in p and "no sub-industry" in p for p in CC.check(c, cand))
+
+
+def test_no_node_or_a_timeout_stops_with_a_plain_message(monkeypatch):
+    import subprocess
+
+    def boom(*a, **k):
+        raise FileNotFoundError("node")
+    monkeypatch.setattr(subprocess, "run", boom)
+    with pytest.raises(SystemExit, match="node"):
+        CA.run_cli("lookup", "DXCM")
+
+    def slow(*a, **k):
+        raise subprocess.TimeoutExpired("node", 600)
+    monkeypatch.setattr(subprocess, "run", slow)
+    with pytest.raises(SystemExit, match="did not answer"):
+        CA.run_cli("lookup", "DXCM")
+
+
+def test_stale_warning_without_a_reason_has_no_empty_brackets():
+    res = CA.candidates("DXCM", fake_cli(official(stale=True), []))
+    assert not any("None" in w for w in res["warnings"])

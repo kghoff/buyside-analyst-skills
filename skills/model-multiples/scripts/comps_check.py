@@ -5,24 +5,45 @@ usage: python3 comps_check.py --work W     prints one problem per line, or "comp
 import argparse
 import json
 import os
+import re
 import sys
 
 SUB, LOOK = "Sub-industry: ", "Look-alike: "
+
+
+def norm(t):
+    """The GICS layer's spelling of a ticker (mirrors dotTicker in lib/marketdata/util.mjs), for comparing only."""
+    return re.sub(r"^([A-Z0-9]+)-([A-Z])$", r"\1.\2", str(t).strip().upper())
 
 
 def check(comps, cand):
     """[problem, ...] for comps.json against candidates.json ([] = pass)."""
     out = []
     subj = cand["subject"]
-    members = {m["ticker"] for m in cand["members"]}
-    kept = {c["ticker"]: c for c in comps.get("comps", [])}
-    pruned = {p["ticker"]: p for p in comps.get("pruned", [])}
-    classified = bool(members) or subj.get("status") in ("official", "user")
+    st = norm(subj["ticker"])
+    members = {norm(m["ticker"]) for m in cand["members"]}
+    kept = {}
+    for c in comps.get("comps", []):
+        t = norm(c["ticker"])
+        if t in kept:
+            out.append(f"{t} is listed twice in the comps")
+        kept.setdefault(t, c)
+    pruned = {}
+    for p in comps.get("pruned", []):
+        t = norm(p["ticker"])
+        if t in pruned:
+            out.append(f"{t} is listed twice in the pruned list")
+        pruned.setdefault(t, p)
+    if st in kept:
+        out.append(f"the subject {st} is listed as a comp: take it out")
+    code = (subj.get("sub_industry") or {}).get("code")
+    classified = bool(code)  # the same test candidates.py uses
     if classified:
-        code = (subj.get("sub_industry") or {}).get("code")
         saved = (comps.get("gics") or {}).get("code")
-        if saved != code:
-            out.append(f"comps.json is for GICS sub-industry {saved}, but {subj['ticker']} is now in {code} "
+        if not comps.get("gics"):
+            out.append("comps.json predates GICS (no gics block): propose the comps afresh")
+        elif saved != code:
+            out.append(f"comps.json is for GICS sub-industry {saved}, but {st} is now in {code} "
                        f"({(subj.get('sub_industry') or {}).get('name')}): propose the comps afresh")
         for t in sorted(members - set(kept) - set(pruned)):
             out.append(f"{t} is in the sub-industry but neither a comp nor pruned: keep it or prune it with a reason")
@@ -32,6 +53,10 @@ def check(comps, cand):
                 out.append(f"{t} is a sub-industry member: its group must start with '{SUB}' (it is '{g}')")
             if t not in members and g.startswith(SUB):
                 out.append(f"{t} is not in the sub-industry: label it '{LOOK}...' (it is '{g}')")
+    else:
+        for t, c in kept.items():
+            if (c.get("group") or "").startswith(SUB):
+                out.append(f"{t} is labelled '{SUB}...' but {st} has no sub-industry: label it '{LOOK}...'")
     for t, p in pruned.items():
         if not str(p.get("why") or "").strip():
             out.append(f"{t} is pruned without a reason: say how its business model differs")
@@ -46,15 +71,15 @@ def check(comps, cand):
         if g.startswith(LOOK) and not str(c.get("why") or "").strip():
             out.append(f"{t} is a look-alike without a reason: say why the market prices it like the subject")
     for t in comps.get("core", []):
-        if t not in kept:
-            out.append(f"core peer {t} is not among the comps")
+        if norm(t) not in kept:
+            out.append(f"core peer {norm(t)} is not among the comps")
     return out
 
 
 def new_members(comps, cand):
     """Members not in comps.json at all: new since the comps were chosen (Step 4 asks the user about each)."""
-    seen = {c["ticker"] for c in comps.get("comps", [])} | {p["ticker"] for p in comps.get("pruned", [])}
-    return [m["ticker"] for m in cand["members"] if m["ticker"] not in seen]
+    seen = {norm(c["ticker"]) for c in comps.get("comps", [])} | {norm(p["ticker"]) for p in comps.get("pruned", [])}
+    return [m["ticker"] for m in cand["members"] if norm(m["ticker"]) not in seen]
 
 
 if __name__ == "__main__":

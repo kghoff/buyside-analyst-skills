@@ -17,7 +17,12 @@ CLI = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", ".."
 
 def run_cli(*args):
     """(exit code, stdout JSON or None, stderr) from gics-cli.mjs."""
-    p = subprocess.run(["node", CLI, *args], capture_output=True, text=True, timeout=600)
+    try:
+        p = subprocess.run(["node", CLI, *args], capture_output=True, text=True, timeout=600)
+    except FileNotFoundError:
+        raise SystemExit("model-multiples: node was not found; the GICS layer needs Node.js on the PATH")
+    except subprocess.TimeoutExpired:
+        raise SystemExit("model-multiples: the GICS layer did not answer within 10 minutes")
     try:
         out = json.loads(p.stdout) if p.stdout.strip() else None
     except json.JSONDecodeError:
@@ -34,14 +39,19 @@ def candidates(ticker, cli=run_cli):
     own = s.get("ticker") or t  # the layer's own spelling (BRK-B is answered as BRK.B) is how it lists the subject
     warnings = []
     if s.get("stale"):
-        warnings.append(f"GICS data is stale ({s.get('stale_reason')}); the membership is as of {s.get('as_of')}.")
+        why = f" ({s['stale_reason']})" if s.get("stale_reason") else ""
+        warnings.append(f"GICS data is stale{why}; the membership is as of {s.get('as_of')}.")
     if s["status"] == "user":
         warnings.append(f"{t}'s sub-industry is your override: {s.get('note')}.")
     subject = {"ticker": t, "status": s["status"], "sub_industry": s.get("sub_industry"),
                "industry_group": s.get("industry_group"), "as_of": s.get("as_of"), "stale": bool(s.get("stale")),
                "note": s.get("note") or s.get("reason")}
-    if s["status"] == "not_classified" or not (s.get("sub_industry") or {}).get("code"):
-        warnings.append(f"{t} is not in the S&P 1500 GICS lists ({s.get('reason') or s.get('problem')}): "
+    if s["status"] != "not_classified" and not (s.get("sub_industry") or {}).get("code"):
+        warnings.append(f"{t} is in the S&P 1500 but its sub-industry did not join to a GICS code ({s.get('problem')}): "
+                        "propose comps from the research and the web, as before GICS existed.")
+        return {"subject": subject, "members": [], "warnings": warnings}
+    if s["status"] == "not_classified":
+        warnings.append(f"{t} is not in the S&P 1500 GICS lists ({s.get('reason')}): "
                         "propose comps from the research and the web, as before GICS existed.")
         return {"subject": subject, "members": [], "warnings": warnings}
     code, mem, err = cli("members", "sub_industry", s["sub_industry"]["code"], "--include-user")
