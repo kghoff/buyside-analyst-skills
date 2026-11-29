@@ -299,3 +299,29 @@ def test_replace_keeps_growth_rows_it_would_not_recreate(mod_path, tmp_path):
     s = find(ws, "Stores, End of Period")
     assert ws.cell(s + 1, 2).value == "% yoy" and ws.cell(s + 1, 11).value == f'=IFERROR(K{s}/J{s}-1,"n.a.")'
     assert any("kept" in t.lower() for t, _, _ in res["log"])
+
+
+def test_replace_keeps_the_forecasts_cells_in_a_rebuilt_row(mod_path, tmp_path):
+    # SFM (2026-11-29): /model-forecast types its estimates into the FCF adjustment row's estimate columns; this
+    # skill writes only the reported quarters there. Rebuilding the row from scratch lost the forecast (FY FCF moved
+    # and the user's FCF sensitivities with it). A rebuilt row keeps every cell the rebuild does not write
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "filings.json").write_text(json.dumps({
+        "Q1 22": {"tables": {"CF": [["Capitalized software", [-1.0]]]}},
+        "FY 22": {"tables": {"CF": [["Capitalized software", [-10.0]]]}}}))
+    dec = {"fcf_adjustments": [{"label": "(-) Capitalized software", "pattern": "capitalized software",
+                                "note": "Recurring software capex reported outside PP&E."}]}
+    run(mod_path, str(work), decisions=dec)
+    wb = load(mod_path); ws = wb["MOD"]
+    r = find(ws, "(-) Capitalized software")
+    est = next(c for c in range(4, ws.max_column + 1) if str(ws.cell(2, c).value or ws.cell(1, c).value).endswith("E")
+               and ws.cell(r, c).value is None)
+    ws.cell(r, est, -2.5)                                    # the forecast's estimate
+    wb.save(mod_path)
+    assert run(mod_path, str(work), decisions=dec, replace=True)["code"] == 0
+    ws = load(mod_path)["MOD"]
+    r = find(ws, "(-) Capitalized software")
+    assert ws.cell(r, est).value == -2.5
+    from verify import check
+    assert not [f for f in check(mod_path, str(work), dec)[0] if "MOD changed" in f]

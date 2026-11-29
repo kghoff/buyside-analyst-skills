@@ -26,7 +26,7 @@ from formulas import growth, margin, pct_sales, bps, incremental, for_estimate
 from periods import Periods, HDR
 from recipe import build_layout, Ctx, SUBTOTAL, TOTAL, SUB_ROWS, INDENTED, SECTIONS, IC_DEFAULT, CASH_ROLES, LABELS
 from roles import find_roles, addon_rows, analysis_section_rows, norm
-from rowmap import remap_rows
+from rowmap import remap_rows, map_formula, RefIntoDeleted
 
 GREEN, BLUE, BLACK = "FF008000", "FF0000FF", "FF000000"
 FMT = {
@@ -229,13 +229,29 @@ def run(model, work, src=None, decisions=None, replace=False):
     sect_style = starts["BS"]
     lab_font = copy(cm.cell(roles["REV"], 2).font)
     val_font = copy(cm.cell(roles["REV"], min(p.cols)).font)
-    import safe_save
-    if rebuilt:
-        safe_save.log_clear(mod, rebuilt)
-    for r in rebuilt:                         # emptied before the move: its old formulas go; it is rewritten below
+    # A rebuilt row keeps every cell (the forecast's estimates in an FCF adjustment row, say); the rebuild below
+    # overwrites the cells it writes. Only a cell whose formula points into a row being removed is emptied first.
+    gone = drop - set(rebuilt)
+
+    def into_gone(r):
+        if r in gone:
+            raise RefIntoDeleted(r)
+        return r
+    stale = set()
+    for r in rebuilt:
         for c in range(1, maxc + 1):
-            cell = mod.cell(r, c)
-            cell.value, cell.comment, cell.hyperlink, cell._style = None, None, None, StyleArray()
+            v = mod.cell(r, c).value
+            if isinstance(v, str) and v.startswith("="):
+                try:
+                    map_formula(v, "MOD", into_gone, home=True)
+                except RefIntoDeleted:
+                    stale.add((r, c))
+    import safe_save
+    if stale:
+        safe_save.log_clear(mod, stale)
+    for r, c in stale:
+        cell = mod.cell(r, c)
+        cell.value, cell.comment, cell.hyperlink, cell._style = None, None, None, StyleArray()
     remap_rows(mod, {**final, **rebuilt})
     if rebuilt:
         log.append(("Replace", f"{len(rebuilt)} analysis rows rebuilt in place, {len(drop) - len(rebuilt)} removed",

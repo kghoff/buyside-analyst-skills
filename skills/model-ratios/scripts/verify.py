@@ -382,10 +382,11 @@ def check(model, work, decisions=None, src=None):
         if sh.title not in wb.sheetnames: fail(f"tab {sh.title} missing"); continue
         for row in sh.iter_rows():
             for c in row:
-                v = c.value
+                v = getattr(c.value, "text", c.value)                 # an array formula compares by its text
                 want = map_formula(v, "MOD", fn, home=False) if isinstance(v, str) and v.startswith("=") and "MOD" in v else v
                 n += 1
-                if wb[sh.title][c.coordinate].value != want: fail(f"{sh.title}!{c.coordinate}: {wb[sh.title][c.coordinate].value!r} (expected {want!r})")
+                got = getattr(wb[sh.title][c.coordinate].value, "text", wb[sh.title][c.coordinate].value)
+                if got != want: fail(f"{sh.title}!{c.coordinate}: {got!r} (expected {want!r})")
     return fails, n
 
 

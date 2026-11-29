@@ -112,3 +112,8 @@ agent step.
   run before any forecast exists.
 - --replace keeps a growth / margin row outside this skill's sections that today's recipe would not recreate (SFM's
   "% yoy" rows under the revenue build's store counts), and says so in the log, instead of deleting it.
+- A rebuilt row keeps every cell; only a cell whose formula points into a removed row is emptied first
+  (`safe_save.log_clear(ws, cells)`). /model-forecast types its estimates into rows this skill owns (SFM's finance-lease
+  FCF adjustment row): a rebuild from scratch lost them (FY26E FCF 474.76 → 475.61, the user's FCF sensitivities
+  moved with it; the first SFM rerun was rolled back from before_analyze.xlsx).
+- verify compares other tabs' array formulas (Px Data) by their text, not as objects.

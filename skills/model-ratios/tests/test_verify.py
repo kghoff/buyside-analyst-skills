@@ -159,3 +159,19 @@ def test_missing_growth_shading_is_caught(mod_path, tmp_path):
     _drop_shading(mod_path, 5)                       # revenue % yoy
     fails, _ = check(mod_path, work)
     assert any("growth shading" in f and "row 5" in f for f in fails), fails[:5]
+
+
+def test_array_formulas_on_other_tabs_are_compared_by_their_text(mod_path, tmp_path):
+    # Px Data holds array formulas (openpyxl ArrayFormula objects): compared as objects they never match, so every
+    # one was reported as changed on the SFM rerun (2026-11-29)
+    import openpyxl
+    from openpyxl.worksheet.formula import ArrayFormula
+    from analyze import run
+    from verify import check
+    work = str(tmp_path / "work")
+    wb = openpyxl.load_workbook(mod_path)
+    px = wb.create_sheet("Px Data")
+    px["X5"] = ArrayFormula("X5", "=MAX(IF(A1:A3>0,A1:A3))")
+    wb.save(mod_path)
+    run(mod_path, work)
+    assert not [f for f in check(mod_path, work)[0] if "Px Data" in f]
