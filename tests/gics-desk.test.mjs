@@ -3,7 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { marketData } from '../lib/marketdata/index.mjs';
-import { supplier } from './gics-helpers.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { supplier, tmp } from './gics-helpers.mjs';
 
 test('an override wins, says what it replaced, and stays out of official members unless asked for', async () => {
   const g = supplier();
@@ -54,4 +56,68 @@ test('a provider answers first; the user override still sits on top; a refusal f
   assert.equal(dx.source, 'wikipedia');
   assert.deepEqual(dx.fallback, { provider: 'acme', reason: 'not_covered' });
   assert.ok(logs.some((l) => /FALLBACK DXCM classification: acme not_covered/.test(l)));
+});
+
+test('an override still applies when the provider writes the ticker differently or leaves it out (it is keyed on the ticker asked for)', async () => {
+  const g = supplier();
+  await g.classification('DXCM');
+  g.setOverride('ABT', 'Health Care Supplies', 'test');
+  g.setOverride('BRK-B', 'Health Care Supplies', 'test');
+  const answer = { status: 'official', sub_industry: { code: '35101010', name: 'Health Care Equipment' } };
+  for (const [asked, said] of [['abt', 'abt'], ['ABT', undefined], ['BRK-B', 'BRK.B']]) {
+    const desk = marketData({ gics: g, provider: { name: 'acme', classification: async () => ({ data: { ...answer, ticker: said } }) } });
+    const a = (await desk.classification(asked)).data;
+    assert.equal(a.status, 'user', `${asked} (provider said ${said}): a silently skipped override undoes the user's call`);
+    assert.equal(a.ticker, asked.toUpperCase());
+  }
+});
+
+test('a provider that throws falls back to Wikipedia, logged and stamped, with the override still on top', async () => {
+  const g = supplier();
+  await g.classification('DXCM');
+  g.setOverride('DXCM', 'Health Care Supplies', 'test');
+  const logs = [];
+  const desk = marketData({ gics: g, log: (m) => logs.push(m),
+    provider: { name: 'acme', classification: async () => { throw new Error('boom'); } } });
+  const r = await desk.classification('DXCM');
+  assert.equal(r.source, 'wikipedia');
+  assert.deepEqual(r.fallback, { provider: 'acme', reason: 'unavailable' });
+  assert.equal(r.data.status, 'user');
+  assert.ok(logs.some((l) => /FALLBACK DXCM classification: acme unavailable \(boom\)/.test(l)));
+});
+
+test('members through a provider: the override row appears only with include_user', async () => {
+  const g = supplier();
+  await g.classification('DXCM');
+  g.setOverride('PRIV', 'Health Care Equipment', 'test');
+  const members = { level: 'sub_industry', code: '35101010', name: 'x', as_of: 'd', stale: false, stale_reason: null,
+    members: [{ ticker: 'ABT', security: 'Abbott', index: 'S&P 500', status: 'official' }] };
+  const desk = marketData({ gics: g, provider: { name: 'acme', members: async () => ({ data: members }) } });
+  const plain = await desk.members('sub_industry', '35101010');
+  assert.equal(plain.source, 'acme');
+  assert.deepEqual(plain.data.members.map((m) => m.ticker), ['ABT']);
+  const withUser = await desk.members('sub_industry', '35101010', { include_user: true });
+  assert.deepEqual(withUser.data.members.map((m) => m.ticker), ['ABT', 'PRIV']);
+});
+
+test('a provider refusing hierarchy falls back to Wikipedia, and the log line has no "undefined"', async () => {
+  const g = supplier();
+  const logs = [];
+  const desk = marketData({ gics: g, log: (m) => logs.push(m),
+    provider: { name: 'acme', hierarchy: async () => ({ cannot: 'unsupported', detail: 'no' }) } });
+  const r = await desk.hierarchy();
+  assert.equal(r.source, 'wikipedia');
+  assert.deepEqual(r.fallback, { provider: 'acme', reason: 'unsupported' });
+  assert.ok(logs.length === 1 && /^FALLBACK hierarchy: acme unsupported/.test(logs[0]) && !/undefined/.test(logs[0].split('(')[0]), logs[0]);
+});
+
+test('building the front desk reads no settings for GICS: a broken settings file only matters when GICS is asked', async () => {
+  const f = path.join(tmp(), 'settings.json');
+  fs.writeFileSync(f, '{ not json');
+  const old = process.env.BUYSIDE_SETTINGS;
+  process.env.BUYSIDE_SETTINGS = f;
+  try {
+    const desk = marketData({ provider: null });   // must not throw
+    await assert.rejects(desk.classification('DXCM'), /Unexpected|JSON/);
+  } finally { if (old === undefined) delete process.env.BUYSIDE_SETTINGS; else process.env.BUYSIDE_SETTINGS = old; }
 });

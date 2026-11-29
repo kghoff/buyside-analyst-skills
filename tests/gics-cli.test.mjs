@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { marketData } from '../lib/marketdata/index.mjs';
 import { main } from '../lib/marketdata/gics-cli.mjs';
-import { fakeFetch, supplier } from './gics-helpers.mjs';
+import { fakeFetch, supplier, plus, tmp } from './gics-helpers.mjs';
 
 test('the CLI answers lookup, members and override as JSON-ready objects; usage errors are plain', async () => {
   const g = supplier();
@@ -24,4 +24,34 @@ test('refresh with no earlier snapshot and a page that fails to parse is an erro
   const empty = supplier({ fetchImpl: fakeFetch({ pages: { sp500: '{| class="wikitable"\n|}' } }) });
   await assert.rejects(main(['refresh'], { gics: empty, desk: marketData({ gics: empty, provider: null }) }),
     /S&P 500 page: no table with Symbol and GICS Sub-Industry/);
+});
+
+test('a stale lookup still answers (flagged), and a lookup with no snapshot says plainly there is no GICS data', async () => {
+  const dir = tmp();
+  await supplier({ dir }).classification('DXCM');
+  const down = supplier({ dir, now: plus(60), fetchImpl: fakeFetch({ fail: true }) });
+  const r = await main(['lookup', 'DXCM'], { gics: down, desk: marketData({ gics: down, provider: null }) });
+  assert.equal(r.DXCM.status, 'official');
+  assert.equal(r.DXCM.stale, true);
+  const none = supplier({ fetchImpl: fakeFetch({ fail: true }) });
+  await assert.rejects(main(['lookup', 'DXCM'], { gics: none, desk: marketData({ gics: none, provider: null }) }), /no GICS data yet/);
+});
+
+test('refresh whose fetch fails answers (exit 0) when an earlier snapshot exists, and errors only when none does', async () => {
+  const dir = tmp();
+  await supplier({ dir }).classification('DXCM');
+  const down = supplier({ dir, now: plus(60), fetchImpl: fakeFetch({ fail: true }) });
+  const r = await main(['refresh'], { gics: down, desk: marketData({ gics: down, provider: null }) });
+  assert.equal(r.refreshed, false);
+  assert.match(r.failed, /Wikipedia page ".*" not fetched/);
+  assert.equal(r.as_of, '2026-11-29');
+  const none = supplier({ fetchImpl: fakeFetch({ fail: true }) });
+  await assert.rejects(main(['refresh'], { gics: none, desk: marketData({ gics: none, provider: null }) }), /not fetched/);
+});
+
+test('the CLI keeps the fallback note, so a Python caller can see a provider did not answer', async () => {
+  const g = supplier();
+  const desk = marketData({ gics: g, log: () => {}, provider: { name: 'acme', classification: async () => ({ cannot: 'not_covered' }) } });
+  const r = await main(['lookup', 'DXCM'], { gics: g, desk });
+  assert.deepEqual(r.DXCM.fallback, { provider: 'acme', reason: 'not_covered' });
 });
