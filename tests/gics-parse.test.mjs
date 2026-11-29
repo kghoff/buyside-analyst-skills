@@ -20,13 +20,14 @@ test('the hierarchy has every level with codes, built from the rowspan table', (
 });
 
 test('each S&P list parses whatever its header markup (500 one-line, 400 attributed, 600 anchored)', () => {
-  const t500 = parseConstituents(wiki('sp500'), 'S&P 500');
+  const { rows: t500, problems } = parseConstituents(wiki('sp500'), 'S&P 500');
+  assert.deepEqual(problems, []);
   assert.equal(t500.length, 8);
   assert.deepEqual(t500.find((r) => r.ticker === 'DXCM'),
     { ticker: 'DXCM', security: 'Dexcom', index: 'S&P 500', sub_industry_name: 'Health Care Equipment' });
   assert.ok(t500.some((r) => r.ticker === 'BRK.B'), 'share classes keep the dot spelling the repo uses');
-  assert.deepEqual(parseConstituents(wiki('sp400'), 'S&P 400').map((r) => r.ticker), ['AA', 'AAL', 'AAON']);
-  assert.deepEqual(parseConstituents(wiki('sp600'), 'S&P 600').map((r) => r.ticker), ['AAMI', 'AAP', 'AAT']);
+  assert.deepEqual(parseConstituents(wiki('sp400'), 'S&P 400').rows.map((r) => r.ticker), ['AA', 'AAL', 'AAON']);
+  assert.deepEqual(parseConstituents(wiki('sp600'), 'S&P 600').rows.map((r) => r.ticker), ['AAMI', 'AAP', 'AAT']);
 });
 
 test('a page without the constituents table is a plain error naming the page', () => {
@@ -67,4 +68,26 @@ test('the gate rejects a short list, a short hierarchy, a wrong sector count and
   const many = Array.from({ length: 100 }, (_, i) => ({ sub_industry_code: i < 3 ? null : '35101010' }));
   assert.match(gate({ ...ok, constituents: many }).join(), /3 of 100 tickers have a sub-industry name not in the GICS hierarchy/);
   assert.equal(LIMITS.maxUnmatched, 0.02);
+});
+
+const page = (rows) => `{| class="wikitable"\n|-\n! Symbol !! Security !! GICS Sub-Industry\n${rows.map((r) => `|-\n| ${r}`).join('\n')}\n|}`;
+
+test('a row that cannot be read is reported with its page and row number, never dropped silently', () => {
+  const { rows, problems } = parseConstituents(page(['AAA || Alpha || Gold', 'BBB || Beta', ' || Gamma || Gold', 'DDD || Delta || ']), 'S&P 500');
+  assert.deepEqual(rows.map((r) => r.ticker), ['AAA']);
+  assert.deepEqual(problems, [
+    'S&P 500 list: row 2 has 2 cells, header has 3: "BBB | Beta"',
+    'S&P 500 list: row 3 has no symbol: " | Gamma | Gold"',
+    'S&P 500 list: row 4 has no GICS sub-industry: "DDD | Delta | "',
+  ]);
+});
+
+test('the gate counts unreadable rows with the unmatched ones: a page that half-parses must not pass', () => {
+  const h = parseHierarchy(wiki('gics'));
+  const ok = { hierarchy: h, counts: { 'S&P 500': 500, 'S&P 400': 400, 'S&P 600': 600 } };
+  const hundred = (bad, n = 100) => Array.from({ length: n }, (_, i) => ({ sub_industry_code: i < bad ? null : '35101010' }));
+  assert.deepEqual(gate({ ...ok, constituents: hundred(2) }), [], 'exactly 2% unmatched passes (the limit is "more than 2%")');
+  assert.match(gate({ ...ok, constituents: hundred(2, 99) }).join(), /2 of 99 tickers/, 'just over 2% rejects');
+  assert.match(gate({ ...ok, constituents: hundred(2), unreadable: 1 }).join(),
+    /3 of 101 tickers have a sub-industry name not in the GICS hierarchy or a row that could not be read/);
 });

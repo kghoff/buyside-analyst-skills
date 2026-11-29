@@ -4,6 +4,7 @@
 // The GICS page is kept whole (about 20 KB). Revisions are recorded in revisions.json.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const KEEP = {
   sp500: ['MMM', 'AOS', 'ABT', 'DXCM', 'BRK.B', 'GOOGL', 'GOOG', 'MDT'],
@@ -11,7 +12,7 @@ const KEEP = {
   sp600: ['AAMI', 'AAP', 'AAT'],
 };
 const src = process.argv[2];
-const out = path.dirname(new URL(import.meta.url).pathname);
+const out = path.dirname(fileURLToPath(import.meta.url));
 for (const [name, tickers] of Object.entries(KEEP)) {
   const text = fs.readFileSync(path.join(src, `${name}.wiki`), 'utf8');
   const start = text.indexOf('{|', text.indexOf('id="constituents"') - 120);

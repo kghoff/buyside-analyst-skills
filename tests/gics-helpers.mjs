@@ -17,11 +17,10 @@ export const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gics-'));
 // A fetch that serves the fixtures; `fail` makes every call throw (Wikipedia down); `pages` overrides a page's text.
 export function fakeFetch({ fail = false, pages = {} } = {}) {
   const calls = [];
-  const byUrl = {
-    [rawUrl('Global Industry Classification Standard')]: pages.gics ?? wiki('gics'),
-    [rawUrl(INDEXES[0].title)]: pages.sp500 ?? wiki('sp500'),
-    [rawUrl(INDEXES[1].title)]: pages.sp400 ?? wiki('sp400'),
-    [rawUrl(INDEXES[2].title)]: pages.sp600 ?? wiki('sp600'),
+  const text = { 'Global Industry Classification Standard': pages.gics ?? wiki('gics'), [INDEXES[0].title]: pages.sp500 ?? wiki('sp500'),
+    [INDEXES[1].title]: pages.sp400 ?? wiki('sp400'), [INDEXES[2].title]: pages.sp600 ?? wiki('sp600') };
+  const byUrl = {   // each page at its pinned revision (what the supplier asks for) and without one
+    ...Object.fromEntries(Object.entries(text).flatMap(([t, v]) => [[rawUrl(t, REVS[t]), v], [rawUrl(t), v]])),
     [revUrl([...INDEXES.map((x) => x.title), 'Global Industry Classification Standard'])]: JSON.stringify({ query: { pages:
       Object.fromEntries(Object.entries(REVS).map(([title, revid], i) => [i, { title, revisions: [{ revid }] }])) } }),
   };
