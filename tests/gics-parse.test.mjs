@@ -30,6 +30,12 @@ test('each S&P list parses whatever its header markup (500 one-line, 400 attribu
   assert.deepEqual(parseConstituents(wiki('sp600'), 'S&P 600').rows.map((r) => r.ticker), ['AAMI', 'AAP', 'AAT']);
 });
 
+test('a dash-spelled share class parses to the dot spelling', () => {
+  // Lookups and overrides spell BRK-B / BF-B as BRK.B / BF.B; a list row left dashed could never match one.
+  const wt = '{| class="wikitable"\n|-\n! Symbol\n! Security\n! GICS Sub-Industry\n|-\n| BF-B\n| Brown-Forman\n| Distillers & Vintners\n|}';
+  assert.deepEqual(parseConstituents(wt, 'S&P 500').rows.map((r) => r.ticker), ['BF.B']);
+});
+
 test('a page without the constituents table is a plain error naming the page', () => {
   assert.throws(() => parseConstituents('{| class="wikitable"\n|}', 'S&P 500'), /S&P 500 page: no table with Symbol and GICS Sub-Industry/);
   assert.throws(() => parseHierarchy('no tables here'), /GICS page: no table/);
