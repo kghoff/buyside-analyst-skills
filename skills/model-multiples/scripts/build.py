@@ -28,6 +28,7 @@ from xlsx import Package, Sheet, Styles, colname
 
 TAB = "Multiples"
 BLUE, BLACK, GREEN = "FF0000FF", "FF000000", "FF008000"
+ORANGE = "FFC65911"                                # not a reported number (derived), as model-historicals
 X, PCT, MILL, MONEY, DATE = '0.0"x"', "0.0%", "#,##0", "$#,##0.00", "yyyy-mm-dd"
 RAWM = '#,##0,,'                                   # raw dollars shown in millions; the typed value is unchanged
 LABELS = {"pe": "P/E", "ev_ebitda": "EV/EBITDA", "ev_gp": "EV/GP", "ev_rev": "EV/Revenue", "fcf_yield": "FCF yield",
@@ -113,6 +114,7 @@ class W:
         self.sh, self.st = Sheet(), st
         self.s = {}
         self.typed, self.links, self.formulas, self.expected, self.inputs = [], [], [], {}, []
+        self.derived = []                 # orange: not a reported number, each with a "derived, not printed" note
 
     def style(self, color=BLACK, fmt="General", b=False, i=False, fill=None, sz=11):
         k = (color, fmt, b, i, fill, sz)
@@ -708,7 +710,7 @@ def build(model, work, ticker, out):
     if mod_warn:
         warnings.append(mod_warn)
     qfacts = QS.write(w, notes, QL, comp_rows, qual, cfg, cand, ticker, C0, CN, inc,
-                      {"x": X, "pct": PCT, "money": MONEY, "rawm": RAWM, "blue": BLUE}, cheap_flag,
+                      {"x": X, "pct": PCT, "money": MONEY, "rawm": RAWM, "blue": BLUE, "orange": ORANGE}, cheap_flag,
                       mod_v)
     for t, q in qual.items():
         if all(q["inp"].get(n) is None for n in ("revenue", "fy")):
@@ -739,6 +741,7 @@ def build(model, work, ticker, out):
     import notebox
     notebox.fix(out, out, since=model)
     json.dump({"expected": w.expected, "typed": w.typed, "links": w.links, "formulas": w.formulas, "inputs": w.inputs,
+               "derived": w.derived,
                "weeks": len(rows),
                "W0": W0, "WN": WN}, open(os.path.join(work, "layout.json"), "w"), indent=0, default=str)
     return {"tab": TAB, "mode": mode, "weeks": len(rows), "first_week": rows[0]["date"].isoformat(),

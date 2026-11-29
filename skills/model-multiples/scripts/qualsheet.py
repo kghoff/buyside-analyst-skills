@@ -54,7 +54,7 @@ def rows_for(cfg, comp_rows):
         p = f.get("xbrl")
         if f.get("xbrl_error") or not p or not os.path.exists(p):
             why = f"no SEC XBRL data: {f.get('xbrl_error') or 'no file (Step 5 fetches one per comp)'}"
-            inp = {**{n: None for n in Q.INPUTS}, "why": {n: why for n in Q.INPUTS}, "src": {}}
+            inp = {**{n: None for n in Q.INPUTS}, "why": {n: why for n in Q.INPUTS}, "src": {}, "derived": set()}
         else:
             inp = Q.inputs(json.load(open(p)))
         no_price = r.get("price") is None
@@ -96,7 +96,7 @@ def mod_roic(recalced, fy):
 
 
 def write(w, notes, lay, comp_rows, qual, cfg, cand, ticker, C0, CN, inc, fmt, cheap_flag, mod_roic_value=None):
-    """Writes the three blocks. fmt: {"x", "pct", "money", "rawm", "blue"}. Returns the report facts."""
+    """Writes the three blocks. fmt: {"x", "pct", "money", "rawm", "blue", "orange"}. Returns the report facts."""
     X, PCT = fmt["x"], fmt["pct"]
     T_, A_ = f"$T${C0}:$T${CN}", f"$A${C0}:$A${CN}"
     gics = cfg.get("gics")
@@ -230,6 +230,9 @@ def write(w, notes, lay, comp_rows, qual, cfg, cand, ticker, C0, CN, inc, fmt, c
                 w.sh.set(ref, "f", formula, w.style(fmt["blue"], fmt["rawm"]))
                 w.typed.append(ref)
                 w.expected[ref] = v
+            elif nm in inp["derived"] and v is not None:     # the SEC tool's arithmetic, not printed: orange
+                w.sh.set(ref, "n", v, w.style(fmt["orange"], fmt["money"] if nm == "eps" else fmt["rawm"]))
+                w.derived.append(ref)
             else:
                 w.typed_(ref, v, "0" if nm == "fy" else fmt["money"] if nm == "eps" else fmt["rawm"])
             note = inp["src"].get(nm) or inp["why"].get(nm) or \

@@ -22,7 +22,8 @@ def test_inputs_read_the_printed_facts_and_name_their_source():
     assert (i["ocf"], i["capex"], i["sbc"]) == (250, 60, 40)
     assert (i["fy"], i["fy_oi"], i["fy_pretax"], i["fy_tax"]) == (2025, 190, 200, 40)
     assert (i["ic_end"], i["ic_start"], i["tic_end"], i["tic_start"]) == (IC25, IC24, TIC25, TIC24)
-    assert i["src"]["revenue"] == "SEC XBRL TTM to 2026-09-30: revenues (Revenues)"
+    assert i["src"]["revenue"] == ("derived, not printed: the prior fiscal year's total + this year's year-to-date "
+                                   "− last year's same year-to-date, to 2026-09-30 (SEC XBRL revenues, tag Revenues)")
     assert "− accounts_payable" in i["src"]["ic_end"] and "+ goodwill" in i["src"]["ic_end"]
     assert i["why"] == {}
 
@@ -184,3 +185,33 @@ def test_tax_rate_of_exactly_0_and_50_percent_is_allowed():
         x = copy.deepcopy(X)
         x["annual"]["income"]["2025"]["income_tax"] = tax
         assert Q.metrics(Q.inputs(x), 50.0, 3000.0, 3200.0)["roic"] is not None
+
+
+def test_ttm_inputs_are_derived_not_printed_and_say_how():
+    """House rule: blue = printed in a source. The SEC tool builds a TTM as prior FY + YTD − prior YTD (no filing
+    prints it), and diluted EPS as its own net income ÷ diluted average shares, so those inputs are derived."""
+    i = Q.inputs(X)
+    assert set(i["derived"]) == {"revenue", "gross_profit", "operating_income", "net_income", "eps", "ocf", "capex",
+                                 "sbc"}
+    assert all(i["src"][n].startswith("derived, not printed: ") for n in i["derived"])
+    assert "net income ÷ diluted average shares" in i["src"]["eps"]
+    assert not {"fy_oi", "fy_pretax", "fy_tax", "ic_end", "ic_start"} & set(i["derived"])   # printed 10-K figures
+
+
+def test_a_ttm_at_the_fiscal_year_end_is_the_printed_10k_figure_but_eps_stays_derived():
+    """At a fiscal year end (ttm.quarter "FY FY<year>") the tool takes the 10-K's annual value as printed; only its
+    EPS is still its own division."""
+    x = copy.deepcopy(X)
+    x["ttm"]["quarter"] = "FY FY2025"
+    i = Q.inputs(x)
+    assert set(i["derived"]) == {"eps"}
+    assert i["src"]["revenue"].startswith("SEC XBRL 10-K") and "Revenues" in i["src"]["revenue"]
+
+
+def test_a_field_the_tool_derives_carries_its_formula():
+    x = copy.deepcopy(X)
+    x["ttm"]["quarter"] = "FY FY2025"
+    x["ttm"]["provenance"]["income"]["gross_profit"] = {"tag": None, "derived": True,
+                                                        "formula": "revenues - cost_of_revenue"}
+    i = Q.inputs(x)
+    assert "gross_profit" in i["derived"] and "revenues - cost_of_revenue" in i["src"]["gross_profit"]

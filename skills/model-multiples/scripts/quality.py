@@ -60,26 +60,44 @@ def capital(bal, years, keys):
 
 
 def inputs(x):
-    """{name: value or None} plus `why` ({name: reason}) and `src` ({name: XBRL tag note}) from one XBRL file."""
-    inp, why, src = {n: None for n in INPUTS}, {}, {}
+    """{name: value or None} plus `why` ({name: reason}), `src` ({name: XBRL tag note}) and `derived` (the names that
+    are the SEC tool's arithmetic, not a printed figure: orange on the tab) from one XBRL file."""
+    inp, why, src, derived = {n: None for n in INPUTS}, {}, {}, set()
     ttm = (x or {}).get("ttm") or {}
-    inp["ttm_end"] = ttm.get("endDate")
+    end = inp["ttm_end"] = ttm.get("endDate")
     prov = ttm.get("provenance") or {}
+    # edgar-xbrl-financials (computeTTM): at a fiscal year end (quarter "FY FY<year>") a flow is the 10-K's annual
+    # value as printed; otherwise prior FY total + this year's YTD − last year's same YTD, which no filing prints.
+    # Per-share figures are never read: TTM diluted EPS is its net_income_loss / diluted_average_shares.
+    at_fy_end = str(ttm.get("quarter") or "").startswith("FY ")
     for n, (stmt, field) in TTM_FIELDS.items():
         v = _num((ttm.get(stmt) or {}).get(field))
         if v is None:
             why[n] = f"no TTM {field} in the SEC data"
+            continue
+        inp[n] = abs(v) if n == "capex" else v
+        pv = (prov.get(stmt) or {}).get(field) or {}
+        tag = pv.get("tag")
+        if n == "eps":
+            derived.add(n)
+            src[n] = (f"derived, not printed: TTM net income ÷ diluted average shares (the SEC tool's "
+                      f"{pv.get('formula') or 'net_income_loss / diluted_average_shares'}; SEC XBRL, to {end})")
+        elif pv.get("derived"):
+            derived.add(n)
+            src[n] = f"derived, not printed: {pv.get('formula') or 'computed by the SEC tool'} (SEC XBRL TTM to {end})"
+        elif at_fy_end:
+            src[n] = f"SEC XBRL 10-K, fiscal year to {end}: {field}" + (f" ({tag})" if tag else "")
         else:
-            inp[n] = abs(v) if n == "capex" else v
-            tag = ((prov.get(stmt) or {}).get(field) or {}).get("tag")
-            src[n] = f"SEC XBRL TTM to {inp['ttm_end']}: {field}" + (f" ({tag})" if tag else "")
+            derived.add(n)
+            src[n] = ("derived, not printed: the prior fiscal year's total + this year's year-to-date − last year's "
+                      f"same year-to-date, to {end} (SEC XBRL {field}" + (f", tag {tag})" if tag else ")"))
     ann = (x or {}).get("annual") or {}
     inc, bal = ann.get("income") or {}, ann.get("balance") or {}
     both = sorted(y for y in bal if y in inc)
     if not both:
         for n in ("fy", "fy_oi", "fy_pretax", "fy_tax", "ic_end", "ic_start", "tic_end", "tic_start"):
             why[n] = "no fiscal-year income statement with a balance sheet in the SEC data"
-        return {**inp, "why": why, "src": src}
+        return {**inp, "why": why, "src": src, "derived": derived}
     y1 = both[-1]
     y0 = str(int(y1) - 1)
     inp["fy"] = int(y1)
@@ -101,7 +119,7 @@ def inputs(x):
                 inp[n] = v
                 src[n] = f"SEC XBRL FY{y} balance: " + " ".join(f"{'−' if k in NIBCL else '+'} {k}" for k, _ in parts)
                 inp[f"{n}_parts"] = parts
-    return {**inp, "why": why, "src": src}
+    return {**inp, "why": why, "src": src, "derived": derived}
 
 
 def _div(a, b):

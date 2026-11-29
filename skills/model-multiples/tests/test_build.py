@@ -466,7 +466,7 @@ def test_quality_table_sits_under_the_line_block_and_left_of_the_charts(built):
     assert "Health Care Equipment (GICS 35101010, as of 2026-11-29)" in ws.cell(q + 1, 1).value
 
 
-def test_quality_cells_are_formulas_on_blue_typed_sec_inputs_with_source_notes(built):
+def test_quality_cells_are_formulas_on_typed_sec_inputs_with_source_notes(built):
     _, out, w, _ = built
     lay = json.load(open(w / "layout.json"))
     ws = openpyxl.load_workbook(out)["Multiples"]
@@ -474,7 +474,7 @@ def test_quality_cells_are_formulas_on_blue_typed_sec_inputs_with_source_notes(b
     rows = {ws.cell(i0 + k, 1).value: i0 + k for k in range(3)}
     assert set(rows) == {"DXCM", "PODD", "TNDM"}
     rev = f"C{rows['PODD']}"
-    assert rev in lay["typed"] and ws[rev].value == 1000
+    assert rev in lay["derived"] and ws[rev].value == 1000                  # TTM: the SEC tool's sum, orange
     assert ws[rev].comment and "revenues" in ws[rev].comment.text
     ic = f"O{rows['PODD']}"
     assert str(ws[ic].value).startswith("=") and ic in lay["typed"]       # a sum of printed facts, typed blue
@@ -546,7 +546,8 @@ def test_pruned_names_match_across_ticker_spellings(tmp_path):
     lay = QS.layout(40, 1, 1)
     QS.write(w, {}, lay, rows, QS.rows_for(cfg, rows), cfg,
              {"members": [{"ticker": "BRK.B", "security": "Berkshire Hathaway"}]}, "DXCM", 38, 38, {},
-             {"x": build.X, "pct": build.PCT, "money": build.MONEY, "rawm": build.RAWM, "blue": build.BLUE},
+             {"x": build.X, "pct": build.PCT, "money": build.MONEY, "rawm": build.RAWM, "blue": build.BLUE,
+              "orange": build.ORANGE},
              lambda *a: None)
     assert w.sh.cells[(lay["p0"], 2)][1] == "Berkshire Hathaway"
 
@@ -659,3 +660,21 @@ def test_summary_carries_street_pe_fy0_gaap_pe_ttm_and_sbc_pct_per_comp(built):
     assert peers["PODD"]["pe_gaap"] == pytest.approx(100.0 / 2.5)       # SEC TTM diluted EPS 2.5
     assert peers["PODD"]["sbc_pct"] == pytest.approx(40 / 1000)          # SEC TTM SBC 40 / revenue 1000
     assert peers["TNDM"] == {"pe_gaap": None, "sbc_pct": None}           # no SEC data
+
+
+def test_sec_ttm_inputs_are_orange_derived_and_fy_inputs_blue(built):
+    """House rule: orange = not a reported number, its note starting "derived, not printed:". The SEC tool's TTM
+    figures (and its TTM EPS) are its own arithmetic; the fiscal-year figures are printed in the 10-K."""
+    _, out, w, _ = built
+    lay = json.load(open(w / "layout.json"))
+    ws = openpyxl.load_workbook(out)["Multiples"]
+    i0 = _find(ws, "SEC INPUTS") + 2
+    podd = next(i0 + k for k in range(3) if ws.cell(i0 + k, 1).value == "PODD")
+    for c in "CDEFGHIJ":                               # revenue .. SBC, TTM
+        ref = f"{c}{podd}"
+        assert ws[ref].font.color.rgb == build.ORANGE and ref in lay["derived"] and ref not in lay["typed"], ref
+        assert ws[ref].comment.text.startswith("derived, not printed:"), ref
+    assert "net income ÷ diluted average shares" in ws[f"G{podd}"].comment.text      # EPS
+    for c in "LMNOPQR":                                # FY operating income .. tangible IC prior FY end
+        ref = f"{c}{podd}"
+        assert ws[ref].font.color.rgb == "FF0000FF" and ref in lay["typed"], ref

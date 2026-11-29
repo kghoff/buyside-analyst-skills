@@ -152,8 +152,17 @@ Spec: docs/superpowers/specs/2026-11-29-comp-sheet-gics-g44-design.md (local; do
   for 15 of 21. A field present in some year but missing in one of the two used = n/a; absent in every year = 0.
 - **Source rule:** every SEC column comes from the company's own XBRL (fetch_xbrl.py; model-industry's peer file,
   then a 30-day cache). No Yahoo definitions in these columns: no XBRL = n/a with the reason.
-- **Typed vs formula:** the inputs are typed blue in "SEC INPUTS" (invested capital as a blue sum of the printed
-  fields, its note listing them); every ratio is a black formula, checked by verify.py against quality.py.
+- **Typed vs formula:** the inputs sit in "SEC INPUTS"; every ratio is a black formula on them, checked by verify.py
+  against quality.py.
+  - **Fiscal-year inputs are blue** (printed in the 10-K): FY operating income, pre-tax income, tax, and invested
+    capital as a blue sum of the printed fields, its note listing them. The TTM end date is blue too (the TTM
+    block's endDate, the last quarter's period end).
+  - **TTM inputs are orange** (2026-11-29, user-approved: not a reported number). edgar-xbrl-financials' computeTTM
+    makes a flow prior FY total + this year's YTD − last year's same YTD, which no filing prints, and TTM diluted EPS
+    is always its own net_income_loss / diluted_average_shares (it reads no per-share tag). Each note starts
+    "derived, not printed:" and says how (a field the tool marks `derived: true` gives its formula). At a fiscal
+    year end (`ttm.quarter` "FY FY<year>") the tool takes the 10-K's annual value as printed, so those inputs are
+    blue; EPS stays orange. `quality.inputs` returns the set in `derived`; layout.json lists the cells in "derived".
 - **The rank formula** tests ISNUMBER in its own IF before comparing: a #N/A peer inside a product poisons the SUM
   (found when LibreOffice returned #N/A for every rank).
 - **Tests that find a ticker's row by scanning column A** take the first match: the new blocks repeat the tickers
