@@ -6,7 +6,7 @@ set -u
 R="$(cd "$(dirname "$0")" && pwd)"
 export BUYSIDE_SETTINGS="$R/tests/settings.test.json"
 SEL=(-m "not slow")
-[ "${1:-}" = "--full" ] && SEL=()
+[ "${1:-}" = "--full" ] && { SEL=(); export GICS_LIVE=1; }   # --full also checks the GICS pages live (network)
 # A private temp folder: LibreOffice profiles never clash with another run, and every temp copy is deleted at the end.
 TMPDIR="$(mktemp -d "${TMPDIR:-/tmp}/buyside-tests.XXXXXX")"
 export TMPDIR
