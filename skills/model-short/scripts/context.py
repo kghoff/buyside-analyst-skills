@@ -195,7 +195,36 @@ def valuation_links(g):
     return out
 
 
+def revisions_band_links(g):
+    """Yahoo's own 90-day EPS trend from Consensus band 6 (model-consensus): the next fiscal year (else this one),
+    90 days ago vs now. Snapshots saved after a cut read as no revision; the trend does not. {} without the band."""
+    a = col_a(g)
+    top = next((r for r, t in a if t.startswith("6. CONSENSUS REVISIONS")), None)
+    if top is None:
+        return {}
+    heads = {str(v).strip(): c for (r, c), v in g.items() if r == top + 1 and isinstance(v, str)}
+    cp, cn, c90 = heads.get("Period"), heads.get("EPS consensus now"), heads.get("90 days ago")
+    if not (cp and cn and c90):
+        return {}
+    rows, r = {}, top + 2
+    while g.get((r, cp)) is not None:
+        rows[str(g[(r, cp)]).strip()] = r
+        r += 1
+    fy = {int(m[1]) % 100: p for p in rows if (m := re.fullmatch(r"(?i)FY\s*(\d{4}|\d{2})", p))}
+    for period in [fy[y] for y in (min(fy) + 1, min(fy)) if y in fy] if fy else []:
+        rr = rows[period]
+        if _num(g.get((rr, cn))) and _num(g.get((rr, c90))):
+            return {"rev_first": {"ref": f"Consensus!${L(c90)}${rr}", "value": g[(rr, c90)],
+                                  "snapshot": "90 days ago (Yahoo EPS trend)", "period": period},
+                    "rev_last": {"ref": f"Consensus!${L(cn)}${rr}", "value": g[(rr, cn)],
+                                 "snapshot": "now (Yahoo EPS trend)", "period": period}}
+    return {}
+
+
 def consensus_links(g):
+    band = revisions_band_links(g)
+    if band:
+        return band
     a = col_a(g)
     top = next((r for r, t in a if t.startswith("5. CONSENSUS SNAPSHOTS")), None)
     if top is None:

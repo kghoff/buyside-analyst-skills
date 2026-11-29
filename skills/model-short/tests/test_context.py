@@ -293,3 +293,19 @@ def test_older_model_keeps_non_gaap_and_warns(fixture_model, tmp_path):
     c = _variant(fixture_model, tmp_path, _nongaap(True, False))
     assert c["mod"]["basis"]["eps"] == "non-GAAP, SBC added back"
     assert any("/model-kpis" in w for w in c["warnings"])
+
+
+def test_revisions_read_the_90_day_trend_in_the_revisions_band_first():
+    """SFM (2026-11-29): its two snapshots were both taken after the October cut, so snapshot-to-snapshot read 'no
+    revision' while Yahoo's own 90-day trend (Consensus band 6) showed FY 27 down 30%. The band wins; the snapshots
+    are the fallback for a tab built before the band existed."""
+    import context
+    g = _consensus([("2026-11-25", "FY 27", 4.16961), ("2026-11-29", "FY 27", 4.16961)])
+    g.update({(30, 1): "6. CONSENSUS REVISIONS (EPS; latest snapshot)", (31, 1): "Period", (31, 2): "EPS consensus now",
+              (31, 6): "90 days ago"})
+    for k, (per, now, ago) in enumerate([("Q4 26", 0.618, 1.223), ("FY 26", 4.924, 5.551), ("FY 27", 4.170, 5.951)], 32):
+        g[(k, 1)], g[(k, 2)], g[(k, 6)] = per, now, ago
+    L = context.consensus_links(g)
+    assert L["rev_first"]["ref"] == "Consensus!$F$34" and L["rev_last"]["ref"] == "Consensus!$B$34"
+    assert (L["rev_first"]["value"], L["rev_last"]["value"]) == (5.951, 4.170) and L["rev_first"]["period"] == "FY 27"
+    assert "90 days" in L["rev_first"]["snapshot"]

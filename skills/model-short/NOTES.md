@@ -136,3 +136,9 @@ Decided in docs/phase2/audit-summary.md ("Decided"); evidence in docs/phase2/aud
   an older model whose bridge adds SBC back keeps non-GAAP EPS with a warning. `rows.eps_gaap` keeps the GAAP row.
 - The test fixture has no non-GAAP bridge, so its basis stays GAAP diluted; tests/test_context.py adds DXCM-like,
   software-like and older-model variants.
+
+## Revisions read Consensus band 6 first (2026-11-29)
+`revisions_band_links` takes the next fiscal year's (else this year's) EPS consensus 90 days ago vs now from the
+Consensus tab's "6. CONSENSUS REVISIONS" band (Yahoo's own trend). SFM's two snapshots were both taken after the
+October cut, so snapshot-to-snapshot read "no revision" and the agent had to override it; the band showed FY 27
+−29.9%. The snapshot comparison stays as the fallback for a tab built before the band existed.
