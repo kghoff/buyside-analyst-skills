@@ -48,6 +48,26 @@ def log_move(ws, fn):
     wb._safe_moves.append((ws.title, fn))
 
 
+def log_clear(ws, rows):
+    """Record that rows of ws were emptied (every cell: value, formula, style) before the next move: the replay
+    empties them on the raw file too, so a formula the skill threw away is never re-pointed (a --replace rebuilds an
+    analysis row in place). The final comparison still proves the raw result equals openpyxl's."""
+    wb = ws.parent
+    if not hasattr(wb, "_safe_moves"):
+        wb._safe_moves = []
+    wb._safe_moves.append((ws.title, ("clear", frozenset(rows))))
+
+
+def clear_rows(pkg, target, rows):
+    for name, _, _, part in pkg.sheets():
+        if name != target:
+            continue
+        xml = unshare_all(pkg.text(part))
+        xml = ROW_ELEM.sub(lambda m: re.sub(r"(<row\b[^>]*?)(?:/>|>.*</row>)", r"\1/>", m.group(0), flags=re.S)
+                           if int(m.group(1)) in rows else m.group(0), xml)
+        pkg.put(part, xml)
+
+
 def insert_fn(at, n):
     return lambda r: r if r < at else r + n
 
@@ -506,7 +526,10 @@ def safe_save(wb, src, out):
         want, full_calc = _snapshot(po)
         pkg = Package(src)
         for title, fn in getattr(wb, "_safe_moves", []):
-            remap_rows(pkg, title, fn)
+            if isinstance(fn, tuple) and fn[0] == "clear":
+                clear_rows(pkg, title, fn[1])
+            else:
+                remap_rows(pkg, title, fn)
         pr = os.path.join(tmp, "moved.xlsx")
         pkg.save(pr)
         pkg = Package(pr)

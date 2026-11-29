@@ -214,3 +214,50 @@ def test_command_line_stop_prints_the_question_for_the_user(mod_path, tmp_path):
     assert subprocess.run(args, capture_output=True).returncode == 0
     r = subprocess.run(args, capture_output=True, text=True)
     assert r.returncode == 2 and "--replace" in r.stdout
+
+
+def _link_tab(mod_path):
+    """A finished model: later tabs (SUM, Valuation...) link this skill's rows: a FREE CASH FLOW row, an ROIC row
+    and a growth row under revenue."""
+    wb = load(mod_path); ws = wb["MOD"]
+    fcf, roic, rev = find(ws, "(+/-) Free Cash Flow"), find(ws, "ROIC asset (Invested Cap Avg) TTM"), find(ws, "Revenue:")
+    yoy = next(r for r in range(rev + 1, rev + 10) if ws.cell(r, 2).value == "% yoy")
+    s = wb.create_sheet("SUM")
+    s["A1"], s["A2"], s["A3"] = f"=MOD!$J${fcf}", f"=MOD!J{roic}*100", f"=SUM(MOD!J{yoy}:K{yoy})"
+    wb.save(mod_path)
+    return {"fcf": ws.cell(fcf, 10).value, "roic": ws.cell(roic, 10).value, "yoy": ws.cell(yoy, 10).value}
+
+
+def test_replace_on_a_finished_model_keeps_other_tabs_links_on_the_rebuilt_rows(mod_path, tmp_path):
+    # the DXCM rerun (2026-11-29) stopped: SUM links MOD's FCF row and --replace deleted it. A rebuilt row is the
+    # same row (same section, line and label), so it moves to its new place and every link follows it
+    work = str(tmp_path / "work")
+    run(mod_path, work)
+    _link_tab(mod_path)
+    assert run(mod_path, work, replace=True)["code"] == 0
+    wb = load(mod_path); ws, s = wb["MOD"], wb["SUM"]
+    fcf, roic, rev = find(ws, "(+/-) Free Cash Flow"), find(ws, "ROIC asset (Invested Cap Avg) TTM"), find(ws, "Revenue:")
+    yoy = next(r for r in range(rev + 1, rev + 10) if ws.cell(r, 2).value == "% yoy")
+    assert s["A1"].value == f"=MOD!$J${fcf}"
+    assert s["A2"].value == f"=MOD!J{roic}*100"
+    assert s["A3"].value == f"=SUM(MOD!J{yoy}:K{yoy})"
+    from verify import check
+    fails, _ = check(mod_path, work)
+    assert fails == [], fails[:5]
+
+
+def test_replace_still_refuses_a_link_into_a_row_with_no_rebuilt_twin(mod_path, tmp_path):
+    # a removed row the rebuild does not recreate (here the blank spacer before FREE CASH FLOW) has nowhere to go:
+    # refuse and name the cell, before anything is written
+    import pytest
+    work = str(tmp_path / "work")
+    run(mod_path, work)
+    wb = load(mod_path); ws = wb["MOD"]
+    blank = find(ws, "FREE CASH FLOW", col=1) - 1
+    wb.create_sheet("SUM")["B2"] = f"=MOD!J{blank}"
+    wb.save(mod_path)
+    import hashlib
+    before = hashlib.sha256(open(mod_path, "rb").read()).hexdigest()
+    with pytest.raises(ValueError, match=r"SUM!B2"):
+        run(mod_path, work, replace=True)
+    assert hashlib.sha256(open(mod_path, "rb").read()).hexdigest() == before

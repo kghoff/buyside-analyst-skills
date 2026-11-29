@@ -375,7 +375,8 @@ def check(model, work, decisions=None, src=None):
             if x != y and not (num(x) and num(y) and abs(x - y) <= 1e-9 * max(1.0, abs(x))):
                 fail(f"MOD changed: {L(c)}{r_old} -> {L(c)}{r_new}: {x!r} became {y!r}")
     tail = max(moved.values()) - max(moved) if moved else 0
-    fn = lambda r: moved.get(r, r + tail)
+    rebuilt = {int(k): v for k, v in rowmap.get("rebuilt", {}).items()}   # an analysis row rebuilt in place: links follow it
+    fn = lambda r: moved.get(r) or rebuilt.get(r) or r + tail
     for sh in owb.worksheets:
         if sh.title == "MOD": continue
         if sh.title not in wb.sheetnames: fail(f"tab {sh.title} missing"); continue

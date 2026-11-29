@@ -101,7 +101,10 @@ Explain in plain English.
      - it removes the three sections and every standard analysis row (`% yoy`, `% 2 year`, `% qoq`, `% margin`,
        `% of sales`, `bps yoy`, `incremental margin`) outside the non-GAAP / KPI sections
      - their own differently named rows stay
-     - if one of their formulas points into a removed row, it refuses and names the cell
+     - a rebuilt row (same section, line and label) is rebuilt **in place**: Excel sees it move, so links from other
+       tabs (SUM, Valuation, DCF...), charts and names follow it; a finished model reruns safely
+     - only a removed row with no rebuilt twin is deleted; if a formula anywhere points into one, it refuses and
+       names the cell before writing anything
 5. **Outlier notes:**
    - Read the "Outlier flags" in `$W/ANALYZE_JUDGMENT_CALLS.md`.
    - For each flagged year, find the likely cause in that year's 10-K markdown (tax note, MD&A). Add it to

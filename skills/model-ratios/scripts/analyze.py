@@ -17,6 +17,7 @@ from copy import copy
 import openpyxl
 from openpyxl.comments import Comment
 from openpyxl.styles import Alignment, Border, Color, Font, PatternFill, Side
+from openpyxl.styles.cell_style import StyleArray
 from openpyxl.utils import get_column_letter as L
 
 from adjust import ytd_values, adj_cell, period_ends, quarter_days
@@ -117,6 +118,56 @@ def ic_lines(decisions, roles, log):
     return out
 
 
+def _keys(pairs):
+    """{row: (section, line, label, n)} for rows given as (column A, column B): a growth / margin row is known by the
+    line above it that it measures, every other row by its own label; n tells repeats apart."""
+    out, section, parent, seen = {}, None, None, {}
+    for r, (a, b) in pairs:
+        a = a.strip() if isinstance(a, str) else ""
+        b = b.strip() if isinstance(b, str) else ""
+        if a:
+            section = parent = a
+        label = b or a
+        if not label:
+            continue
+        if b in METRIC_LABELS:
+            k = (section, parent, b)
+        else:
+            parent = label
+            k = (section, None, label)
+        seen[k] = seen.get(k, 0) + 1
+        out[r] = k + (seen[k],)
+    return out
+
+
+def twins(mod, drop, layout, cm, final):
+    """{old row being removed: the new row that rebuilds it}: same section, line and label. Kept in row order between
+    the user's rows (Excel moves rows; it never reorders them), so a twin out of order is treated as removed."""
+    if not drop:
+        return {}
+    old = _keys((r, (mod.cell(r, 1).value, mod.cell(r, 2).value)) for r in range(1, mod.max_row + 1))
+    new_pairs = []
+    for i, R in enumerate(layout, 1):
+        if R.kind == "keep":
+            new_pairs.append((i, (cm.cell(R.mod_row, 1).value, cm.cell(R.mod_row, 2).value)))
+        elif R.kind == "section":
+            new_pairs.append((i, (R.label, None)))
+        elif R.kind != "blank":
+            new_pairs.append((i, (None, R.label)))
+    taken = set(final.values())
+    where = {k: i for i, k in _keys(new_pairs).items() if i not in taken}
+    out, last = {}, 0
+    for r in range(1, mod.max_row + 1):
+        if r in final:
+            last = final[r]
+            continue
+        t = where.get(old.get(r)) if r in drop else None
+        nxt = next((final[x] for x in range(r + 1, mod.max_row + 1) if x in final), float("inf"))
+        if t is not None and last < t < nxt:
+            out[r], last = t, t
+    return out
+
+
 def run(model, work, src=None, decisions=None, replace=False):
     decisions = decisions or {}
     wb = openpyxl.load_workbook(model)
@@ -133,25 +184,44 @@ def run(model, work, src=None, decisions=None, replace=False):
     if "ANALYZED" in wb.sheetnames:
         log.append(("Old ANALYZED tab", "left as it was (its links still point at the right MOD rows)",
                     "the analysis now lives in MOD; delete the tab when you no longer need it"))
-    first = list(range(1, mod.max_row + 1))                      # backup row -> current row, for verify.py
-    if replace:
-        drop = our_rows(mod)
-        kept = [r for r in range(1, mod.max_row + 1) if r not in drop]
-        remap_rows(mod, {r: i for i, r in enumerate(kept, 1)})
-        first = [kept.index(r) + 1 if r in kept else None for r in first]
+    # The layout is worked out on a scratch copy of MOD with this skill's old rows removed. On the user's workbook a
+    # --replace never deletes a row the rebuild recreates: the old row (same section, line and label) MOVES to its
+    # new place, so every link from another tab, a chart or a name follows it (a finished model links the FCF and
+    # ROIC rows from SUM, Valuation, DCF...). Only an old row with no rebuilt twin is deleted, and a link into one
+    # still stops the run before anything is written.
+    drop = our_rows(mod) if replace else set()
+    kept = [r for r in range(1, mod.max_row + 1) if r not in drop]
+    cwb = openpyxl.load_workbook(model)
+    for sh in [x for x in cwb.worksheets if x.title != "MOD"]:
+        cwb.remove(sh)
+    cm = cwb["MOD"]
+    remap_rows(cm, {r: i for i, r in enumerate(kept, 1)}, lenient=True)
 
-    roles, starts, opex = find_roles(mod)
-    p = Periods(mod)
+    roles, starts, opex = find_roles(cm)
+    p = Periods(cm)
     adj = decisions.get("fcf_adjustments", [])
     ic = ic_lines(decisions, roles, log)
-    layout = build_layout(mod, roles, starts, opex, [d["label"] for d in adj], ic)
+    layout = build_layout(cm, roles, starts, opex, [d["label"] for d in adj], ic)
     maxc = mod.max_column
-    usd_fmt = mod.cell(roles["REV"], min(p.cols)).number_format
+    usd_fmt = cm.cell(roles["REV"], min(p.cols)).number_format
     sect_style = starts["BS"]
-    lab_font = copy(mod.cell(roles["REV"], 2).font)
-    val_font = copy(mod.cell(roles["REV"], min(p.cols)).font)
+    lab_font = copy(cm.cell(roles["REV"], 2).font)
+    val_font = copy(cm.cell(roles["REV"], min(p.cols)).font)
     new_of = {R.mod_row: i for i, R in enumerate(layout, 1) if R.kind == "keep"}
-    remap_rows(mod, new_of)
+    final = {r: new_of[i] for i, r in enumerate(kept, 1)}            # the user's row -> its row after the build
+    rebuilt = twins(mod, drop, layout, cm, final)                     # an old analysis row -> its rebuilt twin
+    import safe_save
+    if rebuilt:
+        safe_save.log_clear(mod, rebuilt)
+    for r in rebuilt:                         # emptied before the move: its old formulas go; it is rewritten below
+        for c in range(1, maxc + 1):
+            cell = mod.cell(r, c)
+            cell.value, cell.comment, cell.hyperlink, cell._style = None, None, None, StyleArray()
+    remap_rows(mod, {**final, **rebuilt})
+    if rebuilt:
+        log.append(("Replace", f"{len(rebuilt)} analysis rows rebuilt in place, {len(drop) - len(rebuilt)} removed",
+                    "a rebuilt row keeps its place in Excel's eyes, so links from other tabs follow it"))
+    first = [final.get(r) for r in range(1, max(kept + list(drop) or [0]) + 1)]   # backup row -> row now, for verify
     sect_style = new_of[sect_style]
     keys = {R.key: i for i, R in enumerate(layout, 1) if R.key}
     ctx = Ctx(keys, p)
@@ -269,7 +339,8 @@ def run(model, work, src=None, decisions=None, replace=False):
     os.makedirs(work, exist_ok=True)
     with open(os.path.join(work, "analyze_rowmap.json"), "w") as f:      # backup row -> row now (None = removed)
         json.dump({"backup": os.path.basename(backup),
-                   "rows": {str(i): (new_of[r] if r else None) for i, r in enumerate(first, 1)}}, f)
+                   "rows": {str(i): r for i, r in enumerate(first, 1)},
+                   "rebuilt": {str(o): r for o, r in rebuilt.items()}}, f)
     write_judgment_calls(os.path.join(work, "ANALYZE_JUDGMENT_CALLS.md"), model, decisions, log, flags)
     return {"code": 0, "log": log, "flags": [(k, w, t) for k, w, t, _, _ in flags], "rows": len(layout), "backup": backup}
 

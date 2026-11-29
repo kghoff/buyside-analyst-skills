@@ -89,3 +89,15 @@ rows (itself + % yoy, % 2 year, % qoq, % of sales, bps yoy) and the other 13 one
 six plain ones. Not provable without the old build. Expected count from now on: 249. The post-/model-kpis `--replace`
 rerun (last: 0 cells changed, 12,678 checks, 0 failed) was not repeated: it needs a /model-kpis run, which is an
 agent step.
+
+## --replace rebuilds rows in place (2026-11-29)
+- The DXCM rerun stopped on `SUM!C22 refers into rows being removed`: SUM links MOD's "(+/-) Free Cash Flow" row, and
+  --replace deleted every analysis row before rebuilding. A finished model could never rerun this skill.
+- Now the layout is worked out on a scratch copy of MOD (other tabs removed, `remap_rows(lenient=True)`), and each old
+  analysis row is matched to its rebuilt twin by (section, the line a growth / margin row measures, label, repeat n)
+  (`analyze._keys`, `twins`). A matched row is emptied (`safe_save.log_clear`, replayed on the raw file too) and
+  **moved** to its new row, so links follow it the way Excel moves rows; it is then rewritten. Twins must keep row
+  order between the user's rows (raw rows can't be reordered); an out-of-order twin counts as removed.
+- An old row with no twin is deleted as before, and a link into it still refuses before anything is written.
+- verify.py: `analyze_rowmap.json` gains `"rebuilt"`; other tabs' links are expected to follow rebuilt rows; the
+  "values unchanged" check stays on the user's own rows (a rebuilt row may change, e.g. FCF after SBC).

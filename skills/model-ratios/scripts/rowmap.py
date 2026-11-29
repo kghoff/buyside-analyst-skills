@@ -55,11 +55,20 @@ def row_fn(new_of, max_row):
     return fn
 
 
-def remap_rows(ws, new_of):
+def remap_rows(ws, new_of, lenient=False):
     """move ws's rows: new_of maps each surviving old row to its new row (strictly increasing). Rows not in the map
-    are deleted; raises ValueError (nothing changed) if a surviving formula anywhere refers into a deleted row."""
+    are deleted; raises ValueError (nothing changed) if a surviving formula anywhere refers into a deleted row.
+    lenient=True (a scratch copy only, never the user's workbook): a reference into a deleted row is left as it is."""
     wb, maxr = ws.parent, ws.max_row
     fn = row_fn(new_of, maxr)
+    if lenient:
+        strict_fn = fn
+
+        def fn(r):
+            try:
+                return strict_fn(r)
+            except RefIntoDeleted:
+                return r
     import safe_save                                     # the save replays this move on the user's raw file
     safe_save.log_move(ws, safe_save.remap_fn(new_of, maxr))
     gone = {r for r in range(1, maxr + 1) if r not in new_of}
