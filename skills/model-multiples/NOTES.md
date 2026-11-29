@@ -168,10 +168,10 @@ Spec: docs/superpowers/specs/2026-11-29-comp-sheet-gics-g44-design.md (local; do
   ROIC also needs the year before's balance (average capital), else n/a. Every n/a or NM reason names the field or
   the denominator (e.g. "FY2025 balance has no operating_lease_rou_asset (reported in other years)", "NM: TTM gross
   profit is not positive", a tax rate outside 0-50%), so the report can pass it on.
-- **Missing capital fields, an open question for the user:** a field the company reported in any fiscal year on file
-  is required in both years used; absent in every year = the company has none (0). This is the conservative reading
-  of the spec: a field tagged years ago but not since (a company that stopped reporting a line) leaves ROIC n/a
-  rather than counting it as 0.
+- **Missing capital fields (the user chose the conservative rule, 2026-11-29):** a field the company reported in any
+  fiscal year on file is required in both years used; absent in every year = the company has none (0). A field tagged
+  years ago but not since (a company that stopped reporting a line) leaves ROIC n/a rather than counting it as 0:
+  never assume a printed line went to zero.
 - **A negative EV (net cash above market cap) gives a negative EV/GP**, which ranks best (lower is better): the same as
   the comp sheet's EV/Revenue, so the two tables agree.
 - **fetch_xbrl.py does all of Step 5's SEC fetching** (subject, every comp, so the core peers too): Claude no longer
