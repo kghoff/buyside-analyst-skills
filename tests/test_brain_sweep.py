@@ -131,3 +131,13 @@ def test_fiscal_labels_are_dated_by_the_company_s_own_calendar(tmp_path):
     for rel in order:
         os.utime(os.path.join(root, rel), (t, t))
     assert [s["path"] for s in sweep.new_sources(root)] == order
+
+
+# why: /track-review writes its draft note at the final path before the pitch (the thesis version links there); a
+# monitor or ingest run in between must not file a half-written review as a source. The full note has no marker.
+def test_a_track_review_draft_is_not_offered(tmp_path):
+    root = setup(tmp_path)
+    touch(root, "Reviews/2027-01-05 DXCM review.md", "<!-- draft: track-review -->\n# DXCM review\n")
+    assert sweep.new_sources(root) == []
+    touch(root, "Reviews/2027-01-05 DXCM review.md", "# DXCM review\n**Conclusion:** ...\n")
+    assert [s["path"] for s in sweep.new_sources(root)] == ["Reviews/2027-01-05 DXCM review.md"]

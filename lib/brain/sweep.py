@@ -54,6 +54,18 @@ def _ok(rel):
     return not parts[-1].startswith("_")
 
 
+DRAFT_MARK = "<!-- draft: track-review -->"
+
+
+def _draft(path):
+    """A /track-review draft note (its first line is the marker): not a source until the full note replaces it."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.readline().strip() == DRAFT_MARK
+    except OSError:
+        return False
+
+
 def _all(root):
     cal = _calendar(root)
     out = []
@@ -61,7 +73,7 @@ def _all(root):
         dirs[:] = [x for x in dirs if x not in SKIP_DIRS and (not x.startswith("_") or x in KEEP_UNDERSCORE)]
         for f in files:
             rel = os.path.relpath(os.path.join(d, f), root)
-            if _ok(rel):
+            if _ok(rel) and not _draft(os.path.join(root, rel)):
                 mtime = os.path.getmtime(os.path.join(root, rel))
                 out.append({"path": rel, "mtime": mtime, "day": _date_of(rel, mtime, cal)})
     return sorted(out, key=_order)

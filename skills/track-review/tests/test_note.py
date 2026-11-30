@@ -39,7 +39,7 @@ def test_the_note_opens_with_the_conclusion_and_has_every_section_in_order(tmp_p
     p = note.write(PLAN, "DXCM", "2027-01-05", str(tmp_path), before=BEFORE, after=AFTER, changes=CHANGES)
     assert p.endswith("2027-01-05 DXCM review.md")
     lines = open(p).read().splitlines()
-    assert lines[0].startswith("# ") and "DXCM" in lines[0]
+    assert lines[0].startswith("# ") and "DXCM" in lines[0]      # no draft marker: the full note is a source
     assert lines[1] == ("**Conclusion:** Watch → Long; 2 thesis points intact, 1 weakened, 0 broken; "
                         "sell signals: views converged")
     text = "\n".join(lines)
@@ -74,7 +74,7 @@ def test_the_draft_has_only_the_review_sections_and_no_pdf(tmp_path):
     p = note.write(PLAN, "DXCM", "2027-01-05", None, changes=CHANGES, draft=True, out=str(out))
     assert p == str(out)
     t = out.read_text()
-    assert t.startswith("# ")
+    assert t.startswith("<!-- draft: track-review -->\n# ")      # the brain's sweep skips a draft (lib/brain/sweep.py)
     assert "**Conclusion:**" not in t
     for h in FULL[:6]:
         assert h in t

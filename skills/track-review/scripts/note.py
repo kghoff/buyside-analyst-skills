@@ -19,6 +19,7 @@ import sys
 RENDER = os.path.abspath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "research-filings",
                                       "scripts", "render.py"))
 STATUSES = ("intact", "weakened", "broken")
+DRAFT_MARK = "<!-- draft: track-review -->"
 SIGNALS = (("thesis_invalid", "thesis invalid"), ("views_converged", "views converged"), ("story_over", "story over"))
 
 
@@ -136,7 +137,8 @@ def write(plan, ticker, day, out_dir, before=None, after=None, changes=None, cal
           roll=None):
     title = f"# {ticker} review, {day}"
     if draft:
-        L = [title, "", "Draft for the pitch analyst: the thesis reviewer's findings, before the call."]
+        # the marker keeps the brain's sweep off the draft (lib/brain/sweep.py DRAFT_MARK); the full note has none
+        L = [DRAFT_MARK, title, "", "Draft for the pitch analyst: the thesis reviewer's findings, before the call."]
         L += review_sections(plan, changes, roll)
         path = out
     else:
