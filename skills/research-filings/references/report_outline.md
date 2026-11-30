@@ -23,7 +23,7 @@ sentence and "(see §N.N)". repeat_check.py flags paragraphs that repeat another
 | Revenue splits, seasonality, 2-year stack, price vs volume | 03 |
 | Profit bridge, fixed vs variable costs, incremental margins, unit economics, sensitivity | 03 |
 | FCF bridge and conversion, ROIC, capital deployment | 03 |
-| Guidance vs actual, long-range plans, launch promises vs delivery, incentives, contradictions | 04 |
+| Guidance vs actual, long-range plans, launch promises vs delivery, incentives, the six dimensions and the seat, tone baseline, contradictions | 04 |
 | Each key driver: mechanics, math, bull vs bear debate, what to watch; rejected drivers; PM challenges | 05 |
 | Forecast build, the rows that matter, rows to add to the model | 06 |
 | Yearly returns vs the market and eras, big moves, which driver moved the stock | 07 |
@@ -41,7 +41,7 @@ and Idio Chart tabs) by step 8; keep their content complete here too (the user r
 | 01-summary.md | Summary (written last) | 1,200 |
 | 02-industry-and-company.md | The industry and the company | 3,200 |
 | 03-economics.md | Revenue, profit and cash | 4,000 |
-| 04-management.md | Management credibility | 2,000 |
+| 04-management.md | Management credibility | 2,500 |
 | 05-key-drivers.md | The key drivers | 4,500 |
 | 06-forecast.md | Recommended forecast structure | 2,300 |
 | 07-stock.md | The stock vs the drivers | 2,000 |
@@ -66,11 +66,26 @@ company's documents run out.
 ## 03 Revenue, profit and cash
 ### Revenue anatomy (each disclosed split as % of revenue and % of growth, seasonality, 2-year stack) · ### Price vs
 volume · ### Profit bridge · ### Fixed vs variable costs and incremental margins · ### Unit economics and sensitivity
-(pull one driver) · ### Cash and capital (FCF bridge and conversion, ROIC from the model, capital deployment).
+(pull one driver) · ### Cash and capital (FCF bridge and conversion, ROIC from the model, capital deployment; required:
+answer R-117 in so many words: is it self-funding, the FCF per share trajectory over the decade, and where each FCF
+dollar went across the five uses and at what return, against the company's life-cycle stage; buyback prices paid from
+the 10-K's "Purchases of Equity Securities" beside the stock's own range that year and the net share change after SBC
+(R-111, R-113). This report has no value of its own: whether those prices were below intrinsic value is left to
+model-valuation and the pitch, said so).
 ## 04 Management credibility
 ### Guidance vs actual (scorecard table: per year and metric, first guide, each revision, actual, beat / miss vs the
 first midpoint; basis changes) · ### Long-range plans · ### Promises vs delivery (launches, operations) · ### What
-management is paid to hit · ### Contradictions in the record (explained, not resolved).
+management is paid to hit (pay mix and how much is at risk, the metrics pay is tied to, ownership and insider selling
+as the proxies print them, and option strikes and performance targets: which prices and numbers matter to management,
+R-108, R-109) · ### The six dimensions and the right manager for the seat (required: one short table, a line of
+cited evidence per dimension (integrity, intellectual honesty, independence of thought, incentive alignment, vision,
+execution, R-102), judged on what management controls (R-101), "not in the documents" where the record is silent;
+then the company's stage and whether this manager fits it (innovator, adult, capital allocator, executor, R-103), and
+whether the moat depends on the person (R-105). A new CEO (in the seat under about three years, from the proxies and
+8-Ks): name the mandate from the documents and the early decisions; the playbook at the previous company is not in
+these documents, so it goes to section 08) · ### Tone over the last twelve calls (required, R-106: the baseline phrases on
+each key driver and on demand, quoted and dated, and every step up or down against that baseline; say so plainly
+when fewer than twelve calls exist) · ### Contradictions in the record (explained, not resolved).
 ## 05 The key drivers
 One `### Driver N: <name>` per driver: what it is and why it moves value, the math (from drivers_math), the debate
 (bull and bear, from the company's own disclosures), what to watch and how to model it. Then ### Considered and
@@ -87,7 +102,10 @@ then one-day moves) · ### Big moves with no company event (bullets `- **<period
 ### Which driver moved the stock (table: period, driver, evidence) · takeaways. The street research parses these two formats.
 ## 08 Gaps for the street research
 ### A. Questions the company documents could not answer: numbered `N. **Title.** text`, grouped under `**<group>**`
-lines (one group per driver, then other). ### B. Framework Part 4 methods relevant to this company. The street research
+lines (one group per driver, then other). With a new CEO (section 04), part A's other group carries
+**The previous company's playbook**: the company or segment the CEO ran before, what they did there (cost cutter,
+innovator, acquirer, divester) and how its stock did, with a suggestion to run /collect-documents on that company if it
+was public. ### B. Framework Part 4 methods relevant to this company. The street research
 parses part A's format.
 ## 09 Appendix
 Judgment calls, conflicts between sources, unconfirmed numbers. No data tables and no full coverage matrix (the

@@ -16,6 +16,9 @@ revised policy, new wording on guidance) are often the most important thing in a
 
 ## What to look for
 Read `{SK}/references/framework.md` Part 1 (and "The goal") before you start. Hunt for every item there.
+Calls and investor events in your slice: under the framework's "Management and strategy over time" heading, write one
+dated line per call with management's own words on demand, margins, the guide and each business it stresses, quoted
+verbatim and cited, so the writer can baseline the tone across twelve calls (R-106).
 The user's notes and questions: {NOTES_OR_NONE}
 
 ## What you write, in {OUT_DIR}
