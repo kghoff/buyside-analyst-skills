@@ -210,3 +210,7 @@ test('Wikipedia down: each retry prints a line, so the ~2-minute wait before the
   const lines = err.mock.calls.map((c) => c.arguments[0]);
   assert.ok(lines.some((l) => /^Wikipedia failed \(.*ENOTFOUND.*\); retrying in 5s$/.test(l)), lines.join('\n'));
 });
+
+test('the supplier resolves its folder from the research_dir setting, under _market/gics', () => {
+  assert.match(gicsSupplier().dir(), /_market[\\/]gics$/);
+});

@@ -346,9 +346,9 @@ test('status: newest date, age, counts and rejected days; none says how to make 
   assert.equal(s.counts.prices, MEMBERS_1500.length);
 });
 
-test('the supplier resolves its folder from the research_dir setting, under _universe', () => {
+test('the supplier resolves its folder from the research_dir setting, under _market/universe', () => {
   const u = universeSupplier();
-  assert.match(u.dir(), /_universe$/);
+  assert.match(u.dir(), /_market[\\/]universe$/);
 });
 
 test('a passing "Invalid Crumb" is retried; an unknown ticker still fails at once', () => {

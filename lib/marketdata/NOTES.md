@@ -12,7 +12,7 @@ user's K line on C12: GICS groupings change, so the data must be dated and refre
 - **Outside the S&P 1500:** `not_classified` (the user's call, 2026-11-29; Yahoo's industry scheme is not GICS). The
   calling skill asks the user; `gics-cli.mjs override` remembers the answer, labelled "user-supplied", never counted
   as an official member.
-- **Dating:** one folder per accepted refresh in `<research_dir>/_gics/`, kept (a same-day second refresh replaces that day's folder), with each page's Wikipedia
+- **Dating:** one folder per accepted refresh in `<research_dir>/_market/gics/`, kept (a same-day second refresh replaces that day's folder), with each page's Wikipedia
   revision id. Lookups refresh first when the newest is over 35 days old; when that fails they answer from the old
   snapshot flagged `stale`. Dates are New York dates: 35 days old is fresh, 36 refreshes.
 - **Revisions:** the revision ids are read first, then each page is fetched at that revision (`oldid`), so the id the
