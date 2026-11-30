@@ -10,8 +10,15 @@ import math
 # House invested capital (R-069): operating assets − non-interest-bearing current liabilities, as /model-ratios.
 ASSETS = ("cash", "short_term_investments", "accounts_receivable", "inventory", "prepaid_expenses",
           "property_plant_equipment", "operating_lease_rou_asset", "goodwill", "intangible_assets")
-NIBCL = ("accounts_payable", "accrued_liabilities", "deferred_revenue_current", "operating_lease_liability_current")
+NIBCL = ("accounts_payable", "accrued_liabilities", "employee_related_liabilities", "deferred_revenue_current",
+         "operating_lease_liability_current")
 INTANGIBLE = ("goodwill", "intangible_assets")
+# edgar-xbrl-financials adds operating_lease_rou_asset into property_plant_equipment whenever both exist (Morningstar's
+# Net PPE, edgarFinancials.js), so the printed PP&E is the tool's figure less the lease assets; counting both as given
+# put the leases in twice (SFM FY2025: 2,738,088 − 1,652,732 = the 10-K's 1,085,356). Its accrued_liabilities falls
+# back to these tags, so employee_related_liabilities is the same fact when accrued_liabilities came from one of them.
+EMPLOYEE_TAGS = ("EmployeeRelatedLiabilitiesCurrent", "AccruedSalariesCurrent")
+MIN_SCHEMA = 11                    # the tool's schemaVersion with employee_related_liabilities (fetch_xbrl refetches older)
 
 # The table's columns, left to right: (key, header, number format kind, rank direction: +1 higher is better).
 COLUMNS = (
@@ -41,14 +48,22 @@ def _num(v):
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else None
 
 
-def capital(bal, years, keys):
+def capital(bal, years, keys, prov=None):
     """{year: (value, [(field, amount)])} invested capital for each year, or (None, reason). A field present in some
-    fiscal year on file but missing in this one = n/a; absent in every year on file = the company has none (0)."""
+    fiscal year on file but missing in this one = n/a; absent in every year on file = the company has none (0).
+    prov: the file's balance provenance ({year: {field: {"tag": ...}}}), to tell when accrued_liabilities is the
+    employee line itself."""
     out = {}
     for y in years:
         parts, missing = [], []
+        b = bal.get(y) or {}
+        acc_tag = (((prov or {}).get(y) or {}).get("accrued_liabilities") or {}).get("tag")
         for k in keys:
-            v = _num((bal.get(y) or {}).get(k))
+            if k == "employee_related_liabilities" and acc_tag in EMPLOYEE_TAGS:
+                continue                                  # already subtracted as accrued_liabilities
+            v = _num(b.get(k))
+            if k == "property_plant_equipment" and v is not None and _num(b.get("operating_lease_rou_asset")) is not None:
+                v -= b["operating_lease_rou_asset"]       # the tool's Net PPE holds the leases; they have their own line
             if v is None:
                 if any(_num((b or {}).get(k)) is not None for b in bal.values()):
                     missing.append(k)
@@ -107,9 +122,10 @@ def inputs(x):
             why[n] = f"no FY{y1} {field} in the SEC data"
         else:
             inp[n], src[n] = v, f"SEC XBRL FY{y1}: {field}"
+    bprov = ((x or {}).get("provenance") or {}).get("balance") or {}
     for pre, keys in (("ic", ASSETS + NIBCL), ("tic", tuple(k for k in ASSETS + NIBCL if k not in INTANGIBLE))):
-        caps = capital(bal, [y0, y1], keys) if y0 in bal else {y0: (None, f"no FY{y0} balance sheet in the SEC data"),
-                                                              y1: capital(bal, [y1], keys)[y1]}
+        caps = capital(bal, [y0, y1], keys, bprov) if y0 in bal else \
+            {y0: (None, f"no FY{y0} balance sheet in the SEC data"), y1: capital(bal, [y1], keys, bprov)[y1]}
         for y, end in ((y1, "end"), (y0, "start")):
             v, parts = caps[y]
             n = f"{pre}_{end}"

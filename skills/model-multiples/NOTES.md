@@ -196,3 +196,21 @@ Spec: docs/superpowers/specs/2026-11-29-comp-sheet-gics-g44-design.md (local; do
 - **Tickers in comps.json are upper-case** as the GICS layer spells them: comps_check compares normalized spellings
   (BRK-B = BRK.B), but the build finds each comp's Yahoo snapshot by the ticker as written.
 
+
+## 2026-11-29: SEC ROIC counted the lease assets twice and missed accrued salaries (SFM 10.9% vs MOD 16.8%)
+- **Found by** the subject's "MOD:" ROIC note. NOPAT matched to the cent; invested capital was 5,018 vs MOD's 3,269
+  ($M, FY2025). SFM's 10-K prints PP&E 1,085,356, operating lease assets 1,652,732 and accrued salaries 96,017.
+- **Cause 1 (this repo):** edgar-xbrl-financials adds operating_lease_rou_asset into property_plant_equipment whenever
+  both exist (Morningstar's Net PPE; edgarFinancials.js), and quality.py added the lease assets again. Every comp
+  with operating leases was affected, not only SFM. Fix: PP&E = the tool's figure − the lease assets (the printed
+  PP&E), the lease assets on their own line.
+- **Cause 2 (the tool):** its accrued_liabilities takes the first matching tag, so accrued salaries were dropped when
+  both lines print. The tool now writes employee_related_liabilities (schemaVersion 11); quality.py subtracts it,
+  except when that year's accrued_liabilities came from an employee tag (the same fact; read from provenance).
+- **Stale files:** absent fields are left out of the tool's JSON, so a file from before schema 11 cannot say "no
+  accrued salaries" from "written before the field existed". fetch_xbrl.py refetches anything below schema 11,
+  model-industry's peer files included.
+- **The note now places a gap:** when the subject's SEC ROIC is more than a point from MOD's, its note gives both
+  average invested capitals and says whether the gap is in invested capital or NOPAT.
+- Checked: on SFM's own SEC figures the fix gives MOD's invested capital to the dollar (FY2025 3,269,225,000;
+  FY2024 2,948,809,000) and ROIC 16.78% (`test_sfm_reproduces_mods_house_invested_capital_to_the_dollar`).

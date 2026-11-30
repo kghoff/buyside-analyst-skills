@@ -215,3 +215,52 @@ def test_a_field_the_tool_derives_carries_its_formula():
                                                         "formula": "revenues - cost_of_revenue"}
     i = Q.inputs(x)
     assert "gross_profit" in i["derived"] and "revenues - cost_of_revenue" in i["src"]["gross_profit"]
+
+
+# ---- 2026-11-29: SFM's SEC ROIC was 10.9% against MOD's 16.8% (both house definition, FY2025). The SEC tool adds the
+# operating-lease ROU assets into property_plant_equipment (Morningstar's Net PPE; edgarFinancials.js), so adding
+# operating_lease_rou_asset again counted them twice; and accrued salaries were missing from the liabilities.
+SFM25 = {"cash": 257282000, "accounts_receivable": 65221000, "inventory": 427095000, "prepaid_expenses": 60306000,
+         "property_plant_equipment": 2738088000, "operating_lease_rou_asset": 1652732000, "goodwill": 381750000,
+         "intangible_assets": 208215000, "accounts_payable": 291033000, "accrued_liabilities": 304419000,
+         "employee_related_liabilities": 96017000, "operating_lease_liability_current": 177263000}
+SFM24 = {"cash": 265159000, "accounts_receivable": 30901000, "inventory": 343329000, "prepaid_expenses": 36131000,
+         "property_plant_equipment": 2362092000, "operating_lease_rou_asset": 1466903000, "goodwill": 381750000,
+         "intangible_assets": 208094000, "accounts_payable": 213414000, "accrued_liabilities": 216842000,
+         "employee_related_liabilities": 97991000, "operating_lease_liability_current": 150400000}
+
+
+def sfm():
+    x = copy.deepcopy(X)
+    x["annual"]["balance"] = {"2024": dict(SFM24), "2025": dict(SFM25)}
+    x["annual"]["income"] = {"2024": {"operating_income_loss": 504497000, "income_before_tax": 500000000,
+                                      "income_tax": 124430000},
+                             "2025": {"operating_income_loss": 686158000, "income_before_tax": 688784000,
+                                      "income_tax": 165114000}}
+    return x
+
+
+def test_sfm_reproduces_mods_house_invested_capital_to_the_dollar():
+    i = Q.inputs(sfm())
+    assert i["ic_end"] == 3269225000 and i["ic_start"] == 2948809000          # MOD rows 390, FY2025 / FY2024
+    assert dict(i["ic_end_parts"])["property_plant_equipment"] == 1085356000   # the 10-K's "Property and equipment, net"
+    assert dict(i["ic_end_parts"])["employee_related_liabilities"] == -96017000
+    m = Q.metrics(i, 50.0, 3000.0, 3200.0)
+    assert m["roic"] == pytest.approx(0.167793710925961, rel=1e-9)            # MOD row 398, FY2025
+
+
+def test_ppe_is_taken_as_printed_when_the_tool_had_no_lease_assets_to_add():
+    x = sfm()
+    for b in x["annual"]["balance"].values():
+        del b["operating_lease_rou_asset"]
+    assert dict(Q.inputs(x)["ic_end_parts"])["property_plant_equipment"] == 2738088000
+
+
+def test_employee_liabilities_are_not_subtracted_twice_when_accrued_liabilities_is_that_same_line():
+    """accrued_liabilities falls back to EmployeeRelatedLiabilitiesCurrent when a company prints no other accruals:
+    then both fields hold the same fact, and it is subtracted once."""
+    x = sfm()
+    x["annual"]["balance"]["2025"]["accrued_liabilities"] = 96017000
+    x["provenance"] = {"balance": {"2025": {"accrued_liabilities": {"tag": "EmployeeRelatedLiabilitiesCurrent"}}}}
+    parts = dict(Q.inputs(x)["ic_end_parts"])
+    assert parts["accrued_liabilities"] == -96017000 and "employee_related_liabilities" not in parts

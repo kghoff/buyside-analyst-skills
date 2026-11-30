@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..
 import settings  # noqa: E402
 
 MAX_AGE = 30 * 86400
+from quality import MIN_SCHEMA  # noqa: E402  (the SEC tool's schemaVersion quality.py's invested capital needs)
 
 
 def run_cli(cli, ticker):
@@ -42,6 +43,10 @@ def usable(path):
     except (OSError, ValueError):                       # missing, cut off, or not text
         return False
     if not isinstance(x, dict) or not isinstance(x.get("ttm"), dict) or not x["ttm"]:
+        return False
+    # Written before the SEC tool's schema 11 (employee_related_liabilities): the missing field would read as "the
+    # company has none" and leave invested capital too high, so such a file is refetched, never reused.
+    if not isinstance(x.get("schemaVersion"), int) or x["schemaVersion"] < MIN_SCHEMA:
         return False
     ann = x.get("annual")
     if not isinstance(ann, dict) or not isinstance(ann.get("income"), dict) or not isinstance(ann.get("balance"), dict):

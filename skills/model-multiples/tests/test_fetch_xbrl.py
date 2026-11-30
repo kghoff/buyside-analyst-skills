@@ -166,3 +166,26 @@ def test_the_cli_is_called_with_the_upper_case_ticker(tmp_path):
     calls = []
     F.fetch(str(w), str(md), cli="cli.js", runner=runner(calls=calls))
     assert "PODD" in calls and "podd" not in calls
+
+
+def _old_tool_copy(dest):
+    """SMALL as the SEC tool wrote it before schemaVersion 11 (no employee_related_liabilities field)."""
+    x = json.load(open(SMALL))
+    x.pop("schemaVersion")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    json.dump(x, open(dest, "w"))
+
+
+def test_a_file_from_before_the_tools_schema_11_is_refetched_not_reused(tmp_path):
+    """Files written before employee_related_liabilities existed lack the field, which quality.py would read as
+    'the company has none': SFM's ROIC stayed too low on such a file. Neither model-industry's peer file nor the own
+    cache is reused below schema 11, however recent."""
+    w, md = setup(tmp_path, comps=("PODD",))
+    _old_tool_copy(md / "Industry P&L" / "peers" / "PODD" / "xbrl.json")
+    _old_tool_copy(w / "xbrl" / "DXCM.json")
+    calls = []
+    F.fetch(str(w), str(md), cli="cli.js", runner=runner(calls=calls))
+    assert sorted(calls) == ["DXCM", "PODD"]
+    cfg = json.load(open(w / "comps.json"))
+    assert cfg["files"]["PODD"]["xbrl"] == str(w / "xbrl" / "PODD.json")       # its own fresh copy, not the old one
+    assert json.load(open(w / "xbrl" / "DXCM.json"))["schemaVersion"] == 11

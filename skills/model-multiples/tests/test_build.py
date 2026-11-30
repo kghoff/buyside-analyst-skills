@@ -678,3 +678,39 @@ def test_sec_ttm_inputs_are_orange_derived_and_fy_inputs_blue(built):
     for c in "LMNOPQR":                                # FY operating income .. tangible IC prior FY end
         ref = f"{c}{podd}"
         assert ws[ref].font.color.rgb == "FF0000FF" and ref in lay["typed"], ref
+
+
+def test_mod_avg_ic_reads_the_model_ratios_row(tmp_path):
+    """The ROIC cross-check must say whether a gap is in invested capital or NOPAT (2026-11-29: SFM's 10.9% vs 16.8%
+    took a hand dig to place in invested capital). MOD's row is /model-ratios' "Invested Cap Avg (asset based)"."""
+    import qualsheet as QS
+    from modmap import ModMap
+    mm = ModMap(REFERENCE)
+    row, col = mm.keys["ROIC, ROE, ROA | ROICasset TTM"], mm.labels["2024"]
+    wb = openpyxl.load_workbook(REFERENCE)                 # a test copy, saved by openpyxl: never a user's model
+    wb["MOD"][f"B{row + 1}"] = "Invested Cap Avg (asset based)"
+    wb["MOD"][f"{col}{row + 1}"] = 3109.017
+    p = tmp_path / "ic.xlsx"
+    wb.save(p)
+    assert QS.mod_avg_ic(str(p), 2024) == 3109.017
+    assert QS.mod_avg_ic(REFERENCE, 1990) is None
+
+
+def test_a_roic_gap_with_mod_says_whether_invested_capital_or_nopat_is_behind_it():
+    import qualsheet as QS
+    from xlsx import Package, Styles
+    xb = os.path.join(FIX, "xbrl_small.json")
+    rows = [{"ticker": "DXCM", "price": 100.0, "mcap": 4e10, "ev": 3.9e10}]
+    cfg = {"files": {"DXCM": {"xbrl": xb}}}
+    qual = QS.rows_for(cfg, rows)
+    sec_ic = (qual["DXCM"]["inp"]["ic_end"] + qual["DXCM"]["inp"]["ic_start"]) / 2      # 830 raw dollars
+    fmt = {"x": build.X, "pct": build.PCT, "money": build.MONEY, "rawm": build.RAWM, "blue": build.BLUE,
+           "orange": build.ORANGE}
+
+    def note(mod_ic_m):
+        w, notes = build.W(Styles(Package(REFERENCE).text("xl/styles.xml"))), {}
+        lay = QS.layout(40, 1, 0)
+        QS.write(w, notes, lay, rows, qual, cfg, None, "DXCM", 38, 38, {}, fmt, lambda *a: None, 0.5, mod_ic_m)
+        return notes[f"{QS.QCOL['roic']}{lay['q0']}"]
+    assert "MOD: 50.0%" in note(sec_ic * 2 / 1e6) and "the gap is in invested capital" in note(sec_ic * 2 / 1e6)
+    assert "the gap is in NOPAT" in note(sec_ic / 1e6)

@@ -95,7 +95,29 @@ def mod_roic(recalced, fy):
     return v, None
 
 
-def write(w, notes, lay, comp_rows, qual, cfg, cand, ticker, C0, CN, inc, fmt, cheap_flag, mod_roic_value=None):
+AVG_IC_PATTERNS = (r"^Invested Cap Avg \(asset based\)$",)          # /model-ratios' row the house ROIC divides by
+
+
+def mod_avg_ic(recalced, fy):
+    """MOD's average invested capital for fiscal year fy, in MOD's millions, or None. Used only to say where a ROIC gap
+    with MOD comes from (invested capital or NOPAT); the ROIC cross-check itself reports a missing row."""
+    wb = openpyxl.load_workbook(recalced, read_only=True, data_only=True)
+    try:
+        rows = list(wb["MOD"].iter_rows(min_row=1, values_only=True))
+    finally:
+        wb.close()
+    row = next((i for i, r in enumerate(rows, 1) if len(r) > 1 and
+                any(re.search(p, re.sub(r"\s+", " ", str(r[1] or "")).strip(), re.I) for p in AVG_IC_PATTERNS)), None)
+    head = rows[1] if len(rows) > 1 else ()
+    col = next((k for k, v in enumerate(head) if k > 2 and v is not None and str(v).strip() == str(fy)), None)
+    if row is None or col is None or col >= len(rows[row - 1]):
+        return None
+    v = rows[row - 1][col]
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def write(w, notes, lay, comp_rows, qual, cfg, cand, ticker, C0, CN, inc, fmt, cheap_flag, mod_roic_value=None,
+          mod_ic_value=None):
     """Writes the three blocks. fmt: {"x", "pct", "money", "rawm", "blue", "orange"}. Returns the report facts."""
     X, PCT = fmt["x"], fmt["pct"]
     T_, A_ = f"$T${C0}:$T${CN}", f"$A${C0}:$A${CN}"
@@ -151,7 +173,15 @@ def write(w, notes, lay, comp_rows, qual, cfg, cand, ticker, C0, CN, inc, fmt, c
                 facts["na"].setdefault(t, {})[key] = notes[ref]
         if t == ticker and mod_roic_value is not None and m["roic"] is not None \
                 and abs(m["roic"] - mod_roic_value) > 0.01:
-            notes[f"{QCOL['roic']}{n}"] = (f"MOD: {mod_roic_value:.1%} (/model-ratios, FY{qual[t]['inp']['fy']}). "
+            inp = qual[t]["inp"]
+            where = ""
+            if mod_ic_value is not None and None not in (inp.get("ic_end"), inp.get("ic_start")):
+                sec_ic = (inp["ic_end"] + inp["ic_start"]) / 2 / 1e6              # SEC raw dollars, MOD millions
+                gap = abs(sec_ic - mod_ic_value) > 0.02 * abs(mod_ic_value)
+                where = (f" Average invested capital: MOD ${mod_ic_value:,.0f}M, SEC data ${sec_ic:,.0f}M, so the gap "
+                         f"is in {'invested capital (check the balance-sheet lines)' if gap else 'NOPAT'}.")
+                facts.setdefault("mod_ic", {"sec": sec_ic, "mod": mod_ic_value})
+            notes[f"{QCOL['roic']}{n}"] = (f"MOD: {mod_roic_value:.1%} (/model-ratios, FY{inp['fy']}).{where} "
                                           "This table uses the SEC filings for every company, so the ranks compare "
                                           "like with like.")
             facts["mod_roic"] = {"sec": m["roic"], "mod": mod_roic_value}

@@ -711,7 +711,7 @@ def build(model, work, ticker, out):
         warnings.append(mod_warn)
     qfacts = QS.write(w, notes, QL, comp_rows, qual, cfg, cand, ticker, C0, CN, inc,
                       {"x": X, "pct": PCT, "money": MONEY, "rawm": RAWM, "blue": BLUE, "orange": ORANGE}, cheap_flag,
-                      mod_v)
+                      mod_v, QS.mod_avg_ic(recalced, qfy) if mod_v is not None else None)
     for t, q in qual.items():
         if all(q["inp"].get(n) is None for n in ("revenue", "fy")):
             warnings.append(f"{t}: {q['inp']['why'].get('revenue') or 'no SEC data'}; its one-SBC-basis and quality "
