@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// The monthly universe snapshot as a user launchd job (macOS). Claude's cloud schedules cannot reach the local
-// research folder, so the job runs on this Mac. It fires on the 1st of each month at 07:00 local time; a Mac that was
-// asleep runs it on wake. The refresh itself skips when a snapshot is under 25 days old, so a double run is harmless.
+// The monthly universe snapshot and momentum screen as a user launchd job (macOS). Claude's cloud schedules cannot
+// reach the local research folder, so the job runs on this Mac. It fires on the 1st of each month at 07:00 local time;
+// a Mac that was asleep runs it on wake. The job runs screen-momentum's monthly.sh: the refresh (which skips when a
+// snapshot is under 25 days old, so a double run is harmless), then the screen's build, verify, copy over and note.
 // usage: node schedule.mjs plist      print the job (nothing installed)
 //        node schedule.mjs install    write ~/Library/LaunchAgents/<LABEL>.plist and load it
 //        node schedule.mjs remove     unload it and delete the file
@@ -14,7 +15,11 @@ import { universeSupplier } from '../../../lib/marketdata/universe.mjs';
 
 export const LABEL = 'com.buyside-analyst.universe-refresh';   // generic: no user name (house rule)
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const SCRIPT = () => fs.realpathSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'refresh_universe.mjs'));
+const SCRIPT = () => fs.realpathSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'screen-momentum',
+  'scripts', 'monthly.sh'));
+// The python3 the job's steps run (python.org's framework install, then /usr/local/bin's link to it): launchd's PATH
+// would otherwise find only /usr/bin/python3, which lacks openpyxl.
+const PYTHON_DIRS = ['/Library/Frameworks/Python.framework/Versions/Current/bin', '/usr/local/bin'];
 
 // The node the job runs: the first on PATH that is not inside a Homebrew Cellar folder (/opt/homebrew/bin/node, a link
 // that survives `brew upgrade`, rather than /opt/homebrew/Cellar/node/<version>/bin/node, which the upgrade deletes);
@@ -43,9 +48,10 @@ export function mainCheckoutProblem(script) {
 }
 
 export function plist({ node = findNode(), script = SCRIPT(), log = path.join(universeSupplier().dir(), 'refresh.log'), settings = process.env.BUYSIDE_SETTINGS ?? null } = {}) {
-  // launchd gives a job almost no PATH: node's own folder first, then the system's. A settings path other than the
-  // default goes with the job, made absolute (launchd starts in /).
-  const vars = `<key>PATH</key><string>${esc(`${path.dirname(node)}:/usr/bin:/bin:/usr/sbin:/sbin`)}</string>`
+  // launchd gives a job almost no PATH: node's own folder first, then python3's, then the system's. A settings path
+  // other than the default goes with the job, made absolute (launchd starts in /).
+  const dirs = [path.dirname(node), ...PYTHON_DIRS.filter((d) => d !== path.dirname(node)), '/usr/bin', '/bin', '/usr/sbin', '/sbin'];
+  const vars = `<key>PATH</key><string>${esc(dirs.join(':'))}</string>`
     + (settings ? `<key>BUYSIDE_SETTINGS</key><string>${esc(path.resolve(settings))}</string>` : '');
   const env = `  <key>EnvironmentVariables</key>\n  <dict>${vars}</dict>\n`;
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -54,7 +60,7 @@ export function plist({ node = findNode(), script = SCRIPT(), log = path.join(un
 <dict>
   <key>Label</key><string>${LABEL}</string>
   <key>ProgramArguments</key>
-  <array><string>${esc(node)}</string><string>${esc(script)}</string><string>--scheduled</string></array>
+  <array><string>/bin/sh</string><string>${esc(script)}</string></array>
   <key>StartCalendarInterval</key>
   <dict><key>Day</key><integer>1</integer><key>Hour</key><integer>7</integer><key>Minute</key><integer>0</integer></dict>
 ${env}  <key>StandardOutPath</key><string>${esc(log)}</string>

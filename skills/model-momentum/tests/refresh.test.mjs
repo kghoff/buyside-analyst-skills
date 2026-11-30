@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { main } from '../scripts/refresh_universe.mjs';
 import { plist, LABEL, findNode, mainCheckoutProblem } from '../scripts/schedule.mjs';
 import { universeSupplier } from '../../../lib/marketdata/universe.mjs';
@@ -48,13 +49,13 @@ test('refresh_universe: usage errors', async () => {
   }
 });
 
-test('schedule: the plist runs the refresh with --scheduled on the 1st at 07:00, logging to the universe folder', () => {
-  const p = plist({ node: '/usr/local/bin/node', script: '/x/refresh_universe.mjs', log: '/r/_universe/refresh.log',
+test('schedule: the plist runs monthly.sh (the refresh, then the screen) on the 1st at 07:00, logging to the universe folder', () => {
+  const p = plist({ node: '/usr/local/bin/node', script: '/x/monthly.sh', log: '/r/_universe/refresh.log',
     settings: '/s & t.json' });
   assert.match(plist({ settings: 'rel.json', node: 'n', script: 's', log: 'l' }), new RegExp(`<string>${process.cwd()}/rel\\.json</string>`),
     'a relative settings path is made absolute: launchd starts the job in /');
   assert.match(p, new RegExp(`<string>${LABEL.replace(/\./g, '\\.')}</string>`));
-  assert.match(p, /<string>\/usr\/local\/bin\/node<\/string><string>\/x\/refresh_universe\.mjs<\/string><string>--scheduled<\/string>/);
+  assert.match(p, /<array><string>\/bin\/sh<\/string><string>\/x\/monthly\.sh<\/string><\/array>/);
   assert.match(p, /<key>Day<\/key><integer>1<\/integer><key>Hour<\/key><integer>7<\/integer>/);
   assert.match(p, /<key>StandardOutPath<\/key><string>\/r\/_universe\/refresh\.log<\/string>/);
   assert.match(p, /<string>\/s &amp; t\.json<\/string>/, 'XML-escaped');
@@ -85,13 +86,31 @@ test('schedule: the default plist uses the PATH node and gives the job a PATH (l
   const saved = process.env.PATH;
   try {
     process.env.PATH = `${path.dirname(cellar)}:${path.dirname(stable)}`;
-    const p = plist({ script: '/x/refresh_universe.mjs', log: '/r/refresh.log', settings: null });
-    assert.match(p, new RegExp(`<array><string>${stable}</string>`));
+    const p = plist({ script: '/x/monthly.sh', log: '/r/refresh.log', settings: null });
     assert.doesNotMatch(p, /Cellar/);
-    assert.match(p, new RegExp(`<key>PATH</key><string>${path.dirname(stable)}:/usr/bin:/bin`));
+    assert.match(p, new RegExp(`<key>PATH</key><string>${path.dirname(stable)}:/Library/Frameworks/Python\\.framework/`
+      + 'Versions/Current/bin:/usr/local/bin:/usr/bin:/bin'));
   } finally {
     process.env.PATH = saved;
   }
+});
+
+test('schedule: the job finds the python3 the screen runs with (launchd\'s PATH has only /usr/bin/python3, without openpyxl)', () => {
+  // this Mac's python3 (python.org's framework install, or /usr/local/bin's link to it) is on the job's PATH, before /usr/bin
+  const dirs = plist({ node: '/opt/homebrew/bin/node', script: 's', log: 'l', settings: null })
+    .match(/<key>PATH<\/key><string>([^<]*)<\/string>/)[1].split(':');
+  const which = execFileSync('/bin/sh', ['-c', 'command -v python3 || true']).toString().trim();
+  const real = which && fs.realpathSync(which);
+  const covered = dirs.slice(0, dirs.indexOf('/usr/bin')).some((d) => {
+    const f = path.join(d, 'python3');
+    return fs.existsSync(f) && real && fs.realpathSync(f) === real;
+  });
+  assert.ok(!real || real.startsWith('/usr/bin/') || covered, `python3 (${real}) is not on the job's PATH: ${dirs.join(':')}`);
+  assert.ok(dirs.indexOf('/Library/Frameworks/Python.framework/Versions/Current/bin') < dirs.indexOf('/usr/bin'));
+});
+
+test('schedule: the job script is monthly.sh in screen-momentum', () => {
+  assert.match(plist({ node: 'n', log: 'l', settings: null }), /skills\/screen-momentum\/scripts\/monthly\.sh<\/string><\/array>/);
 });
 
 test('schedule: install refuses from a git worktree (the job would run a folder that is deleted after the merge)', () => {
