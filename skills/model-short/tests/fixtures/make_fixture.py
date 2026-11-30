@@ -75,7 +75,42 @@ def _mod(ws):
             ws.cell(r, cols[str(y) + ("E" if y > LAST_ACTUAL else "")], sum(v) / 4 if key == "shares" else sum(v))
 
 
-def build(path):
+# model-momentum's short-side cells (its layout.SHORT_CELLS, rows 6-12), with the tab's own column-A labels.
+MOMENTUM_AS_OF = "2026-11-29"
+MOMENTUM = {"confirmed": ("confirmed", "in favor · revisions improving"),
+            "rolling over": ("off menu", "out of favor · revisions deteriorating")}
+
+
+def add_momentum(wb, short, cached=True):
+    """A Momentum stub. cached=False leaves B6, B7 and B10 empty, as a freshly built tab's formula cells are until
+    Excel or LibreOffice recalculates them (B8 and B12 are typed text, so they always read)."""
+    q, label = MOMENTUM[short]
+    ws = wb.create_sheet("Momentum")
+    ws["A1"] = "Momentum (the neighborhood check)"
+    ws["A5"] = "VERDICT"
+    for r, lab, v in ((6, "Quadrant", q), (7, "Label", label), (8, "Level measured at", "sub industry"),
+                      (9, "Overlay, long side (R-055)", "full" if short == "confirmed" else "wait or pair"),
+                      (10, "Overlay, short side (R-056)", short),
+                      (11, "Group rolling over? (yes / no / mixed)", "no" if short == "confirmed" else "yes"),
+                      (12, "As of (universe snapshot)", MOMENTUM_AS_OF)):
+        ws.cell(r, 1, lab)
+        if cached or r in (8, 12):
+            ws.cell(r, 2, v)
+    return ws
+
+
+def momentum_json(short):
+    """What model-momentum's build.py writes to <model dir>/_model_work/model-momentum/momentum.json (the keys
+    model-short reads)."""
+    q, label = MOMENTUM[short]
+    tape, revs = label.split(" · revisions ")
+    return {"ticker": "TEST", "snapshot": {"as_of": MOMENTUM_AS_OF}, "group": {"level": "sub_industry"},
+            "quadrant": {"quadrant": q, "tape": tape, "revisions": revs},
+            "overlay": {"long": "full", "short": short}, "cells": {"short": "B10", "as_of": "B12"}}
+
+
+def build(path, momentum=None, cached=True):
+    """momentum: None (no Momentum tab, as before) or "confirmed" / "rolling over" (a Momentum stub)."""
     wb = openpyxl.Workbook()
     _mod(wb.active)
     wb.active.title = "MOD"
@@ -108,5 +143,7 @@ def build(path):
     for r, typ, idio in ((5, "Earnings", -0.08), (6, "Investor event", 0.01), (7, "Earnings", 0.05),
                          (8, "Earnings", -0.12), (9, "Earnings", 0.03)):
         p.cell(r, 10, typ), p.cell(r, 17, idio)
+    if momentum:
+        add_momentum(wb, momentum, cached)
     wb.save(path)
     return path

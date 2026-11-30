@@ -309,3 +309,49 @@ def test_revisions_read_the_90_day_trend_in_the_revisions_band_first():
     assert L["rev_first"]["ref"] == "Consensus!$F$34" and L["rev_last"]["ref"] == "Consensus!$B$34"
     assert (L["rev_first"]["value"], L["rev_last"]["value"]) == (5.951, 4.170) and L["rev_first"]["period"] == "FY 27"
     assert "90 days" in L["rev_first"]["snapshot"]
+
+
+# ---- R-056: the neighborhood from model-momentum's Momentum tab
+REF = "'Momentum'!$B$10"
+
+
+def test_no_momentum_tab_means_no_neighborhood_data(ctx):
+    """Without the tab there is no group data: the cell stays "unknown" as before (decided C16)."""
+    assert ctx["momentum"] is None
+
+
+def test_the_momentum_tab_supplies_the_neighborhood(momentum_case):
+    """The tab's short-side cell is what Short Check's link will show, so its value, date and context are carried."""
+    _, w = momentum_case("confirmed")
+    m = json.load(open(os.path.join(w, "context.json")))["momentum"]
+    assert m == {"short": "confirmed", "quadrant": "confirmed", "label": "in favor · revisions improving",
+                 "level": "sub industry", "as_of": "2026-11-29", "ref": REF, "source": "Momentum tab"}
+
+
+def test_uncached_tab_falls_back_to_momentum_json_of_the_same_date(momentum_case):
+    """A freshly built tab's formula cells have no stored value; model-momentum's momentum.json of the same snapshot
+    date holds the same answer, so the link is still made (and the source says where the value came from)."""
+    _, w = momentum_case("rolling over", cached=False, json_short="rolling over")
+    c = json.load(open(os.path.join(w, "context.json")))
+    m = c["momentum"]
+    assert m["short"] == "rolling over" and m["quadrant"] == "off menu" and m["ref"] == REF
+    assert m["as_of"] == "2026-11-29" and "momentum.json" in m["source"]
+
+
+def test_no_readable_value_is_unknown_and_said(momentum_case):
+    """Tab present but no value on it and no momentum.json (or one of another date): no link on a guess; the user
+    hears why the neighborhood stays unknown."""
+    for kw in ({}, {"json_short": "confirmed", "json_as_of": "2026-10-31"}):
+        _, w = momentum_case("confirmed", cached=False, **kw)
+        c = json.load(open(os.path.join(w, "context.json")))
+        assert c["momentum"] is None
+        assert any("Momentum tab" in x and "unknown" in x for x in c["warnings"])
+
+
+def test_tab_and_json_disagreeing_uses_the_tab_and_says_so(momentum_case):
+    """The link shows the tab's value, so the tab wins (the verdict formula and shortmath must agree); a different
+    momentum.json of the same date means something changed by hand, and the user must hear it."""
+    _, w = momentum_case("confirmed", json_short="rolling over")
+    c = json.load(open(os.path.join(w, "context.json")))
+    assert c["momentum"]["short"] == "confirmed"
+    assert any("momentum.json" in x and "rolling over" in x for x in c["warnings"])

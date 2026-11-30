@@ -280,3 +280,49 @@ def test_context_warnings_reach_the_build_report(model, work, tmp_path):
     json.dump(c, open(p, "w"))
     res = build.build(model, work, "TEST", str(tmp_path / "o.xlsx"))
     assert "MOD has no 'FCF after SBC' row" in res["warnings"]
+
+
+# ---- R-056 from the Momentum tab
+NB = "Neighborhood (group rolling over?)"
+
+
+def test_a_confirmed_momentum_tab_links_the_cell_and_blocks_the_filler_short(momentum_case, tmp_path):
+    """R-056 with data: the cell is a green link to the Momentum tab's short-side cell (still a yellow input the user
+    can type over), its note dates the group data, and a confirmed group with no dated catalyst turns the rule's
+    Filler short into Watchlist, on the tab's formula and in shortmath alike."""
+    model, w = momentum_case("confirmed")
+    out = str(tmp_path / "o.xlsx")
+    res = build.build(model, w, "TEST", out)
+    c = _cell_of(openpyxl.load_workbook(out)["Short Check"], NB)
+    assert c.value == "='Momentum'!$B$10"
+    assert c.font.color.rgb == "FF008000" and c.fill.fgColor.rgb == "FFFFFF99"
+    assert "From the Momentum tab (as of 2026-11-29)" in c.comment.text
+    assert res["verdict_rule"] == "Watchlist"
+    assert res["neighborhood"] == {"value": "confirmed", "source": "Momentum tab", "as_of": "2026-11-29"}
+    lay = json.load(open(os.path.join(w, "layout.json")))
+    assert lay["expected"]["B5"] == "Watchlist"
+
+
+def test_a_rolling_over_group_leaves_the_filler_short(momentum_case, tmp_path):
+    """The group rolling over is exactly when the book allows the short: the verdict stays Filler short."""
+    model, w = momentum_case("rolling over")
+    res = build.build(model, w, "TEST", str(tmp_path / "o.xlsx"))
+    assert res["verdict_rule"] == "Filler short" and res["neighborhood"]["value"] == "rolling over"
+
+
+def test_no_momentum_tab_keeps_unknown(built):
+    _, _, out, res = built
+    assert _cell_of(openpyxl.load_workbook(out)["Short Check"], NB).value == "unknown"
+    assert res["neighborhood"]["source"] == "unknown"
+
+
+def test_the_link_survives_a_rerun_and_a_value_the_user_typed_wins(momentum_case, tmp_path):
+    """A rerun must not mistake its own link for the user's (or it would freeze it); a word the user typed over the
+    link is the user's call and is kept, and the verdict counts it."""
+    model, w = momentum_case("confirmed")
+    res, ws, _ = _rerun(model, w, str(tmp_path / "o.xlsx"), tmp_path, lambda ws, lay: None)
+    assert NB not in res["users_kept"] and _cell_of(ws, NB).value == "='Momentum'!$B$10"
+    res, ws, _ = _rerun(model, w, str(tmp_path / "o3.xlsx"), tmp_path,
+                        lambda ws, lay: setattr(_cell_of(ws, NB), "value", "rolling over"))
+    assert NB in res["users_kept"] and _cell_of(ws, NB).value == "rolling over"
+    assert res["verdict_rule"] == "Filler short" and res["neighborhood"]["source"] == "you"

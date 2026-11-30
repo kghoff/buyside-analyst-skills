@@ -4,7 +4,8 @@ context.md (the same for the agent, in one pass) and rowmap.md (MOD's row keys, 
 
 Facts only. MOD sums over the last 4 / 8 / 12 / 20 reported quarters and the forecast quarters; links to Multiples,
 Valuation, Consensus and Px Events found by their labels; Yahoo's short data (W/short.json from fetch_short.mjs); and
-code's own ticks on the computed scorecard rows (shortmath.code_ticks). MOD rows are found by label within their
+code's own ticks on the computed scorecard rows (shortmath.code_ticks); and the neighborhood from model-momentum's
+Momentum tab when there is one (R-056, momentum_links). MOD rows are found by label within their
 statement section, as model-dcf and model-multiples do, so any company's MOD works.
 
 usage: python3 context.py --model M --work W --ticker T [--values RECALCULATED.xlsx]
@@ -259,6 +260,73 @@ def consensus_links(g):
             "rev_last": {"ref": f"Consensus!${L(ce)}${r1}", "value": v1, "snapshot": snap(r1), "period": period}}
 
 
+MOMENTUM = "Momentum"           # model-momentum's tab; its layout.SHORT_CELLS are found here by their column-A labels
+# The link target is the short-side overlay, SHORT_CELLS["short"] = B10 (rolling over / confirmed / mixed / unknown),
+# never B11 (yes / no / mixed): the verdict tests TRIM(neighborhood)="confirmed". Only the promoted momentum.json is
+# read, never momentum.json.next (model-momentum promotes it only after its verify passes).
+MOMENTUM_LABELS = {"quadrant": "Quadrant", "label": "Label", "level": "Level measured at",
+                   "short": "Overlay, short side (R-056)", "as_of": "As of"}   # "As of": a prefix (the label goes on)
+
+
+def _momentum_json(model):
+    p = os.path.join(os.path.dirname(os.path.abspath(model)), "_model_work", "model-momentum", "momentum.json")
+    try:
+        return json.load(open(p))
+    except (OSError, ValueError):
+        return None
+
+
+def momentum_links(g, model, ticker):
+    """R-056: the neighborhood from model-momentum's Momentum tab. Returns (momentum or None, warnings).
+
+    The value is the tab's own short-side cell (what Short Check's link shows, so the verdict formula and shortmath
+    read the same thing). A tab whose formula cells hold no stored value (built, never recalculated) falls back to
+    model-momentum's momentum.json when its snapshot date and ticker match the tab's typed "As of"; else None."""
+    if g is None:
+        return None, []
+    rows = {}
+    for r, t in col_a(g):
+        for k, lab in MOMENTUM_LABELS.items():
+            if k not in rows and (t.startswith(lab) if k == "as_of" else t == lab):
+                rows[k] = r
+    tab = {k: g.get((r, 2)) for k, r in rows.items()}
+    as_of = str(tab.get("as_of") or "").strip()[:10] or None
+    if "short" not in rows:
+        return None, ["The model has a Momentum tab but no 'Overlay, short side (R-056)' row, so the neighborhood "
+                      "stays unknown. Rerun /model-momentum."]
+    ref = f"'{MOMENTUM}'!$B${rows['short']}"
+    mj, warn = _momentum_json(model), []
+    jv = None
+    if mj and str((mj.get("snapshot") or {}).get("as_of", ""))[:10] == as_of and \
+            str(mj.get("ticker", ticker)).upper() == ticker.upper():
+        q = mj.get("quadrant") or {}
+        jv = {"short": (mj.get("overlay") or {}).get("short"), "quadrant": q.get("quadrant"),
+              "label": "unknown" if q.get("quadrant") == "unknown" else
+              f"{q.get('tape') or 'tape n/a'} · revisions {q.get('revisions')}",
+              "level": str((mj.get("group") or {}).get("level") or "").replace("_", " ") or None}
+    elif mj:
+        warn.append(f"momentum.json (snapshot {(mj.get('snapshot') or {}).get('as_of')}, {mj.get('ticker')}) is not "
+                    f"the run on the Momentum tab (as of {as_of}, {ticker}); it was not used.")
+    word = lambda v: str(v).strip().lower() if isinstance(v, str) and v.strip().lower() in sm.NEIGHBORHOODS else None  # noqa: E731
+    short = word(tab.get("short"))
+    if short:
+        if jv and word(jv["short"]) and word(jv["short"]) != short:
+            warn.append(f"The Momentum tab's short-side cell says {short!r} but momentum.json of the same date says "
+                        f"{jv['short']!r} (the cell was changed by hand?). Short Check links to the tab, so it uses "
+                        f"{short!r}.")
+        src = "Momentum tab"
+    elif jv and word(jv["short"]):
+        short, src = word(jv["short"]), "momentum.json (the tab's cells had no stored value)"
+    else:
+        what = "has no stored value" if tab.get("short") in (None, "") else f"holds {tab.get('short')!r}"
+        return None, warn + [f"The Momentum tab's short-side cell ({ref}) {what} and there is no momentum.json of the "
+                             f"same date to read, so the neighborhood stays unknown. Rerun /model-momentum, or "
+                             f"recalculate the model."]
+    pick = lambda k: tab.get(k) if tab.get(k) not in (None, "") else (jv or {}).get(k)  # noqa: E731
+    return {"short": short, "quadrant": pick("quadrant"), "label": pick("label"), "level": pick("level"),
+            "as_of": as_of, "ref": ref, "source": src}, warn
+
+
 def earn_move(g):
     hr = next((r for (r, c), v in sorted(g.items()) if r <= 10 and v == "Idio % chg"), None)
     if hr is None:
@@ -292,6 +360,12 @@ def _md(ticker, c):
     lines += ["", f"Periods: {json.dumps(c['mod']['periods'])}", f"Basis: {json.dumps(c['mod']['basis'])}", "",
               "## Links to other tabs (cell = value)"]
     lines += [f"- {k}: {v['ref']} = {v['value']}" for k, v in c["links"].items()]
+    m = c.get("momentum")
+    lines += ["", "## Neighborhood (R-056, model-momentum's Momentum tab)",
+              (f"- {m['ref']} = {m['short']} (as of {m['as_of']}; quadrant {m['quadrant']}; {m['label']}; measured at "
+               f"{m['level']}; read from {m['source']}). Do not retype it in the plan; argue against it in the "
+               "neighborhood reason if your evidence differs.") if m else
+              "- No Momentum tab value: the neighborhood is yours to judge from the documents, else unknown."]
     lines += ["", "## Yahoo short data", json.dumps(c["short"]), "", "## Code's ticks on the computed rows"]
     lines += [f"- {k}: {v}" for k, v in c["code_ticks"].items()]
     lines += ["", "## Warnings"] + [f"- {w}" for w in c["warnings"]] if c["warnings"] else []
@@ -311,6 +385,7 @@ def run(model, work, ticker, values=None):
             raise SystemExit(f"model-short: the model has no {tab} tab. Run /{skill} first.")
     missing = [t for t in OPTIONAL if t not in wb.sheetnames]
     g = {t: grid(wb[t]) for t in ("MOD", "Multiples", *[t for t in OPTIONAL if t in wb.sheetnames])}
+    momentum, mwarn = momentum_links(grid(wb[MOMENTUM]) if MOMENTUM in wb.sheetnames else None, model, ticker)
     mm = ModMap(values)
     rows = find_rows(mm)
     vb = valbasis.choose(valbasis.lines(wb["MOD"]))["eps"]   # R-110: the EPS with stock compensation kept as a cost
@@ -342,11 +417,11 @@ def run(model, work, ticker, values=None):
     ctx = {"ticker": ticker, "values": os.path.abspath(values), "price": price, "short": short,
            "stale": {"valuation_price": vp, "diff": diff, "flag": diff is not None and abs(diff) > sm.STALE_TOL},
            "mod": {"rows": rows, "periods": periods, "basis": basis}, "metrics": metrics, "links": links,
-           "missing": missing, "house": dict(sm.HOUSE), "thresholds": dict(sm.THRESH)}
+           "missing": missing, "house": dict(sm.HOUSE), "thresholds": dict(sm.THRESH), "momentum": momentum}
     ctx["warnings"] = ([] if rows.get("fcf_sbc") else [
         "MOD has no 'FCF after SBC' row (/model-ratios adds it under FREE CASH FLOW): FCF conversion and P/FCF use "
         f"{basis['fcf_conv']}, with stock compensation added back. Rerun /model-ratios, then this skill."]) + \
-        ([vb["warning"]] if vb["warning"] else [])
+        ([vb["warning"]] if vb["warning"] else []) + mwarn
     ctx["code_ticks"] = sm.code_ticks(sm.flat(ctx, sm.HOUSE["hurdle"]))
     json.dump(ctx, open(os.path.join(work, "context.json"), "w"), indent=1, default=str)
     open(os.path.join(work, "context.md"), "w").write(_md(ticker, ctx))

@@ -42,6 +42,14 @@ def cell(t):
     return str(t).replace("|", "\\|").replace("\n", " ")
 
 
+def nb_line(lay, U):
+    """The neighborhood as the tab uses it, and where it came from (the cell may hold a link, not the word)."""
+    nb = lay.get("neighborhood") or {"value": U.get(LABEL["neighborhood"], "unknown"), "source": "unknown"}
+    src = {"you": "you typed it", "agent": "the agent's call from the documents", "unknown": "no group data"}
+    where = f"from the {nb['source']}, as of {nb['as_of']}" if nb.get("as_of") else src.get(nb["source"], nb["source"])
+    return f"{nb['value']} ({where})"
+
+
 def write_md(work, ticker, out_dir, date):
     lay = json.load(open(os.path.join(work, "layout.json")))
     plan = json.load(open(os.path.join(work, "short_plan.json")))
@@ -66,8 +74,8 @@ def write_md(work, ticker, out_dir, date):
          f"Reward / risk {val('rr')} (Alpha-short R/R line (house, not the book's): {val('rr_line')}) · wedge "
          f"{val('wedge')} · max position ${val('max_pos')}M ({val('pct_book')} of the short book) · catalyst within "
          f"two prints: {U[LABEL['catalyst_soon']]}", "",
-         f"Neighborhood: {U.get(LABEL['neighborhood'], 'unknown')} (a confirmed group with no dated catalyst turns a "
-         "filler short to Watchlist, R-056).", "",
+         f"Neighborhood: {nb_line(lay, U)} (a confirmed group with no dated catalyst turns a filler short to "
+         "Watchlist, R-056).", "",
          f"EPS basis: {eb} (NTM EPS, P/E, EPS CAGR, print move). {basis.get('eps_why', '')} FCF conversion: "
          f"{basis.get('fcf_conv', 'n/a')}.", "",
          "## FEV scorecard", "", "| Row | Tick | Reason |", "|---|---|---|"]

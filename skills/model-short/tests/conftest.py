@@ -46,3 +46,29 @@ def model(fixture_model, tmp_path):
     p = str(tmp_path / "TEST_model.xlsx")
     shutil.copy(fixture_model, p)
     return p
+
+
+@pytest.fixture
+def momentum_case(tmp_path):
+    """make(short, cached, json_short, json_as_of) -> (model, work): a fixture model with a Momentum stub (short =
+    None: no tab) laid out as the skills lay out a model folder: momentum.json (if json_short) in
+    _model_work/model-momentum/, model-short's work in _model_work/model-short/ with context.json built from it."""
+    import context
+
+    def make(short="confirmed", cached=True, json_short=None, json_as_of=None):
+        d = tmp_path / f"case_{len(list(tmp_path.iterdir()))}"
+        d.mkdir()
+        model = make_fixture.build(str(d / "TEST_model.xlsx"), momentum=short, cached=cached)
+        if json_short:
+            mj = make_fixture.momentum_json(json_short)
+            if json_as_of:
+                mj["snapshot"]["as_of"] = json_as_of
+            (d / "_model_work" / "model-momentum").mkdir(parents=True)
+            (d / "_model_work" / "model-momentum" / "momentum.json").write_text(json.dumps(mj))
+        w = d / "_model_work" / "model-short"
+        w.mkdir(parents=True)
+        (w / "short.json").write_text(json.dumps(make_fixture.SHORT))
+        context.run(model, str(w), "TEST", values=model)
+        shutil.copy(os.path.join(FIX, "plan_example.json"), w / "short_plan.json")
+        return model, str(w)
+    return make

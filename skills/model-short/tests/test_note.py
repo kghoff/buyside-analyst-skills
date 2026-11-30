@@ -46,3 +46,12 @@ def test_note_names_the_wedge_line_rr_line_neighborhood_and_bases(model, work, t
     assert "Neighborhood: unknown" in md
     assert "EPS basis: GAAP diluted" in md and "FCF after SBC ÷ GAAP net income" in md
     assert "| P/E its revenue growth earns (R-173) | 17.0x |" in md
+
+
+def test_note_gives_the_momentum_neighborhood_and_its_date(momentum_case, tmp_path):
+    """The cell holds a link, not the word: the note must print the group's answer and when it was measured, never
+    the formula."""
+    model, w = momentum_case("confirmed")
+    build.build(model, w, "TEST", str(tmp_path / "o.xlsx"))
+    md = open(note.write_md(w, "TEST", str(tmp_path), "2026-11-29")).read()
+    assert "Neighborhood: confirmed (from the Momentum tab, as of 2026-11-29)" in md and "'Momentum'!" not in md

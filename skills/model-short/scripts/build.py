@@ -172,12 +172,12 @@ class W:
         self.sh.set(ref, "f", f, self.style(BLACK, fmt, b=b))
         self.kinds[ref], self.expected[ref], self.fmt[ref] = "formula", expect, fmt
 
-    def input_(self, ref, label, v, fmt, note):
+    def input_(self, ref, label, v, fmt, note, color=BLUE):
         if isinstance(v, str) and v.startswith("="):
             kind, val = "f", v[1:]
         else:
             kind, val = ("n", v) if sm._n(v) else ("s", str(v))
-        self.sh.set(ref, kind, val, self.style(BLUE, fmt, fill=YELLOW))
+        self.sh.set(ref, kind, val, self.style(color, fmt, fill=YELLOW))
         self.kinds[ref], self.inputs[label], self.notes[ref], self.fmt[ref] = "input", ref, note, fmt
 
 
@@ -186,12 +186,18 @@ def _note(x):
     return f"Agent: {x.get('value', x.get('tick'))} | {a} | {x.get('reason', '')}"
 
 
-def agent_values(plan, borrow):
+def momentum_link(ctx):
+    """R-056: the formula the neighborhood cell holds when the Momentum tab supplies it (None without one)."""
+    m = ctx.get("momentum")
+    return "=" + m["ref"] if m else None
+
+
+def agent_values(plan, borrow, ctx=None):
     v = {LABEL["verdict"]: plan["verdict"]["value"], LABEL["type"]: plan["type"]["value"],
          LABEL["bucket"]: plan["bucket"]["value"], LABEL["catalyst_soon"]: "Y" if plan["catalyst"]["soon"] else "N",
          LABEL["takeout_prone"]: "Y" if plan["takeout_prone"]["value"] else "N",
          LABEL["borrow"]: borrow if sm._n(borrow) else "check with PB",
-         LABEL["neighborhood"]: (plan.get("neighborhood") or {}).get("value", "unknown")}
+         LABEL["neighborhood"]: momentum_link(ctx or {}) or (plan.get("neighborhood") or {}).get("value", "unknown")}
     for k in (*sm.HOUSE, *sm.AGENT_INPUTS):
         v[LABEL[k]] = plan["inputs"][k]["value"]
     return v
@@ -211,10 +217,16 @@ def _calc(v, lab, values_tab):
     return (values_tab or {}).get(lab) if isinstance(v, str) and v.startswith("=") else v
 
 
-def _math(used, values_tab):
-    """Plain values for shortmath, keyed as shortmath's inputs, plus borrow and catalyst_soon."""
-    return {k: _calc(used[LABEL[k]], LABEL[k], values_tab)
-            for k in (*sm.HOUSE, *sm.AGENT_INPUTS, "borrow", "catalyst_soon", "neighborhood")}
+def _math(used, values_tab, ctx=None):
+    """Plain values for shortmath, keyed as shortmath's inputs, plus borrow, catalyst_soon and the neighborhood. The
+    neighborhood cell left as code's link to the Momentum tab counts at the tab's value (context.json), which the
+    values copy cannot hold before the link is written."""
+    out = {k: _calc(used[LABEL[k]], LABEL[k], values_tab)
+           for k in (*sm.HOUSE, *sm.AGENT_INPUTS, "borrow", "catalyst_soon", "neighborhood")}
+    link = momentum_link(ctx or {})
+    if link and used[LABEL["neighborhood"]] == link:
+        out["neighborhood"] = ctx["momentum"]["short"]
+    return out
 
 
 def _yes(v):
@@ -578,8 +590,8 @@ def build(model, work, ticker, out, borrow=None):
     if existing is not None and written is None:
         warnings.append("There is no inputs_written.json (the record of what the last build wrote), so every yellow "
                         "cell that differs from the agent's suggestion is treated as yours.")
-    used, users = resolve_values(existing, written, agent_values(plan, borrow))
-    inp = _math(used, existing_v)
+    used, users = resolve_values(existing, written, agent_values(plan, borrow, ctx))
+    inp = _math(used, existing_v, ctx)
     for k in (*sm.HOUSE, *sm.AGENT_INPUTS):
         if not sm._n(inp[k]):
             warnings.append(f"{LABEL[k]!r} holds {used[LABEL[k]]!r}, not a number; the cells that use it show #N/A "
@@ -602,6 +614,28 @@ def build(model, work, ticker, out, borrow=None):
     allv = {**used, **tick_used}
     R_holder = {}
 
+    m = ctx.get("momentum")
+    if m:                                       # R-056 with data: the Momentum tab's value; the agent may argue in reason
+        why = (plan.get("neighborhood") or {}).get("reason")
+        nb_x = {"value": m["short"], "anchor": m["ref"],
+                "reason": f"From the Momentum tab (as of {m['as_of']}): {m['short']} (quadrant {m['quadrant']}; "
+                          f"{m['label']}; measured at the {m['level']} level; read from {m['source']}). Type rolling "
+                          "over, confirmed, mixed or unknown over the link to override it (R-056)."
+                          + (f" Agent: {why}" if why else "")}
+    else:
+        nb_x = plan.get("neighborhood") or {
+            "value": "unknown", "anchor": "judgment",
+            "reason": "No group data in the model: neighborhood unknown (R-056). Run /model-momentum, or type rolling "
+                      "over, confirmed or mixed if you know it; confirmed with no dated catalyst turns a filler short "
+                      "to Watchlist."}
+    nb_lab = LABEL["neighborhood"]
+    if m and used[nb_lab] == momentum_link(ctx):
+        neighborhood = {"value": m["short"], "source": m["source"], "as_of": m["as_of"]}
+    elif nb_lab in users:
+        neighborhood = {"value": inp["neighborhood"], "source": "you"}
+    else:
+        neighborhood = {"value": inp["neighborhood"], "source": "agent" if plan.get("neighborhood") else "unknown"}
+
     def put_input_header(r, key):
         lab = LABEL[key]
         w.text(f"A{r}", lab)
@@ -610,12 +644,12 @@ def build(model, work, ticker, out, borrow=None):
              "catalyst_soon": {"value": yn(plan["catalyst"]["soon"]), "anchor": plan["catalyst"]["anchor"],
                                "reason": plan["catalyst"]["text"]},
              "takeout_prone": {**plan["takeout_prone"], "value": yn(plan["takeout_prone"]["value"])},
-             "neighborhood": plan.get("neighborhood") or {
-                 "value": "unknown", "anchor": "judgment",
-                 "reason": "No group data in the model: neighborhood unknown (R-056). Type rolling over, confirmed or "
-                           "mixed if you know it; confirmed with no dated catalyst turns a filler short to Watchlist."}}[key]
+             "neighborhood": nb_x}[key]
         note = _note(x) if lab not in users else f"You typed {used[lab]}. " + _note(x)
-        w.input_(f"B{r}", lab, used[lab], GEN, note)
+        linked = key == "neighborhood" and used[lab] == momentum_link(ctx)
+        if linked:
+            note = x["reason"]
+        w.input_(f"B{r}", lab, used[lab], GEN, note, color=GREEN if linked else BLUE)
         bad_anchor = key == "catalyst_soon" and "catalyst" in unverified
         w.text(f"G{r}", ("UNVERIFIED: " if bad_anchor else "") + str(x.get("reason", "")),
                color=RED if bad_anchor else BLACK, wrap=True)
@@ -648,12 +682,14 @@ def build(model, work, ticker, out, borrow=None):
         raise SystemExit("model-short: the build changed parts it must not touch: " + ", ".join(bad))
     serial = {k: v for k, v in s.items() if k not in ("path",)}
     json.dump({"expected": w.expected, "kinds": w.kinds, "fmt": w.fmt, "refs": R, "inputs": w.inputs,
-               "used": allv, "users": sorted(users), "overrides": overrides, "summary": serial},
+               "used": allv, "users": sorted(users), "overrides": overrides, "summary": serial,
+               "neighborhood": neighborhood},
               open(os.path.join(work, "layout.json"), "w"), indent=0, default=str)
     json.dump({lab: {"value": v, "user": lab in users} for lab, v in allv.items()},
               open(os.path.join(work, "inputs_written.next.json"), "w"), indent=1, default=str)
     return {"tab": TAB, "users_kept": sorted(users), "changed_parts": bad, "verdict_rule": s["verdict"],
-            "verdict_agent": used[LABEL["verdict"]], "overrides": overrides, "warnings": warnings}
+            "verdict_agent": used[LABEL["verdict"]], "overrides": overrides, "warnings": warnings,
+            "neighborhood": neighborhood}
 
 
 def main():

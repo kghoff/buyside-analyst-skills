@@ -117,3 +117,20 @@ def test_a_confirmed_neighborhood_moves_the_rules_verdict(good, ctx):
     g["neighborhood"] = {"value": "confirmed", "reason": "Group revisions and momentum are both rising per the street report."}
     g["verdict"] = {"value": "Filler short", "reason": "The rule's call."}
     assert any("rule says Watchlist" in x for x in P.check(g, ctx))
+
+
+def test_with_a_momentum_tab_the_plan_may_not_retype_the_neighborhood(good, ctx):
+    """R-056: when the Momentum tab exists the neighborhood is data, not the agent's call. A different value in the
+    plan is refused (the agent argues in the reason instead); the same value, or none, is fine, and the rule's verdict
+    uses the tab's value."""
+    c = copy.deepcopy(ctx)
+    c["momentum"] = {"short": "confirmed", "quadrant": "confirmed", "label": "in favor · revisions improving",
+                     "level": "sub industry", "as_of": "2026-11-29", "ref": "'Momentum'!$B$10", "source": "Momentum tab"}
+    g = copy.deepcopy(good)
+    g["verdict"] = {"value": "Watchlist", "reason": "The rule's call."}
+    assert P.check(g, c) == []                                  # no neighborhood: the tab's, so Watchlist is the rule
+    g["neighborhood"] = {"value": "rolling over", "reason": "The group's revisions turned down in the street research."}
+    p = P.check(g, c)
+    assert any("comes from the Momentum tab" in x and "reason" in x for x in p)
+    g["neighborhood"] = {"value": "confirmed", "reason": "Agree with the tab; the peers' calls sound strong as well."}
+    assert P.check(g, c) == []

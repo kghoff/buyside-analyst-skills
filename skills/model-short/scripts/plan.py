@@ -94,12 +94,20 @@ def check(plan, ctx):
         out.append("catalyst: needs soon (true / false), text and anchor")
     elif c["soon"] and not (LINE.match(str(c["anchor"])) and str(c.get("quote") or "").strip()):
         out.append("catalyst: soon = true needs a file.md:line anchor and the quote that dates the event")
-    nb = plan.get("neighborhood") or {"value": "unknown"}        # R-056: no group data yet, so absent = unknown
-    if nb.get("value") not in sm.NEIGHBORHOODS:
-        out.append(f"neighborhood: {nb.get('value')!r} is not one of {', '.join(sm.NEIGHBORHOODS)}")
-    elif nb["value"] != "unknown" and words(nb.get("reason")) < REASON:
-        out.append(f"neighborhood: {nb['value']!r} needs a reason of at least {REASON} words (what shows it)")
-    vals["neighborhood"] = nb.get("value")
+    m = ctx.get("momentum")                                      # R-056: the Momentum tab's value, when there is one
+    if m:
+        nb = plan.get("neighborhood") or {}
+        if "value" in nb and nb["value"] != m["short"]:
+            out.append(f"neighborhood: the neighborhood comes from the Momentum tab ({m['ref']} = {m['short']!r}, as of "
+                       f"{m['as_of']}); argue against it in the reason, don't retype it (plan says {nb['value']!r})")
+        vals["neighborhood"] = m["short"]
+    else:
+        nb = plan.get("neighborhood") or {"value": "unknown"}    # no group data: absent = unknown
+        if nb.get("value") not in sm.NEIGHBORHOODS:
+            out.append(f"neighborhood: {nb.get('value')!r} is not one of {', '.join(sm.NEIGHBORHOODS)}")
+        elif nb["value"] != "unknown" and words(nb.get("reason")) < REASON:
+            out.append(f"neighborhood: {nb['value']!r} needs a reason of at least {REASON} words (what shows it)")
+        vals["neighborhood"] = nb.get("value")
     if not isinstance((plan.get("takeout_prone") or {}).get("value"), bool):
         out.append("takeout_prone: value must be true or false")
     for i, s in enumerate(plan.get("smoke") or []):
