@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { main } from '../scripts/refresh_universe.mjs';
-import { plist, LABEL } from '../scripts/schedule.mjs';
+import { plist, LABEL, findNode, mainCheckoutProblem } from '../scripts/schedule.mjs';
 import { universeSupplier } from '../../../lib/marketdata/universe.mjs';
 import { marketData } from '../../../lib/marketdata/index.mjs';
 import YF from 'yahoo-finance2';
@@ -57,7 +57,50 @@ test('schedule: the plist runs the refresh with --scheduled on the 1st at 07:00,
   assert.match(p, /<key>Day<\/key><integer>1<\/integer><key>Hour<\/key><integer>7<\/integer>/);
   assert.match(p, /<key>StandardOutPath<\/key><string>\/r\/_universe\/refresh\.log<\/string>/);
   assert.match(p, /<string>\/s &amp; t\.json<\/string>/, 'XML-escaped');
-  assert.doesNotMatch(plist({ settings: null, node: 'n', script: 's', log: 'l' }), /EnvironmentVariables/);
+  assert.doesNotMatch(plist({ settings: null, node: 'n', script: 's', log: 'l' }), /BUYSIDE_SETTINGS/);
+});
+
+// A fake executable node at dir/node.
+const fakeNode = (dir) => {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'node'), '#!/bin/sh\n', { mode: 0o755 });
+  return path.join(dir, 'node');
+};
+
+test('schedule: node comes from PATH, a stable link before a versioned Cellar one (brew upgrade deletes the Cellar path)', () => {
+  const root = tmp();
+  const cellar = fakeNode(path.join(root, 'Cellar', 'node', '25.9.0_1', 'bin'));
+  const stable = fakeNode(path.join(root, 'bin'));
+  fs.mkdirSync(path.join(root, 'empty'));
+  assert.equal(findNode(`${path.join(root, 'empty')}:${path.dirname(cellar)}:${path.dirname(stable)}`), stable);
+  assert.equal(findNode(path.dirname(cellar)), cellar, 'only a Cellar node on PATH: use it rather than nothing');
+  assert.equal(findNode(path.join(root, 'empty')), process.execPath, 'no node on PATH: the running one');
+});
+
+test('schedule: the default plist uses the PATH node and gives the job a PATH (launchd starts it with almost none)', () => {
+  const root = tmp();
+  const cellar = fakeNode(path.join(root, 'Cellar', 'node', '25.9.0_1', 'bin'));
+  const stable = fakeNode(path.join(root, 'bin'));
+  const saved = process.env.PATH;
+  try {
+    process.env.PATH = `${path.dirname(cellar)}:${path.dirname(stable)}`;
+    const p = plist({ script: '/x/refresh_universe.mjs', log: '/r/refresh.log', settings: null });
+    assert.match(p, new RegExp(`<array><string>${stable}</string>`));
+    assert.doesNotMatch(p, /Cellar/);
+    assert.match(p, new RegExp(`<key>PATH</key><string>${path.dirname(stable)}:/usr/bin:/bin`));
+  } finally {
+    process.env.PATH = saved;
+  }
+});
+
+test('schedule: install refuses from a git worktree (the job would run a folder that is deleted after the merge)', () => {
+  const main = tmp();
+  fs.mkdirSync(path.join(main, '.git'));
+  const wt = tmp();
+  fs.writeFileSync(path.join(wt, '.git'), 'gitdir: /elsewhere/.git/worktrees/x\n');
+  const script = (root) => path.join(root, 'skills', 'model-momentum', 'scripts', 'refresh_universe.mjs');
+  assert.equal(mainCheckoutProblem(script(main)), null);
+  assert.match(mainCheckoutProblem(script(wt)), /worktree.*install from the main checkout/);
 });
 
 test('live: Yahoo still answers in the shapes the layer reads (3 tickers + the benchmark)',

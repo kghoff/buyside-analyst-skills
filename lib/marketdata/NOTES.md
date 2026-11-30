@@ -57,8 +57,9 @@ measures (12-1 and 3-month relative return, revision breadth with the 3-month ch
 prices and consensus estimates for every member of every group: roster D-e, and D-c across the group (model-consensus
 band 6 already has D-c for one ticker). Spec: `docs/superpowers/specs/2026-11-29-universe-and-model-momentum-design.md`.
 
-- **Universe:** today's S&P 500 members (official, from the GICS layer), the user's choice for now; `--index` widens
-  it later. Every answer carries the survivorship note: free data has no membership history, so past group returns
+- **Universe:** today's S&P 500 members (official, from the GICS layer), the user's choice for now. Refresh refuses
+  any other `--index` before fetching or writing anything: every read serves the store's snapshot as "the universe",
+  so a different index in the same store would quietly become it. Widening is a later build. Every answer carries the survivorship note: free data has no membership history, so past group returns
   leave out the names that dropped out and are biased up.
 - **Contents (raw only):** 10 years of daily close (P/E) and adjusted close (returns) per ticker; Yahoo's earningsTrend
   for the current and next fiscal year (consensus now and 7 / 30 / 60 / 90 days ago, up / down counts over 7 and 30
@@ -73,12 +74,33 @@ band 6 already has D-c for one ticker). Spec: `docs/superpowers/specs/2026-11-29
   builds from it.
 - **Dating, resume, gate:** New York dates; a read is stale over 35 days; the monthly job skips a snapshot under 25
   days old. A run writes `.partial-<day>/` one ticker at a time and resumes it the same day (an earlier day's partial
-  is discarded: estimates from two days would mix). Gate: under 95% of members with prices or 85% with an EPS trend
-  is `<day>.rejected/`, never read, and not retried that day without `--force`.
+  is discarded: estimates from two days would mix). Only a row with both its prices and its quote counts as done, so
+  a resume refetches the failures too. Gate: under 95% of members with prices or 85% with an EPS trend is
+  `<day>.rejected/`, never read as data, and not retried that day without `--force`; the partial is kept, so that
+  `--force` refetches only the failed tickers (an accepted snapshot removes it).
+- **Stale prices are never served as current:** `prices/<T>.json` keeps the last series that arrived, so a ticker
+  whose price fetch failed this run still has last month's file. Each snapshot's `tickers.json` records, per member,
+  the last price date this run fetched (or null) and its problem lines; a read gives that member `prices: null`,
+  `last_price: null` and its `problems` (every member row carries its own problem lines, so a null always comes with
+  its reason). Extras rows follow the same rule.
+- **Rejections show in reads:** `read()` and `status()` list `rejected: [{day, reasons}]` for rejected days newer than
+  the snapshot served (up to `as_of` for a historical read), and `stale_reason` names them and the
+  `refresh_universe.mjs --force` command, even when the served snapshot is young enough not to be stale.
+- **Staleness of a historical read** is measured from the requested `as_of` (from today without one): a backtest asks
+  whether the snapshot was current then, and measuring from today would flag every past read stale. Extras rows carry
+  their own `age_days` and `stale` by the same 35-day rule. `as_of` before the first snapshot says so and names the
+  first day (the CLI exits 1).
+- **Circuit breaker:** 15 tickers in a row failing both their price and quote fetches means Yahoo is blocking, not
+  that 15 names lack data; the run stops, writes no snapshot (so nothing is rejected), keeps the partial and says to
+  rerun later with `--force` (a young older snapshot would otherwise make the rerun skip).
 - **Extras:** tickers outside the universe (a thin group's S&P 1500 neighbours, for model-momentum) are fetched on
   demand into `extras/<day>/`, not gated, labelled `extra` with their own date in every read.
 - **Who fetches:** `lib/` has no Yahoo client (each skill brings its own), so the refresh entry point is
   `skills/model-momentum/scripts/refresh_universe.mjs`; the monthly launchd job (`schedule.mjs install`) runs it.
+  The job runs the first `node` on PATH outside a Homebrew Cellar folder (`/opt/homebrew/bin/node`, not
+  `process.execPath`, which is a versioned Cellar path that `brew upgrade` deletes) and gets a PATH of its own (launchd
+  gives a job almost none). `install` refuses from a git worktree (its `.git` is a file): the job would run a folder
+  that is removed after the merge; install from the main checkout.
   Reads go through `universe-cli.mjs` (Python) or `universe.mjs` (Node); `tests/universe-guard.test.mjs` fails if a
   skill script names the store folder itself.
 - **Timing (2026-11-29):** about 0.5 s per ticker with the 0.2 s gap, so the S&P 500 takes 5 to 6 minutes.
