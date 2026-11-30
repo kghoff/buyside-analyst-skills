@@ -21,5 +21,5 @@ def test_build_verifies(tmp_path, fake_run, seed_file):
     rep = build.build(w, os.path.join(w, "out.xlsx"), str(tmp_path), run=fake_run, seed=seed_file)
     r = verify.run(rep["workbook"], rep["out"], w)
     assert r["ok"], {k: r[k] for k in ("failed", "errors", "empty_charts", "changed_parts", "tabs_missing")}
-    assert r["checked"] > 1000 and r["charts"] == 13 and not r["empty_charts"]
+    assert r["checked"] > 1000 and r["charts"] == 12 and not r["empty_charts"]
     assert r["png"].endswith("market.png") and os.path.exists(r["png"]), r["png"]

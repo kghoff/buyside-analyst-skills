@@ -3,17 +3,20 @@ inputs (year-end date, S&P 500 price, NTM EPS, trailing GAAP EPS, the 10-year yi
 Δln price = Δln EPS + Δln P/E exactly. Every formula's value is also worked out in Python (decomp.py) for verify.
 
 The map (rows fixed, so formulas can say $B$6): 1-3 title, method, sources; 5 INPUTS; 6 the small-move threshold;
-7 period heads; 8-10 the three periods (label, start, end; yellow); 12 SUMMARY; 13 period labels; 14-28 the 15
-measures; 31 ANNUAL DECOMPOSITION; 32 the column heads (HEADS); 33 the base year, one row per year, the YTD row last;
-the attribution tables 3 rows under the last data row; charts 8-11 from column AI."""
+7 period heads; 8-10 the three periods (label, start, end; yellow); 12 SUMMARY; 13 period labels; 14-18 the period
+measures, 19 "Cumulative, point-to-point" and its 4 rows (20-23), 24 "Year-by-Year" and its 6 rows (25-30);
+33 ANNUAL DECOMPOSITION; 34 the column heads (HEADS); 35 the base year, one row per year, the YTD row last; the
+attribution tables 3 rows under the last data row; charts 8-10 over the summary. The formatting (borders, heights,
+widths, the grey attribution shares, the chart places) is the user's own of 2026-11-30, reproduced on every build."""
 import charts as C
 import decomp
 from kit import DATE, EPS, INT, LOGF, MULT, NUM, PCT, arr, head, header_row, serial, title
+from tabkit import paint
 from xlsx import colname
 
 TAB = "Earnings vs Multiple"
 Q = f"'{TAB}'"
-R_THR, R_PER, R_SUM_HEAD, R_SUM0, R_HEAD, R0 = 6, (8, 9, 10), 13, 14, 32, 33
+R_THR, R_PER, R_SUM_HEAD, R_SUM0, R_HEAD, R0 = 6, (8, 9, 10), 13, 14, 34, 35
 HEADS = ["Year", "Date", "Price", "NTM EPS", "Trailing GAAP EPS", "10-year", "Source", "P/E (NTM)", "Price %",
          "EPS %", "P/E %", "Cross term", "Δln price", "Δln EPS", "Δln P/E", "Multiple share of move",
          "Multiple share of gross move", "Larger driver", "Direction", "5-year multiple share",
@@ -27,15 +30,20 @@ C_ = {k: colname(i + 1) for i, k in enumerate(KEYS)}
 KEEP_HEADS = tuple(HEADS[:7])
 SUMMARY = [("years", "Years in period with data", INT), ("price_cagr", "Price CAGR", PCT),
            ("eps_cagr", "NTM EPS CAGR", PCT), ("pe_start", "P/E at start (NTM)", MULT), ("pe_end", "P/E at end", MULT),
-           ("cum_p", "Cumulative Δln price", LOGF), ("cum_e", "  from earnings", LOGF),
-           ("cum_m", "  from multiple", LOGF), ("share_cum", "Multiple share of the cumulative price change", PCT),
+           (None, "Cumulative, point-to-point", None),                  # a bold sub-heading, no values
+           ("cum_p", "Price change", "0%"), ("cum_e", "from earnings", "0%"), ("cum_m", "from multiple", "0%"),
+           ("share_cum", "Multiple share of the cumulative price change", PCT),
+           (None, "Year-by-Year", None),
            ("median_share", "Median yearly multiple share of the move", PCT),
            ("gross", "Multiple share of the gross yearly moves", PCT),
            ("var_share", "Multiple share of the variance of yearly returns", PCT),
            ("larger", "Years the multiple was the larger driver", INT),
            ("larger_pct", "% of years the multiple was the larger driver", PCT),
            ("offset", "Years earnings and the multiple pushed opposite ways", INT)]
-S_ROW = {k: R_SUM0 + i for i, (k, _, _) in enumerate(SUMMARY)}
+S_ROW = {k or label: R_SUM0 + i for i, (k, label, _) in enumerate(SUMMARY)}
+INDENTED = ("cum_p", "cum_e", "cum_m", "share_cum")          # the cumulative rows' labels: left, indent 1
+BOTTOM, GREY = (None, None, None, "thin"), "FFD9D9D9"
+WIDTHS = {1: 36, 2: 11, 3: 10, 4: 10, 5: 11, 6: 9, 7: 11.33, 28: 13.33, 32: 7.66}   # A, ..., G, AB, AF
 DEFAULT_PERIODS = [("1992-2010", 1992, 2010), ("2011-latest", 2011, "latest"), ("1992-latest", 1992, "latest")]
 FE_METHOD = ("Method (FE's, kept): price = NTM EPS × P/E, so the log change in price = the log change in EPS + the "
              "log change in P/E. Price return only (dividends set aside). Calendar years.")
@@ -82,8 +90,9 @@ def lay(w, rows, inputs):
     full = [x["year"] for x in rows if isinstance(x["year"], int)]
     last_full = max(full)
     A1, AL = R0 + 1, L                                        # the change rows (the base has none)
-    w.sh.widths.update({1: 36, 2: 11, 3: 10, 4: 10, 5: 11, 6: 9, 7: 26})   # A: the summary's labels
-    w.sh.freeze = f"B{R_HEAD + 1}"
+    w.sh.widths.update(WIDTHS)
+    w.sh.heights.update({1: 19, R_HEAD: 64})
+    w.sh.zoom = 125                                           # no frozen panes: the user's view
     title(w, "A1", "Earnings vs multiple: where the S&P 500's yearly move came from", FE_METHOD)
     w.text("A3", "Inputs typed blue (hover for the source). FE's history (FactSet NTM index aggregate from the 1999 "
                  "year-end, I/B/E/S-linked before) up to 2025; our own bottom-up series (Yahoo) after, labelled per row.",
@@ -93,6 +102,7 @@ def lay(w, rows, inputs):
     w.input_(f"B{R_THR}", "threshold", inputs["threshold"], PCT,
              "A year whose price moved less than this shows n.m. for its multiple share (FE's default 5%)")
     header_row(w, 7, ["Period", "Label", "Start", "End"])
+    paint(w, "A7:D7", border=BOTTOM)
     periods = []
     for r, (label, start, end) in zip(R_PER, inputs["periods"]):
         label = "" if label is None else (str(int(label)) if isinstance(label, float) and label == int(label)
@@ -110,12 +120,14 @@ def lay(w, rows, inputs):
     # ANNUAL DECOMPOSITION
     head(w, f"A{R_HEAD - 1}", "ANNUAL DECOMPOSITION")
     header_row(w, R_HEAD, HEADS)
+    paint(w, f"A{R_HEAD}:{C_['check']}{R_HEAD}", align="center", border=BOTTOM)
     year_row = {}
     for i, x in enumerate(rows):
         r, d = R0 + i, der[i]
         year_row[x["year"]] = r
         if isinstance(x["year"], int):
             w.typed(f"A{r}", x["year"], INT, "Calendar year")
+            w.restyle(f"A{r}", align=("left", 0))
         else:
             w.typed_text(f"A{r}", x["year"], "Year to date: the latest universe snapshot")
         w.typed(f"B{r}", serial(x["date"]), DATE, "The close date this row is measured at")
@@ -160,6 +172,9 @@ def lay(w, rows, inputs):
         w.formula(f"AG{r}", f'IF(ISNUMBER(AE{r}),IF(ABS(AE{r}+AF{r}-1)<1E-9,"OK","CHECK"),"n.m.")', "General",
                   "OK" if isinstance(d["e_share"], float) else "n.m.")
 
+    if not isinstance(rows[-1]["year"], int):                # the YTD row: a dotted line above it
+        paint(w, f"A{L}:{C_['check']}{L}", border=(None, None, "dotted", None))
+
     # SUMMARY
     head(w, f"A{R_SUM_HEAD - 1}", "SUMMARY BY PERIOD")
     w.text(f"A{R_SUM_HEAD}", "Measure", b=True)
@@ -185,12 +200,16 @@ def lay(w, rows, inputs):
               "larger": sif("mlarger"), "larger_pct": f"{cell('larger')}/{cell('years')}", "offset": sif("offset")}
         for k, label, fmt in SUMMARY:
             if col == "B":
-                w.text(f"A{S_ROW[k]}", label)
+                w.text(f"A{S_ROW[k or label]}", label, b=k is None, align=("left", 1) if k in INDENTED else None)
+            if k is None:
+                continue
             if k == "median_share":
                 A_, P_ = _rng("A", A1, AL), _rng("P", A1, AL)
                 arr(w, cell(k), f"MEDIAN(IF(ISNUMBER({A_})*({A_}>={s})*({A_}<={e})*ISNUMBER({P_}),{P_}))", fmt, v[k])
             else:
                 w.formula(cell(k), fm[k], fmt, v[k])
+
+    paint(w, f"A{R_SUM_HEAD}:D{R_SUM_HEAD}", border=BOTTOM)
 
     # ATTRIBUTION
     a0 = L + 3
@@ -210,10 +229,13 @@ def lay(w, rows, inputs):
         w.formula(f"J{r}", f'IF(ABS(I{r}-1)<1E-9,"OK","CHECK")', "General",
                   "OK" if abs(e / tot + m / tot - 1) < 1e-9 else "CHECK")
         checks.append(f"J{r}")
+        paint(w, f"G{r}:I{r}", fill=GREY)
 
     w.text(f"A{a0 + 1}", "1. By period: share of the yearly moves (size only, direction ignored)", b=True)
     header_row(w, a0 + 2, ["Period", "Start", "End", "Earnings moves", "Multiple moves", "Total moves",
                            "Earnings %", "Multiple %", "Total %", "Check"])
+    paint(w, f"A{a0 + 2}:J{a0 + 2}", border=BOTTOM)
+    paint(w, f"G{a0 + 2}:I{a0 + 2}", fill=GREY)
     for j, (pr, start, end, label) in enumerate(periods):
         r, v = a0 + 3 + j, sums[j]
         crit = period_row(r, pr, start, end, label)
@@ -224,6 +246,9 @@ def lay(w, rows, inputs):
     w.text(f"A{a0 + 7}", "2. By period: share of the net price change (direction kept)", b=True)
     header_row(w, a0 + 8, ["Period", "Start", "End", "From earnings", "From multiple", "Price change",
                            "Earnings %", "Multiple %", "Total %", "Check"])
+    paint(w, f"A{a0 + 8}:J{a0 + 8}", border=BOTTOM)
+    paint(w, f"G{a0 + 8}:I{a0 + 8}", fill=GREY)
+    w.sh.heights.update({a0 + 2: 32, a0 + 8: 32})
     for j, (pr, start, end, label) in enumerate(periods):
         r, v = a0 + 9 + j, sums[j]
         crit = period_row(r, pr, start, end, label)
@@ -240,7 +265,7 @@ def lay(w, rows, inputs):
               + f'+COUNTIF({_rng("AG", A1, AL)},"OK")+COUNTIF({_rng("AG", A1, AL)},"CHECK"))', "General",
               f"{len(checks) + n_year} of {len(checks) + n_year}")
 
-    # CHARTS (spec charts 8-11), from column AI
+    # CHARTS (spec charts 8-10; the rolling 10-year share chart removed at the user's request, 2026-11-30)
     years = [x["year"] for x in rows[1:]]
     y0 = rows[0]["year"]
     cat = (f"{Q}!{_rng('A', A1, AL)}", [str(y) for y in years])
@@ -258,12 +283,6 @@ def lay(w, rows, inputs):
     c10 = C.chart(f"Cumulative since {y0}: price, from earnings, from multiple (log points)", cat,
                   [{"type": "line", "series": [ser("cum_p", "Price", C.INDUSTRY), ser("cum_e", "From earnings", C.BAR),
                                                ser("cum_m", "From multiple", C.SUBJECT)]}], {"fmt": "0.0"}, cat_text=True)
-    r10 = R0 + 10
-    cat10 = (f"{Q}!{_rng('A', r10, AL)}", [str(x["year"]) for x in rows[10:]])
-    c11 = C.chart("Rolling 10-year multiple share of the price change", cat10,
-                  [{"type": "line", "series": [{"name": "10-year multiple share", "ref": f"{Q}!{_rng('U', r10, AL)}",
-                                                "vals": [der[i].get("roll10") for i in range(10, len(rows))],
-                                                "color": C.SUBJECT}]}], {"fmt": "0%"}, cat_text=True)
-    place = [(34 + (k % 2) * 11, 3 + (k // 2) * 19, 10, 18) for k in range(4)]
+    place = [(14, 9, 10, 18), (5, 9, 10, 18), (24, 6, 10, 22)]   # (col, row, ncols, nrows), 0-based: the user's
     return {"last": L, "last_full": last_full, "year_row": year_row, "rows": rows, "der": der, "summaries": sums,
-            "charts": [(x, *pos) for x, pos in zip((c8, c9, c10, c11), place)]}
+            "charts": [(x, *pos) for x, pos in zip((c8, c9, c10), place)]}
