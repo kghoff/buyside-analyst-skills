@@ -223,3 +223,16 @@ def test_revisions_keep_the_sign_on_a_negative_base():
     rv = nw.revisions(t)["0y"]
     assert math.isclose(rv["chg_30d"], 0.5)
     assert rv["chg_90d"] is None                     # no meaningful % change from zero
+
+
+def test_members_without_a_full_window_are_counted_and_said():
+    """A group return quietly built from fewer names than the basket misleads: a newly listed member has no 12-1
+    window. The row keeps how many members each window used, and the data notes name the shortfall."""
+    n = 560
+    flat = series([100.0] * n)
+    young = {k: v[-100:] for k, v in series([100.0] * n).items()}       # listed about 100 trading days ago
+    s = series([100.0] * n)
+    r = nw.row(week(s, [flat, flat, young], flat, s["dates"][-5]), NO_LEVELS, s["dates"][-60])
+    assert r["members_used"]["since"] == 3 and r["members_used"]["m12_1"] == 2
+    assert any("1 of 3 member(s) left out of the 12-1" in x for x in r["data_notes"])
+    assert not any("left out of the since" in x for x in r["data_notes"])

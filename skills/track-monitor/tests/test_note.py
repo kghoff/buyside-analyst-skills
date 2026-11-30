@@ -94,3 +94,8 @@ def test_chart_and_cli(tmp_path):
     got = json.loads(out.stdout)
     assert open(got["chart"], "rb").read(4) == b"\x89PNG"
     assert os.path.basename(got["chart"]) in open(got["md"]).read()
+
+
+def test_basket_size_says_how_many_members_were_used(tmp_path):
+    r = {**ROW, "members": 14, "members_used": {"since": 12, "thesis": 12, "ytd": 12, "m3": 12, "m12_1": 11}}
+    assert "basket of 12 of 14 members" in open(note.write(str(tmp_path), r, [], [], [], None, "watch")).read()

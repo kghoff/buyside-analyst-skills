@@ -41,7 +41,8 @@ def _price(r):
         L.append(f"| {label} | {start or 'n/a'} | {pct(r.get(f'ret_{key}'))} | {pct(r.get(f'rel_spx_{key}'))} | "
                  f"{pct(r.get(f'rel_group_{key}'))} |")
     L += ["", f"Price {num(r['price'])} on {r['as_of']}. Relative moves are (1 + stock) / (1 + benchmark) - 1 (R-051); "
-          f"the group is the equal-weighted basket of {r['members']} members (model-momentum's, ex-stock).", "",
+          f"the group is the equal-weighted basket of {(r.get('members_used') or {}).get('since', r['members'])} of "
+          f"{r['members']} members (model-momentum's, ex-stock).", "",
           f"The group against the S&P 500: 3-month {pct(r.get('group_rel_3m'))}, 12-1 {pct(r.get('group_rel_12_1'))}; "
           f"quadrant **{r.get('quadrant', 'unknown')}** (R-052).", "",
           f"Beta to the group {num(r.get('beta'))}; daily idio sigma {pct(r.get('idio_sigma_daily'), False)} "

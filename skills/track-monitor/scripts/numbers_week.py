@@ -111,17 +111,18 @@ def row(w, levels, thesis_date, group_rev=None, prev_as_of=None):
     base = on_or_before(prev_as_of) if prev_as_of else last_before(since)
     r = {"ticker": t, "as_of": end, "since": since, "thesis_date": thesis_date, "price": s["close"][-1],
          "since_base": base}
+    used, left = {}, {}
     for key, start in (("since", None), ("thesis", thesis_date), ("ytd", f"{end[:4]}-01-01")):
         a = base if key == "since" else last_before(start)
         rs, rb = _ret(s, a, end), _ret(b, a, end)
-        rg = mm.group_return(members, a, end)[0] if a and members else None
+        rg, used[key], left[key] = mm.group_return(members, a, end) if a and members else (None, 0, 0)
         r[f"ret_{key}"] = rs
         r[f"rel_spx_{key}"] = mm.relative(rs, rb)
         r[f"rel_group_{key}"] = mm.relative(rs, rg)
         r[f"group_{key}"] = rg
     win = mm.windows(b["dates"])
-    g3 = mm.group_return(members, *win["m3"])[0] if members else None
-    g12 = mm.group_return(members, *win["m12_1"])[0] if members else None
+    g3, used["m3"], left["m3"] = mm.group_return(members, *win["m3"]) if members else (None, 0, 0)
+    g12, used["m12_1"], left["m12_1"] = mm.group_return(members, *win["m12_1"]) if members else (None, 0, 0)
     r["group_rel_3m"] = mm.relative(g3, _ret(b, *win["m3"]))
     r["group_rel_12_1"] = mm.relative(g12, _ret(b, *win["m12_1"]))
     q = mm.quadrant(r["group_rel_3m"], r["group_rel_12_1"], group_rev) if group_rev else {"quadrant": "unknown"}
@@ -143,10 +144,17 @@ def row(w, levels, thesis_date, group_rev=None, prev_as_of=None):
         r[f"to_{k}"] = (lv / r["price"] - 1) if lv else None
     r["levels"] = levels
     r["members"] = len(members)
+    r["members_used"] = used
     r["member_problems"] = w["member_problems"]
     notes = [f"{m} left out of the group basket: {why}" for m, why in w["member_problems"].items()]
     if not members:
         notes.append("no group members with prices: no relative-to-group or idio measures")
+    labels = {"since": "since-the-last-look", "thesis": "since-thesis", "ytd": "year-to-date", "m3": "3-month",
+              "m12_1": "12-1"}
+    for k, label in labels.items():
+        if left.get(k):
+            notes.append(f"{left[k]} of {len(members)} member(s) left out of the {label} group return (no full price "
+                         "window)")
     if w.get("street_problem"):
         notes.append(f"the Street fields are missing (Yahoo quoteSummary failed: {w['street_problem']})")
     if w.get("news_problem"):
