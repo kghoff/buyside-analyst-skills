@@ -142,3 +142,33 @@ Decided in docs/phase2/audit-summary.md ("Decided"); evidence in docs/phase2/aud
 Consensus tab's "6. CONSENSUS REVISIONS" band (Yahoo's own trend). SFM's two snapshots were both taken after the
 October cut, so snapshot-to-snapshot read "no revision" and the agent had to override it; the band showed FY 27
 −29.9%. The snapshot comparison stays as the fallback for a tab built before the band existed.
+
+## R-056 reads the Momentum tab (2026-11-29)
+- When the model has model-momentum's Momentum tab, the neighborhood cell (B12) is a green link on yellow to the tab's
+  short-side overlay, `'Momentum'!$B$10` ("Overlay, short side (R-056)": rolling over / confirmed / mixed /
+  unknown), never B11 (yes / no / mixed), because the verdict tests `TRIM(B12)="confirmed"`. context.py finds the
+  rows by their column-A labels (B10 is model-momentum's layout.SHORT_CELLS["short"]; that file says to change
+  context.py if it ever moves). The plan may not retype it (plan.py refuses a different word); the agent argues in
+  `neighborhood.reason`, which goes into the cell's note and column G. No Momentum tab: unchanged ("unknown", or
+  the agent's word with a reason).
+- **Where the value comes from (the decision).** The tab's own short-side cell in the recalculated values copy
+  context.py reads (it recalculates the model in LibreOffice first), because that is exactly what the link shows:
+  the tab's verdict formula and shortmath must read the same word, or verify.py fails. model-momentum's
+  `<model dir>/_model_work/model-momentum/momentum.json` (overlay.short, snapshot.as_of, quadrant, group.level) is
+  the fallback for a tab whose formula cells hold no stored value (a fresh build never recalculated, e.g. when
+  `--values` is a file that was not recalculated), and only when its snapshot date and ticker match the tab's typed
+  "As of" (B12 there is typed text, so it always reads). It is also the cross-check: a different word in a
+  same-date momentum.json is a context warning (the cell was changed by hand) and the tab wins. Only the promoted
+  momentum.json is read, never momentum.json.next (model-momentum promotes it after its verify). No readable value
+  on the tab and no matching momentum.json: no link (none on a guess), the neighborhood stays unknown, and a warning
+  says why. The caller suggested momentum.json first; it was not chosen because the link reads the tab, and a value
+  from a file the tab does not show could put the verdict formula and the Python verdict on different words.
+- Rerun: code's link is recorded in inputs_written.json like any agent value, so it reads back as code's (not the
+  user's) and is rewritten; a word the user types over it is kept (and the verdict counts it). `_math` counts code's
+  link at context.json's value, since the values copy cannot hold the link's result before it is written. The
+  build report and layout.json carry `neighborhood` {value, source, as_of}; the note prints the word and its source,
+  never the formula. A model whose last build had no inputs_written.json and wrote "unknown" keeps "unknown" as the
+  user's (the usual no-record rule, with its warning).
+- Tests: the fixture's optional Momentum stub (make_fixture.add_momentum, rows 6-12 with the tab's labels; cached=False
+  leaves the formula cells empty) and momentum_json(); conftest's momentum_case lays them out as a model folder.
+  test_recalc has a second slow test: LibreOffice reads the link into the verdict (Watchlist).

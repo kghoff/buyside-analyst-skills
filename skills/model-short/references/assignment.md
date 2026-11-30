@@ -47,4 +47,6 @@ W/short_plan.json in exactly this shape (an example is in the skill's tests/fixt
  "neighborhood": {"value": "unknown", "reason": "..."},
  "smoke": [{"flag": "...", "anchor": "file.md:N", "quote": "..."}], "smoke_checked": "...",
  "verdict": {"value": "...", "reason": "..."}, "why": "..."}
+With a Momentum tab in the context, `neighborhood` holds only your reason (or the tab's own word): never retype it
+(short_brief.md, section 9).
 Then reply exactly: PLAN WRITTEN. If you are sent problems, fix only those and reply PLAN WRITTEN again.

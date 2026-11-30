@@ -79,7 +79,7 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, all = e
 | R-053 | Neighborhood check on every deep dive: the group's relative cycle and relative P/E; the stock's beta and R² to its group; neighbors' revisions and multiples; what decouples the stock and when | Understanding › The Neighborhood Check | pit, (neighborhood) | P |
 | R-054 | Against the group: name a stock-specific catalyst and a date, or the verdict is "not quite yet" with price and group alerts | Understanding › The Neighborhood Check | pit, val | P |
 | R-055 | Group overlay sizing: full when both price measures and revisions confirm; half when mixed; wait or pair when all against; a 3-month flip is a re-underwrite trigger, not a sell | Owning › The Group Overlay | (book), pit | N |
-| R-056 | Short side: say whether the stock's group is rolling over; never short a stock in a confirmed neighborhood on valuation alone; the group must roll over or the catalyst be dated. No group data = "neighborhood unknown" (decided C16) | Owning › The Group Overlay | sh | P |
+| R-056 | Short side: say whether the stock's group is rolling over; never short a stock in a confirmed neighborhood on valuation alone; the group must roll over or the catalyst be dated. Read from model-momentum's Momentum tab when present (short-side overlay); no tab = "neighborhood unknown" (decided C16) | Owning › The Group Overlay | sh, mom | P |
 | R-057 | Net exposure tracked by industry group with a cap per group; the overlay changes sizes and dates, never which stocks are in the book | Owning › The Group Overlay | (book) | N |
 
 ## 5. Understanding the business

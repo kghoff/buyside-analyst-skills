@@ -52,7 +52,9 @@ LibreOffice into `$W/values/` (a minute or two), then writes `$W/context.json`, 
 It stops, naming the skill to run, when MOD, Px Data or Multiples is missing; then delete the recalculated copy it
 made (`rm -rf "$W/out.xlsx" "$W/values" "$W/values_out"`). It prints the price, the stale-price
 check, the missing optional tabs and code's ticks. Tell the user: the stale-price flag (if set: the Valuation tab's
-price is more than 3% from today's; rerun /model-valuation), the missing optional tabs, and code's ticks.
+price is more than 3% from today's; rerun /model-valuation), the missing optional tabs, and code's ticks. Also
+the neighborhood (context.json `momentum`): the Momentum tab's word and date, or that there is no Momentum tab
+(run /model-momentum first for group data; without it the neighborhood is the agent's call or unknown).
 
 ## Step 4: Borrow
 Ask the user once: "What borrow rate does your prime broker quote for <T>? (Say 'don't know' and I'll show it at 5%
@@ -115,8 +117,10 @@ Then tell the user, in plain English:
 - The IRR wedge (the market return, i.e. the wedge line, minus the roll-forward IRR) and whether the NTM P/E is above
   what the revenue growth earns (R-173), the reward and the risk case (dream, roll-forward, takeout: the largest is
   the risk), R/R against the 1.4x alpha-short R/R line (a house line, not the book's), and the print move.
-- The neighborhood (rolling over / confirmed / mixed / unknown) and, when it is confirmed with no dated catalyst,
-  that the rule turned a filler short into Watchlist.
+- The neighborhood (rolling over / confirmed / mixed / unknown) and where it came from (the build's `neighborhood`:
+  the Momentum tab and its as-of date, the user's typed word, the agent's call, or unknown because there is no
+  Momentum tab; any context warning about the tab or momentum.json), the agent's reason when it argues against the
+  tab, and, when it is confirmed with no dated catalyst, that the rule turned a filler short into Watchlist.
 - The EPS basis and why (context.json `mod.basis.eps` / `eps_why`: R-110's valuation EPS, non-GAAP with stock
   compensation kept as a cost where /model-kpis's bridges allow, else GAAP diluted) and the FCF conversion basis; if
   the build's `warnings` say MOD has no "FCF after SBC" row, that conversion still has stock compensation added back

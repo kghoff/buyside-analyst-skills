@@ -175,11 +175,20 @@ A stock in a **confirmed neighborhood** (its sub-industry's price momentum and r
 on valuation alone, however rich**: the group has to be rolling over, or the stock-specific catalyst has to be dated
 (R-056). "Shoot it in the back": wait for the stock, and its group, to roll over.
 
-Write `neighborhood` in the plan: `rolling over`, `confirmed`, `mixed` or `unknown` (the default), with a reason of
-≥ 8 words saying what shows it (a document line, the street research, the user's notes). The model has no group data
-yet, so without evidence write `unknown`. It is a yellow cell on the tab. **The rule: a short in a `confirmed`
-neighborhood with no dated catalyst is Watchlist** (in practice this stops a filler short; an alpha short already
-needs the dated catalyst).
+**When the model has a Momentum tab** (model-momentum), the neighborhood comes from it: the context's "Neighborhood"
+section gives its short-side overlay (`rolling over`, `confirmed`, `mixed` or `unknown`), the quadrant, the label, the
+level it was measured at and its as-of date, and the tab's cell becomes a link to it. Do not retype it: leave
+`neighborhood.value` out of the plan, or give the same word (any other word is refused). When your evidence disagrees
+(a document line, the street research, a group print since the snapshot date), say so in `neighborhood.reason`: what
+you see, why it differs from the tab, and the line it rests on. The user decides; the rule runs on the tab's value.
+
+**Without a Momentum tab** (or with no readable value on it; the context's warnings say which), write `neighborhood`
+yourself: `rolling over`, `confirmed`, `mixed` or `unknown` (the default), with a reason of ≥ 8 words saying what
+shows it (a document line, the street research, the user's notes). Without evidence write `unknown`.
+
+Either way it is a yellow cell on the tab the user can type over. **The rule: a short in a `confirmed` neighborhood
+with no dated catalyst is Watchlist** (in practice this stops a filler short; an alpha short already needs the dated
+catalyst).
 
 ## 10. The risk case
 - **The dream case**: what a semi-rational bull believes; how big and profitable it could get → `dream_eps`,
