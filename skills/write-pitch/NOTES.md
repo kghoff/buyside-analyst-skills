@@ -142,3 +142,20 @@ Why things are the way they are. Read before changing scripts.
 - The briefs are the course in our own words with section pointers. The course's example pitches are deliberately
   not shipped and not read at run time.
 - python-pptx and python-docx must be importable under `python3 -I`, because the scripts run with -I.
+
+## Reviews rerun the pitch agent (2026-11-30)
+- **U-11, the user's decision:** a /track-review always ends by rerunning the pitch agent, with the review note on its
+  reading list (`--review-note`). There is one caller and one house view: the thesis reviewer judges the evidence
+  (each thesis point intact, weakened or broken) but never makes the call; the pitch analyst does, and says openly
+  where it sees a point differently (`thesis_status`, R28). The cost of a full rerun is accepted. If it proves too
+  slow, revisit; the options then are a box-only update (SUM's boxes and the thesis version from the review alone) or
+  a call-only rerun (the analyst remakes the call and the levels, no new deck text).
+- **U-12, the user's decision:** the decks are rebuilt only when something material changed, so `Pitch/` holds decks
+  that each mark a real change in the view: the call changed, the buy price moved more than 10% from the last thesis
+  version, or the user asked (`--deck`). The first pitch always builds. `scripts/deck_rule.py` decides before Step 8,
+  comparing the plan with the newest version in `Brain/thesis.md` (its `Call:` line and plain-number `buy:` level, as
+  `lib/brain/thesis.py` writes them; keep the two in step). Decks skipped, the run still writes the Markdown copy, the
+  SUM boxes and the thesis version: the record of every run is kept, only the slides are not redrawn.
+- Every run adds a thesis version rendered by code from the plan (`lib/brain/thesis.py`, Step 10b); no agent writes
+  `thesis.md`. `numbers.trim_price` (the Valuation ladder's "Trim (0.5:1 rung)") is required from now so the version
+  carries a trim level; versions seeded at backfill from older plans have a blank trim.

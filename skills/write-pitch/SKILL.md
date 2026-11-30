@@ -1,6 +1,6 @@
 ---
 name: write-pitch
-description: Write the stock pitch for a company from everything the earlier skills produced - a long PowerPoint pitch deck, a core deck (slides 1-10), a 2-page pitch sheet, a Markdown copy, and SUM's write-pitch boxes. An agent (pitch-analyst) reads the filings and street research, the earlier agents' reasoning, the valuation / short / earnings notes, a digest of every tab of the model and pictures of its charts; keeps a plate file; makes the call (Long / Short / Watch) from Valuation's and Short Check's verdicts against the Valuation tab's hurdles (a Long must clear both the IRR hurdle and the buy R/R), overriding only with cited evidence; and writes the pitch plan with every number anchored to a cell, a research line or a calc. A second agent plays the PM and attacks the draft; the analyst concedes or defends with evidence. Code checks the structure, the call against the hurdles and every number and quote, builds the decks, the sheet and the PDFs, and writes only the empty (or still its own) SUM boxes: thesis summary, trading plan, valuation thoughts, buy and no-brainer prices, management contact. Works for any listed company. Run after /model-summary; rerun each print. Use when the user runs /write-pitch TICKER or asks for a pitch, a pitch deck or an elevator pitch.
+description: Write the stock pitch for a company from everything the earlier skills produced - a long PowerPoint pitch deck, a core deck (slides 1-10), a 2-page pitch sheet, a Markdown copy, and SUM's write-pitch boxes. An agent (pitch-analyst) reads the filings and street research, the earlier agents' reasoning, the valuation / short / earnings notes, a digest of every tab of the model and pictures of its charts; keeps a plate file; makes the call (Long / Short / Watch) from Valuation's and Short Check's verdicts against the Valuation tab's hurdles (a Long must clear both the IRR hurdle and the buy R/R), overriding only with cited evidence; and writes the pitch plan with every number anchored to a cell, a research line or a calc. A second agent plays the PM and attacks the draft; the analyst concedes or defends with evidence. Code checks the structure, the call against the hurdles and every number and quote, builds the decks, the sheet and the PDFs, and writes only the empty (or still its own) SUM boxes: thesis summary, trading plan, valuation thoughts, buy and no-brainer prices, management contact. Each run also writes the plate as the brain's front page (Brain/plate.md) and adds a thesis version to Brain/thesis.md; the decks are rebuilt only when the call changed, the buy price moved more than 10% or the user asks (--deck). Takes a /track-review note (--review-note). Works for any listed company. Run after /model-summary; rerun each print. Use when the user runs /write-pitch TICKER or asks for a pitch, a pitch deck or an elevator pitch.
 ---
 
 # /write-pitch
@@ -15,8 +15,9 @@ SKILL="<this skill's base directory>"           # absolute: it fills {SKILL} in 
 MANUAL="$(cd "<this skill's base directory>" && pwd -P)/../../manual"   # the house manual: core.md, rules.md (resolves a symlinked install)
 LIBB="$(cd "<this skill's base directory>" && pwd -P)/../../lib/brain"  # the brain's code (shared: manual/brain.md)
 ```
-Usage: `/write-pitch TICKER [--review-note PATH]`. `RN` = the `--review-note` path, or empty. /track-review passes
-its review note this way, so the pitch that ends a re-underwrite is made with the review in hand.
+Usage: `/write-pitch TICKER [--deck] [--review-note PATH]`. `RN` = the `--review-note` path, or empty. /track-review
+passes its review note this way, so the pitch that ends a re-underwrite is made with the review in hand. `--deck`
+builds the decks even when nothing material changed (Step 8's deck rule).
 Skills and agents are named here without a prefix. Installed as a plugin, Claude Code lists them as `buyside:<name>`.
 
 There is **no approval pause**: the analyst decides, a PM agent attacks it, code checks every number, and the report
@@ -149,6 +150,12 @@ and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it i
      `rm -f "$W/unverified.json" "$W/anchor_problems.json"`.
 
 ## Step 8: Build
+0. The deck rule (U-12): `python3 -I "$SK/deck_rule.py" --brain "$R/Brain" --plan "$W/pitch_plan.json" > "$W/deck_rule.json"`
+   (add `--deck` if the user passed it). It compares the plan with the last thesis version: decks are built on the
+   first pitch, when the call changed, when the buy price moved more than 10%, or on `--deck`. `build` false: run
+   only 8.1 and the `build_md.py` line of 8.2 (the Markdown copy, into `$B`), skip the decks, the sheet, the PDFs and
+   Step 9.1-9.2, and move the Markdown copy into `$P` as in Step 9.3. The SUM boxes (Step 10) and the thesis version
+   (Step 10b) always run.
 1. Names: `python3 -I "$SK/names.py" --pitch-dir "$P" --ticker <T>` prints `long`, `core`, `sheet`, `md` as bare
    file names (no folder): `<date> <T> Pitch.pptx`, `<date> <T> Pitch (core).pptx`, `<date> <T> Pitch Sheet.docx`,
    `<date> <T> Pitch.md`. If any file of that set exists in `$P` it adds ` (2)`, ` (3)`… to every name: never
@@ -231,7 +238,9 @@ Tell the user, in plain English:
   analyst's estimates, not reported numbers.
 - The PM's verdict (pass to IC / not good enough yet / kill), what the analyst conceded, and every challenge left
   standing (they are on the "PM challenges" slide and the hard questions).
-- The file paths in `$P`: long deck, core deck, pitch sheet, Markdown copy and their PDFs; the plate at `$PLATE` (the
+- The deck rule (`$W/deck_rule.json`): decks built and why, or "decks as of <last deck date>; <why>" (the date of the
+  newest `* Pitch.pptx` in `$P`) when only the Markdown copy was written.
+- The file paths in `$P`: long deck, core deck, pitch sheet, Markdown copy and their PDFs (or the Markdown copy alone); the plate at `$PLATE` (the
   brain's front page), the new thesis version's number (`Brain/thesis.md`) and the brain check's result.
 - On a review (`RN` set): each thesis point's status, ours and the reviewer's, and every point where the analyst
   differs from the reviewer, with its reason.
