@@ -87,6 +87,7 @@ def lay_out(w, R, users_text):
         d.put(f"g_{k}", lab, rv[k], fmt)
     d.put("g_pe", "Group forward P/E now (median)", G["pe_now"], MULT)
     d.put("g_pe90", "Group forward P/E 90 days ago (median)", G["pe_90d"], MULT)
+    d.put("g_pechg", "Group forward P/E, median name's 3-month change", G.get("pe_change"), PCT)
     d.put("g_n", "Group members (ex-stock)", G["n"], COUNT)
     d.put("g_left12", "Left out of the 12-1 (no full window)", G["m12_1_left_out"], COUNT)
     d.put("g_left3", "Left out of the 3-month (no full window)", G["m3_left_out"], COUNT)
@@ -172,14 +173,13 @@ def lay_out(w, R, users_text):
     w.text(f"A{r}", "Group NTM earnings, 3-month change")
     d.show(f"B{r}", "g_agg_ntm_change", PCT)
     r += 1
-    w.text(f"A{r}", "Group forward P/E now / 90 days ago (median)")
+    w.text(f"A{r}", "Group forward P/E now / 90 days ago (median); direction / median name's change")
     d.show(f"B{r}", "g_pe", MULT)
     d.show(f"C{r}", "g_pe90", MULT)
-    pe, pe90 = d.at["g_pe"], d.at["g_pe90"]
-    pv = (NA if d.val["g_pe"] is None or d.val["g_pe90"] is None
-          else "expanding" if d.val["g_pe"] > d.val["g_pe90"] else "compressing")
-    w.formula(f"D{r}", f'IF(AND(ISNUMBER({pe}),ISNUMBER({pe90})),IF({pe}>{pe90},"expanding","compressing"),"{NA}")',
-              GEN, pv)
+    d.show(f"E{r}", "g_pechg", PCT)
+    chg = d.at["g_pechg"]                     # the direction is the median name's change, not the medians' (momentum.forward_pe)
+    pv = NA if d.val["g_pechg"] is None else "expanding" if d.val["g_pechg"] > 0 else "compressing"
+    w.formula(f"D{r}", f'IF(ISNUMBER({chg}),IF({chg}>0,"expanding","compressing"),"{NA}")', GEN, pv)
     r += 1
     w.text(f"A{r}", "Left out: 12-1 / 3-month (no full window) / revisions (no estimates) / returns (no prices)")
     for col, k in zip("BCDE", ("g_left12", "g_left3", "g_noest", "g_nopx")):

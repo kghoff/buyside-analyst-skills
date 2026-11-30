@@ -166,3 +166,18 @@ def test_the_tabs_verdict_formulas_match_momentum_py(m3, m12, up, dn, agg):
     assert _excel(F["label"], c) == layout.label_text(q)
     assert _excel(F["long"], c) == ov["long"] and c["B10"] == ov["short"]
     assert _excel(F["rolling_over"], c) == layout.rolling_text(ov["short"])
+
+
+def test_pe_direction_is_the_median_names_change_not_the_change_in_medians():
+    """DXCM's group on 2026-11-29: nearly every name's P/E rose, but the middle name differed between the dates, so
+    the median fell. Reading the medians would call an expanding group compressing."""
+    day90 = "2026-08-31"
+    pes = [(11.0, 12.4), (12.8, 13.1), (19.4, 19.3), (19.5, 20.7), (27.1, 31.5)]   # (90 days ago, now)
+    rows, per = {}, {}
+    for i, (a, b) in enumerate(pes):
+        rows[f"T{i}"] = {"valuation": {"price": b}, "prices": {"dates": [day90], "close": [a], "adjclose": [a]}}
+        per[f"T{i}"] = {"ntm": 1.0, "ntm_90d": 1.0}
+    rows["T2"]["valuation"]["price"], per["T2"] = 18.3, {"ntm": 1.0, "ntm_90d": 1.0}   # the new middle name
+    now, ago, chg = m.forward_pe(rows, per, day90)
+    assert now < ago, "the medians fell"
+    assert chg > 0, "but the median name's multiple rose: expanding"

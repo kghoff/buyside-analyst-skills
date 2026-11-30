@@ -65,6 +65,7 @@ def write_md(work, ticker, out_dir, date):
          f"| Revision breadth | {pct(rv['breadth'])} |",
          f"| Group NTM earnings, 3-month change | {pct(rv['agg_ntm_change'])} |",
          f"| Group forward P/E now / 90 days ago (median) | {mult(G['pe_now'])} / {mult(G['pe_90d'])} |",
+         f"| Group forward P/E, median name's 3-month change | {pct(G.get('pe_change'))} |",
          f"| Left out: 12-1 / 3-month (no full window) / revisions (no estimates) / returns (no prices) | "
          f"{G['m12_1_left_out']} / {G['m3_left_out']} / {G['n'] - rv['counted']} / {G.get('prices_left_out', 0)} |",
          "",

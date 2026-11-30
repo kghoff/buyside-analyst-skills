@@ -153,19 +153,25 @@ def group_revisions(rows, asof):
 
 
 def forward_pe(rows, per, day_90):
-    """The group median forward P/E now (price / NTM now) and 90 days ago (close 90 days ago / NTM 90 days ago),
-    positive EPS only, on the plain close (the P/E basis)."""
-    now, ago = [], []
+    """(median P/E now, median P/E 90 days ago, median of each name's own P/E change). P/E = price / NTM EPS now, and
+    the close 90 days ago / NTM EPS 90 days ago; positive EPS only, on the plain close (the P/E basis).
+    Expanding or compressing is read from the per-name change, never from the two medians: the middle name differs
+    between the two dates, so the medians can fall while nearly every name's multiple rises (DXCM's group on
+    2026-11-29: medians 19.4x -> 18.3x, median name +11%)."""
+    now, ago, chg = [], [], []
     for t, r in rows.items():
         p = per.get(t) or {}
         v = (r or {}).get("valuation") or {}
         if p.get("ntm") and p["ntm"] > 0 and v.get("price"):
             now.append(v["price"] / p["ntm"])
         px = at(r["prices"], day_90, "close") if r and r.get("prices") else None
-        if p.get("ntm_90d") and p["ntm_90d"] > 0 and px:
-            ago.append(px / p["ntm_90d"])
+        a = px / p["ntm_90d"] if p.get("ntm_90d") and p["ntm_90d"] > 0 and px else None
+        if a:
+            ago.append(a)
+        if a and p.get("ntm") and p["ntm"] > 0 and v.get("price"):
+            chg.append(v["price"] / p["ntm"] / a - 1)
     med = lambda xs: statistics.median(xs) if xs else None   # noqa: E731
-    return med(now), med(ago)
+    return med(now), med(ago), med(chg)
 
 
 def quadrant(m3, m12_1, rev):

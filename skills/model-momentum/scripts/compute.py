@@ -69,7 +69,7 @@ def result(ticker, snap, cls, grp, all_codes, history=(), stage=None, folded=Non
          "n": len(grp["members"]), "extras": grp["extras"], "why": grp["why"]}
     G["prices_left_out"] = G["n"] - len(_px(G_rows))
     G["no_prices"] = [t for t in grp["members"] if not (G_rows.get(t) or {}).get("prices")]
-    G["pe_now"], G["pe_90d"] = m.forward_pe(G_rows, G["revisions"]["per"], day90)
+    G["pe_now"], G["pe_90d"], G["pe_change"] = m.forward_pe(G_rows, G["revisions"]["per"], day90)
     T = {**measures(T_rows, bench, W, asof), "name": grp["trade_wind"]["name"], "n": len(grp["trade_wind"]["members"])}
 
     weeks = m.fridays(cal)[-(m.WEEKS + 1):]
