@@ -36,6 +36,13 @@ test('valuationFrom: price, shares, EPS and P/E as Yahoo gives them; no price is
   assert.equal(valuationFrom({ price: {} }), null);
 });
 
+test('valuationFrom keeps the dividend yield: a decimal, 0 for a non-payer, null when Yahoo sends no summaryDetail', () => {
+  const q = { price: { regularMarketPrice: 50, currency: 'USD', marketCap: 5e9 }, defaultKeyStatistics: { sharesOutstanding: 1e8 } };
+  assert.equal(valuationFrom({ ...q, summaryDetail: { dividendYield: 0.0213 } }).dividend_yield, 0.0213);
+  assert.equal(valuationFrom({ ...q, summaryDetail: {} }).dividend_yield, 0);          // a non-payer: Yahoo omits it
+  assert.equal(valuationFrom(q).dividend_yield, null);                                  // no module: unknown
+});
+
 test('seriesFrom: one bar per New York date, ascending, close and adjusted close kept apart', () => {
   const s = seriesFrom({ quotes: [
     { date: '2026-11-25T14:30:00Z', close: 10, adjclose: 9.5 },

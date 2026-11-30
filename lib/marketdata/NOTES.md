@@ -73,6 +73,9 @@ band 6 already has D-c for one ticker). Spec: `docs/superpowers/specs/2026-11-29
   for the current and next fiscal year (consensus now and 7 / 30 / 60 / 90 days ago, up / down counts over 7 and 30
   days, analyst count, the year's end date); price, shares, market cap, trailing and forward EPS and P/E. No NTM
   blend, breadth, basket or quadrant here: those are model-momentum's.
+- **valuation.dividend_yield** (2026-11-30, for market-model): Yahoo's summaryDetail.dividendYield as a decimal; 0
+  when the module came back without it (a non-payer); null when the module is missing. Snapshots before 2026-11-30
+  have no such key.
 - **Benchmark:** `^SP500TR` (S&P 500 total return; checked live 2026-11-29); SPY's adjusted close when it has no bars.
   No benchmark = no snapshot (relative returns would be meaningless).
 - **Why prices are refetched in full each month, not appended:** Yahoo's adjusted close is rebased on every dividend,
