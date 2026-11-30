@@ -74,11 +74,20 @@ code or docs.
   the NTM P/E row on the Market tab would leave every existing sandbox pointing at the wrong cell.
 
 ## Charts
-13 in all: Market 1-7, Earnings vs Multiple 8-11, Market DCF 12-13. `verify` fails on a chart whose values range holds
+12 in all: Market 1-7, Earnings vs Multiple 8-10, Market DCF 11-12 (10 on a rerun that keeps the sandbox). `verify` fails on a chart whose values range holds
 no number after the recalculation. Chart 7 (revisions) has one monthly row at first: with one row it uses a category
 axis (a date axis draws an empty plot); LibreOffice's recalculated copy may flip an axis flag, so only verify's data
 check matters there. The PNG of the Market tab is picked from the whole workbook's PDF by tab position (a copy
 without the other tabs would turn Market's links into #REF!, and LibreOffice prints hidden tabs too).
+
+## Earnings vs Multiple: the user's formatting
+- 2026-11-30: the user's hand formatting of the tab is now the code's, reproduced on every build (`layout_decomp`,
+  pinned in `test_layout_decomp`): the SUMMARY split under "Cumulative, point-to-point" (rows 20-23, the log changes
+  shown as whole %) and "Year-by-Year" (25-30); bottom borders on rows 7 and 13; ANNUAL DECOMPOSITION from row 33
+  (heads 34, centred, 64 pt; base year 35); a dotted line over the YTD row; the attribution shares (G:I) grey; the
+  user's column widths, zoom 125 and no frozen panes; the three charts where the user put them. The rolling 10-year
+  multiple share chart was removed at the user's request (its column U stays). Excel's re-save names our fonts Aptos
+  Narrow and offsets the chart corners a little inside their cells; both are left as the code writes them.
 
 ## House extensions (approved by the user 2026-11-30; labelled on the tab)
 - ERP band edges: fear above 6%, euphoria below 3% (house lines from the book's anchors: 26x peaks ≈ 2% ERP, the

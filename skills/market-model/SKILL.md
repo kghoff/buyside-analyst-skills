@@ -1,6 +1,6 @@
 ---
 name: market-model
-description: The market's own model in <research_dir>/_market.xlsx (shared with market-momentum; never a company model) - three tabs. Market: where the S&P 500's valuation stands (bottom-up NTM and trailing EPS and P/E from the monthly universe snapshot, the 10-year yield, the implied WACC on a fixed median company and the equity risk premium, a P/E read and an ERP read with a combined regime, dividend yield and the market proxy return, NTM EPS revisions and breadth, the algorithm against the book, the splice with FE's FactSet series, the history since 1991, seven charts). Market DCF: the user's 30-year market DCF sandbox (FE's market DCF rebuilt, inputs yellow; written once). Earnings vs Multiple: the S&P 500's yearly move split into earnings and multiple since 1991, as live formulas, with the summary by period, attribution and four charts. Code only, no agent. Monthly from the launchd job after the momentum screen; run it by hand any time. Feeds the valuation agent's context (_market/market_now.json). Use when the user runs /market-model or asks where the market trades, the market P/E, the implied ERP or WACC, the market regime, the earnings-vs-multiple decomposition or the market DCF.
+description: The market's own model in <research_dir>/_market.xlsx (shared with market-momentum; never a company model) - three tabs. Market: where the S&P 500's valuation stands (bottom-up NTM and trailing EPS and P/E from the monthly universe snapshot, the 10-year yield, the implied WACC on a fixed median company and the equity risk premium, a P/E read and an ERP read with a combined regime, dividend yield and the market proxy return, NTM EPS revisions and breadth, the algorithm against the book, the splice with FE's FactSet series, the history since 1991, seven charts). Market DCF: the user's 30-year market DCF sandbox (FE's market DCF rebuilt, inputs yellow; written once). Earnings vs Multiple: the S&P 500's yearly move split into earnings and multiple since 1991, as live formulas, with the summary by period, attribution and three charts. Code only, no agent. Monthly from the launchd job after the momentum screen; run it by hand any time. Feeds the valuation agent's context (_market/market_now.json). Use when the user runs /market-model or asks where the market trades, the market P/E, the implied ERP or WACC, the market regime, the earnings-vs-multiple decomposition or the market DCF.
 ---
 
 # /market-model
@@ -40,7 +40,7 @@ workbook was saved meanwhile: rerun from Step 3). On a first run (no `$P` before
 
 ## Step 5: Verify
 `python3 "$SK/verify.py" --workbook "$P" --out "$W/out.xlsx" --work "$W"` must exit 0 (formulas and links = Python
-on the tabs written this run, no errors, every chart with data (13 on a first run, 11 when Market DCF was kept), other
+on the tabs written this run, no errors, every chart with data (12 on a first run, 10 when Market DCF was kept), other
 parts identical). Look at the PNG of the Market tab (`png`).
 
 ## Step 6: Copy over and publish

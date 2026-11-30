@@ -2,7 +2,8 @@
 """(Copied from model-multiples, Nov 2026; keep in sync. Adds merged cells. Changes: Styles.dxf adds a fill;
 Styles.border and xf(border=) add cell borders; remove_sheet shifts
 activeTab / firstSheet down when an earlier sheet goes, so a remove-then-add rerun does not drift. market-momentum:
-comments_parts sizes a long note's box to its text (note_box), so the header notes are not clipped.) Raw-XML workbook editing: add / remove whole tabs (with their drawings, charts and comments) without loading the
+comments_parts sizes a long note's box to its text (note_box), so the header notes are not clipped. market-model:
+xf(align=) also takes a (horizontal, indent) tuple, an alignment without wrap or vertical centring.) Raw-XML workbook editing: add / remove whole tabs (with their drawings, charts and comments) without loading the
 workbook in openpyxl, which would drop the user's text boxes, shapes, images and equations and re-serialize their charts.
 
 Every other part of the package is copied byte for byte. Only workbook.xml, its rels, [Content_Types].xml and
@@ -300,7 +301,10 @@ class Styles:
         f = self.font(color, sz, b, i)
         fl = self.fill(fill) if fill else 0
         n = self.numfmt(fmt)
-        al = f'<alignment horizontal="{align}" vertical="center" wrapText="1"/>' if align else ""
+        if isinstance(align, tuple):            # (horizontal, indent): that alone, no wrap, no vertical centring
+            al = f'<alignment horizontal="{align[0]}"{f" indent={chr(34)}{align[1]}{chr(34)}" if align[1] else ""}/>'
+        else:
+            al = f'<alignment horizontal="{align}" vertical="center" wrapText="1"/>' if align else ""
         return self._add("cellXfs", f'<xf numFmtId="{n}" fontId="{f}" fillId="{fl}" borderId="{border}" xfId="0" applyNumberFormat="1" '
                                     f'applyFont="1"{" applyFill=" + chr(34) + "1" + chr(34) if fill else ""}'
                                     f'{" applyBorder=" + chr(34) + "1" + chr(34) if border else ""}'
