@@ -50,7 +50,7 @@ produces a deliverable (write-pitch: the pitch deck). A new skill takes the pref
 - Read Markdown before PDF. The company's own release is the primary source.
 - Decide, keep going, and tell the user every judgment call. A call the user never hears about is the worst outcome.
 - Every report or PDF has a table of contents after the cover.
-- Settings come only from `lib/settings.*`; never hardcode them. The six settings are `sec_contact`, `research_dir`, `alpha_vantage_keys`, `chrome_path`, `xbrl_cli` (the path to the separate edgar-xbrl-financials CLI, which model-industry uses) and `market_data_provider` (`free` = Yahoo / Nasdaq; a paid provider once its adapter exists in `lib/marketdata`).
+- Settings come only from `lib/settings.*`; never hardcode them. The six settings are `sec_contact`, `research_dir`, `alpha_vantage_keys`, `chrome_path`, `xbrl_cli` (the path to the separate edgar-xbrl-financials CLI, which model-industry and model-multiples use; model-multiples needs its schema 11 or later) and `market_data_provider` (`free` = Yahoo / Nasdaq; a paid provider once its adapter exists in `lib/marketdata`).
 - Market data (prices, quotes, estimates, ratings, options, short data, GICS classification) is fetched only through `lib/marketdata`, never by calling Yahoo, Nasdaq or Wikipedia from a skill script (tests enforce it). Shared helpers are copies, with three exceptions: `lib/settings`, `lib/marketdata` and the house manual in `manual/`.
 - Every agent thinks from the house doctrine in `manual/` (see the next section); `tests/test_manual_wiring.py` enforces it.
 

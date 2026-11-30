@@ -20,6 +20,8 @@ Skills and agents are named here without a prefix. Installed as a plugin, Claude
 - Node 18+, with the skill's packages installed once: `npm install --prefix "$SKILLS/model-multiples"`.
 - Python 3 with openpyxl, PyMuPDF (`fitz`) and Pillow; pytest to run the tests.
 - LibreOffice for verify's recalculation and picture (`brew install --cask libreoffice`).
+- The separate edgar-xbrl-financials tool (settings `xbrl_cli`), schema 11 or later (its `employee_related_liabilities`
+  field): Step 5 fetches every comp's SEC data with it. Without it the SEC table's cells are n/a with the reason.
 
 ## Step 1: Locate and check
 1. `python3 "$SKILLS/model-ratios/scripts/locate_model.py" --ticker <T>` (or the path the user names). Set `M` to the
