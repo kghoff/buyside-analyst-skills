@@ -69,7 +69,8 @@ python3 "$SK/modmap.py" rowmap "$MODEL" "$QW/rowmap.md"
 - **Re-segment stop** (only with `--stop-on-resegment`):
   `python3 "$SKILLS/track-review/scripts/resegment.py" --match "$QW/match.json" --update-work "$UW"`. `"stop": true`:
   `rm -rf "$TMP"`, tell the user each `why` line and that the model needs the re-segment work (not built yet), and
-  stop: nothing has been written. `warnings` (no earlier quarter to compare with): tell the user and go on.
+  stop: nothing has been written. `warnings` (no earlier quarter, or one with no unplaceable line, to compare with):
+  tell the user and go on.
 - release.py: any table with `scale_known` false (1.0 assumed) or `bad` rows → tell the user which table and file.
 - match.json buckets: `matched` (by value, or by label for a zero; `sign` -1 = the model keeps the line negative; a
   row may be the `sum` of 2-3 printed lines; on a Q4 an annual line fills the year column), `combined` (one printed
@@ -240,8 +241,9 @@ python3 "$SK/grid.py" "$MODEL" "$QW/values_10q.json" --recalc "$TMP/rc0"
 python3 "$SK/release.py" "<filing>" --root "$SRC" --out "$QW/filing_lines.json"
 python3 "$SK/match.py" match --release "$QW/filing_lines.json" --model "$MODEL" --values "$QW/values_10q.json" --quarter "$Q" --out "$QW/match_10q.json"
 ```
-With `--stop-on-resegment`, the step 2 re-segment stop runs here on `"$QW/match_10q.json"` before anything else (on a
-stop, `rm -rf "$TMP"` first).
+With `--stop-on-resegment`, the step 2 re-segment check runs here on `"$QW/match_10q.json"` before anything else. On
+a filing it only warns (a 10-Q's or 10-K's tables carry the period in their labels and change every quarter): tell
+the user each `warnings` line and go on (were it ever to print `"stop": true`, `rm -rf "$TMP"` first and stop).
 Open lines go to the reader agent as in step 2, with `{OPEN_LINES}` = `$QW/open_lines_10q.json`, the assignment in
 `$QW/reader_10q.assignment.md`, `{ANSWERS}` = `$QW/reader_answers_10q.json`, `{GUIDANCE}` =
 `$QW/guidance_answers_10q.json`, `{GUIDED}` = `skip` and `{DOCS}` = the filing; then `match.py apply` with

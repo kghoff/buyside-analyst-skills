@@ -31,8 +31,13 @@ every row in place; the rows are the old segments). Two guards, both through `re
    file written since then that holds a new unplaceable line.
 What counts as new: match.py files every line of a table whose columns it cannot tell apart under `no_layout`, and a
 release's US | International | Total revenue table lands there every quarter. So only a label that the newest
-earlier quarter's file of the same name did not have stops the review; with no earlier quarter to compare with, the
-lines are a warning the user hears, not a stop. Full-year lines parked before a Q4 (`annual`) never count. The
+earlier quarter's release match did not have stops the review, compared without dates, digits, footnote marks,
+punctuation and case ("Balance at June 30, 2026" = "Balance at Sept. 30, 2026"; the month names are matched as whole
+words, so "Market" stays). With no earlier quarter, or one with no unplaceable line at all, the lines are a warning
+the user hears, not a stop: a first unplaceable table is not evidence of a re-segment. Only the release pass
+(`match.json`) can stop: a 10-Q / 10-K pass (`match_10q.json`) only warns, because a filing's tables (dated
+rollforwards, buyback months, exhibits; a 10-K has over a hundred such lines) change every quarter, and a stopped
+10-Q match would block every later review. Full-year lines parked before a Q4 (`annual`) never count. The
 re-segment work itself (N9) is a later build; until then the user is told and the review ends.
 
 ## Why the earnings skills are not rerun

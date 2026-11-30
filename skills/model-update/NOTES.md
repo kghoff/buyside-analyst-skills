@@ -105,8 +105,11 @@ Why things are the way they are. Read before changing scripts.
   match), track-review's `resegment.py --match` compares the quarter's `no_layout` labels with the newest earlier
   quarter's; a new label stops the run before actuals.py builds the copy or the roll runs, so a re-segmented quarter
   never reaches the model during a review. Labels the previous quarter also had (a US | International table every
-  quarter) do not stop it; with no earlier quarter it is a warning. Without the flag nothing changes: a print-night
-  run still reports `no_layout` lines and goes on.
+  quarter) do not stop it, and labels are compared without their dates, digits and footnote marks; with no earlier
+  quarter, or one with no unplaceable line, it is a warning. The 10-Q rerun's check only warns: a filing's tables
+  (rollforwards dated "Balance at June 30, 2026", buyback months, exhibits) change every quarter, and a stopped
+  `match_10q.json` would block every later review. Without the flag nothing changes: a print-night run still reports
+  `no_layout` lines and goes on.
 
 ## verify.py, and which checks live elsewhere
 - With `--mid` (the actuals copy) the positional checks (cells outside the allowed columns unchanged; every typed value

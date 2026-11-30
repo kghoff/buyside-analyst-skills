@@ -118,6 +118,6 @@ def test_the_resegment_stop_runs_before_anything_is_written():
     assert "--stop-on-resegment" in SKILL
     stop = SKILL.index('track-review/scripts/resegment.py" --match "$QW/match.json"')
     assert SKILL.index('match.py" match --release "$QW/release_lines.json"') < stop < SKILL.index('$SK/actuals.py')
-    tenq = SKILL.index('re-segment stop runs here on `"$QW/match_10q.json"`')
+    tenq = SKILL.index('re-segment check runs here on `"$QW/match_10q.json"`')
     assert tenq < SKILL.index('--match "$QW/match_10q.json" --out "$TMP/a.xlsx"')
     assert os.path.exists(os.path.join(SKILLS, "track-review", "scripts", "resegment.py"))

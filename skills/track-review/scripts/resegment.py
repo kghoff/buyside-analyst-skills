@@ -6,11 +6,15 @@ usage: python3 resegment.py --ticker-dir <research_dir>/<T> --since YYYY-MM-DD [
        python3 resegment.py --match <update work>/<Q>/match.json --update-work <model dir>/_model_work/update
 Prints {"stop": bool, "why": [...], "warnings": [...]}. Signals:
 - a file in <T>/Segment Recasts/ dated on or after --since (the date in its name, else its modified time);
-- a model-update match.json / match_10q.json modified on or after --since whose no_layout (lines model-update could
-  not place in a column) holds a label that the newest earlier quarter's file of the same name did not. match.py
-  files every line of a table whose columns it cannot tell apart there (a release's US | International | Total
-  revenue table, every quarter), so only a NEW label is a re-segment. Full-year lines parked before a Q4 (`annual`)
-  never count. No earlier quarter to compare with: a warning, not a stop.
+- a model-update release match (match.json) modified on or after --since whose no_layout (lines model-update could
+  not place in a column) holds a label that the newest earlier quarter's match.json did not. match.py files every
+  line of a table whose columns it cannot tell apart there (a release's US | International | Total revenue table,
+  every quarter), so only a NEW label is a re-segment. Labels are compared normalised (lower case, no dates, digits,
+  footnote marks or punctuation), so "Balance at June 30, 2026" and "Balance at Sept. 30, 2026" are one line.
+  Full-year lines parked before a Q4 (`annual`) never count. No earlier quarter, or one with no unplaceable line at
+  all: a warning, not a stop (a first unplaceable table is not evidence of a re-segment).
+- a 10-Q / 10-K pass (match_10q.json) only ever warns: filings' tables (rollforwards, buyback months, exhibits) carry
+  the period in their labels and change every quarter, and a stopped 10-Q match would block every later review.
 The --match form checks one quarter (model-update --stop-on-resegment, before it writes)."""
 import argparse
 import datetime as dt
@@ -21,6 +25,11 @@ import re
 import sys
 
 QUARTER = re.compile(r"^Q([1-4]) (\d{2})$")
+MONTHS = (r"\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|"
+          r"oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b\.?")
+DATE_WORDS = re.compile(MONTHS + r"(?:\s+\d{1,2})?(?:,?\s+\d{4})?", re.I)
+SLASH_DATE = re.compile(r"\d{1,2}/\d{1,2}/\d{2,4}")
+FOOTNOTE = re.compile(r"\(\s*\w{1,2}\s*\)|[*\u2020\u2021\u00b9\u00b2\u00b3\u2070-\u209f]")
 NAME_DATE = re.compile(r"(\d{4}-\d{2}-\d{2})")
 
 
@@ -36,6 +45,17 @@ def _file_date(p):
         except ValueError:
             pass
     return _mdate(p)
+
+
+def norm(label):
+    """A label without what changes every period: dates, digits, footnote marks, punctuation, case and spacing."""
+    t = str(label or "").lower()
+    t = SLASH_DATE.sub(" ", t)
+    t = DATE_WORDS.sub(" ", t)
+    t = FOOTNOTE.sub(" ", t)
+    t = re.sub(r"\d+", " ", t)
+    t = re.sub(r"[^\w\s]|_", "", t)
+    return " ".join(t.split())
 
 
 def _labels(path):
@@ -65,22 +85,29 @@ def _baseline(path, update_work):
 def check_match(path, update_work):
     """One quarter's match file against its baseline: {"stop", "why", "warnings"}."""
     labels = _labels(path)
-    q = os.path.basename(os.path.dirname(path))
+    q, name = os.path.basename(os.path.dirname(path)), os.path.basename(path)
     out = {"stop": False, "why": [], "warnings": []}
     if not labels:
         return out
     base = _baseline(path, update_work)
-    if base is None:
-        out["warnings"].append(f"/model-update {q} ({os.path.basename(path)}) could not place these lines in the "
-                               f"model's columns: {', '.join(labels)}; no earlier quarter to compare with, so this is "
-                               f"not read as a re-segment. Check them")
+    seen = {norm(x) for x in (_labels(base) or [])} - {""} if base else set()
+    new = [x for x in labels if norm(x) and norm(x) not in seen]
+    if not new:
         return out
-    new = [x for x in labels if x not in set(_labels(base) or [])]
-    if new:
+    shown = ", ".join(new)
+    if base is None or not seen:
+        why = "no earlier quarter to compare with" if base is None else \
+            f"{os.path.basename(os.path.dirname(base))} had no unplaceable line to compare with"
+        out["warnings"].append(f"/model-update {q} ({name}) could not place these lines in the model's columns: "
+                               f"{shown}; {why}, so this is not read as a re-segment. Check them")
+    elif name != "match.json":
+        out["warnings"].append(f"/model-update {q} ({name}, a filing pass) could not place lines the quarter before "
+                               f"did not have: {shown}. A filing's tables change every quarter, so this only warns; "
+                               f"check them")
+    else:
         out["stop"] = True
-        out["why"].append(f"/model-update {q} ({os.path.basename(path)}) found lines it could not place in the "
-                          f"model's columns that {os.path.basename(os.path.dirname(base))} did not have: "
-                          f"{', '.join(new)}")
+        out["why"].append(f"/model-update {q} ({name}) found lines it could not place in the model's columns that "
+                          f"{os.path.basename(os.path.dirname(base))} did not have: {shown}")
     return out
 
 
