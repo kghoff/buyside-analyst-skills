@@ -1,4 +1,4 @@
-"""First run only: the typed inputs of the Fundamental Edge (FE) S&P 500 decomposition, read from the user's own copy
+"""First run only: the typed inputs of the course's (FE's) S&P 500 decomposition, read from the user's own copy
 of the FE workbook into W/seed.json. FE's numbers are FactSet- and I/B/E/S-derived: they go into the user's workbook
 only, never into the repo. Columns are found by their header text in row 33; a different layout stops.
 usage: python3 seed.py --fe <FE workbook.xlsx> --out W/seed.json"""
