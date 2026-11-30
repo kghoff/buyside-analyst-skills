@@ -1,8 +1,10 @@
 """Checks the brain (manual/brain.md › Entry format; Who may write what).
   python3 lib/brain/check.py --ticker-dir DIR [--model M.xlsx] [--before SNAPSHOT --writer librarian|pitch]
-With --before, only the bullets the writer added or changed are checked (the rest passed when they were written; a
-plate copied in at backfill is the pitch analyst's and was checked by write-pitch), and the writer's changes are held
-to the permissions table. Prints one problem per line, or "brain OK"; exit 1 on any problem."""
+Entries are checked on the timeline, driver and source pages. plate.md is checked for permissions only, not
+entry by entry: it is the pitch analyst's front page, its numbers checked through the pitch plan by write-pitch's
+anchors.py. With --before, only the bullets the writer added or changed are checked (the full check, at lint,
+catches entries that went stale), and the writer's changes are held to the permissions table.
+Prints one problem per line, or "brain OK"; exit 1 on any problem."""
 import argparse
 import ast
 import html
@@ -11,7 +13,7 @@ import re
 import sys
 import zipfile
 from collections import Counter
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pages  # noqa: E402
@@ -32,7 +34,8 @@ NUMBER = re.compile(r"(?<![\w.])-?\$?\d[\d,]*(?:\.\d+)?%?")
 # Not figures in the R-900 sense: ISO dates, rule ids, form names (10-K, 8-K), index names (S&P 500), labels (thesis
 # point 2, driver 3, v1), ordinals (1st), quarter labels (3Q26), and a bare year used as a period label.
 NOT_NUMBERS = [re.compile(r"\d{4}-\d{2}-\d{2}"), re.compile(r"\bR-\d{3}\b"), re.compile(r"\b\d{1,2}-[KQ]\b"),
-               re.compile(r"\bS&P \d+"), re.compile(r"\b(?:thesis point|point|driver|v)\s*\d+\b", re.I),
+               re.compile(r"\bS&P \d+"), re.compile(r"\b(?:thesis point|point|driver)\s*\d+\b", re.I),
+               re.compile(r"\bv\d+\b"),
                re.compile(r"\b\d+(?:st|nd|rd|th)\b"), re.compile(r"\b[1-4]Q\d{2}\b"),
                re.compile(r"(?<![\w.$,-])(?:19|20)\d{2}(?![\d%\w]|[.,]\d)")]
 # Constants a calc may use without an anchor: halves (a midpoint), quarters, months, three years, percent and units.
@@ -118,22 +121,30 @@ OPS = {ast.Add: lambda a, b: a + b, ast.Sub: lambda a, b: a - b, ast.Mult: lambd
 
 
 def _calc_value(expr):
-    """Evaluate a calc safely: numbers and + - * / ( ) only."""
-    expr = re.sub(r"(?<=\d),(?=\d{3})", "", expr.replace("$", "").replace("%", ""))
-    node = ast.parse(expr.strip(), mode="eval")
+    """Evaluate a calc safely: numbers and + - * / ( ) only (no names, no exponent or hex literals). Returns the value
+    and its operands as printed, each with whether it directly multiplies or divides (a scaling constant may only do
+    that)."""
+    expr = re.sub(r"(?<=\d),(?=\d{3})", "", expr.replace("$", "").replace("%", "")).strip()
+    if re.search(r"[A-Za-z_]", expr):
+        raise ValueError("only numbers and + - * / ( ) are allowed")
+    node = ast.parse(expr, mode="eval")
+    operands = []
 
-    def ev(n):
+    def ev(n, scaling=False):
         if isinstance(n, ast.Expression):
             return ev(n.body)
         if isinstance(n, ast.Constant) and type(n.value) in (int, float):
+            operands.append((_dec(expr[n.col_offset:n.end_col_offset]), scaling))
             return float(n.value)
         if isinstance(n, ast.UnaryOp) and isinstance(n.op, (ast.USub, ast.UAdd)):
-            return -ev(n.operand) if isinstance(n.op, ast.USub) else ev(n.operand)
+            v = ev(n.operand, scaling)
+            return -v if isinstance(n.op, ast.USub) else v
         if isinstance(n, ast.BinOp) and type(n.op) in OPS:
-            return OPS[type(n.op)](ev(n.left), ev(n.right))
+            s = isinstance(n.op, (ast.Mult, ast.Div))
+            return OPS[type(n.op)](ev(n.left, s), ev(n.right, s))
         raise ValueError("only numbers and + - * / ( ) are allowed")
 
-    return ev(node)
+    return ev(node), operands
 
 
 def _matches_calc(n, results):
@@ -166,7 +177,7 @@ def _entry_problems(root, page, text, sheets, timeline):
         else:
             cited.append(" ".join(got))
     if sheets is not None:
-        for sh in cells:
+        for sh in dict.fromkeys(cells):
             if sh not in sheets:
                 probs.append(f"{where}: anchor sheet {sh} is not in the model")
     src = _norm(" ".join(cited))
@@ -177,15 +188,22 @@ def _entry_problems(root, page, text, sheets, timeline):
     if not cited or cells:
         return probs                     # a cell's value is not read here (no recalculation of workbooks)
     have = _nums(src)
+    have_raw = {_dec(n) for n in NUMBER.findall(src)}      # a calc's operands are read as printed, labels included
     results = []
     for c in calcs:
         try:
-            results.append(_calc_value(c))
-        except (ValueError, SyntaxError, ZeroDivisionError) as e:
+            value, operands = _calc_value(c)
+        except (ValueError, SyntaxError, ZeroDivisionError, InvalidOperation) as e:
             probs.append(f"{where}: calc '{c.strip()[:40]}' cannot be evaluated ({e})")
             continue
-        for n in sorted(_nums(c) - have - CALC_CONSTANTS):
-            probs.append(f"{where}: calc operand {_show(n)} is not on its cited line")
+        results.append(value)
+        if not any(v in have_raw for v, _ in operands):
+            probs.append(f"{where}: calc '{c.strip()[:40]}' has no operand on its cited line")
+        for v, scaling in operands:
+            if v in have_raw or v == 1 or (scaling and v in CALC_CONSTANTS):
+                continue
+            probs.append(f"{where}: calc operand {_show(v)} is not on its cited line" +
+                         (" (a constant may only multiply or divide)" if v in CALC_CONSTANTS else ""))
     stripped = FILE_ANCHOR.sub("", DATED.sub("", CALC.sub("", body)))
     for n in _numbers(stripped):
         if _dec(n) not in have and not _matches_calc(n, results):
@@ -201,7 +219,7 @@ def _bullets(path):
 
 
 def _targets(b):
-    out = [(p, True) for p in TIMELINE] + [("plate.md", False)]
+    out = [(p, True) for p in TIMELINE]          # plate.md is not entry-checked: see manual/brain.md › Entry format
     for sub in ("drivers", "sources"):
         d = os.path.join(b, sub)
         if os.path.isdir(d):
@@ -246,6 +264,10 @@ def _without_section(text, head):
     return "\n".join(out)
 
 
+def _nonblank(text):
+    return [ln for ln in text.splitlines() if ln.strip()]
+
+
 def _section(text, head):
     """One '## ' section's lines, heading included ('' when the page has none)."""
     out, inside = [], False
@@ -266,7 +288,7 @@ def _lost_entries(before, after):
     '(superseded <date> by [anchor])' to an entry, and moving an entry into '## Earlier' as prose that keeps every one
     of its anchors (lint's condensing). Nothing else: the trail is what a post-mortem reads."""
     probs = []
-    pages_ = [p for p, _ in _targets(before) if p != "plate.md"]
+    pages_ = [p for p, _ in _targets(before)]
     for page in pages_:
         nf = os.path.join(after, page)
         if not os.path.isfile(nf):
@@ -306,7 +328,8 @@ def permissions(before, after, writer):
         pb, pa = os.path.join(before, "plate.md"), os.path.join(after, "plate.md")
         if _conclusions(pb) != _conclusions(pa):
             probs.append("librarian changed plate.md's Current conclusions")
-        elif os.path.isfile(pa) and _without_section(_read(pb), "## Links") != _without_section(_read(pa), "## Links"):
+        elif os.path.isfile(pa) and _nonblank(_without_section(_read(pb), "## Links")) != \
+                _nonblank(_without_section(_read(pa), "## Links")):
             probs.append("librarian changed plate.md outside ## Links (the plate is the pitch analyst's)")
         if old.get("thesis.md") != new.get("thesis.md"):
             probs.append("librarian changed thesis.md")

@@ -59,7 +59,7 @@ def test_anchor_to_missing_line_fails(tmp_path):
 
 def test_model_cell_anchor_needs_the_sheet(tmp_path):
     root, b = world(tmp_path)
-    write(b, "plate.md", "- [2026-11-19] P/E at the 15th percentile [Multiples!F7]")
+    write(b, "sources/2026-11-19 note.md", "- P/E at the 15th percentile [Multiples!F7]")
     assert any("Multiples" in p for p in check.entries(root, sheets={"MOD", "SUM"}))
     assert check.entries(root, sheets={"Multiples"}) == []
 
@@ -89,11 +89,11 @@ def test_pitch_may_add_a_version_but_not_edit_one(tmp_path):
 
 
 def test_a_batch_is_judged_on_what_it_wrote(tmp_path):
-    """The old plate moves into the brain at backfill in write-pitch's own citation style; the librarian cannot edit the
-    plate's conclusions, so a batch check that failed on them could never pass. With a snapshot, only new bullets are
-    judged, and a bad new one still fails."""
+    """A batch is held to what it wrote: an entry that went stale before the batch (a source re-converted) is the full
+    lint check's to report, not a reason to fail this batch. With a snapshot, only new bullets are judged, and a bad
+    new one still fails."""
     root, b = world(tmp_path)
-    write(b, "plate.md", "- Call: WATCH (Valuation!B3)")
+    write(b, "catalysts.md", "- [2026-10-29] an older entry, its line since moved [Earnings Calls/_md/call.md:99]")
     snap = pages.snapshot(b, str(tmp_path / "snap"))
     assert check.entries(root, since=snap) == []
     write(b, "debate.md", "- [2026-10-29] bear · new · rising · stage: violation margins slip [Earnings Calls/_md/call.md:9]")
@@ -269,14 +269,14 @@ def test_anchors_into_the_brain_or_work_files_fail(tmp_path):
     assert any("catalysts.md" in p and "raw source" in p for p in probs)
 
 
-# Finding 8: write-pitch's plate cites cells in parentheses.
+# Finding 8: write-pitch's style of citing cells in parentheses is accepted wherever it appears.
 def test_parenthesised_cell_lists_are_anchors(tmp_path):
     root, b = world(tmp_path)
-    write(b, "plate.md", '- Call: WATCH, wait for $62.84 (buy price). Starting verdicts: Valuation "Hold" '
+    write(b, "sources/2026-11-19 pitch.md", '- Call: WATCH, wait for $62.84 (buy price). Starting verdicts: Valuation "Hold" '
                          '(Valuation!B3), Short Check "No short" (Short Check!B6, B7)')
     assert check.entries(root, sheets={"Valuation", "Short Check"}) == []
     assert any("Short Check" in p for p in check.entries(root, sheets={"Valuation"}))
-    write(b, "plate.md", "- a view with only (Q3) in brackets")
+    write(b, "sources/2026-11-19 pitch.md", "- a view with only (Q3) in brackets")
     assert any("no anchor" in p for p in check.entries(root))
 
 
@@ -289,7 +289,7 @@ def test_sheet_names_with_ampersands_and_brackets(tmp_path):
         z.writestr("xl/workbook.xml", '<workbook><sheets><sheet name="Industry P&amp;L" sheetId="1"/>'
                                       '<sheet name="Industry P&amp;L (Regionals)" sheetId="2"/></sheets></workbook>')
     assert check.sheets_of(m) == {"Industry P&L", "Industry P&L (Regionals)"}
-    write(b, "plate.md", "- share [Industry P&L (Regionals)!B3]")
+    write(b, "sources/2026-11-19 note.md", "- share [Industry P&L (Regionals)!B3]")
     assert check.entries(root, sheets=check.sheets_of(m)) == []
 
 
@@ -298,3 +298,64 @@ def test_short_quotes_do_not_shift_the_pairing(tmp_path):
     root, b = world(tmp_path)
     write(b, "guidance.md", '- [2026-10-29] "We" said "gross margin of 62% to 63.8%" [Earnings Calls/_md/call.md:2]')
     assert check.entries(root) == []
+
+
+# --- re-review (2026-11-30) ---
+
+def test_a_calc_cannot_be_built_from_its_constants(tmp_path):
+    """A: the allowed constants (halves, quarters, percent...) scale an anchored number; they cannot make one up."""
+    root, b = world(tmp_path)
+    write(b, "guidance.md", "- [2026-10-29] gap 93 pts (calc: 100-4-3) [Earnings Calls/_md/call.md:2]")
+    assert any("guidance.md" in p for p in check.entries(root))
+
+
+def test_years_inside_a_calc_are_operands(tmp_path):
+    root, b = world(tmp_path)
+    write(b, "guidance.md", "- [2026-10-29] 45 years (calc: 2030 - 1985) [Earnings Calls/_md/call.md:2]")
+    assert any("operand" in p for p in check.entries(root))
+
+
+def test_a_midpoint_calc_still_passes(tmp_path):
+    root, b = world(tmp_path)
+    write(b, "guidance.md", "- [2026-10-29] midpoint 62.9% (calc: (62+63.8)/2) [Earnings Calls/_md/call.md:2]")
+    write(b, "catalysts.md", "- [2026-10-29] in points 6380 (calc: 63.8*100) [Earnings Calls/_md/call.md:2]")
+    assert check.entries(root) == []
+
+
+def test_exponent_literals_are_not_arithmetic(tmp_path):
+    root, b = world(tmp_path)
+    write(b, "guidance.md", "- [2026-10-29] big 6200 (calc: 62e2) [Earnings Calls/_md/call.md:2]")
+    assert any("cannot be evaluated" in p for p in check.entries(root))
+
+
+def test_the_plate_is_not_entry_checked(tmp_path):
+    """C (the coordinator's decision): the plate is the pitch analyst's front page; its numbers are checked through the
+    pitch plan by write-pitch's anchors.py, and its prose sections cannot all carry anchors."""
+    root, b = world(tmp_path)
+    write(b, "plate.md", "- Open question: will CMS cover NIT? no source yet")
+    write(b, "plate.md", "- [2026-11-19] P/E 99x [Earnings Calls/_md/call.md:99]")
+    assert check.entries(root) == []
+
+
+def test_adding_a_links_section_to_a_plate_without_one(tmp_path):
+    root, b = world(tmp_path)
+    page = os.path.join(b, "plate.md")
+    open(page, "w").write("# DXCM plate\n\n## Current conclusions\n- Call: Watch\n\n## Change log\n- 2026-11-19 first\n")
+    snap = pages.snapshot(b, str(tmp_path / "snap"))
+    open(page, "a").write("\n## Links\n- [Debate](debate.md)\n")
+    assert check.permissions(snap, b, "librarian") == []
+
+
+def test_v_alone_is_not_a_version_label(tmp_path):
+    """D: 'growth 7% v 5%' compares two figures; only 'v1' (no space) is a version label."""
+    root, b = world(tmp_path)
+    write(b, "guidance.md", "- [2026-10-29] GM 62% v 5% [Earnings Calls/_md/call.md:2]")
+    assert any("number 5 " in p for p in check.entries(root))
+    write(b, "catalysts.md", "- [2026-10-29] thesis v2 GM 62% [Earnings Calls/_md/call.md:2]")
+    assert not any("catalysts.md" in p for p in check.entries(root))
+
+
+def test_a_missing_sheet_is_reported_once_per_entry(tmp_path):
+    root, b = world(tmp_path)
+    write(b, "sources/2026-11-19 note.md", "- EPS [Earnings!B7] and again [Earnings!B7]")
+    assert len(check.entries(root, sheets={"MOD"})) == 1
