@@ -125,3 +125,176 @@ def test_dates_rule_ids_and_years_are_not_figures(tmp_path):
     assert check.entries(root) == []
     write(b, "guidance.md", "- [2026-10-29] GM guide $2,026 [Earnings Calls/_md/call.md:2]")
     assert any("2026" in p for p in check.entries(root))
+
+
+# --- review fixes (2026-11-30). Each test names the way a real entry went wrong. ---
+
+def line_world(tmp_path, text):
+    """A ticker folder whose one source line is `text`; returns (root, brain, anchor)."""
+    root, b = world(tmp_path)
+    open(os.path.join(root, "Earnings Calls", "_md", "q3.md"), "w").write("intro\n" + text + "\n")
+    return root, b, "[Earnings Calls/_md/q3.md:2]"
+
+
+def ok(root, b, page, entry):
+    write(b, page, entry)
+    return check.entries(root)
+
+
+# Finding 1: words that carry digits but are not figures must not fail the number check.
+def test_thesis_point_and_driver_numbers_are_labels(tmp_path):
+    root, b, a = line_world(tmp_path, "Gross margin was 62.5% in the quarter.")
+    assert ok(root, b, "guidance.md", f"- [2026-10-29] thesis point 2 and driver 3: GM 62.5% {a}") == []
+
+
+def test_form_names_are_not_figures(tmp_path):
+    root, b, a = line_world(tmp_path, "Gross margin was 62.5% in the quarter.")
+    assert ok(root, b, "guidance.md", f"- [2026-10-29] per the 10-K, 10-Q and 8-K, GM 62.5% {a}") == []
+
+
+def test_index_names_are_not_figures(tmp_path):
+    root, b, a = line_world(tmp_path, "Gross margin was 62.5% in the quarter.")
+    assert ok(root, b, "guidance.md", f"- [2026-10-29] beat the S&P 500; GM 62.5% {a}") == []
+
+
+def test_ordinals_are_not_figures(tmp_path):
+    root, b, a = line_world(tmp_path, "Gross margin was 62.5% in the quarter.")
+    assert ok(root, b, "guidance.md", f"- [2026-10-29] 1st time above 62.5% {a}") == []
+
+
+def test_quarter_labels_are_not_figures(tmp_path):
+    root, b, a = line_world(tmp_path, "Gross margin was 62.5% in the quarter.")
+    assert ok(root, b, "guidance.md", f"- [2026-10-29] 3Q26 GM 62.5% {a}") == []
+
+
+def test_a_year_before_punctuation_is_a_label(tmp_path):
+    root, b, a = line_world(tmp_path, "Gross margin was 62.5% in the quarter.")
+    assert ok(root, b, "guidance.md", f"- [2026-10-29] for 2029, held; GM 62.5% by early 2028. {a}") == []
+    write(b, "guidance.md", f"- [2026-10-29] GM 2028.5 {a}")
+    assert any("2028.5" in p for p in check.entries(root))
+
+
+def test_trailing_zeros_do_not_change_a_number(tmp_path):
+    root, b, a = line_world(tmp_path, "Revenue of $5.20 billion.")
+    assert ok(root, b, "guidance.md", f"- [2026-10-29] revenue $5.2bn {a}") == []
+    write(b, "guidance.md", f"- [2026-10-29] revenue $5.21bn {a}")
+    assert any("5.21" in p for p in check.entries(root))
+
+
+# Finding 2: a calc is arithmetic over anchored numbers, not a pass.
+def test_a_calc_alone_is_not_an_anchor(tmp_path):
+    root, b = world(tmp_path)
+    write(b, "guidance.md", "- [2026-10-29] midpoint 62.9% (calc: (62+63.8)/2)")
+    assert any("no anchor" in p for p in check.entries(root))
+
+
+def test_a_calc_result_must_match_the_text(tmp_path):
+    root, b = world(tmp_path)
+    write(b, "guidance.md", "- [2026-10-29] Op margin 99.9% (calc: 1+1) [Earnings Calls/_md/call.md:2]")
+    assert any("99.9" in p for p in check.entries(root))
+
+
+def test_calc_operands_must_be_on_the_cited_line(tmp_path):
+    root, b = world(tmp_path)
+    write(b, "guidance.md", "- [2026-10-29] midpoint 63.4% (calc: (63+63.8)/2) [Earnings Calls/_md/call.md:2]")
+    assert any("63" in p and "operand" in p for p in check.entries(root))
+
+
+def test_a_calc_result_is_read_at_the_precision_shown(tmp_path):
+    root, b = world(tmp_path)
+    write(b, "guidance.md", "- [2026-10-29] range width 1.8 pts (calc: 63.8-62) [Earnings Calls/_md/call.md:2]")
+    write(b, "catalysts.md", "- [2026-10-29] ratio 1.03 (calc: 63.8/62) [Earnings Calls/_md/call.md:2]")
+    assert check.entries(root) == []
+
+
+def test_a_calc_that_is_not_arithmetic_fails(tmp_path):
+    root, b = world(tmp_path)
+    write(b, "guidance.md", "- [2026-10-29] x 62 (calc: __import__('os')) [Earnings Calls/_md/call.md:2]")
+    assert any("calc" in p for p in check.entries(root))
+
+
+# Finding 4: the librarian keeps the plate's links current, nothing else.
+def test_librarian_may_change_the_plate_only_in_links(tmp_path):
+    root, b = world(tmp_path)
+    open(os.path.join(b, "plate.md"), "a").write("\n## Business\n- old note [Earnings Calls/_md/call.md:1]\n")
+    snap = pages.snapshot(b, str(tmp_path / "snap"))
+    t = open(os.path.join(b, "plate.md")).read().replace("## Links\n", "## Links\n- [Debate](debate.md)\n")
+    open(os.path.join(b, "plate.md"), "w").write(t)
+    assert check.permissions(snap, b, "librarian") == []
+    open(os.path.join(b, "plate.md"), "w").write(t.replace("old note", "new note"))
+    assert any("plate.md" in p for p in check.permissions(snap, b, "librarian"))
+
+
+# Finding 5: nothing is deleted; condensing keeps the anchors; superseding only appends.
+def test_librarian_may_not_delete_or_rewrite_an_entry(tmp_path):
+    root, b = world(tmp_path)
+    entry = "- [2026-10-29] GM guide 62% to 63.8% [Earnings Calls/_md/call.md:2]"
+    write(b, "guidance.md", entry)
+    snap = pages.snapshot(b, str(tmp_path / "snap"))
+    page = os.path.join(b, "guidance.md")
+    t = open(page).read()
+    open(page, "w").write(t.replace(entry + "\n", ""))
+    assert any("guidance.md" in p for p in check.permissions(snap, b, "librarian"))
+    open(page, "w").write(t.replace("62% to 63.8%", "63% to 64%"))
+    assert any("guidance.md" in p for p in check.permissions(snap, b, "librarian"))
+
+
+def test_superseding_and_condensing_are_allowed(tmp_path):
+    root, b = world(tmp_path)
+    entry = "- [2026-10-29] GM guide 62% to 63.8% [Earnings Calls/_md/call.md:2]"
+    write(b, "guidance.md", entry)
+    snap = pages.snapshot(b, str(tmp_path / "snap"))
+    page = os.path.join(b, "guidance.md")
+    t = open(page).read()
+    open(page, "w").write(t.replace(entry, entry + " (superseded 2027-02-11 by [Earnings Calls/_md/call.md:3])"))
+    assert check.permissions(snap, b, "librarian") == []
+    condensed = t.replace(entry + "\n", "") + ("\n## Earlier\n2026: the GM guide was 62% to 63.8% "
+                                               "[Earnings Calls/_md/call.md:2].\n")
+    open(page, "w").write(condensed)
+    assert check.permissions(snap, b, "librarian") == []
+    open(page, "w").write(condensed.replace("call.md:2]", "call.md:3]"))
+    assert any("guidance.md" in p for p in check.permissions(snap, b, "librarian"))
+
+
+# Finding 7: an anchor must point at a raw source, not at the brain or a work file.
+def test_anchors_into_the_brain_or_work_files_fail(tmp_path):
+    root, b = world(tmp_path)
+    os.makedirs(os.path.join(root, "Filings Research", "_work"))
+    open(os.path.join(root, "Filings Research", "_work", "drivers.md"), "w").write("62%\n")
+    open(os.path.join(b, "guidance.md"), "a").write("- [2026-10-29] GM 62% [Earnings Calls/_md/call.md:2]\n")
+    write(b, "debate.md", "- [2026-10-29] GM 62% [Brain/guidance.md:4]")
+    write(b, "catalysts.md", "- [2026-10-29] GM 62% [Filings Research/_work/drivers.md:1]")
+    probs = check.entries(root)
+    assert any("debate.md" in p and "raw source" in p for p in probs)
+    assert any("catalysts.md" in p and "raw source" in p for p in probs)
+
+
+# Finding 8: write-pitch's plate cites cells in parentheses.
+def test_parenthesised_cell_lists_are_anchors(tmp_path):
+    root, b = world(tmp_path)
+    write(b, "plate.md", '- Call: WATCH, wait for $62.84 (buy price). Starting verdicts: Valuation "Hold" '
+                         '(Valuation!B3), Short Check "No short" (Short Check!B6, B7)')
+    assert check.entries(root, sheets={"Valuation", "Short Check"}) == []
+    assert any("Short Check" in p for p in check.entries(root, sheets={"Valuation"}))
+    write(b, "plate.md", "- a view with only (Q3) in brackets")
+    assert any("no anchor" in p for p in check.entries(root))
+
+
+# Finding 9: sheet names with & and ().
+def test_sheet_names_with_ampersands_and_brackets(tmp_path):
+    import zipfile
+    root, b = world(tmp_path)
+    m = str(tmp_path / "m.xlsx")
+    with zipfile.ZipFile(m, "w") as z:
+        z.writestr("xl/workbook.xml", '<workbook><sheets><sheet name="Industry P&amp;L" sheetId="1"/>'
+                                      '<sheet name="Industry P&amp;L (Regionals)" sheetId="2"/></sheets></workbook>')
+    assert check.sheets_of(m) == {"Industry P&L", "Industry P&L (Regionals)"}
+    write(b, "plate.md", "- share [Industry P&L (Regionals)!B3]")
+    assert check.entries(root, sheets=check.sheets_of(m)) == []
+
+
+# Finding 12: a short quoted word must not shift the pairing of the quotes after it.
+def test_short_quotes_do_not_shift_the_pairing(tmp_path):
+    root, b = world(tmp_path)
+    write(b, "guidance.md", '- [2026-10-29] "We" said "gross margin of 62% to 63.8%" [Earnings Calls/_md/call.md:2]')
+    assert check.entries(root) == []

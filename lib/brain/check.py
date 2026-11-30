@@ -4,25 +4,40 @@ With --before, only the bullets the writer added or changed are checked (the res
 plate copied in at backfill is the pitch analyst's and was checked by write-pitch), and the writer's changes are held
 to the permissions table. Prints one problem per line, or "brain OK"; exit 1 on any problem."""
 import argparse
+import ast
+import html
 import os
 import re
 import sys
 import zipfile
 from collections import Counter
+from decimal import ROUND_HALF_UP, Decimal
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pages  # noqa: E402
+import sweep  # noqa: E402
 
 BULLET = re.compile(r"^\s*- (.*)$")
 DATED = re.compile(r"^\[(\d{4}-\d{2}-\d{2})\]")
 FILE_ANCHOR = re.compile(r"\[([^\[\]]+?\.md):(\d+)(?:-(\d+))?\]")
-CELL_ANCHOR = re.compile(r"\[([A-Za-z][\w &'-]*?)!\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?\]")
-CALC = re.compile(r"\(calc:(?:[^()]|\([^()]*\))*\)")
-QUOTE = re.compile(r'"([^"]{4,})"')
+CELL_ANCHOR = re.compile(r"\[([A-Za-z][\w &'()-]*?)!\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?\]")
+# write-pitch's plate style: (Valuation!B3) or (Short Check!B6-B8, B47; DCF!C18): every item a cell, the first with
+# its tab.
+PAREN = re.compile(r"\(([^()]+)\)")
+CELL_ITEM = re.compile(r"^(?:([A-Za-z][\w &'-]*?)!)?\$?[A-Z]{1,3}\$?\d+(?:[:-]\$?[A-Z]{1,3}\$?\d+)?$")
+CALC = re.compile(r"\(calc:((?:[^()]|\([^()]*\))*)\)")
+QUOTE = re.compile(r'"([^"]+)"')
+MIN_QUOTE = 4
 NUMBER = re.compile(r"(?<![\w.])-?\$?\d[\d,]*(?:\.\d+)?%?")
-# Not numbers in the R-900 sense: ISO dates, rule ids, and a bare year (a period label, not a figure).
-NOT_NUMBERS = [re.compile(r"\d{4}-\d{2}-\d{2}"), re.compile(r"\bR-\d{3}\b"),
-               re.compile(r"(?<![\w.$,-])(?:19|20)\d{2}(?![\d.,%\w])")]
+# Not figures in the R-900 sense: ISO dates, rule ids, form names (10-K, 8-K), index names (S&P 500), labels (thesis
+# point 2, driver 3, v1), ordinals (1st), quarter labels (3Q26), and a bare year used as a period label.
+NOT_NUMBERS = [re.compile(r"\d{4}-\d{2}-\d{2}"), re.compile(r"\bR-\d{3}\b"), re.compile(r"\b\d{1,2}-[KQ]\b"),
+               re.compile(r"\bS&P \d+"), re.compile(r"\b(?:thesis point|point|driver|v)\s*\d+\b", re.I),
+               re.compile(r"\b\d+(?:st|nd|rd|th)\b"), re.compile(r"\b[1-4]Q\d{2}\b"),
+               re.compile(r"(?<![\w.$,-])(?:19|20)\d{2}(?![\d%\w]|[.,]\d)")]
+# Constants a calc may use without an anchor: halves (a midpoint), quarters, months, three years, percent and units.
+CALC_CONSTANTS = {Decimal(x) for x in ("1", "2", "3", "4", "12", "100", "1000", "1000000")}
+SUPERSEDED = re.compile(r"^\s*\(superseded \d{4}-\d{2}-\d{2} by .*\)\s*$")
 TIMELINE = ["debate.md", "guidance.md", "management.md", "catalysts.md"]
 LIBRARIAN_PAGES = {"debate.md", "guidance.md", "management.md", "catalysts.md", "index.md", "plate.md"}
 LIBRARIAN_DIRS = ("drivers" + os.sep, "sources" + os.sep)
@@ -36,17 +51,34 @@ def _read(p):
 
 
 def _norm(s):
-    s = s.replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')
+    s = s.replace("\u2019", "'").replace("\u2018", "'").replace("\u201c", '"').replace("\u201d", '"')
     s = s.replace("*", "")
     return re.sub(r"\s+", " ", s).strip()
 
 
-def _nums(s):
-    """Numbers as they would be printed, without $ , % and sign: '-$1,234.5%' -> '1234.5'. The sign is dropped
-    because filings print negatives as (5%) or 'down 5%'."""
+def _strip_labels(s):
     for rx in NOT_NUMBERS:
         s = rx.sub(" ", s)
-    return {n.replace("$", "").replace(",", "").rstrip("%").lstrip("-") for n in NUMBER.findall(s)}
+    return s
+
+
+def _dec(n):
+    """A printed number as a value, without $ , % and sign ('-$1,234.50%' -> 1234.5). The sign is dropped because
+    filings print negatives as (5%) or 'down 5%'; trailing zeros do not change a value ($5.2 is $5.20)."""
+    return Decimal(n.replace("$", "").replace(",", "").rstrip("%").lstrip("-"))
+
+
+def _numbers(s):
+    """The printed numbers in s, in order, as strings (labels removed)."""
+    return NUMBER.findall(_strip_labels(s))
+
+
+def _nums(s):
+    return {_dec(n) for n in _numbers(s)}
+
+
+def _show(d):
+    return format(d.normalize(), "f")
 
 
 def _lines(root, rel, a, b):
@@ -58,22 +90,79 @@ def _lines(root, rel, a, b):
     return None if a < 1 or b < a or b > len(ls) else ls[a - 1:b]
 
 
+def _raw_source(rel):
+    """An anchor must point at the raw layer: not into the brain, not into a work file (a folder starting with '_'
+    other than _md and _web, or a file starting with '_')."""
+    parts = rel.split("/")
+    if parts[0] == "Brain" or parts[-1].startswith("_"):
+        return False
+    return not any(x.startswith("_") and x not in sweep.KEEP_UNDERSCORE for x in parts[:-1])
+
+
+def _paren_cells(text):
+    """Tabs named in write-pitch-style parenthesised cell lists."""
+    out = []
+    for m in PAREN.finditer(text):
+        body = m.group(1).strip()
+        if body.startswith("calc:"):
+            continue
+        items = [x.strip() for x in re.split(r"[,;]", body)]
+        ms = [CELL_ITEM.match(x) for x in items]
+        if all(ms) and ms[0].group(1):
+            out += [x.group(1) for x in ms if x.group(1)]
+    return out
+
+
+OPS = {ast.Add: lambda a, b: a + b, ast.Sub: lambda a, b: a - b, ast.Mult: lambda a, b: a * b,
+       ast.Div: lambda a, b: a / b}
+
+
+def _calc_value(expr):
+    """Evaluate a calc safely: numbers and + - * / ( ) only."""
+    expr = re.sub(r"(?<=\d),(?=\d{3})", "", expr.replace("$", "").replace("%", ""))
+    node = ast.parse(expr.strip(), mode="eval")
+
+    def ev(n):
+        if isinstance(n, ast.Expression):
+            return ev(n.body)
+        if isinstance(n, ast.Constant) and type(n.value) in (int, float):
+            return float(n.value)
+        if isinstance(n, ast.UnaryOp) and isinstance(n.op, (ast.USub, ast.UAdd)):
+            return -ev(n.operand) if isinstance(n.op, ast.USub) else ev(n.operand)
+        if isinstance(n, ast.BinOp) and type(n.op) in OPS:
+            return OPS[type(n.op)](ev(n.left), ev(n.right))
+        raise ValueError("only numbers and + - * / ( ) are allowed")
+
+    return ev(node)
+
+
+def _matches_calc(n, results):
+    """A text number equals a calc's result rounded to the precision the text shows."""
+    shown = _dec(n)
+    places = -shown.as_tuple().exponent if shown.as_tuple().exponent < 0 else 0
+    return any(abs(Decimal(repr(r)).quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)) == shown
+               for r in results)
+
+
 def _entry_problems(root, page, text, sheets, timeline):
     probs = []
     where = f"{page}: {text[:60]}"
     if timeline and not DATED.match(text):
         probs.append(f"{where}: no [YYYY-MM-DD] date")
     files = FILE_ANCHOR.findall(text)
-    cells = CELL_ANCHOR.findall(text)
-    calc = CALC.search(text)
-    if not files and not cells and not calc:
-        probs.append(f"{where}: no anchor")
+    cells = CELL_ANCHOR.findall(text) + _paren_cells(text)
+    calcs = [m.group(1) for m in CALC.finditer(text)]
+    if not files and not cells:
+        probs.append(f"{where}: no anchor" + (" (a calc needs the anchors of its numbers beside it)" if calcs else ""))
     cited = []
     for rel, a, b in files:
+        span = f"{rel}:{a}{'-' + b if b else ''}"
+        if not _raw_source(rel):
+            probs.append(f"{where}: anchor {span} is not a raw source (the brain and work files are not sources)")
+            continue
         got = _lines(root, rel, int(a), int(b) if b else None)
         if got is None:
-            probs.append(f"{where}: anchor {rel}:{a}{'-' + b if b else ''} - no such file or line {a}"
-                         f"{'-' + b if b else ''}")
+            probs.append(f"{where}: anchor {span} - no such file or line {a}{'-' + b if b else ''}")
         else:
             cited.append(" ".join(got))
     if sheets is not None:
@@ -83,12 +172,25 @@ def _entry_problems(root, page, text, sheets, timeline):
     src = _norm(" ".join(cited))
     body = _norm(text)
     for q in QUOTE.findall(body):
-        if cited and _norm(q) not in src:
+        if len(q) >= MIN_QUOTE and cited and _norm(q) not in src:
             probs.append(f"{where}: quote not verbatim at its anchor: \"{q[:40]}\"")
-    if cited and not calc and not cells:
-        stripped = FILE_ANCHOR.sub("", DATED.sub("", body))
-        for n in sorted(_nums(stripped) - _nums(src)):
-            probs.append(f"{where}: number {n} is not on its cited line")
+    if not cited or cells:
+        return probs                     # a cell's value is not read here (no recalculation of workbooks)
+    have = _nums(src)
+    results = []
+    for c in calcs:
+        try:
+            results.append(_calc_value(c))
+        except (ValueError, SyntaxError, ZeroDivisionError) as e:
+            probs.append(f"{where}: calc '{c.strip()[:40]}' cannot be evaluated ({e})")
+            continue
+        for n in sorted(_nums(c) - have - CALC_CONSTANTS):
+            probs.append(f"{where}: calc operand {_show(n)} is not on its cited line")
+    stripped = FILE_ANCHOR.sub("", DATED.sub("", CALC.sub("", body)))
+    for n in _numbers(stripped):
+        if _dec(n) not in have and not _matches_calc(n, results):
+            probs.append(f"{where}: number {_show(_dec(n))} is not on its cited line" +
+                         (" nor the calc's result" if calcs else ""))
     return probs
 
 
@@ -125,12 +227,63 @@ def entries(root, sheets=None, since=None):
 def sheets_of(model):
     with zipfile.ZipFile(model) as z:
         wb = z.read("xl/workbook.xml").decode()
-    return set(re.findall(r'<sheet [^>]*name="([^"]+)"', wb))
+    return {html.unescape(n) for n in re.findall(r'<sheet [^>]*name="([^"]+)"', wb)}
 
 
 def _conclusions(path):
     t = _read(path) if os.path.isfile(path) else ""
     return t.split("## Current conclusions", 1)[1].split("\n## ", 1)[0] if "## Current conclusions" in t else ""
+
+
+def _without_section(text, head):
+    """The page without one '## ' section (its heading line through the line before the next '## ')."""
+    out, skip = [], False
+    for ln in text.splitlines():
+        if ln.startswith("## "):
+            skip = ln.strip() == head
+        if not skip:
+            out.append(ln)
+    return "\n".join(out)
+
+
+def _section(text, head):
+    """One '## ' section's lines, heading included ('' when the page has none)."""
+    out, inside = [], False
+    for ln in text.splitlines():
+        if ln.startswith("## "):
+            inside = ln.strip() == head
+        if inside:
+            out.append(ln)
+    return "\n".join(out)
+
+
+def _anchors(bullet):
+    return [m.group(0) for m in FILE_ANCHOR.finditer(bullet)] + [m.group(0) for m in CELL_ANCHOR.finditer(bullet)]
+
+
+def _lost_entries(before, after):
+    """Bullets the librarian removed or rewrote on its timeline and source pages. Allowed: appending
+    '(superseded <date> by [anchor])' to an entry, and moving an entry into '## Earlier' as prose that keeps every one
+    of its anchors (lint's condensing). Nothing else: the trail is what a post-mortem reads."""
+    probs = []
+    pages_ = [p for p, _ in _targets(before) if p != "plate.md"]
+    for page in pages_:
+        nf = os.path.join(after, page)
+        if not os.path.isfile(nf):
+            continue                     # a removed file is reported on its own
+        old, new = Counter(_bullets(os.path.join(before, page))), Counter(_bullets(nf))
+        added = list((new - old).elements())
+        earlier = _section(_read(nf), "## Earlier")
+        for r in (old - new).elements():
+            sup = next((a for a in added if a.startswith(r) and SUPERSEDED.match(a[len(r):])), None)
+            if sup is not None:
+                added.remove(sup)
+                continue
+            anchors = _anchors(r)
+            if not (earlier and anchors and all(x in earlier for x in anchors)):
+                probs.append(f"librarian removed or rewrote an entry on {page} (only superseding or condensing into "
+                             f"## Earlier with its anchors is allowed): {r[:60]}")
+    return probs
 
 
 def _files(d):
@@ -150,13 +303,17 @@ def permissions(before, after, writer):
         probs.append(f"{writer} removed {rel} (nothing in the brain is deleted)")
     changed = sorted(r for r in set(old) | set(new) if old.get(r) != new.get(r) and r in new and r not in CODE_FILES)
     if writer == "librarian":
-        if _conclusions(os.path.join(before, "plate.md")) != _conclusions(os.path.join(after, "plate.md")):
+        pb, pa = os.path.join(before, "plate.md"), os.path.join(after, "plate.md")
+        if _conclusions(pb) != _conclusions(pa):
             probs.append("librarian changed plate.md's Current conclusions")
+        elif os.path.isfile(pa) and _without_section(_read(pb), "## Links") != _without_section(_read(pa), "## Links"):
+            probs.append("librarian changed plate.md outside ## Links (the plate is the pitch analyst's)")
         if old.get("thesis.md") != new.get("thesis.md"):
             probs.append("librarian changed thesis.md")
         for rel in changed:
             if rel not in LIBRARIAN_PAGES | {"thesis.md"} and not rel.startswith(LIBRARIAN_DIRS):
                 probs.append(f"librarian changed {rel}, which is not its page")
+        probs += _lost_entries(before, after)
     elif writer == "pitch":
         olds = {v["n"]: v["text"].strip() for v in pages.versions(before)}
         news = {v["n"]: v["text"].strip() for v in pages.versions(after)}
