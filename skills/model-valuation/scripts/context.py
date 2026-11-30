@@ -5,6 +5,7 @@ anchors can cite exact refs), the valuation brief, the house defaults and the ag
 
 usage: python3 context.py --model M --work W --ticker T [--research-dir D]"""
 import argparse
+import datetime as dt
 import json
 import os
 import re
@@ -113,7 +114,7 @@ def _mod_metrics(m, mm, ws):
     return L
 
 
-def _md(ticker, m, dcf, dumps, b, reports, last_plan, mod_lines, xc_lines=()):
+def _md(ticker, m, dcf, dumps, b, reports, last_plan, mod_lines, xc_lines=(), market_md=()):
     def num(x, f="{:,.2f}"):
         return f.format(x) if isinstance(x, (int, float)) else "n/a"
     px = {k: f"${num(v['value'])} on {v['date']}" for k, v in dcf["price"].items()}
@@ -128,8 +129,8 @@ def _md(ticker, m, dcf, dumps, b, reports, last_plan, mod_lines, xc_lines=()):
          "- FCF: MOD's 'FCF after SBC' row" if not any("'FCF after SBC'" in x for x in m.get("warnings") or [])
          else "- FCF: plain FCF (SBC added back)"]
     L += [f"- Warning: {x}" for x in m.get("warnings") or []]
-    L += ["",
-          f"| metric | NTM | NTM+1 | year {m['years3']} |", "|---|---|---|---|"]
+    L += [""] + list(market_md)
+    L += [f"| metric | NTM | NTM+1 | year {m['years3']} |", "|---|---|---|---|"]
     for k in ("eps", "rev", "gp", "ebitda", "fcf"):
         L.append(f"| {k} | " + " | ".join(num(m[k][b_]["value"]) for b_ in ("ntm", "ntm1", "y3")) + " |")
     L += ["", "Growth from the last actual year (CAGR):", ""]
@@ -168,6 +169,42 @@ def _treasury(work):
         return json.load(open(p))
     except ValueError as e:
         return {"error": f"treasury.json is not readable ({e})"}
+
+
+MARKET_MAX_DAYS = 45
+
+
+def market_now(research_dir, today=None):
+    """market-model's reading (<research_dir>/_market/market_now.json), or {"error": why} (spec 7). Missing,
+    unreadable or over 45 days old: said in the context, and the run goes on."""
+    p = os.path.join(research_dir, "_market", "market_now.json")
+    if not os.path.exists(p):
+        return {"error": "no market reading yet (run /market-model)"}
+    try:
+        m = json.load(open(p))
+        age = ((today or dt.date.today()) - dt.date.fromisoformat(m["date"])).days
+    except (ValueError, KeyError, TypeError) as e:
+        return {"error": f"market_now.json is not readable ({e}); rerun /market-model"}
+    if age > MARKET_MAX_DAYS:
+        return {"error": f"the market reading is from {m['date']}, {age} days old (over {MARKET_MAX_DAYS}): rerun "
+                         "/market-model", "stale": m}
+    return m
+
+
+def market_lines(m):
+    """The "The market today" block of context.md."""
+    L = ["## The market today (market-model)", ""]
+    if m.get("error"):
+        return L + [f"- Market reading not available ({m['error']}). Judge against the book's ~16x (R-192) and say so.",
+                    ""]
+    f = lambda k, spec: format(m[k], spec) if isinstance(m.get(k), (int, float)) else "n/a"   # noqa: E731
+    return L + [f"- {m['date']}: S&P 500 NTM P/E {f('pe_ntm', '.1f')}x ({f('percentile', '.0%')} of the history since "
+                f"1991 is below it); implied WACC {f('implied_wacc', '.1%')}, ERP {f('erp', '.1%')}, 10-year "
+                f"{f('tnx', '.1%')}",
+                f"- Regime: {m.get('regime')} (P/E read {m.get('pe_read')}, ERP read {m.get('erp_read')}); NTM EPS "
+                f"revisions {f('chg30', '.1%')} / {f('chg90', '.1%')} over 30 / 90 days",
+                "- Judge superior or inferior to the market against both the long-run ~16x (R-192) and today's "
+                "reading, and say which you used.", ""]
 
 
 def clear_tries(work):
@@ -222,11 +259,14 @@ def run(model, work, ticker, research_dir=None):
     xd["treasury"] = _treasury(work)
     xr = crosscheck.results(xd, crosscheck.default_inputs(xd), dcf["price"]["last"]["value"], m["eps"]["ntm"]["value"],
                             HOUSE["hurdle"], dcf["shares"])
+    xd_market = market_now(research_dir)
     ctx = {"ticker": ticker, "metrics": m, "dcf": dcf, "dumps": dumps, "brief": b, "reports": reports,
-           "house": HOUSE, "last_plan": last_plan, "values": values, "crosscheck": xd, "crosscheck_results": xr}
+           "house": HOUSE, "last_plan": last_plan, "values": values, "crosscheck": xd, "crosscheck_results": xr,
+           "market": xd_market}
     json.dump(ctx, open(os.path.join(work, "context.json"), "w"), indent=1, default=str)
     open(os.path.join(work, "context.md"), "w", encoding="utf-8").write(
-        _md(ticker, m, dcf, dumps, b, reports, last_plan, mod_lines, crosscheck.md_lines(xd, xr)))
+        _md(ticker, m, dcf, dumps, b, reports, last_plan, mod_lines, crosscheck.md_lines(xd, xr),
+            market_lines(xd_market)))
     return ctx
 
 
@@ -241,7 +281,8 @@ def main():
     xd = ctx["crosscheck"]
     warns = ctx["metrics"]["warnings"] + (xd.get("warnings") or []) + \
         ([f"Cross-checks not run: {xd['why']}"] if not xd.get("ok") else []) + \
-        ([f"No 10-year Treasury yield: {xd['treasury']['error']}"] if xd["treasury"].get("error") else [])
+        ([f"No 10-year Treasury yield: {xd['treasury']['error']}"] if xd["treasury"].get("error") else []) + \
+        ([f"No market reading: {ctx['market']['error']}"] if ctx["market"].get("error") else [])
     print(json.dumps({"wrote": os.path.join(a.work, "context.json"), "values": ctx["values"],
                       "brief_missing": ctx["brief"]["missing"], "warnings": warns,
                       "crosscheck_flag": ctx["crosscheck_results"].get("flag")}, indent=1))

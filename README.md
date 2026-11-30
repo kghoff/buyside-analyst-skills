@@ -55,7 +55,8 @@ report.
 | – | model-industry | Builds the industry view (optional) | the model; research-filings | Industry P&L and Industry Comparison tabs from public peers |
 | – | model-consensus | Tracks the Street (optional) | the model; research-street | Broker ratings, targets, estimates, rating history, consensus snapshots, EPS revisions (7 / 30 / 60 / 90 days, up / down counts, revision-history chart); filed Google Finance / Koyfin pages fill brokers Yahoo misses |
 | – | model-momentum | Checks the stock's neighborhood (optional, any time) | Nothing (a note only without a model) | Momentum tab: the GICS group vs the S&P 500 on 12-1, 3-month and estimate revisions, quadrant, overlay size long and short, beta and R² to the group, neighbors' revisions and multiples, three charts, yellow decoupling boxes, run history; a note at every stage; feeds Short Check's R-056 |
-| – | screen-momentum | Ranks every neighborhood in the market (optional, monthly) | Nothing (model-momentum's npm install) | One dedicated workbook, `<research_dir>/_momentum.xlsx`, updated in place: every GICS sub-industry and industry group in the S&P 1500 on 12-1, 3-month and revision breadth, grouped by quadrant and sorted by a composite; leaders and laggards per sub-industry; a tracker of quadrants and forward P/E per snapshot; your Notes and your own tabs kept; a monthly note. The monthly job runs it after the universe snapshot |
+| – | market-momentum | Ranks every neighborhood in the market (optional, monthly) | Nothing (model-momentum's npm install) | The market workbook, `<research_dir>/_market.xlsx` (shared with market-model), updated in place: every GICS sub-industry and industry group in the S&P 1500 on 12-1, 3-month and revision breadth, grouped by quadrant and sorted by a composite; leaders and laggards per sub-industry; a tracker of quadrants and forward P/E per snapshot; your Notes and your own tabs kept; a monthly note. The monthly job runs it after the universe snapshot |
+| – | market-model | The market's own model: valuation, implied ERP and regime, the market DCF sandbox, earnings vs multiple since 1991 (optional, monthly) | Nothing (its own npm install; LibreOffice); the first run needs your FE earnings-vs-multiple workbook | Three tabs in `<research_dir>/_market.xlsx`: Market (bottom-up S&P 500 NTM and trailing EPS and P/E, implied WACC on a fixed median company and ERP, P/E and ERP reads and the regime, revisions, the history since 1991, seven charts), Market DCF (your 30-year sandbox, written once), Earnings vs Multiple (the yearly earnings / multiple split since 1991 as live formulas); `_market/market_now.json`, which the valuation agent reads. The monthly job runs it after market-momentum |
 
 ## Naming convention
 
@@ -65,7 +66,7 @@ report.
 | `model-` | Additions to the Excel model |
 | `research-` | A written research report (PDF) |
 | `write-` | A deliverable such as a pitch deck |
-| `screen-` | A ranking of the market rather than one company (e.g. screen-momentum) |
+| `market-` | Whole-market work, never a company (e.g. market-momentum, market-model) |
 
 ## Design principles
 
@@ -99,7 +100,7 @@ Commands are `/buyside:<skill> TICKER`, e.g. `/buyside:collect-documents DXCM`.
    with `python3 -I`, which ignores the user site-packages)
 2. Node packages: run `npm install` inside `skills/collect-documents`, `skills/model-consensus`,
    `skills/model-short`, `skills/model-price-history`, `skills/model-multiples`, `skills/model-earnings-before`,
-   `skills/model-earnings-after`, `skills/model-valuation`, `skills/model-summary` and `skills/model-momentum` in the installed plugin folder (`/plugin` shows where it
+   `skills/model-earnings-after`, `skills/model-valuation`, `skills/model-summary`, `skills/model-momentum` and `skills/market-model` in the installed plugin folder (`/plugin` shows where it
    is).
 3. LibreOffice (recalculates and renders the workbooks): `brew install --cask libreoffice`
 4. PDF, OCR and report tools: `brew install poppler tesseract pango` (pango is needed by WeasyPrint)
@@ -145,7 +146,8 @@ One ticker through the chain. Each skill tells you what it decided when it finis
 | opt | `/buyside:model-industry TICKER` | Which peers to include |
 | opt | `/buyside:model-consensus TICKER` | Nothing; rerun after each earnings print |
 | opt | `/buyside:model-momentum TICKER` | Nothing; the first run may take about 25 minutes to refresh the universe snapshot |
-| opt | `/buyside:screen-momentum` | Nothing; a refresh of the universe snapshot first takes about 25 minutes. Type only in the yellow Notes cells; the four tabs are rebuilt every run (rows, columns or text you add there are dropped); put your own work in your own tabs, which a rerun keeps |
+| opt | `/buyside:market-momentum` | Nothing; a refresh of the universe snapshot first takes about 25 minutes. Type only in the yellow Notes cells; the four tabs are rebuilt every run (rows, columns or text you add there are dropped); put your own work in your own tabs, which a rerun keeps |
+| opt | `/buyside:market-model` | First run only: the path to your FE earnings-vs-multiple workbook (the history since 1991). The yellow inputs on Market and the whole Market DCF tab are yours; a rerun keeps them (`--reset-dcf` restores the sandbox) |
 
 Every skill asks you to close the model in Excel if it is open.
 

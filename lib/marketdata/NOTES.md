@@ -12,7 +12,7 @@ user's K line on C12: GICS groupings change, so the data must be dated and refre
 - **Outside the S&P 1500:** `not_classified` (the user's call, 2026-11-29; Yahoo's industry scheme is not GICS). The
   calling skill asks the user; `gics-cli.mjs override` remembers the answer, labelled "user-supplied", never counted
   as an official member.
-- **Dating:** one folder per accepted refresh in `<research_dir>/_gics/`, kept (a same-day second refresh replaces that day's folder), with each page's Wikipedia
+- **Dating:** one folder per accepted refresh in `<research_dir>/_market/gics/`, kept (a same-day second refresh replaces that day's folder), with each page's Wikipedia
   revision id. Lookups refresh first when the newest is over 35 days old; when that fails they answer from the old
   snapshot flagged `stale`. Dates are New York dates: 35 days old is fresh, 36 refreshes.
 - **Revisions:** the revision ids are read first, then each page is fetched at that revision (`oldid`), so the id the
@@ -72,7 +72,11 @@ band 6 already has D-c for one ticker). Spec: `docs/superpowers/specs/2026-11-29
 - **Contents (raw only):** 10 years of daily close (P/E) and adjusted close (returns) per ticker; Yahoo's earningsTrend
   for the current and next fiscal year (consensus now and 7 / 30 / 60 / 90 days ago, up / down counts over 7 and 30
   days, analyst count, the year's end date); price, shares, market cap, trailing and forward EPS and P/E. No NTM
-  blend, breadth, basket or quadrant here: those are model-momentum's.
+  blend, breadth, basket or quadrant here: those are model-momentum's (and market-model's own S&P 500 blend, from
+  `read --no-prices`; it fetches ^GSPC and ^TNX itself through this layer, `skills/market-model/scripts/fetch_market.mjs`).
+- **valuation.dividend_yield** (2026-11-30, for market-model): Yahoo's summaryDetail.dividendYield as a decimal; 0
+  when the module came back without it (a non-payer); null when the module is missing. Snapshots before 2026-11-30
+  have no such key.
 - **Benchmark:** `^SP500TR` (S&P 500 total return; checked live 2026-11-29); SPY's adjusted close when it has no bars.
   No benchmark = no snapshot (relative returns would be meaningless).
 - **Why prices are refetched in full each month, not appended:** Yahoo's adjusted close is rebased on every dividend,

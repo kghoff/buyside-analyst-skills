@@ -38,7 +38,7 @@ test('cli as a process: exit 1 with no snapshot, exit 0 with one', async () => {
   const none = spawnSync(process.execPath, [CLI, 'status'], { env, encoding: 'utf8' });
   assert.equal(none.status, 1);
   assert.match(none.stderr, /no universe snapshot yet/);
-  await supplier({ dir: path.join(research, '_universe') }).refresh(fakeDesk());
+  await supplier({ dir: path.join(research, '_market', 'universe') }).refresh(fakeDesk());
   const early = spawnSync(process.execPath, [CLI, 'read', '--as-of', '2026-01-01'], { env, encoding: 'utf8' });
   assert.equal(early.status, 1, 'before the first snapshot there is nothing to answer');
   assert.match(early.stderr, /no snapshot on or before 2026-01-01; the first is 2026-11-29/);
