@@ -175,7 +175,7 @@ starting point, a hunch, never a thesis: "we've seen this story before" earns a 
 | 3. Key drivers and the deep dive | The three key drivers, the core debate, the variance against the Street | research-filings, research-street, model-forecast, model-consensus |
 | 4. Cases and risk / reward | What the price implies; bull, base, bear; the IRR against the hurdle; the twelve-month R/R | model-dcf, model-multiples, model-valuation, model-short |
 | 5. Thesis and communication | The inverted and rebutted thesis, the deck, the pre-mortem, the trading plan | model-summary, write-pitch |
-| 6. Monitoring and catalysts | The earnings workflow, the adaptive risk / reward, the exit plan | model-earnings-before, model-update, model-earnings-after, model-consensus reruns |
+| 6. Monitoring and catalysts | The earnings workflow, the adaptive risk / reward, the exit plan | model-earnings-before, model-update, model-earnings-after, model-consensus reruns, track-monitor (weekly), track-review (the re-underwrite) |
 
 The steps are a funnel with gates. A three-hour fill-or-kill, then a twelve-hour quick dive, then the full deep dive.
 **Kill bad ideas fast**: it is better to waste five hours disqualifying an idea than sixty pitching it. A "Watch" or a
@@ -837,6 +837,8 @@ entry points matter; where there is smoke there is fire.
 - The **DCF and Multiples** read what the price implies and where the stock trades; **Valuation** makes the risk / reward
   and the verdict; **Short Check** looks at the same stock from the other side; the **earnings skills** run the
   checkpoints; **SUM** sets the table; the **pitch** makes the call from all of it.
+- The **brain** (`<TICKER>/Brain/`) is the team's memory of the name: read its plate first; the librarian files
+  evidence, only the pitch analyst changes the conclusions.
 
 **Handoffs.** Use the same key drivers by name across every skill (the filings research's names, unless a later agent
 re-weights one with cited evidence and says so). State a disagreement with an earlier agent openly, with the evidence

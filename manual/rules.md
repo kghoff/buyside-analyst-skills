@@ -9,7 +9,7 @@ the code does not yet follow it, the agent follows the rule and says the code la
 explains. **Skills:** col collect-documents, hist model-historicals, rat model-ratios, kpi model-kpis, px
 model-price-history, fil research-filings, str research-street, fc model-forecast, dcf model-dcf, mul model-multiples,
 val model-valuation, sh model-short, eb model-earnings-before, upd model-update, ea model-earnings-after, sum
-model-summary, pit write-pitch, ind model-industry, con model-consensus, mom model-momentum, mkm market-momentum, mkt market-model, all = every agent.
+model-summary, pit write-pitch, ind model-industry, con model-consensus, mom model-momentum, mkm market-momentum, mkt market-model, trm track-monitor, trv track-review, all = every agent.
 
 ## 1. Philosophy, horizon and the house seat
 
@@ -38,9 +38,9 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 |---|---|---|---|---|
 | R-020 | Start with what can go wrong; if the downside is modest the upside is free | Philosophy › Ten Working Principles | all | P |
 | R-021 | Seek contradictory views; listen more than talk | Philosophy › Ten Working Principles | str, pit | P |
-| R-022 | Conviction is data-dependent; when the research nuggets turn, change your mind | Philosophy › Ten Working Principles | ea, upd, pit | J |
-| R-023 | Don't compound mistakes; the best sale can be the first; thesis creep is a killer | Philosophy › Ten Working Principles; Thesis › Trading Plan and Thesis Creep | ea, pit | P |
-| R-024 | Adaptive conviction: a stock can be more attractive at a higher price and less attractive at a lower one | Philosophy › The Mindset; Owning › Tactical and Adaptive Risk/Reward | ea, val, eb | J |
+| R-022 | Conviction is data-dependent; when the research nuggets turn, change your mind | Philosophy › Ten Working Principles | ea, upd, pit, trv | J |
+| R-023 | Don't compound mistakes; the best sale can be the first; thesis creep is a killer | Philosophy › Ten Working Principles; Thesis › Trading Plan and Thesis Creep | ea, pit, trv | P |
+| R-024 | Adaptive conviction: a stock can be more attractive at a higher price and less attractive at a lower one | Philosophy › The Mindset; Owning › Tactical and Adaptive Risk/Reward | ea, val, eb, trv | J |
 | R-025 | Pattern recognition is a hunch, never a thesis | Finding Ideas › Pattern Recognition | all | J |
 | R-026 | Positive expected value, repeated, is the edge; size bets to survive a losing run | Philosophy › The Analyst's Creed; Owning › The 51% Coin | val, sh | J |
 
@@ -78,8 +78,8 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-052 | Four quadrants: confirmed, early, peak on peak, off menu | Finding Ideas › The Neighborhood Screen | mom, mkm, pit, sh | P |
 | R-053 | Neighborhood check on every deep dive: the group's relative cycle and relative P/E; the stock's beta and R² to its group; neighbors' revisions and multiples; what decouples the stock and when | Understanding › The Neighborhood Check | pit, mom, mkm | P |
 | R-054 | Against the group: name a stock-specific catalyst and a date, or the verdict is "not quite yet" with price and group alerts | Understanding › The Neighborhood Check | pit, val, mom | P |
-| R-055 | Group overlay sizing: full when both price measures and revisions confirm; half when mixed; wait or pair when all against; a 3-month flip is a re-underwrite trigger, not a sell | Owning › The Group Overlay | mom, (book), pit | N |
-| R-056 | Short side: say whether the stock's group is rolling over; never short a stock in a confirmed neighborhood on valuation alone; the group must roll over or the catalyst be dated. Read from model-momentum's Momentum tab when present (short-side overlay); no tab = "neighborhood unknown" (decided C16) | Owning › The Group Overlay | sh, mom | P |
+| R-055 | Group overlay sizing: full when both price measures and revisions confirm; half when mixed; wait or pair when all against; a 3-month flip is a re-underwrite trigger, not a sell | Owning › The Group Overlay | mom, (book), pit, trm | N |
+| R-056 | Short side: say whether the stock's group is rolling over; never short a stock in a confirmed neighborhood on valuation alone; the group must roll over or the catalyst be dated. Read from model-momentum's Momentum tab when present (short-side overlay); no tab = "neighborhood unknown" (decided C16) | Owning › The Group Overlay | sh, mom, trm | P |
 | R-057 | Net exposure tracked by industry group with a cap per group; the overlay changes sizes and dates, never which stocks are in the book | Owning › The Group Overlay | (book) | N |
 
 ## 5. Understanding the business
@@ -131,7 +131,7 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-103 | The right manager for the seat by stage (innovator / adult / capital allocator / executor) | Management › The Right Manager for the Seat | fil, pit | J |
 | R-104 | Check a team: established = its record of capital-allocation and cost decisions; new = the prior playbook and the "formers" | Management › How to Check Out a Team | fil | P |
 | R-105 | If the moat depends on the person, succession is a key driver | Management › How to Check Out a Team | fil, pit | J |
-| R-106 | Baseline management language over the last twelve calls; deviations (super bullish → bullish) are signal | Management › Soft Guides, Breadcrumbs and Baselining | fil, eb, ea | P |
+| R-106 | Baseline management language over the last twelve calls; deviations (super bullish → bullish) are signal | Management › Soft Guides, Breadcrumbs and Baselining | fil, eb, ea, trm | P |
 | R-107 | Track soft guides and breadcrumbs intra-quarter | Management › Soft Guides; Owning › The Preview and the EP Plate | eb | P |
 | R-108 | Proxy test: pay tied to performance, ownership requirements, clawbacks, independent consultant; no gross-ups, hedging, pledging or repricing | Management › Reading the Proxy | fil, pit | P |
 | R-109 | Option strike prices show which stock prices matter to management | Management › Reading the Proxy | fil, pit | J |
@@ -183,8 +183,8 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-151 | Long-term guidance: learn the assumptions inside the target and track them | The Model › Guidance | fil, ea | P |
 | R-152 | Consensus is the simple average of a wide distribution; sell-side estimates cluster around guidance | The Model › Consensus and Revisions | con, str | J |
 | R-153 | Revision hunting: guidance cycle; habitual cushion (often 5–7%); Q1 vs Q3 prints; hockey-stick guides; base-rate moves | The Model › Consensus and Revisions | eb, fil | P |
-| R-154 | Variance vs the Street on levels (EPS, revenue, EBITDA, FCF): under about 5% = none (don't force one); 5–20% = the interesting zone; over 20% needs the most backup. No margin band (decided C11) | The Model › The Sell Side's Role and Limits | sum, pit, eb, con | N |
-| R-155 | The forecast is built from the deep-dive evidence (the key-driver build: market, share, units, price, customers, cost per unit), not from guidance; guidance is a check. Go outside guidance when the data supports it and say why; the habitual beat record is evidence, not the method; don't force a difference the data doesn't support (decided C5) | The Model › Seven Accuracy Hacks; Orientation | fc, upd, eb | P |
+| R-154 | Variance vs the Street on levels (EPS, revenue, EBITDA, FCF): under about 5% = none (don't force one); 5–20% = the interesting zone; over 20% needs the most backup. No margin band (decided C11) | The Model › The Sell Side's Role and Limits | sum, pit, eb, con, trv | N |
+| R-155 | The forecast is built from the deep-dive evidence (the key-driver build: market, share, units, price, customers, cost per unit), not from guidance; guidance is a check. Go outside guidance when the data supports it and say why; the habitual beat record is evidence, not the method; don't force a difference the data doesn't support (decided C5) | The Model › Seven Accuracy Hacks; Orientation | fc, upd, eb, trv | P |
 | R-156 | Seven accuracy hacks (update often; granular revenue; profit seasonality; beat vs guide; mean-revert organic growth within a 5-year band; incremental margins; model capital deployment) | The Model › Seven Accuracy Hacks | fc, upd | P |
 | R-157 | A model update on a print takes no more than about fifteen minutes | The Model › Make the Model Fast to Update | upd | N |
 | R-158 | If it doesn't balance you are wrong; if it balances you might still be wrong | The Model › The Three Statements | fc | P |
@@ -199,7 +199,7 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-162 | If it's in the press, it's in the price; the surprise factor pays | Expectations › In the Press, in the Price | eb, ea, str | J |
 | R-163 | Sell-side estimates are a proxy for expectations, not the bar; read sell-side research to disagree with it. Facts and industry data: tiers 1 broker > 2 independent > 3 independent analysis > 4 news. Views on direction, value or the stock: no tier wins by default; weigh reasoning, evidence and track record; buy-side letters and short reports are the whisper and the bear case (decided C10) | Expectations › The Sell-Side Mechanism | str, con, eb, pit | J |
 | R-164 | Stale estimates: a stock down on news is no cheaper once estimates catch up | Expectations › Revisions and Stale Estimates | val, eb, mul | J |
-| R-165 | Narrative stages: formation, validation, violation, reversal; know the stage before selling or shorting | Expectations › Numbers and Narrative | str, sh, pit | P |
+| R-165 | Narrative stages: formation, validation, violation, reversal; know the stage before selling or shorting | Expectations › Numbers and Narrative | str, sh, pit, trm | P |
 | R-166 | Narrative follows price; a negative narrative at a trough may be the draw | Expectations › Numbers and Narrative | str, pit | J |
 | R-167 | Focus the reverse DCF on three key drivers; hold the rest constant or at consensus | Expectations › Distill to Three Key Drivers | dcf, val | P |
 | R-168 | Thirty-year DCF principles: thirty years; taper growth every 3–5 years; incremental margins; grow invested capital with revenue; market-implied WACC adjusted for risk; ex-growth terminal multiple under 25% of NPV; model down to EPS | Expectations › The Reverse DCF | dcf | P |
@@ -247,8 +247,8 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-211 | Owner earnings ≥ 75% of EPS over ten years | Valuation › The Ten Cap; Checklists › Thresholds | val | N |
 | R-212 | Backtest the valuation lenses on the company's own past events; use the one that worked best | Thesis › The Backtest and the Growth Stage | val, pit | P |
 | R-213 | IRR = (3-year target ÷ price)^(1/3) − 1; hurdle 20%, floor 15% | Valuation › Prospective IRR; Checklists › Thresholds | val, sum, pit | N |
-| R-214 | Buy price = target ÷ (1 + hurdle)³; log it and set an alert; never stretch estimates or multiples | Valuation › Prospective IRR | val, pit, sum | N |
-| R-215 | No-brainer price = 3-year target ÷ 1.3³ (30% IRR) on SUM and the pitch; the ladder's 3:1 rung shown beside it as the tactical no-brainer (decided C3) | Valuation › Prospective IRR; Owning › Tactical and Adaptive Risk/Reward | pit, sum, val | N |
+| R-214 | Buy price = target ÷ (1 + hurdle)³; log it and set an alert; never stretch estimates or multiples | Valuation › Prospective IRR | val, pit, sum, trm | N |
+| R-215 | No-brainer price = 3-year target ÷ 1.3³ (30% IRR) on SUM and the pitch; the ladder's 3:1 rung shown beside it as the tactical no-brainer (decided C3) | Valuation › Prospective IRR; Owning › Tactical and Adaptive Risk/Reward | pit, sum, val, trm | N |
 | R-216 | Three-year double = 26% IRR; both EPS growth and modest re-rating is the sweet spot | Valuation › The Three-Year Double | val, pit | N |
 | R-217 | Twelve-month reward = target P/E × NTM+1 EPS; risk = weak / trough P/E × below-base EPS relative to NTM | Valuation › Reward, Risk and the Ratio | val | P |
 | R-218 | R/R: 2:1 to buy, 3:1 to pound the table | Valuation › Reward, Risk and the Ratio; Checklists › Thresholds | val, sum, pit, eb | N |
@@ -275,7 +275,7 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-242 | Risk checklist: business model, revenue, margin, balance sheet, capital deployment, management, equity market; what takes it down 25% and 50% and how likely | Thesis › Kill Your Own Ideas; Checklists › The Risk Checklist | pit | P |
 | R-243 | Inversion protocol on every reason to own; a weak rebuttal means smaller size or no investment | Thesis › The Inversion Protocol | pit | P |
 | R-244 | P.E.S.T. risks with rebuttals; no rebuttal weakens the thesis | Thesis › Finding the Risks | pit | P |
-| R-245 | Pre-mortem written before the position: "if this doesn't work, why?" | Thesis › The Pre-Mortem | pit | P |
+| R-245 | Pre-mortem written before the position: "if this doesn't work, why?" | Thesis › The Pre-Mortem | pit, trv | P |
 | R-246 | Growth stage placement and the ceiling check before trusting the valuation | Thesis › The Backtest and the Growth Stage | pit, val | P |
 | R-247 | Six elements: 30-second summary, company overview, situation, three thesis points, two risks with mitigants, estimates vs Street and the asymmetry | Thesis › The Goals and the Six Elements | pit | P |
 | R-248 | Fifteen-page deck order; the first eight or nine pages are the core | Thesis › The Goals and the Six Elements | pit | P |
@@ -285,7 +285,7 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-252 | Story and math; spoon-feed the payoff (right is +x%, wrong is −y%) | Thesis › Story and Math; How to Pitch Well | pit | P |
 | R-253 | Pound the table only when highly confident and highly asymmetric | Thesis › How to Pitch Well | pit | J |
 | R-254 | The 15-question stock-selection checklist | Thesis › A Sample Pitch Deck | pit | P |
-| R-255 | The thesis document becomes the trading plan; materially off course, sell first | Thesis › The Trading Plan and Thesis Creep | pit, ea | P |
+| R-255 | The thesis document becomes the trading plan; materially off course, sell first | Thesis › The Trading Plan and Thesis Creep | pit, ea, trv | P |
 | R-256 | Post-mortem every loss: bad luck or bad process (roster: pre-mortem / post-mortem) | Thesis › The Post-Mortem | pit, (roster) | P |
 | R-257 | "Not good enough" usually means price: record the price that would work | Thesis › In the Room and After | pit, val | P |
 
@@ -302,12 +302,12 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-266 | Be extra careful with volatile profitability, unprofitable companies needing capital, extended P/Es | Owning › The Set-Up | eb | P |
 | R-267 | One obvious metric usually moves the stock; name it | Owning › The Whisper, Alternative Data and the Key Metric | eb | P |
 | R-268 | Blindly following widely distributed alt data is a recipe for a squeeze | Owning › The Whisper, Alternative Data | eb | J |
-| R-269 | The preview is due about fourteen days before the print; consistent risk scores let a team sort names | Owning › The Preview and the EP Plate | eb | N |
+| R-269 | The preview is due about fourteen days before the print; consistent risk scores let a team sort names | Owning › The Preview and the EP Plate | eb, trm | N |
 | R-270 | Don't force a delta when internal is close to consensus | Owning › Working the Variance | eb | P |
 | R-271 | The market knows base rates; for a habitual raiser "no raise" can mean off plan | Owning › Base Rates and Embedded Conservatism | eb | J |
 | R-272 | Hockey-stick guide = accelerating yoy + accelerating two-year stack + above-normal seasonality | Owning › The Aggressive Guide | eb | N |
 | R-273 | Seasonality q/q against history; profit seasonality; the exit rate is extrapolated | Owning › Seasonality, the Stack, Comps and the Exit Rate | eb | P |
-| R-274 | Daily σ = annual σ ÷ 15.87; a 10% move in a 25%-vol stock is about 6σ | Owning › Signal or Noise?; Checklists › Thresholds | eb, ea | N |
+| R-274 | Daily σ = annual σ ÷ 15.87; a 10% move in a 25%-vol stock is about 6σ | Owning › Signal or Noise?; Checklists › Thresholds | eb, ea, trm | N |
 | R-275 | Print R/R from EPS and P/E up and down cases; look for out-of-consensus outcomes with small downside | Owning › The Print Risk/Reward | eb | N |
 | R-276 | Check whether the run-up pre-traded the outcome | Owning › The Run-Up | eb, ea | P |
 | R-277 | SFOT on print day; the reaction note (seven items) | Owning › Print Day | ea | P |
@@ -324,17 +324,17 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 |---|---|---|---|---|
 | R-290 | Rank on the three-year IRR as the trade corridor, paired with the size of the risk case | Owning › Ranking Ideas | val, (book) | P |
 | R-291 | Tactical ladder: pre-set trim, buy, add and no-brainer levels before any capital goes in | Owning › Tactical and Adaptive Risk/Reward | val, sum, pit | P |
-| R-292 | Update the ladder's four inputs after catalysts; a lower price is not a cheaper stock | Owning › Tactical and Adaptive Risk/Reward | ea, val | P |
+| R-292 | Update the ladder's four inputs after catalysts; a lower price is not a cheaper stock | Owning › Tactical and Adaptive Risk/Reward | ea, val, trv | P |
 | R-293 | Max position = 2% VaR limit ÷ risk case (3% realized); A / B / C sizes | Owning › VaR Position Sizing; Checklists › Thresholds | (book), pit | N |
 | R-294 | Never lose more than 2% of the portfolio on one idea | Owning › VaR Position Sizing | (book), pit | N |
 | R-295 | Points of maximum risk (eight) | Owning › VaR Position Sizing; Checklists › Reference Lists | eb, sh | P |
 | R-296 | Idiosyncratic risk floor about 65% at a factor-neutral fund | Owning › Gross, Net, Factors and Volatility | (book) | N |
 | R-297 | Liquidity: position under one day's ADV; trade 1–3% of volume; impact climbs above 3–5% | Owning › Taking Cover, Liquidity; Checklists › Thresholds | sum, (book) | N |
 | R-298 | Take cover on three straight days of moves above twice daily VaR | Owning › Taking Cover | (book) | N |
-| R-299 | Never double down into a broken thesis; re-underwrite from scratch | Owning › Doubling Down and Changing One's Mind | ea, pit | P |
-| R-300 | Three sell signals: thesis invalid; views converged; story over | Owning › When to Sell | ea, pit | P |
-| R-301 | Written exit plan: trim at R/R ≤ about 0.5x; exit on convergence; sell first below 1:1 after a key driver turns; exit on second miss / pulled LT guide / changed company; group flip re-underwrite; cut at the 2% loss limit | Owning › When to Sell; Checklists › The Exit | pit, ea | N |
-| R-302 | Why is it down 6% today: systematic first, then idiosyncratic, then the model | Owning › Why Is This Stock Down 6% Today? | ea | P |
+| R-299 | Never double down into a broken thesis; re-underwrite from scratch | Owning › Doubling Down and Changing One's Mind | ea, pit, trv | P |
+| R-300 | Three sell signals: thesis invalid; views converged; story over | Owning › When to Sell | ea, pit, trv | P |
+| R-301 | Written exit plan: trim at R/R ≤ about 0.5x; exit on convergence; sell first below 1:1 after a key driver turns; exit on second miss / pulled LT guide / changed company / loss of the person the moat depends on; group flip re-underwrite; cut at the 2% loss limit | Owning › When to Sell; Checklists › The Exit | pit, ea, trm, trv | N |
+| R-302 | Why is it down 6% today: systematic first, then idiosyncratic, then the model | Owning › Why Is This Stock Down 6% Today? | ea, trv | P |
 
 ## 13. The short side
 
@@ -350,7 +350,7 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-317 | Filler shorts: high valuation + subpar algorithm + subpar IRR; the wedge line is the market return (about 8%), labelled "Market return (wedge line)", never the 20% long hurdle (decided C14) | Short Side › Filler Shorts | sh | N |
 | R-318 | Tapering roll-outs: short restaurants near half the TAM | Short Side › Filler Shorts, Roll-Ups and Roll-Outs | sh | N |
 | R-319 | Careful with pure valuation shorts, open-ended growth with no reverse catalyst, compounders, crowded shorts | Short Side › Where to Be Careful | sh | P |
-| R-320 | Crowded short: about 10% of float is the Mendoza line; days to cover = shares short ÷ ADV | Short Side › Where to Be Careful; Checklists › Thresholds | sh | N |
+| R-320 | Crowded short: about 10% of float is the Mendoza line; days to cover = shares short ÷ ADV | Short Side › Where to Be Careful; Checklists › Thresholds | sh, trm | N |
 | R-321 | Short risk budget about 50 bps per idea; most shorts 1–2%, high conviction 3–4%, rarely over 5% | Short Side › VaR Position Sizing; Checklists › Thresholds | sh | N |
 | R-322 | Shoot it in the back: wait for momentum (and the group) to roll over, or a dated catalyst | Short Side › When It Goes Against You; Catalysts and Earnings | sh | P |
 | R-323 | Catalysts matter more for shorts; print move = EPS miss × P/E slip | Short Side › Catalysts and Earnings | sh | N |
@@ -387,7 +387,7 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-901 | Decide, keep going, tell the user every judgment call | house rules | all | P |
 | R-902 | Read Markdown before PDF; the company's own release is the primary source | house rules | all | P |
 | R-903 | The user owns the model: yellow cells are theirs and survive reruns | house rules | all model skills | P |
-| R-904 | Use the filings research's key-driver names across the chain; re-weight a driver only with cited evidence, said openly | core.md › How the team works together | all | P |
+| R-904 | Use the filings research's key-driver names across the chain; re-weight a driver only with cited evidence, said openly | core.md › How the team works together | all, trv | P |
 | R-905 | Say which E (GAAP, non-GAAP and which add-backs, TTM, NTM, normalized) every time | core.md › The house seat | all | P |
 | R-906 | Earnings stance thresholds (add at R/R ≥ 2.0 and edge ≥ +10 pts; trim at edge ≤ −10; hedge when downside ≥ 1.5× implied move or ≥ 2 blow-up flags) are house extensions; only 2:1 is the book's (decided X2) | house | eb | N |
 | R-907 | Other code defaults kept (decided X3): DCF WACC 8%, terminal 10x, blow-up flags, consensus 90-day stale estimate, crowded line 10%, 50 bps short budget | house | dcf, eb, con, sh | N |
