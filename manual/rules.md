@@ -9,7 +9,7 @@ the code does not yet follow it, the agent follows the rule and says the code la
 explains. **Skills:** col collect-documents, hist model-historicals, rat model-ratios, kpi model-kpis, px
 model-price-history, fil research-filings, str research-street, fc model-forecast, dcf model-dcf, mul model-multiples,
 val model-valuation, sh model-short, eb model-earnings-before, upd model-update, ea model-earnings-after, sum
-model-summary, pit write-pitch, ind model-industry, con model-consensus, all = every agent.
+model-summary, pit write-pitch, ind model-industry, con model-consensus, mom model-momentum, (screen) screen-momentum (not built yet), all = every agent.
 
 ## 1. Philosophy, horizon and the house seat
 
@@ -73,12 +73,12 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, all = e
 
 | ID | Rule | Book section | Skills | Kind |
 |---|---|---|---|---|
-| R-050 | Industry group (25) is the trade wind; sub-industry (163) is the comp set and relative-rank universe; sector (11) for regime only | Finding Ideas › The Neighborhood Screen | mul, px, (neighborhood) | N |
-| R-051 | Three momentum measures only, on the sub-industry vs the S&P 500: 12-1 relative return, 3-month relative return, revision breadth with the 3-month change in aggregate NTM EPS | Finding Ideas › The Neighborhood Screen | (neighborhood) | N |
-| R-052 | Four quadrants: confirmed, early, peak on peak, off menu | Finding Ideas › The Neighborhood Screen | (neighborhood), pit, sh | P |
-| R-053 | Neighborhood check on every deep dive: the group's relative cycle and relative P/E; the stock's beta and R² to its group; neighbors' revisions and multiples; what decouples the stock and when | Understanding › The Neighborhood Check | pit, (neighborhood) | P |
-| R-054 | Against the group: name a stock-specific catalyst and a date, or the verdict is "not quite yet" with price and group alerts | Understanding › The Neighborhood Check | pit, val | P |
-| R-055 | Group overlay sizing: full when both price measures and revisions confirm; half when mixed; wait or pair when all against; a 3-month flip is a re-underwrite trigger, not a sell | Owning › The Group Overlay | (book), pit | N |
+| R-050 | Industry group (25) is the trade wind; sub-industry (163) is the comp set and relative-rank universe; sector (11) for regime only | Finding Ideas › The Neighborhood Screen | mul, px, mom, (screen) | N |
+| R-051 | Three momentum measures only, on the sub-industry vs the S&P 500: 12-1 relative return, 3-month relative return, revision breadth with the 3-month change in aggregate NTM EPS | Finding Ideas › The Neighborhood Screen | mom, (screen) | N |
+| R-052 | Four quadrants: confirmed, early, peak on peak, off menu | Finding Ideas › The Neighborhood Screen | mom, (screen), pit, sh | P |
+| R-053 | Neighborhood check on every deep dive: the group's relative cycle and relative P/E; the stock's beta and R² to its group; neighbors' revisions and multiples; what decouples the stock and when | Understanding › The Neighborhood Check | pit, mom, (screen) | P |
+| R-054 | Against the group: name a stock-specific catalyst and a date, or the verdict is "not quite yet" with price and group alerts | Understanding › The Neighborhood Check | pit, val, mom | P |
+| R-055 | Group overlay sizing: full when both price measures and revisions confirm; half when mixed; wait or pair when all against; a 3-month flip is a re-underwrite trigger, not a sell | Owning › The Group Overlay | mom, (book), pit | N |
 | R-056 | Short side: say whether the stock's group is rolling over; never short a stock in a confirmed neighborhood on valuation alone; the group must roll over or the catalyst be dated. Read from model-momentum's Momentum tab when present (short-side overlay); no tab = "neighborhood unknown" (decided C16) | Owning › The Group Overlay | sh, mom | P |
 | R-057 | Net exposure tracked by industry group with a cap per group; the overlay changes sizes and dates, never which stocks are in the book | Owning › The Group Overlay | (book) | N |
 
