@@ -93,5 +93,6 @@ cover; the screen's sections sit under "The momentum screen". If the PDF cannot 
 
 ## The monthly job
 model-momentum's `schedule.mjs install` (from the main checkout, never a worktree) runs `scripts/monthly.sh` on the 1st
-at 07:00: the refresh with `--scheduled`, then, only when it exits 0, `build.py --scheduled`, verify, copy over (only
-when verify passed) and the note. Every step is logged to `<research_dir>/_market/refresh.log`.
+at 07:00: the refresh with `--scheduled`, then, only when it exits 0, this skill's `build.py --scheduled`, verify and
+copy over (only when verify passed), then market-model's same three steps, then one note (the market section first,
+then the screen; a half that failed or was skipped is named in it, and the other half still lands). Every step is logged to `<research_dir>/_market/refresh.log`.

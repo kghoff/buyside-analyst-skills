@@ -354,3 +354,17 @@ def test_note_cli_takes_the_market_and_problems(tmp_path):
     assert os.path.basename(md) == "2026-12-01 market pulse.md", "dated by the market's snapshot without screen.json"
     text = open(md).read()
     assert "x failed" in text and "y failed" in text
+
+
+def test_no_screen_ignores_an_older_screen_json(tmp_path, node_for):
+    # the momentum half failed this month: last month's screen.json is still in the work folder and must not be
+    # described as this month's screen
+    rep, work = run_build(str(tmp_path), node_for())
+    text = open(note.write_md(work, str(tmp_path / "notes"), "2026-12-01", market=market_json(tmp_path),
+                              problems=["market-momentum: verify failed (exit 1)"], screen=False)).read()
+    assert "not built this month" in text and "Sub 10101010" not in text
+    p = subprocess.run([sys.executable, os.path.join(SCRIPTS, "note.py"), "--work", work, "--out-dir",
+                        str(tmp_path / "n2"), "--market", market_json(tmp_path), "--no-screen"],
+                       capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    assert os.path.basename(json.loads(p.stdout)["md"]) == "2026-12-01 market pulse.md"

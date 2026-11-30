@@ -120,9 +120,14 @@ the shared `Styles` writer appends rather than reuses some entries, so `xl/style
 count does not grow. Fix it in the shared helper, not here, if it ever matters.
 
 ## The monthly job
-`scripts/monthly.sh`, run by model-momentum's launchd job: the refresh with `--scheduled`, then (only on exit 0)
-`build.py --scheduled`, verify, copy over only when verify passed, the note. `--scheduled` with Excel open writes
-nothing and exits 0 with `skipped`; a workbook saved during the run makes copyover refuse. The plist's PATH carries
+`scripts/monthly.sh`, run by model-momentum's launchd job: the refresh with `--scheduled` (a failure stops
+everything), then two halves, each `build.py --scheduled`, verify, copy over only when verify passed: market-momentum's,
+then market-model's (whose copy-over also publishes `_market/market_now.json`), then one note. Each half stands
+alone: a failed half is named in the note ("Problems this month") and the other still lands, and the exit code is the
+first failing step's. The note gets `--market` only when market-model's half landed and `--no-screen` when the
+screen's did not (last month's `screen.json` is still in the work folder and is not this month's). `--scheduled` with
+Excel open writes nothing and exits 0 with `skipped`: a skipped half is said in the note, not a failure; both skipped
+means no note. A workbook saved during the run makes copyover refuse. The plist's PATH carries
 python.org's framework `bin` and `/usr/local/bin` first, before node's folder (Homebrew's, which may hold a python3
 without openpyxl) and `/usr/bin` (whose python3 has no openpyxl); the schedule test checks the first python3 on that
 PATH is today's.

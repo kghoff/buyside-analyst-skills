@@ -7,7 +7,7 @@ itself (house rule), so the PDF is rendered with --no-toc and the Markdown stand
 ("pdf_skipped" says why). Run it after copyover: the note describes the workbook.
 
 usage: python3 note.py --work W --out-dir "<research_dir>/_market/notes" [--date YYYY-MM-DD; default: the snapshot's date]
-       [--market <research_dir>/_market/work/market-model/market.json] [--problem TEXT ...]"""
+       [--market <research_dir>/_market/work/market-model/market.json] [--no-screen] [--problem TEXT ...]"""
 import argparse
 import json
 import os
@@ -111,12 +111,13 @@ def momentum_section(R):
     return L
 
 
-def write_md(work, out_dir, date, market=None, problems=()):
+def write_md(work, out_dir, date, market=None, problems=(), screen=True):
     """The note: the cover, the contents, the problems this month (each half of the monthly job that failed), the
     market's section (when market-model's half landed: its W/market.json), then the momentum screen (or "not built
-    this month" when its W/screen.json is missing)."""
+    this month" when its W/screen.json is missing, or screen=False: the monthly job's momentum half did not land, so
+    an older screen.json is not this month's)."""
     sp = os.path.join(work, "screen.json")
-    R = json.load(open(sp)) if os.path.exists(sp) else None
+    R = json.load(open(sp)) if screen and os.path.exists(sp) else None
     if R:
         S = R["snapshot"]
         sub = (f'universe snapshot {S["as_of"]} ({S["universe"]}) · {R["groups"]["sub_industry"]["ranked"]} '
@@ -139,12 +140,12 @@ def write_md(work, out_dir, date, market=None, problems=()):
     return p
 
 
-def snapshot_date(work, market=None):
+def snapshot_date(work, market=None, screen=True):
     """The universe snapshot's date from W/screen.json (or market-model's W/market.json when the screen was not
     built). The note was named by the run date, which can differ (the
     first run, at 00:30 New York time on 2026-11-30, was named 11-29 by the Mac's own date)."""
     sp = os.path.join(work, "screen.json")
-    if os.path.exists(sp) or not market:
+    if (screen and os.path.exists(sp)) or not market:
         return json.load(open(sp))["snapshot"]["as_of"]
     return json.load(open(market))["as_of"]
 
@@ -168,9 +169,10 @@ def main():
     ap.add_argument("--date", default=None, help="the file's date (default: the snapshot's, so note and Tracker column match)")
     ap.add_argument("--market", default=None, help="market-model's W/market.json, when its half landed")
     ap.add_argument("--problem", action="append", default=[], help="a half of the monthly job that failed (repeatable)")
+    ap.add_argument("--no-screen", action="store_true", help="the screen did not land this month: leave it out")
     a = ap.parse_args()
-    a.date = a.date or snapshot_date(a.work, a.market)
-    md = write_md(a.work, a.out_dir, a.date, market=a.market, problems=a.problem)
+    a.date = a.date or snapshot_date(a.work, a.market, not a.no_screen)
+    md = write_md(a.work, a.out_dir, a.date, market=a.market, problems=a.problem, screen=not a.no_screen)
     pdf, why = render(md, md[:-3] + ".pdf", f"Market pulse · {a.date}")
     print(json.dumps({"md": md, "pdf": pdf, "pdf_skipped": why}, indent=1))
 
