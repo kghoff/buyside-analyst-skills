@@ -1,0 +1,59 @@
+"""The brain's files are the team's memory; these tests protect the two things that make it trustworthy: the user's
+position block is never overwritten by an agent, and thesis versions are only ever added (a post-mortem needs the
+version as it stood when the call was made)."""
+import os
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "lib", "brain"))
+import pages  # noqa: E402
+
+
+def brain(tmp_path):
+    return pages.ensure(str(tmp_path / "DXCM"), "DXCM")
+
+
+def test_ensure_makes_the_skeleton_once(tmp_path):
+    b = brain(tmp_path)
+    for f in pages.PAGES:
+        assert os.path.isfile(os.path.join(b, f)), f
+    open(os.path.join(b, "plate.md"), "a").write("kept\n")
+    pages.ensure(str(tmp_path / "DXCM"), "DXCM")
+    assert open(os.path.join(b, "plate.md")).read().endswith("kept\n")
+
+
+def test_position_block_round_trips_and_defaults_empty(tmp_path):
+    b = brain(tmp_path)
+    assert pages.read_position(b) == {"status": None, "since": None, "entry_price": None}
+    pages.write_position(b, status="watch", since="2026-11-19")
+    assert pages.read_position(b) == {"status": "watch", "since": "2026-11-19", "entry_price": None}
+
+
+def test_position_status_must_be_known(tmp_path):
+    with pytest.raises(ValueError):
+        pages.write_position(brain(tmp_path), status="maybe", since="2026-11-19")
+
+
+def test_versions_are_append_only_and_newest_first(tmp_path):
+    b = brain(tmp_path)
+    pages.add_version(b, "## v1 2026-11-19 (pitch)\n### Levels\nbuy: 62.84\nno-brainer: 49.43\ntrim:\n")
+    pages.add_version(b, "## v2 2027-01-05 (review)\n### Levels\nbuy: 60.00\nno-brainer: 47.00\ntrim: 110.00\n")
+    v = pages.versions(b)
+    assert [x["n"] for x in v] == [2, 1]
+    assert pages.latest_levels(b) == {"buy": 60.0, "no_brainer": 47.0, "trim": 110.0}
+    assert "buy: 62.84" in open(os.path.join(b, "thesis.md")).read()
+
+
+def test_add_version_refuses_a_wrong_number(tmp_path):
+    b = brain(tmp_path)
+    pages.add_version(b, "## v1 2026-11-19 (pitch)\n")
+    with pytest.raises(ValueError):
+        pages.add_version(b, "## v3 2027-01-05 (review)\n")
+
+
+def test_log_appends_greppable_entries(tmp_path):
+    b = brain(tmp_path)
+    pages.log(b, "ingest", "2026 Q3 DXCM call", day="2026-12-07")
+    assert "## [2026-12-07] ingest | 2026 Q3 DXCM call" in open(os.path.join(b, "log.md")).read()
+    assert pages.last_log(b, kinds=("ingest", "backfill")) == "2026-12-07"
