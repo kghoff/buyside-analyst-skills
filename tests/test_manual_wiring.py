@@ -46,6 +46,7 @@ PROMPTS = {
     "write-pitch/references/assignment.md": ("full", "pitch_brief.md"),
     "write-pitch/references/pm_assignment.md": ("full", "pm_brief.md"),
     "track-monitor/references/web_prompt.md": ("summary", None),
+    "track-review/references/assignment.md": ("full", "review_brief.md"),
 }
 # Reference files that are not agent prompts: briefs, outlines, schemas.
 NOT_PROMPTS = {
@@ -56,6 +57,7 @@ NOT_PROMPTS = {
     "model-earnings-before/references/earnings_brief.md", "model-earnings-after/references/after_brief.md",
     "write-pitch/references/pitch_brief.md", "write-pitch/references/pm_brief.md",
     "write-pitch/references/plan_schema.md",
+    "track-review/references/review_brief.md", "track-review/references/review_schema.md",
 }
 BRIEFS = [f for f in NOT_PROMPTS if "brief" in f or f.endswith("framework.md")]
 
