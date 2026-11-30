@@ -109,6 +109,17 @@ def test_a_version_that_carries_statuses_still_reads_its_heads(tmp_path):
     assert review_check.check(p, td, model) == []
 
 
+def test_a_head_with_its_own_dash_is_read_whole(tmp_path):
+    td, model = world(tmp_path)
+    v2 = VERSION.replace("## v1 2026-11-19 (pitch)", "## v2 2026-12-01 (review)").replace(
+        "1. Volume runway", "1. Volume \u2014 the runway")
+    pages.add_version(os.path.join(td, "Brain"), v2)
+    p = good()
+    p["since_version"] = 2
+    p["thesis_points"][0]["head"] = "Volume \u2014 the runway"
+    assert review_check.check(p, td, model) == []
+
+
 def test_an_anchor_to_a_missing_line_fails(tmp_path):
     p = good()
     p["what_changed"][0]["anchor"] = "Earnings Calls/_md/call.md:40"

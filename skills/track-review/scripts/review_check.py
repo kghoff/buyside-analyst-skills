@@ -20,7 +20,9 @@ STATUSES = ("intact", "weakened", "broken")
 FILE_ANCHOR = re.compile(r"^(.+?\.md):(\d+)(?:-(\d+))?$")
 CELL_ANCHOR = re.compile(r"^([A-Za-z][\w &'()-]*?)!\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?$")
 POINT = re.compile(r"^(\d+)\.\s+(.*)$")
-STATUS_TAIL = " \u2014 "    # thesis.py writes "<n>. <head> — <status> ..." once a version carries statuses
+# An older thesis.py wrote "<n>. <head> — <status> (reviewer: ...)"; that tail is not part of the head. A head may hold
+# a dash of its own, so only a status tail is cut.
+STATUS_TAIL = re.compile(r"\s+\u2014\s+(?:intact|weakened|broken)\b.*$")
 ROLL_KEYS = ("assumption", "was", "proposed", "anchor", "reason")
 SIGNALS = ("thesis_invalid", "views_converged", "story_over")
 
@@ -75,7 +77,7 @@ def _version_points(td):
         return None, {}
     sec = v[0]["text"].split("### Thesis points", 1)
     body = sec[1].split("\n### ", 1)[0] if len(sec) > 1 else ""
-    return v[0]["n"], {int(m.group(1)): _norm(m.group(2).split(STATUS_TAIL, 1)[0])
+    return v[0]["n"], {int(m.group(1)): _norm(STATUS_TAIL.sub("", m.group(2)))
                        for ln in body.splitlines() if (m := POINT.match(ln.strip()))}
 
 
