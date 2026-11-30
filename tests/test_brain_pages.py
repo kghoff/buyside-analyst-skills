@@ -78,3 +78,41 @@ def test_key_driver_names_come_from_the_filings_research(tmp_path):
 def test_driver_pages_are_safe_file_names():
     assert pages.driver_page("Cardiovascular revenue (CAS / pulsed-field ablation)") == \
         "drivers/cardiovascular-revenue-cas-pulsed-field-ablation.md"
+
+
+def test_position_reads_what_a_user_types(tmp_path):
+    """The block is the user's to type in; '$82.06' or '82.06 (avg)' must read as 82.06, and the user's extra lines
+    survive a rewrite by the confirm step."""
+    b = brain(tmp_path)
+    t = open(os.path.join(b, "thesis.md")).read()
+    for typed in ("$82.06", "82.06 (avg)", "$1,082.06"):
+        open(os.path.join(b, "thesis.md"), "w").write(t.replace("entry price:", f"entry price: {typed}"))
+        assert pages.read_position(b)["entry_price"] == float(typed.split()[0].strip("$").replace(",", ""))
+    open(os.path.join(b, "thesis.md"), "w").write(t.replace("entry price:", "entry price: about half"))
+    with pytest.raises(ValueError, match="entry price"):
+        pages.read_position(b)
+    open(os.path.join(b, "thesis.md"), "w").write(t.replace("entry price:", "entry price:\nnote: half size"))
+    pages.write_position(b, status="long", since="2026-12-01", entry_price=70.0)
+    assert "note: half size" in open(os.path.join(b, "thesis.md")).read()
+    assert pages.read_position(b) == {"status": "long", "since": "2026-12-01", "entry_price": 70.0}
+
+
+def test_levels_take_the_leading_number(tmp_path):
+    b = brain(tmp_path)
+    pages.add_version(b, "## v1 2026-11-19 (pitch)\n### Levels\nbuy: 62.84 (3:1 rung)\nno-brainer: $49.43\ntrim:\n")
+    assert pages.latest_levels(b) == {"buy": 62.84, "no_brainer": 49.43, "trim": None}
+    pages.add_version(b, "## v2 2026-12-19 (pitch)\n### Levels\nbuy: see note\n")
+    with pytest.raises(ValueError, match="buy"):
+        pages.latest_levels(b)
+
+
+def test_driver_names_drop_the_analysts_process_notes(tmp_path):
+    td = tmp_path / "SFM"
+    pages.ensure(str(td), "SFM")
+    w = td / "Filings Research" / "_work"
+    w.mkdir(parents=True)
+    (w / "drivers.md").write_text("### Driver 1: Unit growth (volume)\n"
+                                  "### Driver 4: Store operating cost (labor and occupancy), added after the PM review\n"
+                                  "### Driver 5: Pricing (added after the PM review)\n")
+    assert pages.key_drivers(str(td)) == ["Unit growth (volume)", "Store operating cost (labor and occupancy)",
+                                          "Pricing"]

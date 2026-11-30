@@ -16,7 +16,7 @@ import os
 import re
 
 KEEP_UNDERSCORE = {"_md", "_web"}
-SKIP_DIRS = {"Brain", "fig", "sections", "node_modules"}
+SKIP_DIRS = {"Brain", "fig", "sections", "node_modules", "Industry P&L"}   # Industry P&L: peers' filings
 BATCH = 12
 DATE = re.compile(r"(\d{4}-\d{2}-\d{2})")
 FISCAL_Q = re.compile(r"\b(\d{4}) Q([1-4])\b")
@@ -26,7 +26,8 @@ FISCAL_Y = re.compile(r"\b(\d{4}) 10-K\b")
 LATEST_ONE = ["Filings Research", "Street Research", "Valuation", "Short Check", "Earnings Previews",
               "Earnings Reviews", "Pitch", "Momentum", "10-Ks/_md", "10-Qs/_md"]
 LAST_N = {"Earnings Calls/_md": 4, "Press Releases/_md": 4}
-LAST_12M = ["Investor Events", "Investor Decks", "Sellside Research", "Analyst Notes", "Segment Recasts"]
+LAST_12M = ["Investor Events", "Investor Decks", "Sellside Research", "Analyst Notes", "Segment Recasts",
+            "Investor Letters", "SEC Correspondence"]
 
 
 def _ledger_path(root):
@@ -59,10 +60,11 @@ def _all(root):
             rel = os.path.relpath(os.path.join(d, f), root)
             if _ok(rel):
                 out.append({"path": rel, "mtime": os.path.getmtime(os.path.join(root, rel))})
-    return sorted(out, key=lambda s: (s["mtime"], s["path"]))
+    return sorted(out, key=_order)
 
 
 def new_sources(root):
+    """Unfiled or changed sources in publication order (the librarian files oldest first)."""
     led = _ledger(root)
     return [s for s in _all(root) if s["path"] not in led or led[s["path"]]["mtime"] < s["mtime"]]
 
@@ -85,6 +87,10 @@ def _day(s):
     return dt.date.fromtimestamp(s["mtime"]).isoformat()
 
 
+def _order(s):
+    return (_day(s), s["mtime"], s["path"])
+
+
 def backfill(root, today=None):
     today = dt.date.fromisoformat(today) if today else dt.date.today()
     cut = (today - dt.timedelta(days=365)).isoformat()
@@ -93,15 +99,12 @@ def backfill(root, today=None):
     def under(s, pre):
         return s["path"].startswith(pre + os.sep)
 
-    def order(s):
-        return (_day(s), s["mtime"], s["path"])
-
     picked = []
     for pre in LATEST_ONE:
-        hits = sorted((s for s in allx if under(s, pre) and os.sep + "_" not in s["path"][len(pre):]), key=order)
+        hits = sorted((s for s in allx if under(s, pre) and os.sep + "_" not in s["path"][len(pre):]), key=_order)
         picked += hits[-1:]
     for pre, n in LAST_N.items():
-        picked += sorted((s for s in allx if under(s, pre)), key=order)[-n:]
+        picked += sorted((s for s in allx if under(s, pre)), key=_order)[-n:]
     for pre in LAST_12M:
         picked += [s for s in allx if under(s, pre) and _day(s) >= cut]
     seen = {s["path"] for s in picked}

@@ -84,3 +84,31 @@ def test_backfill_ranks_same_minute_conversions_by_their_name(tmp_path):
         touch(root, rel, age_days=10)
     picked, _ = sweep.backfill(root, today="2026-11-30")
     assert sorted(s["path"] for s in picked) == sorted(calls[-4:])
+
+
+def test_new_sources_come_in_publication_order(tmp_path):
+    """The librarian files a batch top to bottom and decides 'new' or 'returning' from what is already filed, so a
+    newer call filed before an older one turns the timeline upside down. Same-minute conversions: the name decides."""
+    root = setup(tmp_path)
+    calls = [f"Earnings Calls/_md/2025 Q{q} DXCM call.md" for q in (1, 2, 3, 4)]
+    for rel in reversed(calls):
+        touch(root, rel, age_days=10)
+    assert [s["path"] for s in sweep.new_sources(root)] == calls
+    picked, _ = sweep.backfill(root, today="2026-11-30")
+    assert [s["path"] for s in picked] == calls
+
+
+def test_peer_filings_in_the_industry_tabs_are_not_this_names_sources(tmp_path):
+    root = setup(tmp_path)
+    touch(root, "Industry P&L/peers/ABT/_md/ABT 2025 10-K.md")
+    keep = touch(root, "Analyst Notes/a.md")
+    assert [s["path"] for s in sweep.new_sources(root)] == [keep]
+
+
+def test_backfill_reads_a_year_of_investor_letters_and_sec_correspondence(tmp_path):
+    root = setup(tmp_path)
+    keep = [touch(root, "Investor Letters/_md/2026-08-01 fund letter.md"),
+            touch(root, "SEC Correspondence/_md/2026-03-01 comment letter.md")]
+    old = touch(root, "SEC Correspondence/_md/2024-03-01 comment letter.md")
+    picked, parked = sweep.backfill(root, today="2026-11-30")
+    assert sorted(s["path"] for s in picked) == sorted(keep) and parked == [old]

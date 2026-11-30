@@ -65,6 +65,19 @@ def _position_block(text):
     return text.split(POS_HEAD, 1)[1].split("\n## ", 1)[0]
 
 
+POS_KEYS = ("status", "since", "entry price")
+
+
+def _leading_number(value, what):
+    """'$1,082.06 (avg)' -> 1082.06; blank -> None; text with no leading number -> a clear error naming the line."""
+    if value is None or not value.strip():
+        return None
+    m = re.match(r"\$?\s*([0-9][0-9,]*(?:\.[0-9]+)?)", value.strip())
+    if not m:
+        raise ValueError(f"'{what}: {value.strip()}' has no number to read")
+    return float(m.group(1).replace(",", ""))
+
+
 def read_position(b):
     blk = _position_block(_read(_thesis(b)))
 
@@ -72,8 +85,8 @@ def read_position(b):
         m = re.search(rf"^{k}:[ \t]*(.*)$", blk, re.M)
         return (m.group(1).strip() or None) if m else None
 
-    p = val("entry price")
-    return {"status": val("status"), "since": val("since"), "entry_price": float(p) if p else None}
+    return {"status": val("status"), "since": val("since"),
+            "entry_price": _leading_number(val("entry price"), "entry price")}
 
 
 def write_position(b, status, since, entry_price=None):
@@ -86,7 +99,9 @@ def write_position(b, status, since, entry_price=None):
     head, rest = t.split(POS_HEAD, 1)
     after = rest.split("\n## ", 1)
     tail = ("\n## " + after[1]) if len(after) > 1 else "\n"
+    extra = [ln for ln in after[0].splitlines() if ln.strip() and not ln.startswith(tuple(k + ":" for k in POS_KEYS))]
     blk = f"\nstatus: {status}\nsince: {since}\nentry price: {'' if entry_price is None else entry_price}\n"
+    blk += "".join(ln + "\n" for ln in extra)
     _write(_thesis(b), head + POS_HEAD + blk + tail)
 
 
@@ -126,8 +141,8 @@ def latest_levels(b):
         return {"buy": None, "no_brainer": None, "trim": None}
 
     def num(k):
-        m = re.search(rf"^{k}:[ \t]*\$?([0-9][0-9,]*(?:\.[0-9]+)?)?[ \t]*$", v[0]["text"], re.M)
-        return float(m.group(1).replace(",", "")) if m and m.group(1) else None
+        m = re.search(rf"^{k}:[ \t]*(.*)$", v[0]["text"], re.M)
+        return _leading_number(m.group(1), k) if m else None
 
     return {"buy": num("buy"), "no_brainer": num("no-brainer"), "trim": num("trim")}
 
@@ -155,12 +170,19 @@ def snapshot(b, out):
     return out
 
 
+def _driver_name(n):
+    """Drop the driver analyst's process notes from a heading (', added after the PM review' or '(added ...)'); a
+    parenthetical that is part of the name, like '(volume)', stays."""
+    n = re.sub(r",\s*added\b.*$", "", n)
+    return re.sub(r"\s*\(added\b[^()]*\)\s*$", "", n).strip()
+
+
 def key_drivers(ticker_dir):
     """The key drivers by the filings research's names (R-904): the '### Driver N: <name>' headings of its driver
     analysis; else the driver pages already in the brain; else []."""
     f = os.path.join(ticker_dir, "Filings Research", "_work", "drivers.md")
     if os.path.isfile(f):
-        names = DRIVER_HEAD.findall(_read(f))
+        names = [_driver_name(n) for n in DRIVER_HEAD.findall(_read(f))]
         if names:
             return names
     d = os.path.join(ticker_dir, "Brain", "drivers")
