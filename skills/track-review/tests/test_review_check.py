@@ -179,3 +179,32 @@ def test_cli_prints_review_ok_and_exits_zero(tmp_path, capsys):
     bad["call"] = "Buy"
     f.write_text(json.dumps(bad))
     assert review_check.main(["--plan", str(f), "--ticker-dir", td, "--model", model]) == 1
+
+
+def test_every_recorded_key_driver_is_judged(tmp_path):
+    """A key driver nobody checked is how the Endo loss happened: the driver was turning and nobody looked (R-300)."""
+    td, model = world(tmp_path)
+    os.makedirs(os.path.join(td, "Filings Research", "_work"))
+    with open(os.path.join(td, "Filings Research", "_work", "drivers.md"), "w") as f:
+        f.write("### Driver 1: Volume\n...\n### Driver 2: Gross margin\n")
+    probs = review_check.check(good(), td, model)
+    assert any("Gross margin" in x for x in probs) and not any("'Volume'" in x for x in probs)
+
+
+def test_an_empty_exit_plan_fails(tmp_path):
+    p = good()
+    p["exit_plan"] = []
+    assert any("exit_plan" in x for x in run(tmp_path, p))
+
+
+def test_an_empty_premortem_fails_when_the_version_lists_one(tmp_path):
+    td, model = world(tmp_path)
+    v2 = VERSION.replace("## v1 2026-11-19 (pitch)", "## v2 2026-12-01 (review)").replace(
+        "### Pre-mortem\n", "### Pre-mortem\n- Medicare step (our probability 20%)\n")
+    pages.add_version(os.path.join(td, "Brain"), v2)
+    p = good()
+    p["since_version"] = 2
+    assert review_check.check(p, td, model) == []
+    p["premortem"] = []
+    assert any("premortem" in x for x in review_check.check(p, td, model))
+    assert run(tmp_path / "b", dict(good(), premortem=[])) == []

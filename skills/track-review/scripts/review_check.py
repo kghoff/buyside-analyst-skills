@@ -76,6 +76,13 @@ def _version_points(td):
     return v[0]["n"], {p["point"]: _norm(p["head"]) for p in pages.version_points(b)}
 
 
+def _premortem_items(td):
+    v = pages.versions(os.path.join(td, "Brain"))
+    sec = v[0]["text"].split("\n### Pre-mortem\n", 1) if v else []
+    body = sec[1].split("\n### ", 1)[0] if len(sec) > 1 else ""
+    return [ln for ln in body.splitlines() if ln.strip().startswith("- ")]
+
+
 def _norm(s):
     return " ".join(str(s or "").split())
 
@@ -154,6 +161,11 @@ def check(plan, td, model=None):
         _bool(d, "turning", where, out)
         _evidence(d.get("evidence"), where, td, sheets, out)
 
+    judged = {_norm(d.get("name")).lower() for d in plan.get("key_drivers") or [] if isinstance(d, dict)}
+    for name in pages.key_drivers(td):
+        if _norm(name).lower() not in judged:
+            out.append(f"key driver '{name}' (the filings research's name) is not judged in key_drivers")
+
     ss = plan.get("sell_signals") or {}
     for k in SIGNALS:
         s = ss.get(k)
@@ -169,6 +181,10 @@ def check(plan, td, model=None):
             out.append(f"sell_signals.views_converged.{k}: a fraction (0.039 = 3.9%), or null with the reason in "
                        f"judgment_calls")
 
+    if not plan.get("premortem") and _premortem_items(td):
+        out.append(f"premortem: empty, but v{latest} lists {len(_premortem_items(td))} pre-mortem item(s); judge each")
+    if not plan.get("exit_plan"):
+        out.append("exit_plan: empty; go through every row of the written exit plan (R-301)")
     for i, p in enumerate(plan.get("premortem") or [], 1):
         if not isinstance(p, dict) or not str(p.get("item") or "").strip():
             out.append(f"premortem {i}: needs an item")
