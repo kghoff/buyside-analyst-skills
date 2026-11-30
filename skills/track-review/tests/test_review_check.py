@@ -92,6 +92,23 @@ def test_a_thesis_point_of_the_latest_version_left_out_fails(tmp_path):
     assert any("point 3" in x for x in run(tmp_path, p))
 
 
+def test_a_head_not_as_the_version_wrote_it_fails_because_write_pitch_keys_statuses_to_it(tmp_path):
+    p = good()
+    p["thesis_points"][0]["head"] = "Volume runway is long"
+    assert any("thesis point 1" in x and "head" in x for x in run(tmp_path, p))
+
+
+def test_a_version_that_carries_statuses_still_reads_its_heads(tmp_path):
+    td, model = world(tmp_path)
+    b = os.path.join(td, "Brain")
+    v2 = VERSION.replace("## v1 2026-11-19 (pitch)", "## v2 2026-12-01 (review)").replace(
+        "1. Volume runway", "1. Volume runway \u2014 weakened (reviewer: broken): a reason")
+    pages.add_version(b, v2)
+    p = good()
+    p["since_version"] = 2
+    assert review_check.check(p, td, model) == []
+
+
 def test_an_anchor_to_a_missing_line_fails(tmp_path):
     p = good()
     p["what_changed"][0]["anchor"] = "Earnings Calls/_md/call.md:40"

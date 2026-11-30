@@ -19,7 +19,8 @@ FORBIDDEN = ("call", "verdict", "action", "buy")
 STATUSES = ("intact", "weakened", "broken")
 FILE_ANCHOR = re.compile(r"^(.+?\.md):(\d+)(?:-(\d+))?$")
 CELL_ANCHOR = re.compile(r"^([A-Za-z][\w &'()-]*?)!\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?$")
-POINT = re.compile(r"^(\d+)\.\s")
+POINT = re.compile(r"^(\d+)\.\s+(.*)$")
+STATUS_TAIL = " \u2014 "    # thesis.py writes "<n>. <head> — <status> ..." once a version carries statuses
 ROLL_KEYS = ("assumption", "was", "proposed", "anchor", "reason")
 SIGNALS = ("thesis_invalid", "views_converged", "story_over")
 
@@ -71,10 +72,15 @@ def _anchor_problems(anchor, where, td, sheets):
 def _version_points(td):
     v = pages.versions(os.path.join(td, "Brain"))
     if not v:
-        return None, []
+        return None, {}
     sec = v[0]["text"].split("### Thesis points", 1)
     body = sec[1].split("\n### ", 1)[0] if len(sec) > 1 else ""
-    return v[0]["n"], [int(m.group(1)) for ln in body.splitlines() if (m := POINT.match(ln.strip()))]
+    return v[0]["n"], {int(m.group(1)): _norm(m.group(2).split(STATUS_TAIL, 1)[0])
+                       for ln in body.splitlines() if (m := POINT.match(ln.strip()))}
+
+
+def _norm(s):
+    return " ".join(str(s or "").split())
 
 
 def _bool(d, k, where, out):
@@ -125,6 +131,9 @@ def check(plan, td, model=None):
             continue
         where = f"thesis point {t.get('point', i)}"
         seen.append(t.get("point"))
+        if t.get("point") in points and _norm(t.get("head")) != points[t.get("point")]:
+            out.append(f"{where}: head {t.get('head')!r} is not the head v{latest} prints for it "
+                       f"({points[t.get('point')]!r}); write it as the version wrote it")
         if t.get("status") not in STATUSES:
             out.append(f"{where}: status {t.get('status')!r} must be one of {', '.join(STATUSES)}")
         if not str(t.get("would_change_it") or "").strip():
@@ -135,7 +144,7 @@ def check(plan, td, model=None):
             out.append(f"thesis point {n} of v{latest} is not judged (thesis_points must cover every point)")
     for n in sorted(set(seen), key=str):
         if points and n not in points:
-            out.append(f"thesis point {n!r} is not a point of v{latest} (it has {points})")
+            out.append(f"thesis point {n!r} is not a point of v{latest} (it has {sorted(points)})")
         elif seen.count(n) > 1:
             out.append(f"thesis point {n} is judged more than once")
 

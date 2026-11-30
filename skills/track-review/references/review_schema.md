@@ -46,7 +46,9 @@ The contract `scripts/review_check.py` enforces. One JSON object; every claim an
    Several anchors in one field are separated by `; `, each one valid.
 2. **No call.** No field named `call`, `verdict`, `action` or `buy`, anywhere in the plan, at any depth. You judge the
    evidence; the pitch analyst makes the call.
-3. **Coverage.** `thesis_points` has exactly the latest version's numbered points, each once.
+3. **Coverage.** `thesis_points` has exactly the latest version's numbered points, each once, numbered as that
+   version numbers them and with `head` exactly as it writes it (the text before any ` — <status>`): /write-pitch
+   keys its `thesis_status` to these numbers and heads and checks its `review_status` against your `status`.
 4. **Statuses.** `status` is `intact`, `weakened` or `broken`; `fires`, `base_view_holds`, `turning`, `started` and
    `hit` are true or false.
 5. **The roll is anchored.** Every `roll` entry has `assumption`, `was`, `proposed`, `anchor` and `reason`, and its
