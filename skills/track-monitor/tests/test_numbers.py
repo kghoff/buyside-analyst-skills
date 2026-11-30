@@ -136,8 +136,8 @@ def test_group_quadrant_is_model_momentums():
     w = week(s, [up] * 3, flat, s["dates"][-5])
     good = {"up": 3, "down": 0, "unchanged": 0, "counted": 3, "breadth": 1.0, "agg_ntm_change": 0.05}
     bad = {"up": 0, "down": 3, "unchanged": 0, "counted": 3, "breadth": 0.0, "agg_ntm_change": -0.05}
-    assert nw.row(w, NO_LEVELS, s["dates"][-60], group_rev=good)["quadrant"] == "confirmed"
-    assert nw.row(w, NO_LEVELS, s["dates"][-60], group_rev=bad)["quadrant"] == "peak on peak"
+    assert nw.row(w, NO_LEVELS, s["dates"][-60], group={"revisions": good, "members": ["M0", "M1", "M2"], "revisions_counted": 3})["quadrant"] == "confirmed"
+    assert nw.row(w, NO_LEVELS, s["dates"][-60], group={"revisions": bad, "members": ["M0", "M1", "M2"], "revisions_counted": 3})["quadrant"] == "peak on peak"
     assert nw.row(w, NO_LEVELS, s["dates"][-60])["quadrant"] == "unknown"        # no revisions, no quadrant
 
 
@@ -236,3 +236,18 @@ def test_members_without_a_full_window_are_counted_and_said():
     assert r["members_used"]["since"] == 3 and r["members_used"]["m12_1"] == 2
     assert any("1 of 3 member(s) left out of the 12-1" in x for x in r["data_notes"])
     assert not any("left out of the since" in x for x in r["data_notes"])
+
+
+def test_group_problems_become_data_notes():
+    """members.py failing, or a quadrant built from fewer names than the group, must be visible in the note: the
+    reader compares it with model-momentum's tab."""
+    n = 560
+    s = series([100.0] * n)
+    w = week(s, [], s, s["dates"][-5])
+    r = nw.row(w, NO_LEVELS, None, group={"error": "no universe snapshot", "members": []})
+    assert r["quadrant"] == "unknown"
+    assert any("no group measures: no universe snapshot" in x for x in r["data_notes"])
+    rev = {"up": 2, "down": 0, "unchanged": 0, "counted": 2, "breadth": 1.0, "agg_ntm_change": 0.02}
+    r2 = nw.row(week(s, [s] * 3, s, s["dates"][-5]), NO_LEVELS, None,
+                group={"revisions": rev, "members": ["A", "B", "C"], "revisions_counted": 2})
+    assert any("revisions count 2 of the 3 group members" in x for x in r2["data_notes"])

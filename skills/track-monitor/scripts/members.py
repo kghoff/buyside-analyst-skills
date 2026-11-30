@@ -5,7 +5,8 @@ the note says so. Prices are not read here: fetch_week.mjs fetches them fresh. A
 from the snapshot (model-momentum's group_revisions over the same rows), which the quadrant needs for R-056.
 
   python3 members.py --ticker T     prints {members, level, code, name, why, extras, folds, snapshot_as_of, stale,
-                                    revisions}; exit 1 with {error, members: []} when there is no group to measure"""
+                                    revisions, revisions_counted}; on any failure prints {error, members: []} and
+                                    exits 1 (the monitor then runs with no group measures)"""
 import argparse
 import json
 import os
@@ -31,7 +32,7 @@ def pick(ticker, run=group.node):
     rev = {k: v for k, v in mm.group_revisions(rows, snap["as_of"]).items() if k != "per"}
     return {"members": c["members"], "level": c["level"], "code": c["code"], "name": c["name"], "why": c["why"],
             "extras": c["extras"], "folds": c["folds"], "snapshot_as_of": status.get("as_of"),
-            "stale": bool(status.get("stale")), "revisions": rev}
+            "stale": bool(status.get("stale")), "revisions": rev, "revisions_counted": rev["counted"]}
 
 
 def main():
@@ -40,8 +41,8 @@ def main():
     a = ap.parse_args()
     try:
         out = pick(a.ticker.upper())
-    except SystemExit as e:
-        print(json.dumps({"error": str(e), "members": []}))
+    except (SystemExit, Exception) as e:          # anything: the skill always reads members.json
+        print(json.dumps({"error": str(e) or type(e).__name__, "members": []}))
         sys.exit(1)
     print(json.dumps(out))
 

@@ -93,8 +93,8 @@ FIRST_RUN_DAYS = 7         # house: a first run flags idio days only in the last
 AFTER_ALL = "9999-12-31"   # a start after every close: nothing in the period
 
 
-def row(w, levels, thesis_date, group_rev=None, prev_as_of=None):
-    """prev_as_of = the as_of of the newest earlier monitor.csv row (None on a first run). The since-period starts
+def row(w, levels, thesis_date, group=None, prev_as_of=None):
+    """group = members.py's answer (members.json; None, empty or with an error = no group measures). prev_as_of = the as_of of the newest earlier monitor.csv row (None on a first run). The since-period starts
     at that row's close, so no day is counted in two weeks; with no row, at the last close before SINCE."""
     t = w["ticker"]
     s, b = w["prices"][t], w["prices"][w["benchmark"]]
@@ -125,6 +125,8 @@ def row(w, levels, thesis_date, group_rev=None, prev_as_of=None):
     g12, used["m12_1"], left["m12_1"] = mm.group_return(members, *win["m12_1"]) if members else (None, 0, 0)
     r["group_rel_3m"] = mm.relative(g3, _ret(b, *win["m3"]))
     r["group_rel_12_1"] = mm.relative(g12, _ret(b, *win["m12_1"]))
+    group = group or {}
+    group_rev = None if group.get("error") else group.get("revisions")
     q = mm.quadrant(r["group_rel_3m"], r["group_rel_12_1"], group_rev) if group_rev else {"quadrant": "unknown"}
     r["quadrant"] = q["quadrant"]
     first = next((x for x in s["dates"] if (base is None or x > base) and (prev_as_of or x >= since)), AFTER_ALL)
@@ -164,8 +166,14 @@ def row(w, levels, thesis_date, group_rev=None, prev_as_of=None):
                      f"days (the period's returns still run from {since})")
     if not thesis_date:
         notes.append("no thesis version yet: the since-thesis measures and the levels are empty")
-    if group_rev is None:
+    if group.get("error"):
+        notes.append(f"no group measures: {group['error']}")
+    elif group_rev is None:
         notes.append("no group revisions from the universe snapshot: the quadrant is unknown")
+    elif group.get("revisions_counted") is not None and group["revisions_counted"] != len(group.get("members") or []):
+        notes.append(f"the quadrant's revisions count {group['revisions_counted']} of the "
+                     f"{len(group.get('members') or [])} group members (the others have no estimates in the "
+                     "snapshot), so it can differ from model-momentum's tab")
     r["data_notes"] = notes
     return r
 
@@ -237,13 +245,16 @@ def main():
         w = json.load(f)
     if w.get("error"):
         raise SystemExit(f"track-monitor: the fetch failed: {w['error']}")
-    rev = None
+    grp = {"error": "no members file", "members": []}
     if a.members and os.path.exists(a.members):
-        with open(a.members) as f:
-            rev = json.load(f).get("revisions")
+        try:
+            with open(a.members) as f:
+                grp = json.load(f) or {"error": "the members file is empty", "members": []}
+        except json.JSONDecodeError:
+            grp = {"error": "the members file is not JSON (members.py crashed)", "members": []}
     end = w["prices"][w["ticker"]]["dates"][-1]
     prev = previous(a.append_csv, before=end) if a.append_csv else None
-    r = row(w, pages.latest_levels(a.brain), a.thesis_date or None, group_rev=rev,
+    r = row(w, pages.latest_levels(a.brain), a.thesis_date or None, group=grp,
             prev_as_of=prev["as_of"] if prev else None)
     with open(a.out, "w") as f:
         json.dump(r, f, indent=1)

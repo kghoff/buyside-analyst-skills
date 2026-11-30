@@ -72,3 +72,24 @@ def test_not_classified_names_the_override_command():
         return fake([])(script, *args)
     with pytest.raises(SystemExit, match="override"):
         mb.pick("ZZZ", run=run)
+
+
+def test_pick_reports_how_many_members_the_revisions_counted():
+    got = mb.pick("DXCM", run=fake([]))
+    assert got["revisions_counted"] == got["revisions"]["counted"] == len(got["members"])
+
+
+def test_main_turns_any_failure_into_a_json_error(monkeypatch, capsys):
+    """The skill reads members.json whatever happens; a crash must still leave {error} there, and a non-zero exit."""
+    import json
+    import sys
+
+    def boom(t):
+        raise RuntimeError("node was killed")
+    monkeypatch.setattr(mb, "pick", boom)
+    monkeypatch.setattr(sys, "argv", ["members.py", "--ticker", "dxcm"])
+    with pytest.raises(SystemExit) as e:
+        mb.main()
+    assert e.value.code != 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["members"] == [] and "node was killed" in out["error"]

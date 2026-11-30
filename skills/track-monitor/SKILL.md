@@ -56,9 +56,12 @@ TD="$RD/$T"; BR="$TD/Brain"; DAY=$(date +%F); W="$TD/Monitor/_work/$DAY"; mkdir 
 ## Step 3: The group
 `python3 "$SK/members.py" --ticker $T > "$W/members.json"`. It is model-momentum's group (the sub-industry's members
 besides the stock, share classes folded; a thin group steps up a level and says why), read from the snapshot as it
-is. Exit 1 (`error` in the file): tell the user what it says (a ticker GICS cannot classify comes with the override
-command: ask the user for the sub-industry, never guess) and carry on with no members: the group measures are then
-empty and the note says so. `stale: true`: say the membership may be out of date (the prices are still this week's).
+is. On any failure it still writes `{"error": ..., "members": []}` and exits 1: tell the user what it says (a ticker
+GICS cannot classify comes with the override command: ask the user for the sub-industry, never guess) and carry on.
+The fetch then has no members, the group measures (relative to the group, idio days, the quadrant) are empty, and
+the note's data notes say "no group measures" and why. `stale: true`: say the membership may be out of date (the
+prices are still this week's). `revisions_counted` under the number of members: the quadrant rests on fewer names
+than the group (the note says so).
 
 ## Step 4: Fetch
 ```bash

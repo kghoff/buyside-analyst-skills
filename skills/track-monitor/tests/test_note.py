@@ -99,3 +99,9 @@ def test_chart_and_cli(tmp_path):
 def test_basket_size_says_how_many_members_were_used(tmp_path):
     r = {**ROW, "members": 14, "members_used": {"since": 12, "thesis": 12, "ytd": 12, "m3": 12, "m12_1": 11}}
     assert "basket of 12 of 14 members" in open(note.write(str(tmp_path), r, [], [], [], None, "watch")).read()
+
+
+def test_numbers_missing_note_carries_the_group_error(tmp_path):
+    t = open(note.write(str(tmp_path), None, [], [], [], None, "watch", ticker="DXCM", day="2026-12-07",
+                        problem="fetch failed", members={"error": "no universe snapshot", "members": []})).read()
+    assert "no group measures: no universe snapshot" in t

@@ -117,6 +117,8 @@ def write(out_dir, r, trips, flags, debate, chart, status, ticker=None, day=None
     if r:
         L += _levels(r)
     notes = list(r.get("data_notes") or []) if r else []
+    if members and members.get("error") and not r:          # with a row, numbers_week already said it
+        notes.append(f"no group measures: {members['error']}")
     if members:
         if members.get("stale"):
             notes.append(f"the universe snapshot is stale (as of {members.get('snapshot_as_of')}): group membership "
