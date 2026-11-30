@@ -108,8 +108,9 @@ def fetch_extras(tickers, run=node):
     return r
 
 
-def read(tickers, run=node, since=None):
-    args = ["read", *(["--since", since] if since else []), *tickers]
+def read(tickers, run=node, since=None, prices=True):
+    """The snapshot rows for those tickers (every member when empty), extras included; prices=False for the list."""
+    args = ["read", *(["--since", since] if since else []), *([] if prices else ["--no-prices"]), *tickers]
     rc, out, err = run(UNIV, *args, timeout=600)
     if rc != 0 or not out:
         raise SystemExit(f"model-momentum: the universe read failed: {err or 'no output'}")

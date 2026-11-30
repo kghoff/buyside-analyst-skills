@@ -109,3 +109,27 @@ def result(ticker, snap, cls, grp, all_codes, history=(), stage=None):
             "history": [*history, {"as_of": asof, "quadrant": q["quadrant"],
                                    "label": f"{q['tape']} · revisions {q['revisions']}", "long": ov["long"],
                                    "short": ov["short"], "m3": G["m3"]}]}
+
+
+def chart_series(ticker, snap, members, years=10):
+    """The chart data, weekly over the last `years` years: the group's cumulative return relative to the S&P
+    (equal-weighted basket) and the stock's cumulative return relative to the group. A week where a side has no
+    return carries the line flat; the stock's line starts at its first weekly return (None before)."""
+    bench = snap["benchmark_prices"]
+    weeks = m.fridays(bench["dates"])
+    start = (dt.date.fromisoformat(weeks[-1]) - dt.timedelta(days=round(365.25 * years))).isoformat()
+    weeks = [d for d in weeks if d >= start]
+    basket = m.basket_weekly(_px(_sub(snap, members)), weeks)
+    bw = m.weekly(bench, weeks)
+    sw = m.weekly(snap["rows"][ticker]["prices"], weeks)
+    g = b = s = gs = 1.0
+    seen = False
+    g_rel, s_rel = [], []
+    for x, y, z in zip(basket, bw, sw):
+        if x is not None and y is not None:
+            g, b = g * (1 + x), b * (1 + y)
+        g_rel.append(g / b - 1)
+        if z is not None and x is not None:
+            s, gs, seen = s * (1 + z), gs * (1 + x), True
+        s_rel.append(s / gs - 1 if seen else None)
+    return {"dates": weeks[1:], "group_vs_spx": g_rel, "stock_vs_group": s_rel}
