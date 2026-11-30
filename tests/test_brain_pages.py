@@ -149,6 +149,18 @@ def test_version_points_read_the_numbered_heads(tmp_path):
                                        {"point": 2, "head": "Set-up — the 2027 guide is low"}]
 
 
+# why: plan.py (write-pitch's R28) and review_check.py (track-review) key the reviewer's statuses to these heads; one
+# parser means they cannot disagree. An older thesis.py appended " — <status> (reviewer: <status>): <reason>" to the
+# point line; that tail is cut, but a head's own " — intact despite X" stays whole.
+def test_version_points_cut_only_an_old_status_tail(tmp_path):
+    b = brain(tmp_path)
+    pages.add_version(b, "## v1 2026-11-19 (pitch)\n### Thesis points\n1. Volume — intact despite X\n"
+                         "2. Margin recovery — weakened (reviewer: broken): two quarters down\n3. Estimates low — intact\n"
+                         "4. Set-up — intact despite X — broken\n### Key drivers\n")
+    assert [p["head"] for p in pages.version_points(b)] == ["Volume — intact despite X", "Margin recovery",
+                                                           "Estimates low", "Set-up — intact despite X"]
+
+
 # why: write-pitch's analyst may change only the plate's conclusions; when the brain check finds it touched anything
 # else, code puts the brain back as it was (the librarian's pages, thesis.md, the plate's Links) and keeps the plate
 def test_restore_puts_back_all_but_the_plates_conclusions(tmp_path):

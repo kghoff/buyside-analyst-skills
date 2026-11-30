@@ -19,10 +19,6 @@ FORBIDDEN = ("call", "verdict", "action", "buy")
 STATUSES = ("intact", "weakened", "broken")
 FILE_ANCHOR = re.compile(r"^(.+?\.md):(\d+)(?:-(\d+))?$")
 CELL_ANCHOR = re.compile(r"^([A-Za-z][\w &'()-]*?)!\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?$")
-POINT = re.compile(r"^(\d+)\.\s+(.*)$")
-# An older thesis.py wrote "<n>. <head> — <status> (reviewer: ...)"; that tail is not part of the head. A head may hold
-# a dash of its own, so only a status tail is cut.
-STATUS_TAIL = re.compile(r"\s+\u2014\s+(?:intact|weakened|broken)\b.*$")
 ROLL_KEYS = ("assumption", "was", "proposed", "anchor", "reason")
 SIGNALS = ("thesis_invalid", "views_converged", "story_over")
 
@@ -72,13 +68,12 @@ def _anchor_problems(anchor, where, td, sheets):
 
 
 def _version_points(td):
-    v = pages.versions(os.path.join(td, "Brain"))
+    """(latest version number, {point: head}) through pages.version_points, the parser write-pitch's plan.py uses."""
+    b = os.path.join(td, "Brain")
+    v = pages.versions(b)
     if not v:
         return None, {}
-    sec = v[0]["text"].split("### Thesis points", 1)
-    body = sec[1].split("\n### ", 1)[0] if len(sec) > 1 else ""
-    return v[0]["n"], {int(m.group(1)): _norm(STATUS_TAIL.sub("", m.group(2)))
-                       for ln in body.splitlines() if (m := POINT.match(ln.strip()))}
+    return v[0]["n"], {p["point"]: _norm(p["head"]) for p in pages.version_points(b)}
 
 
 def _norm(s):

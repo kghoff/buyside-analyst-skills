@@ -28,6 +28,10 @@ LOG = re.compile(r"^## \[(\d{4}-\d{2}-\d{2})\] (\w+) \| (.*)$", re.M)
 POS_HEAD = "## Position (yours)"
 SEED = "(none yet)"           # the skeleton plate's Current conclusions
 POINT = re.compile(r"^(\d+)\. (.+?)\s*$")
+# An older thesis.py wrote "<n>. <head> — <status> (reviewer: <status>): <reason>"; that tail is not part of the head.
+# Anchored at the end, so a head's own " — intact despite X" is kept.
+STATUS_TAIL = re.compile(r"\s+\u2014\s+(?:intact|weakened|broken)"
+                         r"(?:\s+\(reviewer: (?:intact|weakened|broken)\)(?::\s.*)?)?$")
 DRIVER_HEAD = re.compile(r"^### Driver \d+\s*[:.\u2014\u2013-]?\s*(.+?)\s*$", re.M)
 
 
@@ -191,7 +195,8 @@ def version_points(b):
         return []
     sec = v[0]["text"].split("\n### Thesis points\n", 1)
     body = sec[1].split("\n### ", 1)[0] if len(sec) > 1 else ""
-    return [{"point": int(m.group(1)), "head": m.group(2)} for ln in body.splitlines() if (m := POINT.match(ln))]
+    return [{"point": int(m.group(1)), "head": STATUS_TAIL.sub("", m.group(2))}
+            for ln in body.splitlines() if (m := POINT.match(ln))]
 
 
 def _split_links(text):
