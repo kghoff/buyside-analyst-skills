@@ -332,12 +332,13 @@ def lay(w, monthly, dec, inp, fe_point):
     mrows = [v for rr_, v in hist if rr_ >= m0]
     mdates = (f"{Q}!$A${m0}:$A${last}", [serial(v["date"]) for v in mrows])
     mcol = lambda c, k, name, color: {"name": name, "color": color, "ref": f"{Q}!${HC[c]}${m0}:${HC[c]}${last}",   # noqa: E731
-                                      "vals": [v.get(k) for v in mrows]}
+                                      "vals": [v.get(k) for v in mrows], "marker": True}   # one row shows as a dot
     c7 = C.chart("Market revisions: NTM EPS change and breadth (monthly, from 2026-11)", mdates,
                  [{"type": "line", "axis": 1, "series": [mcol("NTM EPS 30-day change", "chg30", "30-day change", C.SUBJECT),
                                                          mcol("NTM EPS 90-day change", "chg90", "90-day change", C.INDUSTRY)]},
-                  {"type": "bar", "axis": 2, "series": [mcol("Revision breadth", "breadth", "Breadth (right)", C.BAR)]}],
-                 {"fmt": "0.0%"}, {"fmt": "0%"}, date_axis=True)
+                  {"type": "line", "axis": 2,   # a line: bars on the second axis bunch up beside a date axis
+                   "series": [mcol("Revision breadth", "breadth", "Breadth (right)", C.BAR)]}],
+                 {"fmt": "0.0%"}, {"fmt": "0%"}, date_axis=True, date_unit=(1, "months"))
     place = [(5 + (k % 2) * 10, 3 + (k // 2) * 13, 9, 12) for k in range(7)]
     now = {"date": lv["date"], "basis": lv.get("basis"), "level": lv["level"], "ntm_eps": lv["ntm"],
            "trailing_eps": lv["trailing"], "pe_ntm": lv["pe"], "pe_trailing": lv["pe_tr"], "percentile": pct_below,

@@ -1,5 +1,6 @@
 # Copied from skills/model-industry/scripts/charts.py (shared helper; keep in sync).
-"""(Changes for market-model: chart() takes date_axis= (a date axis, yearly labels, for the monthly history) and
+"""(Changes for market-model: chart() takes date_axis= (a date axis for the history; date_unit= its label
+step, 5 years by default, 1 month for the monthly-only chart) and
 cat_text= (text categories, for the "2026 YTD" label); a value axis takes "log": True (log-10 scale); xy() draws a
 scatter curve and point (the WACC grid).) Annual charts in the house style of the Idio Chart tab (from model-price-history/assets/chart_fcf.xml):
 14 pt bold title, grey 404040 axis text, light E0E0E0 gridlines, legend on top, thin D9D9D9 border.
@@ -112,23 +113,27 @@ def _catax(axid, cross, deleted):
             '<c:noMultiLvlLbl val="0"/></c:catAx>')
 
 
-def _dateax(axid, cross):
+def _dateax(axid, cross, unit=(5, "years")):
+    """A date axis: labels every unit[0] unit[1] ("years": yyyy, "months": mmm yyyy)."""
+    n, tu = unit
+    lab = "yyyy" if tu == "years" else "mmm yyyy"
     return (f'<c:dateAx><c:axId val="{axid}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/>'
-            '<c:axPos val="b"/><c:numFmt formatCode="yyyy" sourceLinked="0"/><c:majorTickMark val="out"/>'
+            f'<c:axPos val="b"/><c:numFmt formatCode="{lab}" sourceLinked="0"/><c:majorTickMark val="out"/>'
             '<c:minorTickMark val="none"/><c:tickLblPos val="low"/><c:spPr><a:ln w="9525"><a:solidFill>'
             f'<a:srgbClr val="BFBFBF"/></a:solidFill></a:ln></c:spPr>{_txt(900)}<c:crossAx val="{cross}"/>'
-            '<c:crosses val="autoZero"/><c:auto val="0"/><c:lblOffset val="100"/><c:baseTimeUnit val="days"/>'
-            '<c:majorUnit val="5"/><c:majorTimeUnit val="years"/></c:dateAx>')
+            '<c:crosses val="autoZero"/><c:auto val="0"/><c:lblOffset val="100"/>'
+            f'<c:baseTimeUnit val="{"days" if tu == "years" else tu}"/>'
+            f'<c:majorUnit val="{n}"/><c:majorTimeUnit val="{tu}"/></c:dateAx>')
 
 
-def chart(title, cat, groups, y1, y2=None, date_axis=False, cat_text=False):
+def chart(title, cat, groups, y1, y2=None, date_axis=False, cat_text=False, date_unit=(5, "years")):
     body, i = "", 0
     cat_fmt = "yyyy-mm-dd" if date_axis else "0"
     for g in groups:
         fmt = (y2 if g.get("axis", 1) == 2 else y1)["fmt"]
         body += _group(g, cat, i, fmt, cat_text, cat_fmt)
         i += len(g["series"])
-    axes = (_dateax(301, 302) if date_axis else _catax(301, 302, False)) + _valax(302, 301, y1, False)
+    axes = (_dateax(301, 302, date_unit) if date_axis else _catax(301, 302, False)) + _valax(302, 301, y1, False)
     if y2:
         axes += _catax(303, 304, True) + _valax(304, 303, y2, True)
     return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'

@@ -20,6 +20,15 @@ def test_date_axis():
     assert re.search(r"<c:dateAx>.*<c:baseTimeUnit val=\"days\"/>", x)
     assert "<c:catAx>" not in x                                   # no secondary axis asked for: no category axis
     assert '<c:formatCode>yyyy-mm-dd</c:formatCode>' in x         # the dates' cache carries a date format
+    assert '<c:majorUnit val="5"/><c:majorTimeUnit val="years"/>' in x
+
+
+def test_monthly_date_axis():
+    """The revisions chart starts with a month or two of rows: a 5-year label step would squeeze them to one edge."""
+    x = ok(charts.chart("Rev", CAT, [{"type": "line", "series": S}], {"fmt": "0%"}, date_axis=True,
+                        date_unit=(1, "months")))
+    assert '<c:majorUnit val="1"/><c:majorTimeUnit val="months"/>' in x and 'formatCode="mmm yyyy"' in x
+    assert '<c:baseTimeUnit val="months"/>' in x                  # month-end snapshots sit one month apart
 
 
 def test_text_categories_and_log_scale():

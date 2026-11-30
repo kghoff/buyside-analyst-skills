@@ -80,7 +80,7 @@ def lay(w, rows, inputs):
     full = [x["year"] for x in rows if isinstance(x["year"], int)]
     last_full = max(full)
     A1, AL = R0 + 1, L                                        # the change rows (the base has none)
-    w.sh.widths.update({1: 11, 2: 11, 3: 10, 4: 10, 5: 11, 6: 9, 7: 26})
+    w.sh.widths.update({1: 36, 2: 11, 3: 10, 4: 10, 5: 11, 6: 9, 7: 26})   # A: the summary's labels
     w.sh.freeze = f"B{R_HEAD + 1}"
     title(w, "A1", "Earnings vs multiple: where the S&P 500's yearly move came from", FE_METHOD)
     w.text("A3", "Inputs typed blue (hover for the source). FE's history (FactSet NTM index aggregate from the 1999 "
