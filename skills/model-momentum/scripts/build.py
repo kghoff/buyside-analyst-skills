@@ -202,6 +202,9 @@ def gather(ticker, run, research_dir, model, history):
     universe = {t for t, r in snap0["rows"].items() if r and not r.get("extra")}
     since = (dt.date.fromisoformat(snap0["as_of"]) - dt.timedelta(days=RANK_DAYS)).isoformat()
     ranks = group.read([], run=run, since=since)            # every member, 13 months
+    if ranks["as_of"] != snap0["as_of"]:
+        raise SystemExit(f"model-momentum: the universe snapshot changed during the run ({snap0['as_of']} to "
+                         f"{ranks['as_of']}); run again")
     unpriced, fetched, answers = set(), [], []
     for _ in range(len(universe) + 1):
         grp = group.choose(ticker, cls, universe, run=run, unpriced=unpriced)

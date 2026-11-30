@@ -18,6 +18,7 @@ import make_fixture  # noqa: E402
 
 import build  # noqa: E402
 import layout  # noqa: E402
+import momentum  # noqa: E402
 from conftest import fake_node  # noqa: E402
 import verify  # noqa: E402
 from tabkit import changed_parts  # noqa: E402
@@ -288,3 +289,51 @@ def test_the_ranks_read_13_months_and_only_the_stock_its_group_and_the_trade_win
         assert R[k] == R2[k], k
     assert len(R["rolling_r2"]["weeks"]) == 5 * 52, "five years of rolling R², not 13 months"
     assert facts["series"] == facts2["series"], "the 10-year charts"
+
+
+def test_the_universe_snapshot_changing_between_the_member_list_and_the_ranks_read_stops_the_run(fixture, tmp_path):
+    """The member set comes from the first read and the ranks from the second: a monthly refresh landing between
+    them would pair one snapshot's members with another's prices, so the run stops and says to rerun."""
+    inner = fake_node(fixture)
+
+    def run(script, *args, timeout=None):
+        rc, out, err = inner(script, *args, timeout=timeout)
+        if os.path.basename(script) == "universe-cli.mjs" and "--no-prices" in args:
+            out = {**out, "as_of": "2026-11-20"}   # the member list read; the ranks and full reads agree with each other
+        return rc, out, err
+    with pytest.raises(SystemExit, match="snapshot changed during the run"):
+        build.gather("AAA", run, str(tmp_path / "rd"), None, [])
+
+
+@pytest.mark.parametrize("holidays", [False, True])
+def test_every_ranked_members_trimmed_series_reaches_back_to_the_12_1_window_start(fixture, tmp_path, holidays):
+    """RANK_DAYS is calendar days but the 12-1 window is trading days: if the ranks' read is too short, a member's
+    series starts after the window's first day and its 12-1 return silently goes missing. Checked directly on what
+    the --since read returns, on a calendar with market holidays (about ten weekdays a year closed, as in life)."""
+    snap, cls, grp, codes = fixture
+    if holidays:
+        dates = snap["benchmark_prices"]["dates"]
+        shut = {d for d in dates if (int(d[5:7]), int(d[8:])) in {(1, 1), (1, 19), (2, 16), (4, 3), (5, 25), (7, 3),
+                                                                  (9, 7), (11, 26), (12, 25)}}
+        keep = [i for i, d in enumerate(dates) if d not in shut]
+        assert shut
+
+        def drop(s):
+            return s and {k: [v[i] for i in keep] for k, v in s.items()}
+        snap = {**snap, "benchmark_prices": drop(snap["benchmark_prices"]),
+                "rows": {t: {**r, "prices": drop(r["prices"])} for t, r in snap["rows"].items()}}
+    fx = (snap, cls, grp, codes)
+    inner, seen = fake_node(fx), []
+
+    def run(script, *args, timeout=None):
+        rc, out, err = inner(script, *args, timeout=timeout)
+        if os.path.basename(script) == "universe-cli.mjs" and "--since" in args:
+            seen.append(out)
+        return rc, out, err
+    build.gather("AAA", run, str(tmp_path / "rd"), None, [])
+    start = momentum.windows(snap["benchmark_prices"]["dates"])["m12_1"][0]
+    assert len(seen) == 1
+    ranked = [t for t, r in seen[0]["rows"].items() if r and r.get("prices")]
+    assert len(ranked) >= 8
+    for t in ranked:
+        assert seen[0]["rows"][t]["prices"]["dates"][0] <= start, (t, start)

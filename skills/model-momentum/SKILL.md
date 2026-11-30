@@ -22,6 +22,11 @@ The first run on a Mac with no universe snapshot, or one over 35 days old, refre
 the S&P 1500. Say so before Step 2. The monthly job (`node "$SK/schedule.mjs" install`) keeps it fresh; offer it once
 if `node "$REPO/lib/marketdata/universe-cli.mjs" status` shows no recent snapshot.
 
+Before Step 2, run `node "$REPO/lib/marketdata/universe-cli.mjs" status`. If it fails, is stale (over 35 days), or its
+universe is not "S&P 1500" and the user wants the 1500 now, tell them the refresh takes about 25 minutes, run
+`node "$SK/refresh_universe.mjs"` on its own in the background (`run_in_background`; a foreground Bash call is capped
+at 10 minutes) and wait for it, then build. build.py's own refresh only runs when the snapshot is stale or missing.
+
 ## Step 1: Locate and check
 1. `python3 "$SKILLS/model-ratios/scripts/locate_model.py" --ticker <T>` (or the path the user names).
    - Found: set `M` to it and `W=<model dir>/_model_work/model-momentum`.

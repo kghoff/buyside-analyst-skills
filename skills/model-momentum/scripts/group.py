@@ -138,7 +138,7 @@ def ensure_universe(run=node):
     rc, s, err = run(UNIV, "status")
     if rc == 0 and s and not s.get("stale"):
         return s, None
-    rc2, r, err2 = run(REFRESH)
+    rc2, r, err2 = run(REFRESH, timeout=3600)
     if rc2 != 0:
         raise SystemExit(f"model-momentum: the universe refresh failed: {err2 or 'no output'}")
     rc, s, err = run(UNIV, "status")
