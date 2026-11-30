@@ -17,6 +17,10 @@ Ranks the market's neighborhoods (book: Finding Ideas › The Neighborhood Scree
 pick stocks: it says where to run the stock screens (the top neighborhoods for longs, the bottom for shorts). Code only,
 no agent. No ticker.
 
+Hover any column header (or block title) for what it means, how it is computed and where it comes from. On Screen and
+Industry Groups the percentile ranks (pct columns at the right), ranks, composite, quadrant and label are formulas of
+the row, so they can be traced in Excel.
+
 The workbook is yours once it exists: type only in the yellow Notes cells; the four tabs (Screen, Industry Groups,
 Leaders & Laggards, Tracker) are rebuilt every run (rows, columns or text you add there are dropped); put your own work
 in your own tabs, which the screen never touches.
@@ -43,7 +47,8 @@ workbook was saved in between: rerun from Step 2. Otherwise set `SHA` to the rep
 
 ## Step 4: Verify
 `python3 "$SK/verify.py" --workbook "$P" --out "$W/out.xlsx" --work "$W"`. It must exit 0: the workbook opens and
-recalculates in LibreOffice, no error values on the four tabs, every other part byte-identical. Look at the PNG it
+recalculates in LibreOffice, every formula cell (`checked`) equals Python's value (`failed` empty), no error values on
+the four tabs, every other part byte-identical. Look at the PNG it
 names (the Screen tab); if `png` says "not rendered", tell the user why. Never copy a failing build over the workbook.
 
 ## Step 5: Copy over

@@ -102,18 +102,37 @@ def test_13_month_read_gives_the_full_reads_measures(universe, fake_run):
 
 
 def test_composite_ranks_on_a_constructed_case():
-    # the composite is the mean percentile rank over the measures present (house extension); rank 1 = strongest
+    # the composite is the mean percentile rank over the measures present x 100 (house extension); rank 1 =
+    # strongest. Each percentile is Excel's PERCENTRANK.INC (names strictly below / (n - 1), cut to 10 decimals),
+    # worked by hand here, so the tab's formulas and Python's block order cannot drift apart
     rows = [{"code": "A", "m12_1": 0.3, "m3": 0.2, "breadth": 0.9},
             {"code": "B", "m12_1": 0.1, "m3": 0.1, "breadth": 0.5},
             {"code": "C", "m12_1": -0.2, "m3": 0.0, "breadth": None},
             {"code": "D", "m12_1": 0.2, "m3": -0.1, "breadth": 0.1}]
     screen.composite(rows)
     by = {r["code"]: r for r in rows}
-    assert by["A"]["composite"] == 100 and by["A"]["rank"] == {"m12_1": 1, "m3": 1, "breadth": 1}
-    assert by["C"]["rank"]["breadth"] is None
-    assert by["C"]["composite"] == pytest.approx((0 + 100 / 3) / 2)          # 12-1 last, 3-month third of four
-    assert by["D"]["composite"] == pytest.approx((200 / 3 + 0 + 0) / 3)
-    assert by["B"]["composite"] == pytest.approx((100 / 3 + 200 / 3 + 50) / 3)
+    third, two_thirds = 0.3333333333, 0.6666666666          # 1/3 and 2/3 cut (not rounded) at 10 decimals
+    assert by["A"]["pct"] == {"m12_1": 1.0, "m3": 1.0, "breadth": 1.0} and by["A"]["composite"] == 100
+    assert by["A"]["rank"] == {"m12_1": 1, "m3": 1, "breadth": 1}
+    assert by["C"]["pct"] == {"m12_1": 0.0, "m3": third, "breadth": None} and by["C"]["rank"]["breadth"] is None
+    assert by["C"]["composite"] == pytest.approx((0 + third) / 2 * 100, abs=1e-12)   # the missing breadth drops out
+    assert by["D"]["pct"] == {"m12_1": two_thirds, "m3": 0.0, "breadth": 0.0}
+    assert by["B"]["pct"] == {"m12_1": third, "m3": two_thirds, "breadth": 0.5}
+    assert by["B"]["composite"] == pytest.approx((third + two_thirds + 0.5) / 3 * 100, abs=1e-12)
+
+
+def test_percentrank_is_excels_with_ties_and_a_single_value():
+    # Excel's PERCENTRANK.INC: ties take the lower position (both 0.1s have 2 names below of 5 = 0.4) and RANK.EQ
+    # gives them the better rank (3, then 5); one value alone is 1; 7/10 is exactly 0.7, not 0.6999999999
+    vals = [0.3, 0.1, 0.1, -0.2, 0.7, 0.05]
+    assert [screen.percentrank_inc(vals, v) for v in vals] == [0.8, 0.4, 0.4, 0.0, 1.0, 0.2]
+    assert [screen.rank_eq(vals, v) for v in vals] == [2, 3, 3, 6, 1, 5]
+    assert screen.percentrank_inc([2.5], 2.5) == 1.0
+    assert screen.percentrank_inc(list(range(11)), 7) == 0.7
+    assert screen.percentrank_inc(list(range(10)), 7) == 0.7777777777    # Excel truncates; LibreOffice rounds (...78)
+    rows = [{"code": c, "m12_1": v, "m3": v, "breadth": v} for c, v in zip("abcdef", vals)]
+    screen.composite(rows)
+    assert rows[1]["composite"] == rows[2]["composite"] == pytest.approx(40)
 
 
 def test_blocks_order_and_sort(universe):

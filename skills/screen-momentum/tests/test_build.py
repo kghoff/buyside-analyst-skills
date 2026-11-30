@@ -59,6 +59,12 @@ def test_first_build_creates_the_workbook_and_reads_13_months(tmp_path, node_for
     assert [x["code"] for x in rep["top"]["sub_industry"]["confirmed"]] == ["10101010"]
     assert rep["folds"] and rep["tracker_columns"] == [AS_OF] and rep["turned"] == []
     assert json.load(open(os.path.join(work, "screen.json")))["snapshot"]["as_of"] == AS_OF
+    exp = json.load(open(os.path.join(work, "layout.json")))["expected"]      # verify's record: the formula cells
+    assert set(exp) == set(book.TABS) and exp["Leaders & Laggards"] == {} and exp["Tracker"] == {}
+    per_row = 3 + 3 + 3                          # pct x3, rank x3, composite, quadrant, label
+    assert len(exp["Screen"]) == per_row * 4 and len(exp["Industry Groups"]) == per_row * 2
+    assert sorted(v for k, v in exp["Screen"].items() if k.startswith("P")) == sorted(
+        ["confirmed", "early", "peak on peak", "off menu"])
 
 
 def test_rerun_keeps_the_users_tab_and_notes(tmp_path, node_for):
@@ -243,8 +249,9 @@ def test_note_warnings_have_their_own_section_before_survivorship(tmp_path, node
 
 @pytest.mark.slow
 def test_verify_recalculates_and_every_other_part_is_identical(tmp_path, node_for):
-    # LibreOffice opens and recalculates the build, the four tabs hold no error values, nothing else changed, and a
-    # PNG of the Screen tab is made (or verify says why not)
+    # LibreOffice opens and recalculates the build, every composite / percentile / rank / quadrant / label formula
+    # equals Python's value (Python sorts the blocks; the formulas are what the user traces), the four tabs hold no
+    # error values, nothing else changed, and a PNG of the Screen tab is made (or verify says why not)
     import verify
     rd = str(tmp_path)
     rep, work = run_build(rd, node_for())
@@ -256,6 +263,7 @@ def test_verify_recalculates_and_every_other_part_is_identical(tmp_path, node_fo
     r = verify.run(rep2["workbook"], rep2["out"], work)
     assert r["ok"], r
     assert r["changed_parts"] == [] and r["errors"] == [] and r["tabs_missing"] == []
+    assert r["failed"] == [] and r["checked"] == 9 * (4 + 2), r["checked"]
     assert r["png"].endswith("screen.png") and os.path.exists(r["png"]), r["png"]
 
 
@@ -266,3 +274,19 @@ def test_the_note_is_named_by_the_snapshot_date_not_the_run_date(tmp_path):
     work.mkdir()
     (work / "screen.json").write_text(json.dumps({"snapshot": {"as_of": "2026-11-30"}}))
     assert note.snapshot_date(str(work)) == "2026-11-30"
+
+
+@pytest.mark.slow
+def test_verify_formulas_with_a_missing_measure(tmp_path, universe):
+    # a group without estimates has no breadth and no group NTM change: its pct breadth and rank are n/a, the
+    # composite averages the two measures left (Python's "mean over the measures present"), the quadrant formula
+    # says unknown; LibreOffice must agree with Python on every one, or the user's trace would not match the sort
+    snap, codes = universe
+    rows = {t: ({**r, "estimates": None} if t in ("S4A", "S4B", "S4C") else r) for t, r in snap["rows"].items()}
+    node = mm.fake_node(({**snap, "rows": rows}, None, None, codes), status=UNIVERSE_OK, security=SECURITY)
+    import verify
+    rep, work = run_build(str(tmp_path), node)
+    exp = json.load(open(os.path.join(work, "layout.json")))["expected"]["Screen"]
+    assert "unknown" in exp.values() and "n/a" in exp.values()
+    r = verify.run(rep["workbook"], rep["out"], work)
+    assert r["ok"] and r["failed"] == [], r

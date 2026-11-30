@@ -44,7 +44,7 @@ def _load(name, file):
     return mod
 
 
-_mm_layout = _load("mm_layout", "layout.py")          # label_text: the Label cell's words on the Momentum tab
+_mm_layout = _load("mm_layout", "layout.py")          # label_text and verdict_formulas: the Momentum tab's own
 
 
 def all_codes(tickers, run):
@@ -109,13 +109,32 @@ def table(snap, codes, level, folded=None, names=None):
     return rows, thin
 
 
+PCT_SIG = 10   # PERCENTRANK.INC's significance on the tabs: Excel truncates to it, LibreOffice rounds (NOTES.md)
+
+
+def percentrank_inc(vals, v, sig=PCT_SIG):
+    """Excel's PERCENTRANK.INC(vals, v, sig) for a v that is in vals: the count of values strictly below v / (n - 1),
+    cut (not rounded) to sig decimals, as Excel does; 1 when vals holds one value. Ties share the lower value. Integer
+    arithmetic, so the cut is exact (7/10 is 0.7, not 0.6999999999)."""
+    n = len(vals)
+    if n == 1:
+        return 1.0
+    less = sum(x < v for x in vals)
+    return (less * 10 ** sig // (n - 1)) / 10 ** sig
+
+
+def rank_eq(vals, v):
+    """Excel's RANK.EQ(v, vals, 0): 1 + the count of values above v (1 = strongest; ties share the better rank)."""
+    return 1 + sum(x > v for x in vals)
+
+
 def composite(rows):
-    """Each row's percentile rank (0-100, higher = stronger) on 12-1, 3-month and breadth, the composite = their mean
-    over the measures present (a house extension), and each measure's rank (1 = strongest; ties share the better
-    rank). In place; returns rows."""
+    """Each row's percentile rank (0 to 1, higher = stronger) on 12-1, 3-month and breadth, exactly as the tab's
+    PERCENTRANK.INC formulas work it out (percentrank_inc), the composite = their mean over the measures present x 100
+    (a house extension; the tab's AVERAGE ignores an n/a), and each measure's rank (RANK.EQ: 1 = strongest; ties share
+    the better rank). In place; returns rows."""
     for k in MEASURES:
         vals = [r[k] for r in rows if r.get(k) is not None]
-        n = len(vals)
         for r in rows:
             r.setdefault("pct", {})
             r.setdefault("rank", {})
@@ -123,12 +142,11 @@ def composite(rows):
             if v is None:
                 r["pct"][k] = r["rank"][k] = None
                 continue
-            less, same = sum(x < v for x in vals), sum(x == v for x in vals)
-            r["pct"][k] = 100 * (less + (same - 1) / 2) / (n - 1) if n > 1 else 50.0
-            r["rank"][k] = 1 + sum(x > v for x in vals)
+            r["pct"][k] = percentrank_inc(vals, v)
+            r["rank"][k] = rank_eq(vals, v)
     for r in rows:
         got = [p for p in r["pct"].values() if p is not None]
-        r["composite"] = statistics.fmean(got) if got else None
+        r["composite"] = statistics.fmean(got) * 100 if got else None
     return rows
 
 

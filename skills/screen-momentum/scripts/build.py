@@ -8,7 +8,8 @@ is then of that new file.
 usage: python3 build.py --work W --out W/out.xlsx [--scheduled]
 --scheduled (the monthly job): Excel has the workbook open (~$_momentum.xlsx) -> print {"skipped": why}, write
 nothing, exit 0. By hand the same case stops with the reason.
-Prints the report as JSON and writes it, with each level's blocks for the note, to W/screen.json."""
+Prints the report as JSON and writes it, with each level's blocks for the note, to W/screen.json; the formula cells'
+expected values (Python's) go to W/layout.json for verify."""
 import argparse
 import datetime as dt
 import hashlib
@@ -174,6 +175,9 @@ def build(work, out, research_dir, run=None, scheduled=False, today=None):
     layout.lay_leaders(T["Leaders & Laggards"], screen.leaders(snap, levels["sub_industry"][0], folded), snap)
     tracker = layout.lay_tracker(T["Tracker"], state, ranked + thin, snap["as_of"])
     book.write(P, out, T)
+    # verify's expected values: every formula cell (percentile ranks, ranks, composite, quadrant, label) = Python's
+    json.dump({"expected": {n: {ref: w.expected[ref] for ref, k in w.kinds.items() if k == "formula"}
+                            for n, w in T.items()}}, open(os.path.join(work, "layout.json"), "w"), indent=1)
 
     listed = {x["code"] for x in ranked + thin} | set(tracker["rows"])
     snap_rep = {"as_of": snap["as_of"], "universe": snap.get("universe"), "stale": snap.get("stale"),

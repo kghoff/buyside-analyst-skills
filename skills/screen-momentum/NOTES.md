@@ -9,8 +9,8 @@ Neighborhood Screen). The judgment is the user's (the yellow Notes) and the late
 ## Why the math is imported, not copied
 `screen.py` imports model-momentum's `momentum.py`, `compute.py` and `group.py`, as model-valuation runs model-dcf's
 code. It also loads two of its files by path under other names: `build.py` as `mm_build`, for `all_codes` only (one
-GICS lookup, share classes folded), and `layout.py` as `mm_layout`, for `label_text` only (the Label cell's words);
-nothing else of either is used. One implementation: `test_screen_uses_model_momentums_math` fails if a copy of any of
+GICS lookup, share classes folded), and `layout.py` as `mm_layout`, for `label_text` and `verdict_formulas` only (the Label cell's words and the
+Quadrant / Label formulas); nothing else of either is used. One implementation: `test_screen_uses_model_momentums_math` fails if a copy of any of
 the three modules appears here, and `test_measure_is_model_momentums` checks the screen's numbers against
 model-momentum's functions called directly, to 1e-12.
 
@@ -41,17 +41,49 @@ build warns, naming what is lost (Screen / Industry Groups: the Notes of the gro
 history, with it the turned flags, and the Notes of the groups no longer listed; Leaders & Laggards: nothing). A
 renamed one stays in the workbook as the user's; renaming it back (the new one deleted first) and rerunning recovers it.
 
-## Why typed values, not formulas
-The screen is a table of measures, not a model: every number is a blue typed value with the universe snapshot as its
-source note (on Leaders & Laggards and the Tracker, with thousands of cells, the note sits on the column header). No
-data block, no formulas, so verify checks that LibreOffice opens and recalculates the workbook with no error values
-and that nothing else changed; it has no expected values to compare.
+## Typed measures; formula ranks, composite and verdict
+The measures are blue typed values with the universe snapshot as their source note (on Leaders & Laggards and the
+Tracker, with thousands of cells, the source sits in the column header's note). What is worked out from them on
+Screen and Industry Groups is a black formula of the row's own cells, so the user can trace it in Excel:
+- **pct 12-1 / pct 3m / pct breadth** (columns U:W): `IFERROR(PERCENTRANK.INC(<the measure's column over every ranked
+  row>, <this row's measure>, 10), "n/a")`;
+- **rank** (F, H, J): `IFERROR(RANK.EQ(<this row's measure>, <the same range>, 0), "n/a")`: 1 = strongest, ties share
+  the better rank;
+- **Composite** (O): `IFERROR(AVERAGE(U:W of the row) * 100, "n/a")`: AVERAGE skips an n/a, so a missing measure drops
+  out, as Python's "mean over the measures present";
+- **Quadrant / Label** (P, Q): model-momentum's `layout.verdict_formulas` (loaded by path as `mm_layout`, never
+  copied) on the row's 3-month (G), 12-1 (E), Up (X), Down (Y) and group NTM change (L), with its n/a guards; its
+  Label formula reads the quadrant from B6 (the Momentum tab's cell), swapped for the row's P cell. So a group's
+  quadrant reads the same way here and on a stock's Momentum tab.
+
+The ranges run from the first to the last ranked row (all five quadrant blocks; the block title rows are blank in
+those columns, which PERCENTRANK.INC and RANK.EQ skip); thin groups sit below the range and hold no measures. Python
+still sorts the blocks (`screen.composite`, `momentum.quadrant`) and works out the same values: `build.py` writes them
+to `W/layout.json` and `verify.py` checks every formula cell recalculates to them in LibreOffice (relative 1e-6; text
+exactly). The helper columns are **visible**, narrow and labelled at the right of Notes (with Up and Down as numbers,
+since the Up / Down / Unch cell is text), so tracing needs no unhiding.
+
+PERCENTRANK.INC(range, x, significance) for an x in the range = the count of values strictly below x / (count - 1)
+(ties take the lower position; one value alone is 1). Excel cuts the answer to `significance` decimals (its
+documentation: 6/9 = 0.666 at the default 3); LibreOffice rounds (0.667). At the default 3 the two disagree by up to
+0.001, which verify would flag, so the formula passes **10**: the two then differ by at most 1e-10. Python
+(`screen.percentrank_inc`) follows Excel, the user's application: it truncates at 10 decimals with integer
+arithmetic, so 7/10 is exactly 0.7.
+
+## Header notes
+Every column header on the four tabs, and each block title (CONFIRMED ... TOO THIN, LONGS / SHORTS), has a hover note:
+what it is, how it is computed, where it comes from, how to read it, the rule id where one applies. The texts live in
+one place, `layout.HEADER_NOTES` (`{level}`, `{measure}`, `{date}`, `{src}` filled per tab), so they are reviewable
+and tested (`test_every_header_has_a_note_that_says_what_it_means`). They are explanation notes on black text cells,
+not typed-number source notes: nothing checks a header as a typed value (verify compares formula cells only). A
+long note's box is sized to its text (`xlsx.note_box`, a change to this skill's copy of the helper), or Excel would
+clip it at the old fixed five rows.
 
 ## The composite (a house extension)
-Within each quadrant block the groups are sorted by a composite: the mean of the group's percentile ranks (0-100,
-higher = stronger) on 12-1, 3-month and revision breadth, over the measures present. Each measure's own rank is shown
-beside it. The book ranks on the three measures without saying how to combine them; equal weights are the simplest
-reading. Ties share the better rank.
+Within each quadrant block the groups are sorted by a composite: the mean of the group's percentile ranks (0 to 1,
+higher = stronger; PERCENTRANK.INC, above) on 12-1, 3-month and revision breadth, over the measures present, x 100.
+Each measure's own rank is shown beside it. The book ranks on the three measures without saying how to combine them;
+equal weights are the simplest reading. Ties share the better rank.
 
 ## House extensions (the user approved them; they are not the book's numbers)
 - The composite (above).

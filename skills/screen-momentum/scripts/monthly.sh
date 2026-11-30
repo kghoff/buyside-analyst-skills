@@ -3,7 +3,7 @@
 # The monthly launchd job (model-momentum's schedule.mjs installs it): the universe snapshot, then the screen.
 #   1. refresh_universe.mjs --scheduled          (skips when the snapshot is under 25 days old)
 #   2. build.py --scheduled                      (only when 1 exits 0; Excel open -> "skipped", nothing written)
-#   3. verify.py                                 (LibreOffice: no errors, every other part byte-identical)
+#   3. verify.py                                 (LibreOffice: formulas = Python's, no errors, other parts identical)
 #   4. copyover.py                               (only when 3 passed; refuses when the workbook was saved meanwhile)
 #   5. note.py                                   (the month's note in <research_dir>/_momentum/)
 # Every step is logged to stdout / stderr, which launchd sends to the universe folder's refresh.log. The exit code is

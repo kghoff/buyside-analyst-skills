@@ -1,7 +1,8 @@
 # Copied from skills/model-momentum/scripts/xlsx.py (shared helper; keep in sync).
 """(Copied from model-multiples, Nov 2026; keep in sync. Adds merged cells. Changes: Styles.dxf adds a fill;
 Styles.border and xf(border=) add cell borders; remove_sheet shifts
-activeTab / firstSheet down when an earlier sheet goes, so a remove-then-add rerun does not drift.) Raw-XML workbook editing: add / remove whole tabs (with their drawings, charts and comments) without loading the
+activeTab / firstSheet down when an earlier sheet goes, so a remove-then-add rerun does not drift. screen-momentum:
+comments_parts sizes a long note's box to its text (note_box), so the header notes are not clipped.) Raw-XML workbook editing: add / remove whole tabs (with their drawings, charts and comments) without loading the
 workbook in openpyxl, which would drop the user's text boxes, shapes, images and equations and re-serialize their charts.
 
 Every other part of the package is copied byte for byte. Only workbook.xml, its rels, [Content_Types].xml and
@@ -407,6 +408,14 @@ def vml_blocks(count):
     return max(1, -(-(count + 1) // 1024))
 
 
+def note_box(text):
+    """(columns wide, rows tall) of a note's box: 4 x 5 (the old fixed size) for a short note; a long one (the
+    screen's header notes) 6 columns wide and about one row per 45 characters, so Excel does not clip it."""
+    if len(text) <= 160:
+        return 4, 5
+    return 6, max(5, -(-len(text) // 45) + 1)
+
+
 def comments_parts(comments, n, author="Claude"):
     """(commentsN.xml, vmlDrawingN.vml) for {ref: text}. n = the first free shape-id block: each VML drawing needs
     its own blocks (o:idmap data = "n,n+1,...", shape ids from 1024 * n + 1), or Excel repairs the file."""
@@ -419,13 +428,14 @@ def comments_parts(comments, n, author="Claude"):
     for k, ref in enumerate(comments):
         m = re.match(r"([A-Z]+)(\d+)$", ref)
         c, r = colnum(m.group(1)) - 1, int(m.group(2)) - 1
+        wide, tall = note_box(comments[ref])
         shapes.append(
             f'<v:shape id="_x0000_s{1024 * n + 1 + k}" type="#_x0000_t202" style="position:absolute;margin-left:59.25pt;'
-            'margin-top:1.5pt;width:240pt;height:80pt;z-index:1;visibility:hidden" fillcolor="#ffffe1" o:insetmode="auto">'
+            f'margin-top:1.5pt;width:{60 * wide}pt;height:{16 * tall}pt;z-index:1;visibility:hidden" fillcolor="#ffffe1" o:insetmode="auto">'
             '<v:fill color2="#ffffe1"/><v:shadow on="t" color="black" obscured="t"/><v:path o:connecttype="none"/>'
             '<v:textbox style="mso-direction-alt:auto"><div style="text-align:left"/></v:textbox>'
             f'<x:ClientData ObjectType="Note"><x:MoveWithCells/><x:SizeWithCells/>'
-            f"<x:Anchor>{c + 1}, 15, {r}, 2, {c + 5}, 15, {r + 5}, 16</x:Anchor><x:AutoFill>False</x:AutoFill>"
+            f"<x:Anchor>{c + 1}, 15, {r}, 2, {c + 1 + wide}, 15, {r + tall}, 16</x:Anchor><x:AutoFill>False</x:AutoFill>"
             f"<x:Row>{r}</x:Row><x:Column>{c}</x:Column></x:ClientData></v:shape>")
     vml = (f'<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" '
            'xmlns:x="urn:schemas-microsoft-com:office:excel"><o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="'
