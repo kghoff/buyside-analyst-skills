@@ -23,7 +23,8 @@ def test_dump_carries_refs(model, tmp_path):
     # build.py and anchors.py reuse this recalculated copy instead of recalculating again
     assert ctx["values"] == os.path.join(w, "values", "TEST_model.xlsx") and os.path.exists(ctx["values"])
     assert set(ctx) == {"ticker", "metrics", "dcf", "dumps", "brief", "reports", "house", "last_plan", "values",
-                        "crosscheck", "crosscheck_results"}
+                        "crosscheck", "crosscheck_results", "market"}
+    assert ctx["market"]["error"] and "## The market today" in md and "not available" in md   # said, not silent
     # the agent reads the book's lenses in context.md and must say where they disagree with its target (R-210)
     assert "## Cross-checks" in md and "Payback Time" in md and "Ten Cap" in md
     assert ctx["crosscheck"]["treasury"] == {"error": "fetch_treasury.mjs was not run"}    # said, not silent

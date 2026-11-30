@@ -39,6 +39,9 @@ already implies, there is no alpha load: say so.**
   flat or declining 8–10x, with 10x probably the top; no terminal value about 5x. Use them to sanity-check every reward
   multiple against the algorithm you forecast.
 - **Judge it against the market** (R-193): about 16x on about 5% revenue and 6–8% EPS growth. Superior or inferior?
+  Read context.md's "The market today": today's S&P 500 NTM P/E, its percentile, the implied WACC and ERP and the
+  regime. Judge against both the long-run ~16x and today's reading, and say which one your call rests on (R-192,
+  R-193).
 - Depressed history (a median far above today, a max in the hundreds): don't take the raw median; anchor to the comps,
   a shorter window or normalized earnings, and say why.
 - What drives this stock's multiple (market multiple, growth, normalized profitability, capital intensity, terminal-
