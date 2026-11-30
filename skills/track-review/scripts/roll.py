@@ -4,12 +4,17 @@ user's approval, puts the result in place under the house model-safety rules.
 
 usage: python3 roll.py prepare --model M --mw <model dir>/_model_work/forecast --work W
        python3 roll.py finish --model M --built <dry-run laid.xlsx> --sha <shasum of M taken before the run> --mw MWF --work W
+       python3 roll.py resumed --model M --work W
 prepare: copies MWF/forecast_plan.json to W/forecast_plan.json (the planner revises this one) and
          W/forecast_plan.before.json, and MWF/forecast_headlines.md to W/headlines.before.md. Refuses (exit 1) when
          there is no forecast plan: /model-forecast has not run.
 finish:  refuses (exit 1) while Excel holds the model (~$ lock) or when its shasum differs from --sha (the user saved
          it meanwhile: rerun the roll); else copies --built over the model, then W/forecast_plan.json and
-         W/headlines.after.md (when present) into MWF. Keeps no backup copy."""
+         W/headlines.after.md (when present) into MWF, and writes W/finished.json (the model's sha after the write and
+         the number of changes). Keeps no backup copy.
+resumed: exit 0 with {"status": "done", ...the marker} when W/finished.json exists and the model's sha equals it (the
+         roll was written; a resume marks the step done); exit 1 with "changed since" (written, then the model
+         changed) or "none" (not written)."""
 import argparse
 import hashlib
 import json
@@ -55,22 +60,42 @@ def finish(model, built, sha, mw, work):
     after = os.path.join(work, "headlines.after.md")
     if os.path.isfile(after):
         shutil.copyfile(after, os.path.join(mw, "forecast_headlines.md"))
+    n = 0
+    ch = os.path.join(work, "changes.json")
+    if os.path.isfile(ch):
+        with open(ch, encoding="utf-8") as f:
+            n = len(json.load(f) or [])
+    with open(os.path.join(work, "finished.json"), "w", encoding="utf-8") as f:
+        json.dump({"sha": _sha(model), "changes": n}, f)
     return None
+
+
+def resumed(model, work):
+    p = os.path.join(work, "finished.json")
+    if not os.path.isfile(p):
+        return {"status": "none"}
+    with open(p, encoding="utf-8") as f:
+        mark = json.load(f)
+    return {**mark, "status": "done" if _sha(model) == mark.get("sha") else "changed since"}
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("cmd", choices=["prepare", "finish"])
+    ap.add_argument("cmd", choices=["prepare", "finish", "resumed"])
     ap.add_argument("--model", required=True)
-    ap.add_argument("--mw", required=True)
+    ap.add_argument("--mw")
     ap.add_argument("--work", required=True)
     ap.add_argument("--built")
     ap.add_argument("--sha")
     a = ap.parse_args(argv)
+    if a.cmd == "resumed":
+        r = resumed(a.model, a.work)
+        print(json.dumps(r))
+        return 0 if r["status"] == "done" else 1
     if a.cmd == "prepare":
-        err = prepare(a.mw, a.work)
-    elif not (a.built and a.sha):
-        err = "finish needs --built and --sha"
+        err = prepare(a.mw, a.work) if a.mw else "prepare needs --mw"
+    elif not (a.built and a.sha and a.mw):
+        err = "finish needs --built, --sha and --mw"
     else:
         err = finish(a.model, a.built, a.sha, a.mw, a.work)
     print(json.dumps({"ok": err is None, "error": err}))

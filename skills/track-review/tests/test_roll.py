@@ -87,3 +87,25 @@ def test_finish_refuses_while_excel_holds_the_file(tmp_path, capsys):
     assert finish(m, mwf, w, built, s) == 1
     assert m.read_bytes() == b"model v1"
     assert "Excel" in capsys.readouterr().out
+
+
+def test_finish_leaves_a_marker_so_a_resume_does_not_redo_the_write(tmp_path, capsys):
+    """A stop between the write and the step log (a crash, a closed session) must not run the roll again on a model
+    that already has it: the resume reads the marker and the model's sha."""
+    import json
+    m, mwf, w = setup(tmp_path)
+    s = sha(m)
+    roll.main(["prepare", "--model", str(m), "--mw", str(mwf), "--work", str(w)])
+    (w / "changes.json").write_text('[{"key": "a"}, {"key": "b"}]')
+    built = tmp_path / "laid.xlsx"
+    built.write_bytes(b"model v2")
+    assert roll.main(["resumed", "--model", str(m), "--mw", str(mwf), "--work", str(w)]) == 1
+    finish(m, mwf, w, built, s)
+    mark = json.loads((w / "finished.json").read_text())
+    assert mark["sha"] == sha(m) and mark["changes"] == 2
+    capsys.readouterr()
+    assert roll.main(["resumed", "--model", str(m), "--mw", str(mwf), "--work", str(w)]) == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "done"
+    m.write_bytes(b"model v2, then edited by the user")
+    assert roll.main(["resumed", "--model", str(m), "--mw", str(mwf), "--work", str(w)]) == 1
+    assert json.loads(capsys.readouterr().out)["status"] == "changed since"
