@@ -1,0 +1,59 @@
+"""Fixture universe: a 6-year weekday calendar, a benchmark, five members in the stock's group and five in other
+groups (two sub-industries), each row shaped like the universe CLI's: {prices, estimates, valuation}."""
+import datetime as dt
+import random
+
+import pytest
+
+AS_OF = "2026-11-27"
+
+
+def cal():
+    out, d = [], dt.date(2021, 1, 4)
+    while d <= dt.date(2026, 11, 27):
+        if d.weekday() < 5:
+            out.append(d.isoformat())
+        d += dt.timedelta(1)
+    return out
+
+
+def series(cal, shocks, beta, drift, seed):
+    rnd = random.Random(seed)
+    px = [100.0]
+    for g in shocks:
+        px.append(px[-1] * (1 + drift + beta * g + rnd.gauss(0, 0.004)))
+    return {"dates": cal, "close": px, "adjclose": px}
+
+
+def _est(now, d90):
+    return {"fy1": {"end": "2026-12-31", "now": now, "d90": d90}, "fy2": {"end": "2027-12-31", "now": now * 1.1, "d90": d90 * 1.1}}
+
+
+def _row(prices, now, d90, extra=False):
+    return {"prices": prices, "estimates": _est(now, d90), "extra": extra,
+            "valuation": {"price": prices["close"][-1], "shares": 1e8}}
+
+
+@pytest.fixture(scope="session")
+def fixture():
+    c = cal()
+    rnd = random.Random(3)
+    shocks = [rnd.gauss(0, 0.01) for _ in c[1:]]
+    bench = series(c, shocks, 1.0, 0.0002, 1)
+    rows, codes = {}, {}
+    rows["AAA"] = _row(series(c, shocks, 1.5, 0.0002, 10), 3.0, 2.9)
+    codes["AAA"] = {"sub_industry": "G1"}
+    for i in range(5):                                   # the stock's group: strong tape, estimates rising
+        rows[f"G{i}"] = _row(series(c, shocks, 1.0, 0.0010, 20 + i), 2.0, 1.8, extra=(i == 4))
+        codes[f"G{i}"] = {"sub_industry": "G1"}
+    for i in range(5):                                   # elsewhere: weak tape; G2 has 3 members, G3 has 2 (too few to rank)
+        rows[f"O{i}"] = _row(series(c, shocks, 1.0, -0.0006, 40 + i), 2.0, 2.2)
+        codes[f"O{i}"] = {"sub_industry": "G2" if i < 3 else "G3"}
+    snap = {"as_of": AS_OF, "universe": "S&P 500", "benchmark": "^SP500TR", "survivorship": "x", "stale": False,
+            "benchmark_prices": bench, "rows": rows}
+    cls = {k: {"code": "1", "name": n} for k, n in (("sector", "Sec"), ("industry_group", "IG"), ("industry", "Ind"),
+                                                    ("sub_industry", "Sub"))}
+    grp = {"level": "sub_industry", "code": "G1", "name": "Sub", "members": [f"G{i}" for i in range(5)],
+           "extras": ["G4"], "why": ["fixture"],
+           "trade_wind": {"code": "IG", "name": "IG", "members": [f"G{i}" for i in range(4)] + ["O0", "O1"]}}
+    return snap, cls, grp, codes

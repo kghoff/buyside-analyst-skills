@@ -1,11 +1,11 @@
 """The neighborhood math. The four groups are the worked examples the user approved on 2026-11-29 (Semis, Homebuilders,
 Managed care, Restaurants): if the mapping changes, these fail, and the change goes to the user first."""
-import datetime as dt
 import random
 
 import pytest
 
 import momentum as m
+from conftest import cal as _cal, series as _series
 
 DXCM = {"fy1": {"end": "2026-12-31", "now": 2.70066, "d90": 2.66466},
         "fy2": {"end": "2027-12-31", "now": 3.14043, "d90": 3.12644}}
@@ -58,23 +58,6 @@ def test_no_data_is_unknown_never_a_quadrant():
     q = m.quadrant(None, 0.1, {"up": 1, "down": 0, "agg_ntm_change": 0.1})
     assert q["quadrant"] == "unknown"
     assert m.overlay(q, 0.1) == {"long": "unknown", "short": "unknown"}
-
-
-def _cal():
-    out, d = [], dt.date(2021, 1, 4)
-    while d <= dt.date(2026, 11, 27):
-        if d.weekday() < 5:
-            out.append(d.isoformat())
-        d += dt.timedelta(1)
-    return out
-
-
-def _series(cal, shocks, beta, drift, seed):
-    rnd = random.Random(seed)
-    px = [100.0]
-    for g in shocks:
-        px.append(px[-1] * (1 + drift + beta * g + rnd.gauss(0, 0.004)))
-    return {"dates": cal, "close": px, "adjclose": px}
 
 
 def test_relative_returns_windows_and_a_member_without_the_full_window_is_left_out():

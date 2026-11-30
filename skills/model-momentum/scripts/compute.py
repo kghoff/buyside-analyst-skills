@@ -1,0 +1,111 @@
+# skills/model-momentum/scripts/compute.py
+"""Snapshot -> the result dict the tab, the note and model-short read (spec 4.1-4.2). Pure apart from the reader
+callables passed in (group.py's), so the tests feed it fixture snapshots.
+
+usage (from build.py): result(ticker, snap, cls, grp, all_codes, history)
+  snap      = universe read for the stock, the group, the industry group and every universe member (ranks)
+  cls       = GICS classification of the stock
+  grp       = group.choose(...)
+  all_codes = {ticker: {level: code}} for every universe member (one gics lookup call)
+  history   = earlier runs from W/history.json"""
+import datetime as dt
+
+import momentum as m
+
+
+def _sub(snap, tickers):
+    return {t: snap["rows"].get(t) for t in tickers if snap["rows"].get(t) and snap["rows"][t].get("prices")}
+
+
+def _px(rows):
+    """The price series of each row (basket_weekly takes series, not rows)."""
+    return [r["prices"] for r in rows.values()]
+
+
+def measures(rows, bench, W, asof):
+    series = [r["prices"] for r in rows.values()]
+    out = {}
+    for k in ("m12_1", "m3"):
+        g, used, left = m.group_return(series, *W[k])
+        out[k], out[f"{k}_left_out"] = m.relative(g, m.window_return(bench, *W[k])), left
+    out["revisions"] = m.group_revisions(rows, asof)
+    return out
+
+
+def result(ticker, snap, cls, grp, all_codes, history=(), stage=None):
+    asof = snap["as_of"]
+    bench = snap["benchmark_prices"]
+    cal = bench["dates"]
+    W = m.windows(cal)
+    day90 = (dt.date.fromisoformat(asof) - dt.timedelta(days=90)).isoformat()
+    stock_row = snap["rows"].get(ticker)
+    if not stock_row or not stock_row.get("prices"):
+        raise SystemExit(f"model-momentum: {ticker} has no prices in the universe or its extras")
+
+    G_rows = _sub(snap, grp["members"])
+    T_rows = _sub(snap, grp["trade_wind"]["members"])
+    G = {**measures(G_rows, bench, W, asof), "level": grp["level"], "code": grp["code"], "name": grp["name"],
+         "n": len(G_rows), "extras": grp["extras"], "why": grp["why"]}
+    G["pe_now"], G["pe_90d"] = m.forward_pe(G_rows, G["revisions"]["per"], day90)
+    T = {**measures(T_rows, bench, W, asof), "name": grp["trade_wind"]["name"], "n": len(T_rows)}
+
+    weeks = m.fridays(cal)[-(m.WEEKS + 1):]
+    ys = m.weekly(stock_row["prices"], weeks)
+    beta, r2, _ = m.ols(ys, m.basket_weekly(_px(G_rows), weeks))
+    beta_tw, r2_tw, _ = m.ols(ys, m.basket_weekly(_px(T_rows), weeks))
+    weeks5 = m.fridays(cal)[-(5 * 52 + 1):]
+    roll = m.rolling_r2(m.weekly(stock_row["prices"], weeks5), m.basket_weekly(_px(G_rows), weeks5))
+    n_now, n_ago, _ = m.ntm(stock_row.get("estimates"), asof)
+    _, ntm_rev = m.revision(n_now, n_ago)
+    price = (stock_row.get("valuation") or {}).get("price")
+    S = {"m12_1": m.relative(m.window_return(stock_row["prices"], *W["m12_1"]), m.window_return(bench, *W["m12_1"])),
+         "m3": m.relative(m.window_return(stock_row["prices"], *W["m3"]), m.window_return(bench, *W["m3"])),
+         "beta": beta, "r2": r2, "beta_tw": beta_tw, "r2_tw": r2_tw, "ntm_rev": ntm_rev,
+         "pe": price / n_now if price and n_now and n_now > 0 else None}
+
+    # ranks among every universe group at the same level (no composite: screen-momentum's decision)
+    lv = grp["level"]
+    by = {}
+    for t, codes in all_codes.items():
+        by.setdefault(codes[lv], []).append(t)
+    table = []
+    for code, ts in by.items():
+        rows = _sub(snap, ts)
+        if len(rows) < m.MIN_MEMBERS:
+            continue
+        x = measures(rows, bench, W, asof)
+        table.append((code, x["m12_1"], x["m3"], x["revisions"]["breadth"]))
+    if grp["code"] not in [c for c, *_ in table]:
+        table.append((grp["code"], G["m12_1"], G["m3"], G["revisions"]["breadth"]))
+
+    def rank(i):
+        vals = sorted([row for row in table if row[i] is not None], key=lambda row: -row[i])
+        return next((k + 1 for k, row in enumerate(vals) if row[0] == grp["code"]), None)
+
+    q = m.quadrant(G["m3"], G["m12_1"], G["revisions"])
+    ov = m.overlay(q, G["m12_1"])
+    history = [h for h in history if h["as_of"] != asof]    # a same-day rerun replaces that day's row
+    prev = history[-1] if history else None
+    neighbors = []
+    for t, r in G_rows.items():
+        p = G["revisions"]["per"].get(t, {})
+        v = r.get("valuation") or {}
+        px90 = m.at(r["prices"], day90, "close")
+        neighbors.append({"ticker": t, "extra": r.get("extra", False),
+                          "m12_1": m.relative(m.window_return(r["prices"], *W["m12_1"]), m.window_return(bench, *W["m12_1"])),
+                          "m3": m.relative(m.window_return(r["prices"], *W["m3"]), m.window_return(bench, *W["m3"])),
+                          "ntm_rev": p.get("pct"),
+                          "pe": v["price"] / p["ntm"] if v.get("price") and p.get("ntm") and p["ntm"] > 0 else None,
+                          "pe_90d": px90 / p["ntm_90d"] if px90 and p.get("ntm_90d") and p["ntm_90d"] > 0 else None})
+    neighbors.sort(key=lambda x: -(x["m3"] if x["m3"] is not None else -9))
+    path = " > ".join(cls[k]["name"] for k in ("sector", "industry_group", "industry", "sub_industry"))
+    return {"ticker": ticker, "gics_path": path,
+            "snapshot": {k: snap[k] for k in ("as_of", "universe", "benchmark", "survivorship", "stale")},
+            "group": G, "trade_wind": T, "stock": S, "quadrant": q, "overlay": ov,
+            "fall15": -0.15 * beta if beta is not None else None, "flip": m.flip(prev, {"m3": G["m3"]}),
+            "ranks": {"of": len(table), "m12_1": rank(1), "m3": rank(2), "breadth": rank(3)},
+            "neighbors": neighbors, "rolling_r2": {"weeks": weeks5[1:], "r2": roll},
+            "stage": stage or {"line": "model only", "flags": []},
+            "history": [*history, {"as_of": asof, "quadrant": q["quadrant"],
+                                   "label": f"{q['tape']} · revisions {q['revisions']}", "long": ov["long"],
+                                   "short": ov["short"], "m3": G["m3"]}]}
