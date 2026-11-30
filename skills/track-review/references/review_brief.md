@@ -133,7 +133,7 @@ imply for buying, not holding.
 When a stock fell sharply on a day in the period, work it in the book's order before reading it as thesis evidence:
 systematic first (the market, the beta, the factors), then idiosyncratic (an 8-K, a release, a competitor's
 read-through, a sell-side note, the day's liquidity), then where it hits the model (R-302). A one- or two-sigma move
-with no news is not evidence on a thesis point (R-274).
+with no news is not evidence on a thesis point (R-302).
 
 ## 11. Anchors and honesty
 Every claim carries an anchor: `file:line` relative to the ticker folder (a raw source, never `Brain/`: the brain

@@ -22,12 +22,18 @@ rerun (the call and the thesis version, no PM round and no decks). write-pitch's
 
 ## The re-segment stop
 A forecast rolled on segments the model no longer matches is wrong in a way no later check catches (the roll keeps
-every row in place; the rows are the old segments). `resegment.py` stops the chain before anything downstream when a
-`Segment Recasts/` file is dated after the last thesis version (its name's date, else its modified time) or when a
-/model-update `match.json` / `match_10q.json` written since then lists lines it could not place in the model's
-columns (`no_layout`). match.py also parks a release's full-year lines under `no_layout` before a Q4 (`annual`: no
-quarter to go to); those are routine and are ignored, or every mid-year review would stop. The re-segment work
-itself (N9) is a later build; until then the user is told and the review ends.
+every row in place; the rows are the old segments). Two guards, both through `resegment.py`:
+1. **Before the write** (the coordinator's decision, 2026-11-30): track-review runs `/model-update --stop-on-resegment`,
+   and model-update checks the quarter's own `match.json` (or `match_10q.json`) right after its match, before its
+   actuals copy and its roll; on a stop nothing has been written.
+2. **After the fact**, at the top of every pass of the prints loop: a `Segment Recasts/` file dated on or after the
+   last thesis version (its name's date, else its modified time; a recast filed the same day counts), or a match
+   file written since then that holds a new unplaceable line.
+What counts as new: match.py files every line of a table whose columns it cannot tell apart under `no_layout`, and a
+release's US | International | Total revenue table lands there every quarter. So only a label that the newest
+earlier quarter's file of the same name did not have stops the review; with no earlier quarter to compare with, the
+lines are a warning the user hears, not a stop. Full-year lines parked before a Q4 (`annual`) never count. The
+re-segment work itself (N9) is a later build; until then the user is told and the review ends.
 
 ## Why the earnings skills are not rerun
 /model-earnings-before and /model-earnings-after belong to a print: the preview is frozen before it, the wrap reads
@@ -38,9 +44,21 @@ the wrong reaction window. The reviewer covers each missed print's checkpoint fr
 A review runs for an hour or more and stops at many gates (approvals, the Excel lock, a sub-skill's own stop).
 `state.py` keeps `Reviews/_work/<day>/state.json`: the steps done with their facts, and every stop. A rerun asks
 `next` and resumes there, so a model write is never redone and a gate is never skipped. Steps can only be marked done
-in order (a later step done before an earlier one would let a resume skip the reviewer). `VN` / `VDATE` are kept in
-the brain step's facts because the pitch step adds a newer version: re-reading `pages.py versions` after it would
-review against the wrong version.
+in order (a later step done before an earlier one would let a resume skip the reviewer). The brain catch-up is two
+steps, `monitor` and `lint`, so a lint that fails its check twice is retried without rerunning the monitor pass.
+`VN` / `VDATE` are kept in the monitor step's facts because the pitch step adds a newer version: re-reading
+`pages.py versions` after it would review against the wrong version.
+
+Two writes can land before the log does (a session closed between the write and `state.py done`), so each checks
+first: the roll reads `roll.py resumed` (the `finished.json` marker with the model's sha after the write; the sha
+taken before the roll is kept in `roll/sha`), and the pitch step reads `pages.py versions` (a version above `VN`
+means write-pitch already ran).
+
+## The note's one path
+write-pitch puts the `--review-note` path in the new thesis version's links. The draft (the review sections, before
+the call) is therefore written at the note's final path, `Reviews/<day> <T> review.md`, and the note step overwrites
+it with the full note, whose review sections are the same text: the version's link always points at the review that
+produced it, never at a work file.
 
 ## Before and after
 `values.py` reads the call and buy level from a thesis version and the IRR and blended R/R from the Valuation tab of
@@ -51,9 +69,12 @@ not fill them yet (no single label carries "our EPS" on the Valuation tab); the 
 estimate moves.
 
 ## The non-print roll
-model-update's roll machinery (plandiff, model-forecast's build scripts, `verify.moved`) on the model as it stands,
-with `roll_review_prompt.md`. The planner treats the reviewer's proposals as evidence to check, not instructions, and
-says why it rejects any; the user approves the was-to-now table; `roll.py finish` does the single guarded write.
+model-update's roll machinery (plandiff, model-forecast's build scripts, `verify.moved`, and `verify.nonprint`: the
+print roll's byte-identical-parts, unchanged-history, links and new-errors checks with no reported column) on the
+model as it stands, with `roll_review_prompt.md`. The planner treats the reviewer's proposals as evidence to check, not instructions, and
+says why it rejects any; the user approves the was-to-now table; `roll.py finish` does the single guarded write. A
+declined roll is said as declined in the note. The forecast write-up (`forecast_writeup.md`) is /model-forecast's and
+is not rewritten by a roll; the report says it predates the roll.
 
 ## The PDF's contents page
 House rule: every report has a table of contents after the cover. research-filings' render.py puts the contents after
