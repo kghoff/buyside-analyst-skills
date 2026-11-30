@@ -110,3 +110,14 @@ def test_kept_json_is_written_before_the_tieout_that_reads_it():
     """tieout reads kept.json; a missing file is a crash, a stale one skips the wrong cells."""
     tenq = SKILL[SKILL.index("## 10-Q rerun"):]
     assert tenq.index("`$QW/kept.json` (`[]`") < tenq.index('--awaiting "$QW/kept.json"')
+
+
+def test_the_resegment_stop_runs_before_anything_is_written():
+    """--stop-on-resegment (track-review) must stop before actuals.py builds the copy and before the roll: a model
+    rolled on segments it no longer matches is wrong in a way no later check catches."""
+    assert "--stop-on-resegment" in SKILL
+    stop = SKILL.index('track-review/scripts/resegment.py" --match "$QW/match.json"')
+    assert SKILL.index('match.py" match --release "$QW/release_lines.json"') < stop < SKILL.index('$SK/actuals.py')
+    tenq = SKILL.index('re-segment stop runs here on `"$QW/match_10q.json"`')
+    assert tenq < SKILL.index('--match "$QW/match_10q.json" --out "$TMP/a.xlsx"')
+    assert os.path.exists(os.path.join(SKILLS, "track-review", "scripts", "resegment.py"))
