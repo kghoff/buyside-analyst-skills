@@ -27,7 +27,7 @@ plugin `buyside`. Explain everything in plain English.
 | – | model-industry | mechanical | optional: industry P&L and peer comparison tabs |
 | – | model-consensus | mechanical | optional: broker ratings, targets, estimates, rating history, consensus snapshots; rerun each print |
 | – | model-momentum | mechanical | optional, run any time: the neighborhood check (Momentum tab, or a note when there is no model): the stock's GICS group vs the S&P 500 on 12-1, 3-month and estimate revisions, quadrant, overlay size long and short, beta and R² to the group, neighbors' revisions and multiples; feeds Short Check's R-056 |
-| – | market-momentum | mechanical | optional, monthly: the neighborhood screen: every GICS sub-industry and industry group in the S&P 1500 ranked on the book's three measures, grouped by quadrant, leaders and laggards per sub-industry, a tracker of quadrants and forward P/E per snapshot, in the dedicated workbook `<research_dir>/_momentum.xlsx` (updated in place, never a company model) + a note; the monthly job runs it after the snapshot |
+| – | market-momentum | mechanical | optional, monthly: the neighborhood screen: every GICS sub-industry and industry group in the S&P 1500 ranked on the book's three measures, grouped by quadrant, leaders and laggards per sub-industry, a tracker of quadrants and forward P/E per snapshot, in the market workbook `<research_dir>/_market.xlsx` (shared with market-model, updated in place, never a company model) + a note; the monthly job runs it after the snapshot |
 
 Type: **judgment** skills dispatch an agent that makes calls the user must hear about; **mechanical** skills are
 code (any helper agent only transcribes or converts). See "The house doctrine" below.

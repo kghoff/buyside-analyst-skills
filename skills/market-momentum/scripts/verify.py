@@ -9,7 +9,7 @@ Recalculate the built workbook in LibreOffice and check it:
 - every other part of the workbook is byte-identical to the input (the old tabs' parts may change or go);
 - a PNG of the Screen tab for Claude to look at (if it cannot be made, "png" says why; verify does not fail on it).
 
-usage: python3 verify.py --workbook <research_dir>/_momentum.xlsx --out W/out.xlsx --work W"""
+usage: python3 verify.py --workbook <research_dir>/_market.xlsx --out W/out.xlsx --work W"""
 import argparse
 import json
 import math

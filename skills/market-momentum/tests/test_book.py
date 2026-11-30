@@ -49,7 +49,7 @@ def tabs(path, notes=None, tracker_cols=()):
 
 
 def first_run(tmp_path, **kw):
-    P = str(tmp_path / "_momentum.xlsx")
+    P = str(tmp_path / "_market.xlsx")
     book.create(P)
     out = str(tmp_path / "out1.xlsx")
     book.write(P, out, tabs(P, **kw))

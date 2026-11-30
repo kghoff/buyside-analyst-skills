@@ -12,7 +12,7 @@ EXTENSIONS = ("composite", "1% revision band", "3+ priced members", "equal-weigh
 
 def test_skill_md_names_every_report_key(tmp_path, node_for):
     rep = build.build(str(tmp_path / "w"), str(tmp_path / "w" / "out.xlsx"), str(tmp_path), run=node_for())
-    open(tmp_path / "~$_momentum.xlsx", "w").close()
+    open(tmp_path / "~$_market.xlsx", "w").close()
     skipped = build.build(str(tmp_path / "w"), str(tmp_path / "w" / "out.xlsx"), str(tmp_path), run=node_for(),
                           scheduled=True)
     text = open(os.path.join(ROOT, "SKILL.md")).read()

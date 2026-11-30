@@ -31,7 +31,7 @@ def sha(p):
 
 
 def run_build(rd, node, scheduled=False):
-    work = os.path.join(rd, "_model_work", "market-momentum")
+    work = os.path.join(rd, "_market", "work", "market-momentum")
     return build.build(work, os.path.join(work, "out.xlsx"), rd, run=node, scheduled=scheduled), work
 
 
@@ -44,7 +44,7 @@ def test_first_build_creates_the_workbook_and_reads_13_months(tmp_path, node_for
     # member is read with --since (a 10-year read of 1,500 names is about 100 MB of JSON)
     rd, calls = str(tmp_path), []
     rep, work = run_build(rd, node_for(calls))
-    P = os.path.join(rd, "_momentum.xlsx")
+    P = os.path.join(rd, "_market.xlsx")
     assert rep["created"] is True and rep["workbook"] == P and rep["sha"] == sha(P)
     assert names(P) == ["README"], "the build never writes the workbook itself; copyover does"
     assert names(rep["out"]) == ["README", *book.TABS]
@@ -92,17 +92,17 @@ def test_rerun_keeps_the_users_tab_and_notes(tmp_path, node_for):
 def test_scheduled_with_excel_open_writes_nothing(tmp_path, node_for):
     # the monthly job runs unattended: Excel has the workbook open, so it says why and writes nothing at all
     rd, calls = str(tmp_path), []
-    open(os.path.join(rd, "~$_momentum.xlsx"), "w").close()
+    open(os.path.join(rd, "~$_market.xlsx"), "w").close()
     rep, work = run_build(rd, node_for(calls), scheduled=True)
     assert "skipped" in rep and "Excel" in rep["skipped"]
-    assert calls == [] and not os.path.exists(os.path.join(rd, "_momentum.xlsx")) and not os.path.exists(work)
+    assert calls == [] and not os.path.exists(os.path.join(rd, "_market.xlsx")) and not os.path.exists(work)
     with pytest.raises(SystemExit, match="Excel"):                     # by hand: stop and say so
         run_build(rd, node_for())
 
 
 def test_scheduled_cli_skip_exits_0(tmp_path):
     # monthly.sh reads the exit code and the JSON: a skip is not a failure
-    (tmp_path / "~$_momentum.xlsx").write_text("")
+    (tmp_path / "~$_market.xlsx").write_text("")
     s = tmp_path / "settings.json"
     s.write_text(json.dumps({"research_dir": str(tmp_path)}))
     p = subprocess.run([sys.executable, os.path.join(SCRIPTS, "build.py"), "--scheduled", "--work", str(tmp_path / "w"),
@@ -134,7 +134,7 @@ def test_snapshot_changed_during_the_run_stops(tmp_path, node_for):
     status = {**UNIVERSE_OK, "as_of": "2026-10-30"}
     with pytest.raises(SystemExit, match="changed during the run"):
         run_build(str(tmp_path), node_for(status=status))
-    assert not os.path.exists(os.path.join(str(tmp_path), "_momentum.xlsx")), "nothing created before the check"
+    assert not os.path.exists(os.path.join(str(tmp_path), "_market.xlsx")), "nothing created before the check"
 
 
 def _first_build(rd, node):
@@ -208,7 +208,7 @@ def test_copyover_refuses_open_or_changed_workbook(tmp_path, node_for):
     # the house rule: never copy over a workbook saved since the build started, or one Excel has open
     rep, _ = run_build(str(tmp_path), node_for())
     P = rep["workbook"]
-    lock = os.path.join(str(tmp_path), "~$_momentum.xlsx")
+    lock = os.path.join(str(tmp_path), "~$_market.xlsx")
     open(lock, "w").close()
     with pytest.raises(SystemExit, match="Excel"):
         copyover.run(P, rep["out"], rep["sha"])
@@ -223,10 +223,12 @@ def test_copyover_refuses_open_or_changed_workbook(tmp_path, node_for):
 def test_note_has_contents_after_cover_and_every_section(tmp_path, node_for):
     # house rule: every report has a contents table after the cover; the note names what the user must hear
     rep, work = run_build(str(tmp_path), node_for())
-    md = note.write_md(work, str(tmp_path / "_momentum"), "2026-11-29")
-    assert os.path.basename(md) == "2026-11-29 momentum screen.md"
+    md = note.write_md(work, str(tmp_path / "_market" / "notes"), "2026-11-29")
+    assert os.path.basename(md) == "2026-11-29 market pulse.md", "the shared market note (market-model adds its section)"
     text = open(md).read()
     assert text.index('class="cover"') < text.index("**Contents**") < text.index("## ")
+    assert "<h1>Market pulse</h1>" in text
+    assert text.index("## The momentum screen") < text.index(f"### {note.SECTIONS[0]}"), "momentum sections nest under it"
     for s in note.SECTIONS:
         assert f"## {s}" in text
     assert "Sub 10101010" in text and "ALPC" in text and "today's members" in text   # names, folds, survivorship
@@ -237,13 +239,13 @@ def test_note_warnings_have_their_own_section_before_survivorship(tmp_path, node
     status = {**UNIVERSE_OK, "stale": True}
     rep, work = run_build(str(tmp_path), node_for(status=status, refresh={"refreshed": False, "reason": "rate limit"}))
     assert rep["warnings"]
-    text = open(note.write_md(work, str(tmp_path / "_momentum"), "2026-11-29")).read()
+    text = open(note.write_md(work, str(tmp_path / "_market" / "notes"), "2026-11-29")).read()
     assert "Warnings" in note.SECTIONS
     w, s = text.index("## Warnings"), text.index("## Survivorship")
     assert w < s and all(x in text[w:s] for x in rep["warnings"])
     assert not any(x in text[s:] for x in rep["warnings"])
     rep, work = run_build(str(tmp_path / "ok"), node_for())
-    text = open(note.write_md(work, str(tmp_path / "ok" / "_momentum"), "2026-11-29")).read()
+    text = open(note.write_md(work, str(tmp_path / "ok" / "_market" / "notes"), "2026-11-29")).read()
     assert "None." in text[text.index("## Warnings"):text.index("## Survivorship")]
 
 

@@ -3,7 +3,7 @@
 verified build over the workbook only if it is unchanged since the build started (its shasum) and Excel does not
 have it open. No backup copy is kept.
 
-usage: python3 copyover.py --workbook <research_dir>/_momentum.xlsx --built W/out.xlsx --sha SHA256"""
+usage: python3 copyover.py --workbook <research_dir>/_market.xlsx --built W/out.xlsx --sha SHA256"""
 import argparse
 import hashlib
 import os

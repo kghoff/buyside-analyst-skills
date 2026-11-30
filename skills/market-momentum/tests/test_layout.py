@@ -55,7 +55,7 @@ def tabs(path, universe, state, as_of=None):
 def test_block_headers_in_the_books_order(tmp_path, universe):
     # Confirmed first, then Early, Peak on peak, Off menu, Unknown; the thin group under its own heading at the bottom
     snap, _, out = screened(universe)
-    P = str(tmp_path / "_momentum.xlsx")
+    P = str(tmp_path / "_market.xlsx")
     book.create(P)
     w = W(book.styles(P))
     at = layout.lay_screen(w, *out["sub_industry"], {"notes": {}}, snap)
@@ -72,7 +72,7 @@ def test_block_headers_in_the_books_order(tmp_path, universe):
 def test_turned_group_flagged_and_notes_on_its_row(tmp_path, universe):
     # a group that changed quadrant since the last snapshot is bold and says so; a note lands on its own code's row
     snap, _, out = screened(universe, {"dates": ["2026-10-30"], "quadrant": {"20101010": {"2026-10-30": "off menu"}}})
-    P = str(tmp_path / "_momentum.xlsx")
+    P = str(tmp_path / "_market.xlsx")
     book.create(P)
     w = W(book.styles(P))
     at = layout.lay_screen(w, *out["sub_industry"], {"notes": {"20101020": "short ideas here"}}, snap)
@@ -88,7 +88,7 @@ def test_turned_group_flagged_and_notes_on_its_row(tmp_path, universe):
 def test_rerun_keeps_notes_and_tracker_gains_a_dated_column(tmp_path, universe):
     # the whole loop through the workbook: first run, the user types a note, a rerun on the same snapshot replaces
     # its Tracker column, the next month's snapshot adds one; quadrant columns first, then P/E, each oldest first
-    P = str(tmp_path / "_momentum.xlsx")
+    P = str(tmp_path / "_market.xlsx")
     book.create(P)
     out = str(tmp_path / "out.xlsx")
     T, _ = tabs(P, universe, book.read_state(P))
@@ -119,7 +119,7 @@ def test_rerun_keeps_notes_and_tracker_gains_a_dated_column(tmp_path, universe):
 
 def test_tracker_carries_the_note_of_a_group_no_longer_listed(tmp_path, universe):
     # a group that leaves the screen keeps its note, on the Tracker, where read_state finds it again
-    P = str(tmp_path / "_momentum.xlsx")
+    P = str(tmp_path / "_market.xlsx")
     book.create(P)
     state = {"notes": {"45102010": "old idea"}, "tracker": {"dates": ["2026-10-30"],
                                                            "quadrant": {"45102010": {"2026-10-30": "early"}},
@@ -144,7 +144,7 @@ def header_cells(w, row):
 def test_every_header_has_a_note_that_says_what_it_means(tmp_path, universe):
     # the user hovers a header to recall what it is (12-1, breadth, composite, members...): every column header on
     # all four tabs carries an explanation, and the block titles say what the quadrant means and what to do there
-    P = str(tmp_path / "_momentum.xlsx")
+    P = str(tmp_path / "_market.xlsx")
     book.create(P)
     T, _ = tabs(P, universe, {"notes": {}, "tracker": HISTORY})
     for name, row, n in (("Screen", layout.HEAD_ROW, len(layout.COLS)), ("Industry Groups", layout.HEAD_ROW,
@@ -186,7 +186,7 @@ def test_every_header_has_a_note_that_says_what_it_means(tmp_path, universe):
 def test_header_notes_are_explanations_not_source_notes(tmp_path, universe):
     # a header is black text, not a typed number: its note explains the column; nothing may count it as a typed
     # value's source (verify only compares formula cells; the header is never one, nor blue)
-    P = str(tmp_path / "_momentum.xlsx")
+    P = str(tmp_path / "_market.xlsx")
     book.create(P)
     T, _ = tabs(P, universe, {"notes": {}, "tracker": HISTORY})
     for name, row in (("Screen", 6), ("Industry Groups", 6), ("Leaders & Laggards", 6), ("Tracker", 3)):
@@ -201,7 +201,7 @@ def test_ranks_composite_and_quadrant_are_formulas_matching_python(tmp_path, uni
     # their expected values are Python's (which sorts the blocks), every range covers each ranked row and no thin one,
     # and the quadrant / label are model-momentum's own verdict formulas, so the screen and a Momentum tab read alike
     snap, _, out = screened(universe)
-    P = str(tmp_path / "_momentum.xlsx")
+    P = str(tmp_path / "_market.xlsx")
     book.create(P)
     for lv, lay in (("sub_industry", layout.lay_screen), ("industry_group", layout.lay_groups)):
         rows, thin = out[lv]

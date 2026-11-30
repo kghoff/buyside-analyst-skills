@@ -1,12 +1,13 @@
 # skills/market-momentum/scripts/build.py
-"""Build the four screen tabs into a copy of the dedicated workbook, <research_dir>/_momentum.xlsx (spec 3.1).
+"""Build the four screen tabs into a copy of the dedicated workbook, <research_dir>/_market.xlsx (spec 3.1;
+shared with market-model, each skill rebuilding only its own tabs).
 Universe -> one GICS lookup -> every member read from 13 months back -> both levels' tables -> the tabs. Every fetch
 goes through lib/marketdata's CLIs (model-momentum's group.py wrappers); the workbook is edited as raw XML parts
 (book.write), every other part byte-identical. The workbook is created (README only) when it does not exist; the sha
 is then of that new file.
 
 usage: python3 build.py --work W --out W/out.xlsx [--scheduled]
---scheduled (the monthly job): Excel has the workbook open (~$_momentum.xlsx) -> print {"skipped": why}, write
+--scheduled (the monthly job): Excel has the workbook open (~$_market.xlsx) -> print {"skipped": why}, write
 nothing, exit 0. By hand the same case stops with the reason.
 Prints the report as JSON and writes it, with each level's blocks for the note, to W/screen.json; the formula cells'
 expected values (Python's) go to W/layout.json for verify."""
@@ -28,7 +29,7 @@ from tabkit import W  # noqa: E402
 g = screen.g
 UNIVERSE = "S&P 1500"
 RANK_DAYS = 400            # model-momentum's build.RANK_DAYS: the 12-1 window plus slack for holidays
-WORKBOOK, LOCK = "_momentum.xlsx", "~$_momentum.xlsx"
+WORKBOOK, LOCK = "_market.xlsx", "~$_market.xlsx"
 TOP = 5
 
 

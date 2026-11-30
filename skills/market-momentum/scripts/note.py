@@ -1,10 +1,11 @@
 # skills/market-momentum/scripts/note.py
-"""The monthly screen note (spec 3.3): Markdown, then a PDF through research-filings' render.py (model-momentum's
-note.py pattern). Every number comes from W/screen.json (build.py's result); nothing is retyped. The contents table
-follows the cover in the Markdown itself (house rule), so the PDF is rendered with --no-toc and the Markdown stands
-alone when the PDF cannot be made ("pdf_skipped" says why). Run it after copyover: the note describes the workbook.
+"""The monthly market note, "<date> market pulse" (spec 3.3; the momentum screen's sections under one heading):
+Markdown, then a PDF through research-filings' render.py (model-momentum's note.py pattern). Every number comes
+from W/screen.json (build.py's result); nothing is retyped. The contents table follows the cover in the Markdown
+itself (house rule), so the PDF is rendered with --no-toc and the Markdown stands alone when the PDF cannot be made
+("pdf_skipped" says why). Run it after copyover: the note describes the workbook.
 
-usage: python3 note.py --work W --out-dir "<research_dir>/_momentum" [--date YYYY-MM-DD; default: the snapshot's date]"""
+usage: python3 note.py --work W --out-dir "<research_dir>/_market/notes" [--date YYYY-MM-DD; default: the snapshot's date]"""
 import argparse
 import json
 import os
@@ -15,6 +16,7 @@ RENDER = os.path.abspath(os.path.join(os.path.dirname(os.path.realpath(__file__)
                                       "scripts", "render.py"))
 SECTIONS = ("Turned since the last snapshot", "Top five of each block", "Industry groups", "Too thin to rank",
             "Members left out", "Share-class folds", "Warnings", "Survivorship", "House extensions")
+TITLE = "The momentum screen"   # the note's level-2 heading over SECTIONS (market-model adds its section in front)
 LEVEL = {"sub_industry": "sub-industry", "industry_group": "industry group"}
 EXTENSIONS = ("The composite (the mean percentile rank of 12-1, 3-month and revision breadth) orders the groups "
               "within each quadrant block; the 1% revision band; breadth over the names with a usable revision (not every "
@@ -46,12 +48,12 @@ def _table(rows):
 def write_md(work, out_dir, date):
     R = json.load(open(os.path.join(work, "screen.json")))
     S, lv = R["snapshot"], R["levels"]
-    h2 = lambda t: f"## {t} {{: .nobreak }}"   # noqa: E731
-    L = [f'<div class="cover"><h1>Momentum screen</h1><p>{date} · universe snapshot {S["as_of"]} '
+    h2 = lambda t: f"### {t} {{: .nobreak }}"   # noqa: E731  (the momentum sections, under TITLE)
+    L = [f'<div class="cover"><h1>Market pulse</h1><p>{date} · universe snapshot {S["as_of"]} '
          f'({S["universe"]}) · {R["groups"]["sub_industry"]["ranked"]} sub-industries and '
          f'{R["groups"]["industry_group"]["ranked"]} industry groups ranked</p></div>', "",
-         "**Contents**", "", *[f"{i + 1}. {s}" for i, s in enumerate(SECTIONS)], "",
-         h2(SECTIONS[0]), ""]
+         "**Contents**", "", f"1. {TITLE}", *[f"    {i + 1}. {s}" for i, s in enumerate(SECTIONS)], "",
+         f"## {TITLE}", "", h2(SECTIONS[0]), ""]
     if R["turned"]:
         L += ["| Code | Group | Level | From | To |", "|---|---|---|---|---|"]
         L += [f"| {t['code']} | {t['name']} | {LEVEL.get(t['level'], t['level'])} | {t['from']} "
@@ -82,7 +84,7 @@ def write_md(work, out_dir, date):
     L += ["", h2(SECTIONS[7]), "", S.get("survivorship") or "", ""]
     L += [h2(SECTIONS[8]), "", EXTENSIONS, ""]
     os.makedirs(out_dir, exist_ok=True)
-    p = os.path.join(out_dir, f"{date} momentum screen.md")
+    p = os.path.join(out_dir, f"{date} market pulse.md")
     open(p, "w").write("\n".join(L) + "\n")
     return p
 
@@ -113,7 +115,7 @@ def main():
     a = ap.parse_args()
     a.date = a.date or snapshot_date(a.work)
     md = write_md(a.work, a.out_dir, a.date)
-    pdf, why = render(md, md[:-3] + ".pdf", f"Momentum screen · {a.date}")
+    pdf, why = render(md, md[:-3] + ".pdf", f"Market pulse · {a.date}")
     print(json.dumps({"md": md, "pdf": pdf, "pdf_skipped": why}, indent=1))
 
 

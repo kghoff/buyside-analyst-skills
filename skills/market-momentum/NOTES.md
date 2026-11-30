@@ -1,5 +1,8 @@
 # market-momentum: why things are the way they are
 
+2026-11-30: renamed from screen-momentum; workbook `_market.xlsx` shared with market-model; artifacts under `_market/`
+(notes in `_market/notes/`, work files in `_market/work/market-momentum/`, the job's log `_market/refresh.log`).
+
 Read this before changing the scripts. Spec: `docs/superpowers/specs/2026-11-30-screen-momentum-design.md` (local).
 
 ## Why mechanical
@@ -27,12 +30,12 @@ tab helpers (`xlsx.py`, `tabkit.py`, `lo.py`, `copyover.py`, `verify.py`) are co
 
 ## Why one workbook, updated in place
 The screen is about the market, not a company, so it never goes into a company model: it has its own workbook,
-`<research_dir>/_momentum.xlsx`. The Tracker's history (one quadrant and one forward P/E column per universe snapshot)
+`<research_dir>/_market.xlsx` (shared with market-model since 2026-11-30: each skill rebuilds only its own tabs). The Tracker's history (one quadrant and one forward P/E column per universe snapshot)
 lives in that workbook, so the workbook is rebuilt in place rather than replaced: the build reads the existing
 Notes and Tracker (`book.read_state`, columns found by header text), replaces only its four tabs by XML-part edits
 (each put back at its old position), and checks every other part is byte-identical. Once it exists the workbook is
 treated as the user's: shasum before the build and before copying over, the `~$` check, no backups, work files in
-`<research_dir>/_model_work/market-momentum/`. openpyxl only makes the first, empty workbook (README only), a new file
+`<research_dir>/_market/work/market-momentum/`. openpyxl only makes the first, empty workbook (README only), a new file
 of our own.
 
 Our tabs are found by name. Type only in the yellow Notes cells: the four tabs are rebuilt every run (rows, columns

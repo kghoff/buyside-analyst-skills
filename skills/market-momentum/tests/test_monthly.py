@@ -49,8 +49,9 @@ def test_all_steps_in_order(repo):
     assert p.returncode == 0, p.stdout + p.stderr
     assert steps == ["refresh", "build", "verify", "copyover", "note"]
     rd = str(repo / "rd")
-    assert "refresh --scheduled" in raw and f"build --scheduled --work {rd}/_model_work/market-momentum" in raw
-    assert f"--workbook {rd}/_momentum.xlsx" in raw and "--sha abc123" in raw, "copyover gets the build's sha"
+    assert "refresh --scheduled" in raw and f"build --scheduled --work {rd}/_market/work/market-momentum" in raw
+    assert f"--workbook {rd}/_market.xlsx" in raw and "--sha abc123" in raw, "copyover gets the build's sha"
+    assert f"--out-dir {rd}/_market/notes" in raw
     assert "5/5 note" in p.stdout and "done" in p.stdout
 
 

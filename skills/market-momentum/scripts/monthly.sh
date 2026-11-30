@@ -5,8 +5,8 @@
 #   2. build.py --scheduled                      (only when 1 exits 0; Excel open -> "skipped", nothing written)
 #   3. verify.py                                 (LibreOffice: formulas = Python's, no errors, other parts identical)
 #   4. copyover.py                               (only when 3 passed; refuses when the workbook was saved meanwhile)
-#   5. note.py                                   (the month's note in <research_dir>/_momentum/)
-# Every step is logged to stdout / stderr, which launchd sends to the universe folder's refresh.log. The exit code is
+#   5. note.py                                   (the month's note in <research_dir>/_market/notes/)
+# Every step is logged to stdout / stderr, which launchd sends to <research_dir>/_market/refresh.log. The exit code is
 # the first failing step's (0 when the build was skipped).
 # usage: /bin/sh monthly.sh
 set -u
@@ -20,8 +20,8 @@ rc=$?
 if [ $rc -ne 0 ]; then log "the refresh failed (exit $rc); no screen this month"; exit $rc; fi
 
 RD=$(python3 "$REPO/lib/settings.py" research_dir) || { log "no research folder from lib/settings.py"; exit 1; }
-W="$RD/_model_work/market-momentum"
-WB="$RD/_momentum.xlsx"
+W="$RD/_market/work/market-momentum"
+WB="$RD/_market.xlsx"
 mkdir -p "$W"
 
 log "2/5 build"
@@ -45,7 +45,7 @@ rc=$?
 if [ $rc -ne 0 ]; then log "not copied (exit $rc); the workbook was not touched"; exit $rc; fi
 
 log "5/5 note"
-python3 "$HERE/note.py" --work "$W" --out-dir "$RD/_momentum"
+python3 "$HERE/note.py" --work "$W" --out-dir "$RD/_market/notes"
 rc=$?
 if [ $rc -ne 0 ]; then log "the note failed (exit $rc); the workbook is updated"; exit $rc; fi
 log "done"

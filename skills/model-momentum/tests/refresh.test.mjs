@@ -49,15 +49,15 @@ test('refresh_universe: usage errors', async () => {
   }
 });
 
-test('schedule: the plist runs monthly.sh (the refresh, then the screen) on the 1st at 07:00, logging to the universe folder', () => {
-  const p = plist({ node: '/usr/local/bin/node', script: '/x/monthly.sh', log: '/r/_universe/refresh.log',
+test('schedule: the plist runs monthly.sh (the refresh, then the screen) on the 1st at 07:00, logging to the market folder', () => {
+  const p = plist({ node: '/usr/local/bin/node', script: '/x/monthly.sh', log: '/r/_market/refresh.log',
     settings: '/s & t.json' });
   assert.match(plist({ settings: 'rel.json', node: 'n', script: 's', log: 'l' }), new RegExp(`<string>${process.cwd()}/rel\\.json</string>`),
     'a relative settings path is made absolute: launchd starts the job in /');
   assert.match(p, new RegExp(`<string>${LABEL.replace(/\./g, '\\.')}</string>`));
   assert.match(p, /<array><string>\/bin\/sh<\/string><string>\/x\/monthly\.sh<\/string><\/array>/);
   assert.match(p, /<key>Day<\/key><integer>1<\/integer><key>Hour<\/key><integer>7<\/integer>/);
-  assert.match(p, /<key>StandardOutPath<\/key><string>\/r\/_universe\/refresh\.log<\/string>/);
+  assert.match(p, /<key>StandardOutPath<\/key><string>\/r\/_market\/refresh\.log<\/string>/);
   assert.match(p, /<string>\/s &amp; t\.json<\/string>/, 'XML-escaped');
   assert.doesNotMatch(plist({ settings: null, node: 'n', script: 's', log: 'l' }), /BUYSIDE_SETTINGS/);
 });
@@ -121,6 +121,10 @@ test('schedule: the first python3 on the job\'s PATH is this Mac\'s, with openpy
     assert.equal(fs.realpathSync(first), real, `the job would run ${first}, not today's python3 (${real})`);
     execFileSync(first, ['-c', 'import openpyxl']);          // throws when the job's python3 lacks openpyxl
   }
+});
+
+test('schedule: by default the job logs to <research_dir>/_market/refresh.log, beside the universe folder', () => {
+  assert.match(plist({ node: 'n', script: 's', settings: null }), /<key>StandardOutPath<\/key><string>[^<]*[\\/]_market[\\/]refresh\.log<\/string>/);
 });
 
 test('schedule: the job script is monthly.sh in market-momentum', () => {

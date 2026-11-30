@@ -1,10 +1,11 @@
 # skills/market-momentum/scripts/book.py
-"""The dedicated workbook, <research_dir>/_momentum.xlsx (spec 3.2), updated in place.
+"""The dedicated workbook, <research_dir>/_market.xlsx (spec 3.2), shared with market-model, updated in place.
 
 Once it exists the workbook is the user's: only this skill's four tabs (TABS) are replaced, by XML-part edits with
 the house Package writer, and every other part must come out byte-identical (write() checks, and deletes its output
 when anything else changed). Replaced tabs go back to the position they had, so a tab the user moved stays put.
-The README tab is ours only on the first run (create); after that it is the user's like any other tab.
+The README tab is ours only on the first run (create; the shared README both skills write when they create the
+workbook); after that it is the user's like any other tab.
 
 What a rerun carries over is read from the workbook itself (read_state): the yellow Notes cells by GICS code, and the
 Tracker's quadrant and forward P/E columns, one per universe snapshot. Columns are found by header text, never by
@@ -21,19 +22,20 @@ Q_HEAD, PE_HEAD = "Quadrant {}", "Fwd P/E {}"            # the Tracker's dated c
 _Q_RE, _PE_RE = re.compile(r"^Quadrant (\d{4}-\d\d-\d\d)$"), re.compile(r"^Fwd P/E (\d{4}-\d\d-\d\d)$")
 CODE_RE = re.compile(r"^\d{2,8}$")
 README = (
-    "Momentum screen (market-momentum)",
+    "The pulse of the market (market-momentum and market-model)",
     "",
-    "Every GICS sub-industry and industry group of the universe ranked on the book's three measures (12-1 and "
-    "3-month return relative to the S&P 500, revision breadth with the group's NTM earnings change), grouped by "
-    "quadrant and sorted by a composite within each block.",
+    "Market (market-model): where the S&P 500's valuation stands: NTM and trailing EPS and P/E, the implied WACC and "
+    "equity risk premium on a fixed median company, the P/E and ERP reads and the regime, revisions, the history since "
+    "1991. Market DCF (market-model): your 30-year market DCF sandbox, written once and never rebuilt. Earnings vs "
+    "Multiple (market-model): the S&P 500's yearly price move split into earnings and multiple since 1991, as live "
+    "formulas.",
     "",
-    "Screen: the sub-industries. Industry Groups: the same for the industry groups. Leaders & Laggards: the members "
-    "of the Confirmed and Early groups (longs) and the Peak-on-peak and Off-menu groups (shorts). Tracker: each "
-    "group's quadrant and median forward P/E, one column per universe snapshot.",
+    "Screen, Industry Groups, Leaders & Laggards, Tracker (market-momentum): every GICS sub-industry and industry group "
+    "ranked on the book's three measures, grouped by quadrant; the leaders and laggards; each group's quadrant and "
+    "forward P/E per snapshot.",
     "",
-    "Those four tabs are rebuilt on every run. The yellow Notes cells are kept by GICS code across runs (a group that "
-    "leaves the list keeps its note on the Tracker). Any other tab, this one included, is yours: the screen never "
-    "touches it.",
+    "Each skill rebuilds only its own tabs (Market DCF only on --reset-dcf). Yellow cells are yours and are kept. Any "
+    "other tab, this one included, is yours: neither skill touches it.",
 )
 
 
