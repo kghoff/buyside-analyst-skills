@@ -59,23 +59,28 @@ fact:
     `(Short Check!B6-B8, B47)`;
   - a calculation: `(calc: <expression>)`, for example `(calc: (62+63.8)/2)`. A calc is not an anchor on its own: it
     sits beside the document or cell anchors of the numbers it uses. It holds numbers and `+ - * / ( )` only; each
-    of its numbers is on a cited line (the constants 1, 2, 3, 4, 12, 100, 1000 and 1000000 excepted: halves,
-    quarters, months, three years, percent and units), and the number the entry states is its result at the
-    precision shown.
+    of its numbers is on a cited line, at least one always; the only exceptions are 1, and the constants 2, 3, 4, 12,
+    100, 1000 and 1000000 used to multiply or divide (halves, quarters, months, three years, percent and units). The
+    number the entry states is its result at the precision shown.
 - **Quotes** are in straight double quotes and must appear verbatim at their anchor. A paraphrase is never put in
   quotation marks.
 - **Numbers.** Every number in an entry appears on its cited line, or is the result of the entry's calc. The check
-  compares values as printed without `$`, `,`, `%` or sign (filings print a negative as `(5%)`; `$5.2` is `$5.20`).
-  Not figures: dates, rule ids (`R-165`), form names (`10-K`, `10-Q`, `8-K`), index names (`S&P 500`), labels (`thesis point
-  2`, `driver 3`, `v1`), ordinals (`1st`), quarter labels (`3Q26`) and a bare year used as a period label (`2027
-  guide`, `by early 2028.`). An entry that cites a model cell is
-  not checked number by number (the brain does not recalculate workbooks; write-pitch's own anchor check reads the
-  model), so write a cell-anchored number exactly as the cell shows it.
+  compares values as printed without `$`, `,`, `%` or sign (filings print a negative as `(5%)`; `$5.2` is `$5.20`). Not
+  figures: dates, rule ids (`R-165`), form names (`10-K`, `10-Q`, `8-K`), index names (`S&P 500`), labels (`thesis point
+  2`, `driver 3`, `v1` but not `v 5%`), ordinals (`1st`), quarter labels (`3Q26`) and a bare year used as a period label
+  (`2027 guide`, `by early 2028.`). An entry that cites a model cell is not checked number by number (the brain does not
+  recalculate workbooks; write-pitch's own anchor check reads the model), so write a cell-anchored number exactly as the
+  cell shows it.
 - **One line per entry.** Code reads a bullet as one line; a continuation line is not checked and not read.
 - "Not in the documents" is a finding: write it as an entry anchored to where you looked.
 
-`sources/` summaries and `plate.md` bullets follow the same anchor, quote and number rules; their bullets need no
-date of their own (the summary's header carries the source's date; the plate is dated in its title and change log).
+`sources/` summaries follow the same anchor, quote and number rules; their bullets need no date of their own (the
+summary's header carries the source's date).
+
+**The plate is not entry-checked by `check.py`.** It is the pitch analyst's front page: its numbers are checked
+through the pitch plan by write-pitch's own anchor check, and its prose sections (open questions, the change log, the
+replies to the PM) cannot all carry anchors. Cite in it with the anchors above all the same. `check.py` holds the plate
+only to the permissions in section 5.
 
 ## 4. Page headings the code relies on
 
@@ -93,7 +98,7 @@ date of their own (the summary's header carries the source's date; the plate is 
 ## 5. Who may write what
 
 `lib/brain/check.py` enforces this table on every write: it compares the brain with a snapshot taken before the
-writer ran, and checks the entry rules above on the bullets the writer added or changed.
+writer ran, and checks the entry rules above on the bullets the writer added or changed (on every page but the plate).
 
 | Writer | May change |
 |---|---|
