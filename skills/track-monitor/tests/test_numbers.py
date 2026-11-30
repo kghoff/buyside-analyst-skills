@@ -46,6 +46,51 @@ def test_relative_moves_since_and_week():
     assert math.isclose(r["ret_thesis"], 1.001 ** 60 - 1, rel_tol=1e-6)
 
 
+def drop_series(n=560, drop_at=-1):
+    """The group moves +/-1% a day; the stock follows with its own small noise and drops 10% on one day."""
+    rnd = random.Random(7)
+    base, stock = [100.0], [100.0]
+    for i in range(1, n):
+        g = 0.01 if i % 2 else -0.01
+        base.append(base[-1] * (1 + g))
+        stock.append(stock[-1] * (1 + g + rnd.gauss(0, 0.003)))
+    k = n + drop_at if drop_at < 0 else drop_at
+    stock[k] = stock[k - 1] * 0.90
+    for i in range(k + 1, n):
+        stock[i] = stock[i - 1] * (base[i] / base[i - 1])
+    return series(stock), [series(base) for _ in range(3)], series(base)
+
+
+def test_no_close_in_the_period_flags_no_day():
+    """A run before the period has a single close (SINCE after the last bar) must not flag the last bar again."""
+    s, g, b = drop_series()
+    r = nw.row(week(s, g, b, "2099-01-01"), NO_LEVELS, s["dates"][-60])
+    assert r["idio_days"] == []
+
+
+def test_the_period_starts_at_the_last_rows_close_so_no_day_counts_twice():
+    """Last week's run saw the close of its own as_of day; this week's return and idio days start after it."""
+    n = 560
+    s = series([100 * 1.001 ** i for i in range(n)])
+    flat = series([100.0] * n)
+    r = nw.row(week(s, [flat] * 3, flat, s["dates"][-5]), NO_LEVELS, s["dates"][-60], prev_as_of=s["dates"][-5])
+    assert math.isclose(r["ret_since"], 1.001 ** 4 - 1, rel_tol=1e-6)
+    s2, g2, b2 = drop_series()
+    r2 = nw.row(week(s2, g2, b2, s2["dates"][-1]), NO_LEVELS, None, prev_as_of=s2["dates"][-1])
+    assert r2["idio_days"] == []                       # last week's as_of day was already reported
+
+
+def test_first_run_flags_idio_days_only_in_the_last_seven_days():
+    """With no earlier row the period runs from the thesis, possibly months: flagging every old drop would set off the
+    long tripwire for moves the thesis already knew. The note says so."""
+    s, g, b = drop_series(drop_at=-20)
+    first = nw.row(week(s, g, b, s["dates"][-60]), NO_LEVELS, None)
+    assert first["idio_days"] == []
+    assert any("last 7 calendar days" in x for x in first["data_notes"])
+    later = nw.row(week(s, g, b, s["dates"][-60]), NO_LEVELS, None, prev_as_of=s["dates"][-61])
+    assert s["dates"][-20] in [d["date"] for d in later["idio_days"]]
+
+
 def test_idio_day_beyond_two_sigma_is_flagged():
     """A 10% drop on a day the group moves 1% is many daily idio sigmas (R-274): it must be flagged and dated. The
     stock carries its own small daily noise so its idio sigma is a real number, as it always is in the market."""
@@ -158,6 +203,17 @@ def test_cli_reads_the_levels_from_the_brain_and_appends_the_row(tmp_path):
     r = json.loads((tmp_path / "row.json").read_text())
     assert r["levels"]["buy"] == 90 and math.isclose(r["to_buy"], 90 / 100 - 1)
     assert nw.previous(str(tmp_path / "Monitor" / "monitor.csv"))["as_of"] == r["as_of"]
+    assert any("first monitor run" in x for x in r["data_notes"])
+    # a later run reads the earlier row and starts its period at that row's close
+    s2 = series([100.0] * n + [101.0])
+    w2 = week(s2, [s2] * 3, s2, s["dates"][-5])
+    (tmp_path / "week.json").write_text(json.dumps(w2))
+    out = subprocess.run([sys.executable, nw.__file__, "--week", str(tmp_path / "week.json"), "--brain", br,
+                          "--out", str(tmp_path / "row2.json"), "--append-csv",
+                          str(tmp_path / "Monitor" / "monitor.csv")], capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    r2 = json.loads((tmp_path / "row2.json").read_text())
+    assert r2["since_base"] == r["as_of"] and math.isclose(r2["ret_since"], 0.01)
 
 
 def test_revisions_keep_the_sign_on_a_negative_base():

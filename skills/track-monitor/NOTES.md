@@ -26,9 +26,13 @@ The Group Overlay, Signal or Noise?
   this skill's.
 
 ## The numbers (`numbers_week.py`)
-- A period's return runs from the last close before its start date to the latest close. "Since" is the last monitor
-  run's date (the brain's log, kind `monitor`), so a day can be counted in two weeks (when the last run was after the
-  close) but never missed.
+- **The period** ("since the last look") starts at the close on or before the `as_of` of the newest earlier row in
+  `monitor.csv`: last week's run already saw that close, so no day is counted in two weeks and none is missed. With no
+  earlier row (a first run) it starts at the last close before SINCE (the last monitor log entry, else the thesis
+  date). The since-thesis and year-to-date returns run from the last close before their start dates.
+- **A first run flags idio days only in the last 7 calendar days** (house line): its period may run back months to the
+  thesis, and flagging every old drop would set off the long tripwire for moves the thesis already knew. The note's
+  data notes say so. A run whose period has no close yet (SINCE after the last bar) flags nothing.
 - Relative moves are R-051's (1 + stock) / (1 + benchmark) - 1, against the S&P 500 total return (`^SP500TR`, SPY when
   Yahoo has none) and the equal-weighted group basket.
 - **Idio days (R-274, R-175):** the stock's daily return minus beta x the basket's, in daily idio sigmas. Beta is on the

@@ -14,6 +14,7 @@ Conventions (NOTES.md):
                           --out WORK/row.json [--append-csv Monitor/monitor.csv]"""
 import argparse
 import csv
+import datetime as dt
 import json
 import os
 import statistics
@@ -88,7 +89,13 @@ def revisions(trend):
     return out
 
 
-def row(w, levels, thesis_date, group_rev=None):
+FIRST_RUN_DAYS = 7         # house: a first run flags idio days only in the last week (the period may be months)
+AFTER_ALL = "9999-12-31"   # a start after every close: nothing in the period
+
+
+def row(w, levels, thesis_date, group_rev=None, prev_as_of=None):
+    """prev_as_of = the as_of of the newest earlier monitor.csv row (None on a first run). The since-period starts
+    at that row's close, so no day is counted in two weeks; with no row, at the last close before SINCE."""
     t = w["ticker"]
     s, b = w["prices"][t], w["prices"][w["benchmark"]]
     members = [v for k, v in w["prices"].items() if k not in (t, w["benchmark"], *BENCHMARKS)]
@@ -98,9 +105,14 @@ def row(w, levels, thesis_date, group_rev=None):
     def last_before(d):
         return max([x for x in s["dates"] if x < d], default=None) if d else None
 
-    r = {"ticker": t, "as_of": end, "since": since, "thesis_date": thesis_date, "price": s["close"][-1]}
-    for key, start in (("since", since), ("thesis", thesis_date), ("ytd", f"{end[:4]}-01-01")):
-        a = last_before(start)
+    def on_or_before(d):
+        return max([x for x in s["dates"] if x <= d], default=None)
+
+    base = on_or_before(prev_as_of) if prev_as_of else last_before(since)
+    r = {"ticker": t, "as_of": end, "since": since, "thesis_date": thesis_date, "price": s["close"][-1],
+         "since_base": base}
+    for key, start in (("since", None), ("thesis", thesis_date), ("ytd", f"{end[:4]}-01-01")):
+        a = base if key == "since" else last_before(start)
         rs, rb = _ret(s, a, end), _ret(b, a, end)
         rg = mm.group_return(members, a, end)[0] if a and members else None
         r[f"ret_{key}"] = rs
@@ -114,7 +126,10 @@ def row(w, levels, thesis_date, group_rev=None):
     r["group_rel_12_1"] = mm.relative(g12, _ret(b, *win["m12_1"]))
     q = mm.quadrant(r["group_rel_3m"], r["group_rel_12_1"], group_rev) if group_rev else {"quadrant": "unknown"}
     r["quadrant"] = q["quadrant"]
-    first = next((x for x in s["dates"] if x >= since), end)
+    first = next((x for x in s["dates"] if (base is None or x > base) and (prev_as_of or x >= since)), AFTER_ALL)
+    if not prev_as_of:
+        cut = (dt.date.fromisoformat(end) - dt.timedelta(days=FIRST_RUN_DAYS)).isoformat()
+        first = max(first, next((x for x in s["dates"] if x > cut), AFTER_ALL))
     r["idio_days"], r["beta"], r["idio_sigma_daily"] = idio(s, members, first)
     st = w["street"]
     r["revisions"] = revisions(st["trend"])
@@ -136,6 +151,9 @@ def row(w, levels, thesis_date, group_rev=None):
         notes.append(f"the Street fields are missing (Yahoo quoteSummary failed: {w['street_problem']})")
     if w.get("news_problem"):
         notes.append(f"no headlines (Yahoo search failed: {w['news_problem']})")
+    if not prev_as_of:
+        notes.append(f"first monitor run: idiosyncratic days are flagged only for the last {FIRST_RUN_DAYS} calendar "
+                     f"days (the period's returns still run from {since})")
     if not thesis_date:
         notes.append("no thesis version yet: the since-thesis measures and the levels are empty")
     if group_rev is None:
@@ -215,7 +233,10 @@ def main():
     if a.members and os.path.exists(a.members):
         with open(a.members) as f:
             rev = json.load(f).get("revisions")
-    r = row(w, pages.latest_levels(a.brain), a.thesis_date or None, group_rev=rev)
+    end = w["prices"][w["ticker"]]["dates"][-1]
+    prev = previous(a.append_csv, before=end) if a.append_csv else None
+    r = row(w, pages.latest_levels(a.brain), a.thesis_date or None, group_rev=rev,
+            prev_as_of=prev["as_of"] if prev else None)
     with open(a.out, "w") as f:
         json.dump(r, f, indent=1)
     if a.append_csv:
