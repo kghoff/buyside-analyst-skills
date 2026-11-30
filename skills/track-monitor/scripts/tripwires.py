@@ -1,0 +1,119 @@
+"""The monitor's tripwires (spec 4 step 6). Each returns {id, rule, says, suggests}; none acts: the user decides.
+House lines (not the book's numbers; NOTES.md): the 90-day review age, the 2-sigma idio line, the 14-day earnings
+window around the book's "about fourteen days" (R-269). R-320's 10% of float is the book's.
+
+  python3 tripwires.py --row row.json --previous Monitor/monitor.csv --status S [--last-version-date D]
+                       --ticker-dir TD [--flags flags.json] --out trips.json"""
+import argparse
+import datetime as dt
+import json
+import os
+import re
+
+REVIEW_AGE_DAYS = 90
+EARNINGS_DAYS = 14
+IDIO_SIGMAS = 2.0
+CROWDED = 0.10   # R-320: about 10% of float short is the Mendoza line
+NAME_DATE = re.compile(r"(\d{4}-\d{2}-\d{2})")
+
+
+def _f(x):
+    try:
+        return None if x in (None, "") else float(x)
+    except (TypeError, ValueError):
+        return None
+
+
+def check(r, prev, ctx):
+    out = []
+
+    def add(i, rule, says, sug="/track-review"):
+        out.append({"id": i, "rule": rule, "says": says, "suggests": sug})
+
+    st, today = ctx["status"], dt.date.fromisoformat(ctx["today"])
+    prev = prev or {}
+    if ctx.get("prints_since"):
+        add("print_since", "R-299", f"{ctx['prints_since']} print(s) since the last thesis version: re-underwrite")
+    for f in ctx.get("flags", []):
+        if f.get("kind") == "driver_turning":
+            add("driver_turning", "R-301", f"the librarian flagged {f.get('driver')} turning: {f.get('what')}")
+    lv = ctx.get("last_version_date")
+    if lv and (today - dt.date.fromisoformat(lv)).days >= REVIEW_AGE_DAYS:
+        add("review_due", "house (90-day review)", f"the last thesis version is from {lv}, {REVIEW_AGE_DAYS}+ days ago")
+    ne = r.get("next_earnings")
+    if ne and 0 <= (dt.date.fromisoformat(ne) - today).days <= EARNINGS_DAYS:
+        add("earnings_soon", "R-269", f"the print is on {ne}, within {EARNINGS_DAYS} days: time for the preview",
+            "/model-earnings-before")
+    if st == "watch":
+        if r.get("to_buy") is not None and r["to_buy"] >= 0:
+            add("watch_buy", "R-214", f"the price {r['price']:.2f} is at or below the buy price")
+        if r.get("to_no_brainer") is not None and r["to_no_brainer"] >= 0:
+            add("watch_no_brainer", "R-215", f"the price {r['price']:.2f} is at or below the no-brainer price")
+    if st == "long":
+        if r.get("to_trim") is not None and r["to_trim"] <= 0:
+            add("long_trim", "R-301", f"the price {r['price']:.2f} is at or above the trim level")
+        drops = [d for d in r.get("idio_days", []) if d["sigmas"] < -IDIO_SIGMAS]
+        if drops:
+            add("long_idio_drop", "R-274", f"{len(drops)} idiosyncratic drop(s) beyond {IDIO_SIGMAS:g} daily sigmas, "
+                f"latest {drops[-1]['date']} ({drops[-1]['sigmas']:.1f} sigma): ask why (R-302)")
+        g_now, g_prev = _f(r.get("group_rel_3m")), _f(prev.get("group_rel_3m"))
+        if g_prev is not None and g_now is not None and g_prev >= 0 > g_now:
+            add("long_group_flip", "R-055", "the group's 3-month move relative to the S&P 500 turned negative")
+    if st == "short":
+        q_now, q_prev = r.get("quadrant"), prev.get("quadrant")
+        if q_now == "confirmed" and q_prev != "confirmed":
+            add("short_group_confirmed", "R-056", "the group is now confirmed (rising tape, rising numbers): never "
+                "short a confirmed neighborhood on valuation alone"
+                + ("" if q_prev else " (first monitor row: no earlier quadrant to compare)"))
+        sh = r.get("short") or {}
+        pf = _f(sh.get("pct_float"))
+        if pf is not None and pf >= CROWDED:
+            add("short_crowded", "R-320", f"short interest is {pf:.0%} of float (crowded at about 10%)")
+        d_now, d_prev = _f(sh.get("days_to_cover")), _f(prev.get("days_to_cover"))
+        if d_now is not None and d_prev is not None and d_now > d_prev:
+            add("short_dtc_rising", "R-320", f"days to cover rose from {d_prev:g} to {d_now:g}")
+    return out
+
+
+def prints_since(td, since):
+    """Releases in Press Releases/ dated (by the date in the file name) after `since`. A file with no date is ignored."""
+    d = os.path.join(td, "Press Releases")
+    if not since or not os.path.isdir(d):
+        return 0
+    n = 0
+    for f in os.listdir(d):
+        m = NAME_DATE.search(f)
+        if m and f.lower().endswith(".pdf") and m.group(1) > since:
+            n += 1
+    return n
+
+
+def main():
+    import numbers_week as nw
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--row", required=True)
+    ap.add_argument("--previous", required=True)
+    ap.add_argument("--status", required=True, choices=["long", "short", "watch"])
+    ap.add_argument("--last-version-date")
+    ap.add_argument("--ticker-dir", required=True)
+    ap.add_argument("--flags")
+    ap.add_argument("--today")
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args()
+    with open(a.row) as f:
+        r = json.load(f)
+    flags = []
+    if a.flags and os.path.exists(a.flags):
+        with open(a.flags) as f:
+            flags = json.load(f)
+    ctx = {"status": a.status, "today": a.today or dt.date.today().isoformat(),
+           "last_version_date": a.last_version_date or None, "flags": flags,
+           "prints_since": prints_since(a.ticker_dir, a.last_version_date)}
+    trips = check(r, nw.previous(a.previous, before=r["as_of"]), ctx)
+    with open(a.out, "w") as f:
+        json.dump(trips, f, indent=1)
+    print(json.dumps(trips))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,100 @@
+"""Each tripwire only suggests a step (spec 4 step 6). Every test names the rule it encodes; a tripwire that fires for
+the wrong status (a trim alert on a watch name) teaches the user to ignore them."""
+import tripwires as tw
+
+BASE = {"price": 80.0, "to_buy": None, "to_no_brainer": None, "to_trim": None, "idio_days": [], "group_rel_3m": 0.02,
+        "quadrant": "unknown", "next_earnings": None, "as_of": "2026-12-07", "short": {}}
+
+
+def fire(status, row=None, prev=None, **kw):
+    r = {**BASE, **(row or {})}
+    ctx = {"status": status, "today": "2026-12-07", "last_version_date": "2026-11-19", "prints_since": 0,
+           "flags": [], **kw}
+    return {x["id"] for x in tw.check(r, prev, ctx)}
+
+
+def test_quiet_week_fires_nothing_for_any_status():
+    for s in ("long", "short", "watch"):
+        assert fire(s) == set(), s
+
+
+def test_r214_watch_at_or_below_buy_price_suggests_review():
+    assert "watch_buy" in fire("watch", {"price": 62.0, "to_buy": 62.84 / 62 - 1})
+    assert "watch_buy" not in fire("watch", {"price": 64.0, "to_buy": 62.84 / 64 - 1})
+    assert "watch_buy" not in fire("long", {"price": 62.0, "to_buy": 62.84 / 62 - 1})
+
+
+def test_r215_watch_at_no_brainer_says_so():
+    assert "watch_no_brainer" in fire("watch", {"price": 49.0, "to_buy": 0.28, "to_no_brainer": 49.43 / 49 - 1})
+    assert "watch_no_brainer" not in fire("short", {"price": 49.0, "to_buy": 0.28, "to_no_brainer": 49.43 / 49 - 1})
+
+
+def test_r301_long_at_trim_level():
+    assert "long_trim" in fire("long", {"price": 113.0, "to_trim": 112 / 113 - 1})
+    assert "long_trim" not in fire("long", {"price": 100.0, "to_trim": 112 / 100 - 1})
+    assert "long_trim" not in fire("watch", {"price": 113.0, "to_trim": 112 / 113 - 1})
+
+
+def test_r274_long_idio_drop_beyond_two_sigma():
+    assert "long_idio_drop" in fire("long", {"idio_days": [{"date": "2026-12-04", "sigmas": -3.1}]})
+    assert "long_idio_drop" not in fire("long", {"idio_days": [{"date": "2026-12-04", "sigmas": 3.1}]})
+    assert "long_idio_drop" not in fire("watch", {"idio_days": [{"date": "2026-12-04", "sigmas": -3.1}]})
+
+
+def test_r055_long_group_flip_against():
+    assert "long_group_flip" in fire("long", {"group_rel_3m": -0.01}, prev={"group_rel_3m": "0.02"})
+    assert "long_group_flip" not in fire("long", {"group_rel_3m": -0.01}, prev=None)
+    assert "long_group_flip" not in fire("long", {"group_rel_3m": -0.01}, prev={"group_rel_3m": "-0.02"})
+    assert "long_group_flip" not in fire("short", {"group_rel_3m": -0.01}, prev={"group_rel_3m": "0.02"})
+
+
+def test_r056_short_group_turns_confirmed():
+    """'Confirmed' is model-momentum's quadrant (R-052), not just a rising tape: a rising group with falling estimates
+    (peak on peak) has not turned against the short."""
+    assert "short_group_confirmed" in fire("short", {"quadrant": "confirmed"}, prev={"quadrant": "peak on peak"})
+    assert "short_group_confirmed" not in fire("short", {"quadrant": "peak on peak"}, prev={"quadrant": "off menu"})
+    assert "short_group_confirmed" not in fire("short", {"quadrant": "confirmed"}, prev={"quadrant": "confirmed"})
+    assert "short_group_confirmed" not in fire("long", {"quadrant": "confirmed"}, prev={"quadrant": "off menu"})
+
+
+def test_r056_first_run_in_a_confirmed_group_still_warns_the_short():
+    """No earlier row: a short already sitting in a confirmed neighborhood is the case R-056 warns about."""
+    assert "short_group_confirmed" in fire("short", {"quadrant": "confirmed"}, prev=None)
+
+
+def test_r320_short_crowding():
+    assert "short_crowded" in fire("short", {"short": {"pct_float": 0.11, "days_to_cover": 4}})
+    assert "short_crowded" not in fire("short", {"short": {"pct_float": 0.05, "days_to_cover": 4}})
+    assert "short_crowded" not in fire("long", {"short": {"pct_float": 0.11, "days_to_cover": 4}})
+
+
+def test_r320_short_days_to_cover_rising():
+    assert "short_dtc_rising" in fire("short", {"short": {"days_to_cover": 4.5}}, prev={"days_to_cover": "3.2"})
+    assert "short_dtc_rising" not in fire("short", {"short": {"days_to_cover": 3.0}}, prev={"days_to_cover": "3.2"})
+    assert "short_dtc_rising" not in fire("short", {"short": {"days_to_cover": 4.5}}, prev=None)
+    assert "short_dtc_rising" not in fire("long", {"short": {"days_to_cover": 4.5}}, prev={"days_to_cover": "3.2"})
+
+
+def test_r299_any_status_print_since_version_and_stale_review():
+    for s in ("long", "short", "watch"):
+        assert "print_since" in fire(s, prints_since=1)
+        assert "review_due" in fire(s, last_version_date="2026-08-01")
+        assert "driver_turning" in fire(s, flags=[{"kind": "driver_turning", "driver": "gross margin", "what": "x"}])
+    assert "review_due" not in fire("watch", last_version_date="2026-11-19")
+    assert "driver_turning" not in fire("long", flags=[{"kind": "tone_shift", "driver": None, "what": "x"}])
+
+
+def test_r269_earnings_within_14_days():
+    assert "earnings_soon" in fire("watch", {"next_earnings": "2026-12-15"})
+    assert "earnings_soon" not in fire("watch", {"next_earnings": "2027-02-11"})
+    s = [x for x in tw.check({**BASE, "next_earnings": "2026-12-15"}, None,
+                             {"status": "long", "today": "2026-12-07", "last_version_date": "2026-11-19",
+                              "prints_since": 0, "flags": []})]
+    assert s[0]["suggests"] == "/model-earnings-before"
+
+
+def test_every_trip_names_a_rule_or_says_it_is_a_house_line():
+    r = {**BASE, "price": 49.0, "to_buy": 0.3, "to_no_brainer": 0.01}
+    trips = tw.check(r, None, {"status": "watch", "today": "2026-12-07", "last_version_date": "2026-01-01",
+                               "prints_since": 2, "flags": [{"kind": "driver_turning", "driver": "d", "what": "w"}]})
+    assert trips and all(t["rule"].startswith("R-") or t["rule"].startswith("house") for t in trips)
