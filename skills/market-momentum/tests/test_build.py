@@ -101,13 +101,19 @@ def test_scheduled_with_excel_open_writes_nothing(tmp_path, node_for):
 
 
 def test_scheduled_cli_skip_exits_0(tmp_path):
-    # monthly.sh reads the exit code and the JSON: a skip is not a failure
+    # monthly.sh reads the exit code and the JSON: a skip is not a failure. The real CLI runs here, so a fake node that
+    # exits 1 at once sits first on PATH: if the lock name ever drifts and the skip is missed, the build fails fast on
+    # it instead of starting a live universe refresh (25 minutes of Yahoo calls).
     (tmp_path / "~$_market.xlsx").write_text("")
     s = tmp_path / "settings.json"
     s.write_text(json.dumps({"research_dir": str(tmp_path)}))
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "node").write_text("#!/bin/sh\necho 'no node in this test' >&2\nexit 1\n")
+    (fake / "node").chmod(0o755)
     p = subprocess.run([sys.executable, os.path.join(SCRIPTS, "build.py"), "--scheduled", "--work", str(tmp_path / "w"),
-                        "--out", str(tmp_path / "w" / "out.xlsx")], capture_output=True, text=True,
-                       env={**os.environ, "BUYSIDE_SETTINGS": str(s)})
+                        "--out", str(tmp_path / "w" / "out.xlsx")], capture_output=True, text=True, timeout=120,
+                       env={**os.environ, "BUYSIDE_SETTINGS": str(s), "PATH": f"{fake}:{os.environ.get('PATH', '')}"})
     assert p.returncode == 0, p.stderr
     assert "skipped" in json.loads(p.stdout) and not (tmp_path / "w").exists()
 
