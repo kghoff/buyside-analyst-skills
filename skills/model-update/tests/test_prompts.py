@@ -37,3 +37,19 @@ def test_roll_prompt_forbids_the_structure_fields_plandiff_refuses():
     import plandiff
     t = _text("roll_prompt.md")
     assert all(f"`{k}`" in t for k in plandiff.STRUCTURE) and "seasonal" in t
+
+
+def test_roll_review_prompt_fields_are_the_ones_track_review_fills():
+    """The non-print roll (track-review) is filled by track-review's SKILL.md; a field it does not fill reaches the agent
+    as literal text."""
+    assert _fields("roll_review_prompt.md") == {"MANUAL", "PROPOSALS", "REVIEW_PLAN", "ROOT", "BRAIN", "PLAN",
+                                                "WRITEUP", "ROWMAP", "PLAN_BEFORE", "CHANGES"}
+
+
+def test_roll_review_prompt_forbids_structure_and_has_no_quarter():
+    """No quarter was reported: a {QUARTER} rule (rewrite entries for the reported column) would make no sense, and the
+    structure fields are refused by plandiff exactly as in the print roll."""
+    import plandiff
+    t = _text("roll_review_prompt.md")
+    assert all(f"`{k}`" in t for k in plandiff.STRUCTURE) and "seasonal" in t
+    assert "{QUARTER}" not in t and "No quarter was reported" in t

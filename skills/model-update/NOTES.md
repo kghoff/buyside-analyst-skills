@@ -93,6 +93,13 @@ Why things are the way they are. Read before changing scripts.
 - **Guidance is a check, not the target (2026-11-28, R-155 / C5).** The approval page's guidance heading was "Guidance
   the forecast must land inside", which told the user the opposite of the roll prompt. It is now "New guidance (a
   check, not the target)" with one line saying the roll lands inside the guide or says why not.
+- **The non-print roll (track-review, 2026-11-30, U-10).** track-review runs a non-print roll with
+  `roll_review_prompt.md` and this skill's plandiff / dry-run scripts on the model as it stands (no actuals step). The
+  thesis reviewer's proposals come in as evidence, not instructions; forecast-planner revises only what it agrees the
+  evidence contradicts and says why it rejects the rest. The same rules hold: assumptions only (plandiff refuses the
+  structure fields), the dry run's `verify.moved` refuses a moved line, and the user approves the was-to-now table
+  before the model changes. track-review's `roll.py` stages the plan and does the one guarded write (lock, shasum).
+  There is no state.json in a non-print roll, so verify.py's state checks do not apply.
 
 ## verify.py, and which checks live elsewhere
 - With `--mid` (the actuals copy) the positional checks (cells outside the allowed columns unchanged; every typed value

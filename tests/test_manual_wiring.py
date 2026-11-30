@@ -38,6 +38,7 @@ PROMPTS = {
     "model-forecast/references/writeup_prompt.md": ("summary", "forecast_brief.md"),
     "model-update/references/reader_prompt.md": ("summary", None),
     "model-update/references/roll_prompt.md": ("full", "forecast_brief.md"),
+    "model-update/references/roll_review_prompt.md": ("full", "forecast_brief.md"),
     "model-valuation/references/assignment.md": ("full", "analyst_brief.md"),
     "model-short/references/assignment.md": ("full", "short_brief.md"),
     "model-earnings-before/references/assignment.md": ("full", "earnings_brief.md"),
