@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { universeSupplier, estimatesFrom, valuationFrom, seriesFrom, gate, SURVIVORSHIP } from '../lib/marketdata/universe.mjs';
+import { FETCH_POLICY, universeSupplier, estimatesFrom, valuationFrom, seriesFrom, gate, SURVIVORSHIP } from '../lib/marketdata/universe.mjs';
 import { REC, DAY0, plus, tmp, fakeDesk, supplier } from './universe-helpers.mjs';
 
 test('estimatesFrom keeps both fiscal years with their end dates (the NTM blend weights them by days left)', () => {
@@ -304,4 +304,11 @@ test('status: newest date, age, counts and rejected days; none says how to make 
 test('the supplier resolves its folder from the research_dir setting, under _universe', () => {
   const u = universeSupplier();
   assert.match(u.dir(), /_universe$/);
+});
+
+test('a passing "Invalid Crumb" is retried; an unknown ticker still fails at once', () => {
+  assert.equal(FETCH_POLICY.giveUpOn.test('Invalid Crumb'), false);
+  assert.equal(FETCH_POLICY.giveUpOn.test('Invalid Cookie'), false);
+  assert.equal(FETCH_POLICY.giveUpOn.test('Quote not found for symbol: ZZZZ'), true);
+  assert.equal(FETCH_POLICY.giveUpOn.test('No data found, symbol may be delisted'), true);
 });
