@@ -124,6 +124,19 @@ test('treasury10y: the free path asks Yahoo for ^TNX daily closes from the given
   assert.deepEqual(y.calls, [['chart', '^TNX', { period1: from, interval: '1d' }]]);
 });
 
+// WHY: the weekly monitor's web researcher starts from the period's headlines. The front desk asks Yahoo search for
+// news only (no quote matches), spells the ticker Yahoo's way, and hands the list back unchanged (title, link,
+// publisher, date); the article itself is fetched by an agent, never here.
+test('news asks Yahoo search for the ticker and returns its news list unchanged', async () => {
+  const calls = [];
+  const yahoo = { ...fakeYahoo(), search: async (q, o) => { calls.push([q, o]); return { news: [{ title: 'T', link: 'L', publisher: 'P', providerPublishTime: '2026-12-01T00:00:00Z' }] }; } };
+  const md = marketData({ yahoo, provider: null });
+  const r = await md.news('BRK.B', 25);
+  assert.deepEqual(calls, [['BRK-B', { newsCount: 25, quotesCount: 0 }]]);
+  assert.equal(r.source, 'yahoo');
+  assert.equal(r.data.news[0].title, 'T');
+});
+
 test('nasdaq: same URL and errors as model-consensus had; keeps BRK.B dotted', async () => {
   const urls = [];
   const ok = async (u) => { urls.push(u); return { ok: true, json: async () => ({ data: { x: 1 } }) }; };
