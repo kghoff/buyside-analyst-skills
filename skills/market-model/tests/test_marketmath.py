@@ -104,3 +104,15 @@ def test_close_on_or_before():
     s = {"dates": ["2026-11-26", "2026-11-28"], "close": [1.0, 2.0]}
     assert mm.close_on_or_before(s, "2026-11-27") == ("2026-11-26", 1.0)
     assert mm.close_on_or_before(s, "2026-11-01") is None
+
+
+def test_coverage_denominator_holds_only_dollar_caps():
+    """Coverage is a share of dollars: a member priced in another currency would add a foreign amount to dollars, so it
+    stays out of the denominator; a dollar-priced member with EPS in another currency stays in (its cap is dollars,
+    only its EPS can't be used)."""
+    a = row("S&P 500", est(10, 10), mcap=3000)
+    eur_eps = row("S&P 500", est(10, 10, cur="EUR"), mcap=1000)                 # USD price, EUR EPS: in
+    eur_px = row("S&P 500", est(10, 10), mcap=5000, cur="EUR")                  # EUR price: out
+    out = mm.aggregate({"as_of": AS_OF, "rows": {"A": a, "B": eur_eps, "C": eur_px}}, 1000.0)
+    assert out["coverage"] == pytest.approx(3000 / 4000)
+    assert out["left_out"]["not_usd"] == ["B", "C"]

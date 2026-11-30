@@ -5,7 +5,8 @@ A member's cap is its own price × its own shares, never Yahoo's market_cap: tha
 share class while shares are per class, so twin classes (GOOG / GOOGL, FOX / FOXA, NWS / NWSA) would count the
 company's cap twice against earnings counted once. Index points (the way an index aggregate EPS is quoted) = S&P 500
 level ÷ that P/E. Members whose EPS is in another currency are left out of the sums (their earnings would be added in
-the wrong unit) but stay in coverage's denominator (coverage = the share of the index's cap whose NTM EPS was used);
+the wrong unit) but stay in coverage's denominator when their price is in dollars (coverage = the share of the index's
+dollar cap whose NTM EPS was used; a cap in another currency would add a foreign amount to dollars);
 every member left out is listed. Dividend yield is cap-weighted over the members that report one (a zero stays a
 zero; an unknown is left out of the weights); None when none does."""
 import datetime as dt
@@ -61,7 +62,8 @@ def aggregate(snap, level):
             left["no_valuation"].append(t)
             continue
         mcap = px * sh                     # this class's own cap (Yahoo's market_cap is the whole company)
-        mcap_all += mcap
+        if v.get("currency") in (None, "USD"):
+            mcap_all += mcap               # coverage's denominator: dollar caps only (a USD price with foreign EPS is in)
         if not _usd(r):
             left["not_usd"].append(t)
             continue
