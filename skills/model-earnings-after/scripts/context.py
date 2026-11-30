@@ -35,7 +35,7 @@ import transcript  # noqa: E402
 import valnote  # noqa: E402
 from modmap import ModMap  # noqa: E402
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "..", "lib", "brain"))
+sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "..", "lib", "brain"))
 import pages as brain_pages  # noqa: E402  (lib/brain, a shared exception: one copy)
 
 SKILL = "model-earnings-after"

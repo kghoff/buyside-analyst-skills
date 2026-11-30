@@ -26,7 +26,7 @@ def decide(prev, now, forced):
 def previous(brain):
     """{"call", "buy"} of the newest thesis version, or None before the first. lib/brain/thesis.py writes the call as
     the line "Call: <call>" and the buy level as a plain number."""
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "..", "lib", "brain"))
+    sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "..", "lib", "brain"))
     import pages
     if not os.path.isfile(os.path.join(brain, "thesis.md")):
         return None

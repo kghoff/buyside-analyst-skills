@@ -790,7 +790,7 @@ def main(argv=None):
             return 1
     prev = review_points = None
     if a.brain and os.path.isfile(os.path.join(a.brain, "thesis.md")):
-        sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "..", "lib", "brain"))
+        sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "..", "lib", "brain"))
         import pages
         prev = pages.version_points(a.brain) or None
     if a.review_plan:

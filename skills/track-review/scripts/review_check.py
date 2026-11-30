@@ -11,7 +11,7 @@ import re
 import sys
 
 LIB = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "..", "lib", "brain")
-sys.path.insert(0, os.path.abspath(LIB))
+sys.path.append(os.path.abspath(LIB))   # appended: the skill's own modules win
 import check as brain_check  # noqa: E402
 import pages  # noqa: E402
 

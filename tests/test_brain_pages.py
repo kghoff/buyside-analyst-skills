@@ -180,3 +180,18 @@ def test_restore_puts_back_all_but_the_plates_conclusions(tmp_path):
     assert not os.path.exists(os.path.join(b, "sources", "stray.md"))
     assert open(plate).read() == "# DXCM plate\n\n## Current conclusions\n- Call: Long\n\n## Links\n- [Debate](debate.md)\n"
     assert pages.restore(b, snap) == []
+
+
+# why: lib/brain is shared (check.py, pages.py, sweep.py, thesis.py); a skill that puts it FIRST on sys.path lets those
+# names shadow the skill's own modules of the same name (a future scripts/check.py would silently import the brain's).
+# Skills append it, so their own folder always wins.
+def test_skills_append_lib_brain_to_the_path_rather_than_put_it_first():
+    import glob
+    import re
+    root = os.path.join(os.path.dirname(__file__), "..")
+    bad = []
+    for f in glob.glob(os.path.join(root, "skills", "*", "scripts", "*.py")):
+        for i, line in enumerate(open(f), 1):
+            if re.search(r"sys\.path\.insert\(0,.*\"lib\",\s*\"brain\"", line):
+                bad.append(f"{os.path.relpath(f, root)}:{i}")
+    assert not bad, bad

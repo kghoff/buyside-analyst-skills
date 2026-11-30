@@ -156,7 +156,7 @@ def note_date(path):
 def plates(research):
     """(plate, old_plate): the plate the analyst writes is always the brain's front page, <research>/Brain/plate.md;
     the one it reads first is that page when a pitch has written it, else the old Pitch/_work/plate.md, else None."""
-    sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "lib", "brain"))
+    sys.path.append(os.path.join(HERE, "..", "..", "..", "lib", "brain"))
     import pages
     plate = os.path.join(research, "Brain", "plate.md")
     old = os.path.join(research, "Pitch", "_work", "plate.md")

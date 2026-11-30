@@ -13,8 +13,8 @@ import sys
 
 import openpyxl
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "..",
-                                                "lib", "brain")))
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "..",
+                                             "lib", "brain")))
 import pages  # noqa: E402
 
 LABELS = {"irr": "IRR", "rr": "Blended reward / risk"}
