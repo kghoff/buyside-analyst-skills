@@ -112,3 +112,22 @@ def test_backfill_reads_a_year_of_investor_letters_and_sec_correspondence(tmp_pa
     old = touch(root, "SEC Correspondence/_md/2024-03-01 comment letter.md")
     picked, parked = sweep.backfill(root, today="2026-11-30")
     assert sorted(s["path"] for s in picked) == sorted(keep) and parked == [old]
+
+
+def test_fiscal_labels_are_dated_by_the_company_s_own_calendar(tmp_path):
+    """B: a May fiscal year makes '2027 Q1' a summer-2026 quarter. Reading it as calendar Q1 2027 would file it after
+    sources published months later, and the librarian would call the older point 'returning'. The quarter's release
+    dates it; with no release, the fiscal period end (from _manifest.json) plus 35 days."""
+    root = str(tmp_path / "NKE")
+    pages.ensure(root, "NKE")
+    json.dump({"fiscalYearEnd": "0531"}, open(os.path.join(root, "_manifest.json"), "w"))
+    order = ["10-Ks/_md/NKE 2026 10-K.md", "Earnings Calls/_md/2026 Q4 NKE call.md",   # same date: by path
+             "Press Releases/_md/2026 Q4 NKE release 2026-06-26.md", "Analyst Notes/2026-08-15 note.md",
+             "Earnings Calls/_md/2027 Q1 NKE call.md", "Press Releases/_md/2027 Q1 NKE release 2026-10-01.md",
+             "Analyst Notes/2026-12-20 later.md", "10-Qs/_md/NKE 2027 Q2 10-Q.md", "Analyst Notes/2027-01-10 x.md"]
+    for rel in reversed(order):
+        touch(root, rel, age_days=5)
+    t = time.time() - 5 * 86400                      # one conversion minute for all of them
+    for rel in order:
+        os.utime(os.path.join(root, rel), (t, t))
+    assert [s["path"] for s in sweep.new_sources(root)] == order

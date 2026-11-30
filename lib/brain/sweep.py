@@ -10,6 +10,7 @@ saw and chose not to read.
   python3 lib/brain/sweep.py mark --ticker-dir DIR --paths-file F [--parked-file F2]
 (F and F2 hold JSON lists of paths relative to the ticker folder.)"""
 import argparse
+import calendar
 import datetime as dt
 import json
 import os
@@ -21,6 +22,7 @@ BATCH = 12
 DATE = re.compile(r"(\d{4}-\d{2}-\d{2})")
 FISCAL_Q = re.compile(r"\b(\d{4}) Q([1-4])\b")
 FISCAL_Y = re.compile(r"\b(\d{4}) 10-K\b")
+RELEASE = re.compile(r"^(\d{4}) Q([1-4]) .*\brelease (\d{4}-\d{2}-\d{2})\.md$")
 # Backfill (P-2): the latest one of each research product; the last N of each document kind; the last 12 months of
 # events, decks, sell-side, recasts and the user's notes. Everything else is parked.
 LATEST_ONE = ["Filings Research", "Street Research", "Valuation", "Short Check", "Earnings Previews",
@@ -53,13 +55,15 @@ def _ok(rel):
 
 
 def _all(root):
+    cal = _calendar(root)
     out = []
     for d, dirs, files in os.walk(root):
         dirs[:] = [x for x in dirs if x not in SKIP_DIRS and (not x.startswith("_") or x in KEEP_UNDERSCORE)]
         for f in files:
             rel = os.path.relpath(os.path.join(d, f), root)
             if _ok(rel):
-                out.append({"path": rel, "mtime": os.path.getmtime(os.path.join(root, rel))})
+                mtime = os.path.getmtime(os.path.join(root, rel))
+                out.append({"path": rel, "mtime": mtime, "day": _date_of(rel, mtime, cal)})
     return sorted(out, key=_order)
 
 
@@ -69,26 +73,58 @@ def new_sources(root):
     return [s for s in _all(root) if s["path"] not in led or led[s["path"]]["mtime"] < s["mtime"]]
 
 
-def _day(s):
-    """The source's date: from its name (YYYY-MM-DD; else 'YYYY Qn' as the quarter's last month; else 'YYYY 10-K' as
-    the year end), else its modified date. Converted filings are often written the same minute, so the name decides
-    their order, not the file time. A fiscal label is read as calendar: close enough to rank a folder and to apply the
-    12-month window, not a fact anyone cites."""
-    name = os.path.basename(s["path"])
+def _calendar(root):
+    """The company's own calendar: each fiscal quarter's release date (the earliest release named '<YYYY> Q<n> ...
+    release <YYYY-MM-DD>' in Press Releases/_md) and the fiscal year end (_manifest.json fiscalYearEnd, MMDD; else
+    December 31)."""
+    rel = {}
+    d = os.path.join(root, "Press Releases", "_md")
+    for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        m = RELEASE.match(f)
+        if m:
+            k = (int(m.group(1)), int(m.group(2)))
+            rel[k] = min(rel.get(k, m.group(3)), m.group(3))
+    fye = (12, 31)
+    try:
+        with open(os.path.join(root, "_manifest.json"), encoding="utf-8") as f:
+            v = str(json.load(f).get("fiscalYearEnd") or "")
+        if re.fullmatch(r"\d{4}", v) and 1 <= int(v[:2]) <= 12:
+            fye = (int(v[:2]), int(v[2:]))
+    except (OSError, ValueError, AttributeError):
+        pass
+    return {"releases": rel, "fye": fye}
+
+
+def _period_end_plus(year, q, fye, days=35):
+    """Fiscal year `year` ends in fye's month of `year`; quarter q ends (4 - q) * 3 months before it."""
+    idx = year * 12 + (fye[0] - 1) - (4 - q) * 3
+    y, m = divmod(idx, 12)
+    day = min(fye[1], calendar.monthrange(y, m + 1)[1])
+    return (dt.date(y, m + 1, day) + dt.timedelta(days=days)).isoformat()
+
+
+def _date_of(rel, mtime, cal):
+    """A source's publication date, for ordering and the backfill's 12-month window: the YYYY-MM-DD in its name;
+    else, for 'YYYY Qn' or 'YYYY 10-K', the date of that fiscal quarter's release (Q4's for a 10-K), else the fiscal
+    period end plus 35 days; else its modified date. Converted filings are written in the same minute, so the
+    company's calendar decides their order, not the file time."""
+    name = os.path.basename(rel)
     m = DATE.search(name)
     if m:
         return m.group(1)
-    m = FISCAL_Q.search(name)
+    m = FISCAL_Q.search(name) or FISCAL_Y.search(name)
     if m:
-        return f"{m.group(1)}-{int(m.group(2)) * 3:02d}-28"
-    m = FISCAL_Y.search(name)
-    if m:
-        return f"{m.group(1)}-12-31"
-    return dt.date.fromtimestamp(s["mtime"]).isoformat()
+        y, q = int(m.group(1)), int(m.group(2)) if m.re is FISCAL_Q else 4
+        return cal["releases"].get((y, q)) or _period_end_plus(y, q, cal["fye"])
+    return dt.date.fromtimestamp(mtime).isoformat()
+
+
+def _day(s):
+    return s["day"]
 
 
 def _order(s):
-    return (_day(s), s["mtime"], s["path"])
+    return (s["day"], s["mtime"], s["path"])
 
 
 def backfill(root, today=None):
