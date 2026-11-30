@@ -9,14 +9,14 @@ the code does not yet follow it, the agent follows the rule and says the code la
 explains. **Skills:** col collect-documents, hist model-historicals, rat model-ratios, kpi model-kpis, px
 model-price-history, fil research-filings, str research-street, fc model-forecast, dcf model-dcf, mul model-multiples,
 val model-valuation, sh model-short, eb model-earnings-before, upd model-update, ea model-earnings-after, sum
-model-summary, pit write-pitch, ind model-industry, con model-consensus, mom model-momentum, mkm market-momentum, all = every agent.
+model-summary, pit write-pitch, ind model-industry, con model-consensus, mom model-momentum, mkm market-momentum, mkt market-model, all = every agent.
 
 ## 1. Philosophy, horizon and the house seat
 
 | ID | Rule | Book section | Skills | Kind |
 |---|---|---|---|---|
-| R-001 | Price is a capital-weighted FCF forecast; valuation is a point of view, not a hidden true number | Philosophy › Price Is a Forecast | all | J |
-| R-002 | Multiple ≈ 1 ÷ (r − g); a multiple is shorthand for a DCF | Philosophy › Everything Is a DCF | dcf, val, mul | N |
+| R-001 | Price is a capital-weighted FCF forecast; valuation is a point of view, not a hidden true number | Philosophy › Price Is a Forecast | all, mkt | J |
+| R-002 | Multiple ≈ 1 ÷ (r − g); a multiple is shorthand for a DCF | Philosophy › Everything Is a DCF | dcf, val, mul, mkt | N |
 | R-003 | A 20x stock holds about 14% of value in years 0–5, 26% in 5–15, 60% beyond 15 | Philosophy › Equity Duration | dcf, val | N |
 | R-004 | Before every position ask who is on the other side and why; test a variant view with "who doesn't know that?" | Philosophy › Four Kinds of Inefficiency; The Analyst's Creed | str, val, eb, pit | J |
 | R-005 | Situational efficiency: about 90 of 100 stocks are fairly priced; find the 10 with a meaningful gap | Philosophy › Dispersion and Situational Efficiency | all | J |
@@ -188,7 +188,7 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-156 | Seven accuracy hacks (update often; granular revenue; profit seasonality; beat vs guide; mean-revert organic growth within a 5-year band; incremental margins; model capital deployment) | The Model › Seven Accuracy Hacks | fc, upd | P |
 | R-157 | A model update on a print takes no more than about fifteen minutes | The Model › Make the Model Fast to Update | upd | N |
 | R-158 | If it doesn't balance you are wrong; if it balances you might still be wrong | The Model › The Three Statements | fc | P |
-| R-159 | NTM preferred, TTM (LTM) the fallback: use point-in-time NTM consensus history whenever it exists (provider export, accumulated house snapshots, consensus-at-print); build DIY NTM history where the data allows; never a hindsight NTM from estimates nobody had; label the basis everywhere (decided D1) | Expectations › Earnings Power and the Reverse P/E; Valuation › Five Tools | px, mul, val, sh, eb, sum | P |
+| R-159 | NTM preferred, TTM (LTM) the fallback: use point-in-time NTM consensus history whenever it exists (provider export, accumulated house snapshots, consensus-at-print); build DIY NTM history where the data allows; never a hindsight NTM from estimates nobody had; label the basis everywhere (decided D1) | Expectations › Earnings Power and the Reverse P/E; Valuation › Five Tools | px, mul, val, sh, eb, sum, mkt | P |
 
 ## 8. Expectations
 
@@ -207,7 +207,7 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-170 | Price-implied earnings power = price ÷ historical P/E | Expectations › Earnings Power and the Reverse P/E | mul, val | N |
 | R-171 | The three R's: roll-forward (algorithm), revisions, re-rating | Expectations › The Three R's | val, pit, ea | P |
 | R-172 | The algorithm accelerates down the P&L (e.g. 5% revenue, 8% profit, 12% EPS) | Expectations › The Three R's | fc, val, pit | J |
-| R-173 | Growth-to-P/E pairs: 8–10% → 22–30x; structural 10%+ → 30x+; 4–6% → 14–17x; flat / declining → 8–10x (10x the top) | Expectations › The Focus Five, Isolated in a DCF; Checklists › Thresholds | val, mul, sh | N |
+| R-173 | Growth-to-P/E pairs: 8–10% → 22–30x; structural 10%+ → 30x+; 4–6% → 14–17x; flat / declining → 8–10x (10x the top) | Expectations › The Focus Five, Isolated in a DCF; Checklists › Thresholds | val, mul, sh, mkt | N |
 | R-174 | Model-to-stock linkage: annotate the idio chart; find the drivers that set the trajectory; look back 10–20 years | Expectations › Model-to-Stock Analysis | px, fil | P |
 | R-175 | About 75% of a daily move is systematic; strip market and factors before attributing to fundamentals | Expectations › Why Stocks Have Big Moves | px, ea | N |
 | R-176 | Eight reasons for big moves (factors, regime, exceptionalism, perception of fundamentals, risk profile, visibility / overhangs, narrative violations, change agent) | Expectations › Why Stocks Have Big Moves | str, ea, pit | J |
@@ -225,9 +225,9 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 |---|---|---|---|---|
 | R-190 | Adaptive value: cheap against intrinsic value, peers, history and the algorithm; no fixed discount | Valuation › The Many Faces of Mispricing | val, mul | J |
 | R-191 | Choosing a WACC is choosing a multiple; never pitch on WACC or terminal growth | Valuation › The DCF: Right Concept, Blunt Tool | dcf, val, pit | P |
-| R-192 | Market multiple about 16x (8% implied WACC; 14–22x normal); market grows revenue about 5% and EPS 6–8%. Valuation house inputs: mkt_rev 5%, mkt_oi 6%, mkt_eps 7% (decided C1) | Valuation › The Market's Multiple; Checklists › Thresholds | val, mul | N |
-| R-193 | Judge every stock as superior or inferior to the market | Valuation › The Market's Multiple | val, mul | J |
-| R-194 | High starting valuations lead to disappointing returns | Valuation › The Market's Multiple | val | J |
+| R-192 | Market multiple about 16x (8% implied WACC; 14–22x normal); market grows revenue about 5% and EPS 6–8%. Valuation house inputs: mkt_rev 5%, mkt_oi 6%, mkt_eps 7% (decided C1) | Valuation › The Market's Multiple; Checklists › Thresholds | val, mul, mkt | N |
+| R-193 | Judge every stock as superior or inferior to the market | Valuation › The Market's Multiple | val, mul, mkt | J |
+| R-194 | High starting valuations lead to disappointing returns | Valuation › The Market's Multiple | val, mkt | J |
 | R-195 | No terminal value ≈ 5–6x cash flow | Valuation › Why Multiples Work as Shorthand; Checklists › Thresholds | val, sh | N |
 | R-196 | 10x means the metric doesn't grow but persists 25–35 years; 15x means about 5% growth | Valuation › The Core Formula | val | N |
 | R-197 | The market's commonest mistake is capitalizing a temporary condition; the E often matters more than the P/E | Valuation › The Core Formula | val, sh | J |

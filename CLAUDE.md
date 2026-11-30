@@ -28,6 +28,7 @@ plugin `buyside`. Explain everything in plain English.
 | – | model-consensus | mechanical | optional: broker ratings, targets, estimates, rating history, consensus snapshots; rerun each print |
 | – | model-momentum | mechanical | optional, run any time: the neighborhood check (Momentum tab, or a note when there is no model): the stock's GICS group vs the S&P 500 on 12-1, 3-month and estimate revisions, quadrant, overlay size long and short, beta and R² to the group, neighbors' revisions and multiples; feeds Short Check's R-056 |
 | – | market-momentum | mechanical | optional, monthly: the neighborhood screen: every GICS sub-industry and industry group in the S&P 1500 ranked on the book's three measures, grouped by quadrant, leaders and laggards per sub-industry, a tracker of quadrants and forward P/E per snapshot, in the market workbook `<research_dir>/_market.xlsx` (shared with market-model, updated in place, never a company model) + a note; the monthly job runs it after the snapshot |
+| – | market-model | mechanical | optional, monthly: the market's own model in the shared `<research_dir>/_market.xlsx`: Market (bottom-up S&P 500 NTM / trailing EPS and P/E, implied WACC on a fixed median company and ERP, P/E and ERP reads, regime, revisions, history since 1991), Market DCF (the user's 30-year sandbox, written once), Earnings vs Multiple (the yearly earnings / multiple split since 1991 as live formulas); feeds the valuation agent's context (`_market/market_now.json`); the monthly job runs it after market-momentum |
 
 Type: **judgment** skills dispatch an agent that makes calls the user must hear about; **mechanical** skills are
 code (any helper agent only transcribes or converts). See "The house doctrine" below.
@@ -72,7 +73,7 @@ The agents are one mind, not a panel of independent thinkers: every one reasons 
   pitch-analyst. All were wired to the doctrine on 2026-11-28.
 - **Mechanical skills** are code: they compute, build and check; any helper agent only transcribes numbers or converts
   pages. Today: collect-documents, model-historicals, model-ratios, model-kpis, model-price-history, model-dcf,
-  model-multiples, model-summary, model-industry, model-consensus, model-momentum, market-momentum. Their house rules live in code and are audited
+  model-multiples, model-summary, model-industry, model-consensus, model-momentum, market-momentum, market-model. Their house rules live in code and are audited
   against `rules.md`; their helper agents do not read the doctrine.
 - Within a judgment skill, each agent role is either a **judgment role** (reads `core.md` in full, then its brief) or a
   **mechanical role** (reading documents, digesting, checking citations, visuals, fetching pages: reads only the

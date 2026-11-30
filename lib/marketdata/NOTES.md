@@ -72,7 +72,8 @@ band 6 already has D-c for one ticker). Spec: `docs/superpowers/specs/2026-11-29
 - **Contents (raw only):** 10 years of daily close (P/E) and adjusted close (returns) per ticker; Yahoo's earningsTrend
   for the current and next fiscal year (consensus now and 7 / 30 / 60 / 90 days ago, up / down counts over 7 and 30
   days, analyst count, the year's end date); price, shares, market cap, trailing and forward EPS and P/E. No NTM
-  blend, breadth, basket or quadrant here: those are model-momentum's.
+  blend, breadth, basket or quadrant here: those are model-momentum's (and market-model's own S&P 500 blend, from
+  `read --no-prices`; it fetches ^GSPC and ^TNX itself through this layer, `skills/market-model/scripts/fetch_market.mjs`).
 - **valuation.dividend_yield** (2026-11-30, for market-model): Yahoo's summaryDetail.dividendYield as a decimal; 0
   when the module came back without it (a non-payer); null when the module is missing. Snapshots before 2026-11-30
   have no such key.
