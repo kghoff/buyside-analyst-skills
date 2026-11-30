@@ -138,14 +138,16 @@ def blocks(rows):
 
 
 def turned(rows, tracker, as_of):
-    """Sets each row's last (its quadrant on the newest earlier snapshot in the Tracker) and turned (last known and
-    different). Returns the turned rows."""
+    """Sets each row's last (its quadrant on the newest earlier snapshot in the Tracker where it had one of the four)
+    and turned (last known, now one of the four, and different). A group that was too thin or unknown has not
+    turned. Returns the turned rows."""
     earlier = sorted(d for d in tracker.get("dates", []) if d < as_of)
     out = []
     for r in rows:
         hist = tracker.get("quadrant", {}).get(r["code"], {})
-        last = next((hist[d] for d in reversed(earlier) if hist.get(d)), None)
-        r["last"], r["turned"] = last, last is not None and last != r["quadrant"]
+        last = next((hist[d] for d in reversed(earlier) if hist.get(d) in LONG + SHORT), None)
+        r["last"] = last
+        r["turned"] = last is not None and r["quadrant"] in LONG + SHORT and last != r["quadrant"]
         if r["turned"]:
             out.append(r)
     return out

@@ -103,11 +103,30 @@ def test_leaders_sorted_by_side(universe):
 
 def test_turned_against_the_last_snapshot():
     # a group whose quadrant changed since the previous snapshot is flagged; a same-day rerun compares with the
-    # snapshot before it, not with itself
+    # snapshot before it, not with itself; a group that was too thin to rank has not turned
     rows = [{"code": "A", "quadrant": "early"}, {"code": "B", "quadrant": "confirmed"}, {"code": "C", "quadrant": "early"}]
     tracker = {"dates": ["2026-10-30", "2026-11-27"],
-               "quadrant": {"A": {"2026-10-30": "off menu", "2026-11-27": "confirmed"}, "B": {"2026-10-30": "confirmed"}}}
+               "quadrant": {"A": {"2026-10-30": "off menu", "2026-11-27": "confirmed"}, "B": {"2026-10-30": "confirmed"},
+                            "C": {"2026-10-30": "too thin"}}}
     out = screen.turned(rows, tracker, "2026-11-27")
     assert [(r["code"], r["last"], r["turned"]) for r in rows] == [("A", "off menu", True), ("B", "confirmed", False),
                                                                    ("C", None, False)]
     assert out == [rows[0]]
+
+
+def test_model_momentums_build_does_not_shadow_this_skills_modules():
+    # this skill has its own layout.py / tabkit.py / xlsx.py / lo.py (and build.py, verify.py later); loading
+    # model-momentum's build for all_codes must not leave its same-named modules in place of ours (a fresh process,
+    # so nothing is cached from other tests)
+    import subprocess
+    import sys
+    code = ("import os, screen\n"
+            "ans = {'X': {'status': 'official', 'security': 'X Inc.', **{lv: {'code': '1'} for lv in "
+            "('sub_industry', 'industry', 'industry_group')}}}\n"
+            "print(screen.all_codes(['X'], lambda *a, **k: (0, ans, ''))[0])\n"
+            "import layout, tabkit, xlsx, lo, book\n"
+            "print(*{os.path.dirname(os.path.realpath(x.__file__)) for x in (layout, tabkit, xlsx, lo, book)})\n")
+    p = subprocess.run([sys.executable, "-c", code], cwd=os.path.join(SKILL, "scripts"), capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    lines = p.stdout.strip().splitlines()
+    assert "'X'" in lines[0] and lines[1] == os.path.realpath(os.path.join(SKILL, "scripts"))
