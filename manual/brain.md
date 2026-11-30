@@ -27,7 +27,7 @@ folder as its vault resolves the links into the raw sources too. Nothing needs i
 |---|---|
 | `plate.md` | The plate file (R-062): current conclusions on top (the call, the buy / no-brainer / trim prices, risk / reward, the catalyst path, sentiment, open questions), then links to everything below. Kept to about three pages |
 | `thesis.md` | The **position block** (the user's: status, since, entry price), then the **dated thesis versions**, newest first. Versions are only ever added |
-| `drivers/<driver>.md` | One page per key driver, named with the filings research's names (R-904): a dated evidence timeline (company, Street, numbers) |
+| `drivers/<driver>.md` | One page per key driver, titled with the filings research's name (R-904) and filed under the slug `lib/brain/pages.py drivers` prints: a dated evidence timeline (company, Street, numbers) |
 | `debate.md` | Each bull and bear point: first seen, last seen, who holds it, status (rising / fading / resolved), the narrative stage (R-165) |
 | `guidance.md` | Hard and soft guidance, breadcrumbs, long-term targets and their run-rate (R-150, R-151, R-107, R-279) |
 | `management.md` | Management's language baseline across calls and its shifts (R-106) |
@@ -58,9 +58,12 @@ fact:
     the anchors of the numbers it uses.
 - **Quotes** are in straight double quotes and must appear verbatim at their anchor. A paraphrase is never put in
   quotation marks.
-- **Numbers.** Every number in an entry appears on its cited line, or the entry carries a calc anchor. An entry that
-  cites a model cell is not checked number by number (the brain does not recalculate workbooks; write-pitch's own
-  anchor check reads the model), so write a cell-anchored number exactly as the cell shows it.
+- **Numbers.** Every number in an entry appears on its cited line, or the entry carries a calc anchor. The check
+  compares numbers as printed without `$`, `,`, `%` or sign (filings print a negative as `(5%)`); dates, rule ids
+  (`R-165`) and a bare year used as a period label (`2027 guide`) are not figures. An entry that cites a model cell is
+  not checked number by number (the brain does not recalculate workbooks; write-pitch's own anchor check reads the
+  model), so write a cell-anchored number exactly as the cell shows it.
+- **One line per entry.** Code reads a bullet as one line; a continuation line is not checked and not read.
 - "Not in the documents" is a finding: write it as an entry anchored to where you looked.
 
 `sources/` summaries and `plate.md` bullets follow the same anchor, quote and number rules; their bullets need no
@@ -80,7 +83,7 @@ date of their own (the summary's header carries the source's date; the plate is 
 ## 5. Who may write what
 
 `lib/brain/check.py` enforces this table on every write: it compares the brain with a snapshot taken before the
-writer ran.
+writer ran, and checks the entry rules above on the bullets the writer added or changed.
 
 | Writer | May change |
 |---|---|

@@ -7,6 +7,7 @@
   python3 lib/brain/pages.py log --brain B --kind K --title TEXT [--day D]
   python3 lib/brain/pages.py last-log --brain B --kinds ingest,backfill
   python3 lib/brain/pages.py snapshot --brain B --out DIR
+  python3 lib/brain/pages.py drivers --ticker-dir DIR
 Prints JSON. Shared exception (CLAUDE.md): one copy, used by every skill."""
 import argparse
 import datetime as dt
@@ -22,6 +23,7 @@ LOG_KINDS = ("ingest", "backfill", "review", "lint")
 VERSION = re.compile(r"^## v(\d+) (\d{4}-\d{2}-\d{2}) \((pitch|review)\)\s*$", re.M)
 LOG = re.compile(r"^## \[(\d{4}-\d{2}-\d{2})\] (\w+) \| (.*)$", re.M)
 POS_HEAD = "## Position (yours)"
+DRIVER_HEAD = re.compile(r"^### Driver \d+\s*[:.\u2014\u2013-]?\s*(.+?)\s*$", re.M)
 
 
 def _read(p):
@@ -153,16 +155,37 @@ def snapshot(b, out):
     return out
 
 
+def key_drivers(ticker_dir):
+    """The key drivers by the filings research's names (R-904): the '### Driver N: <name>' headings of its driver
+    analysis; else the driver pages already in the brain; else []."""
+    f = os.path.join(ticker_dir, "Filings Research", "_work", "drivers.md")
+    if os.path.isfile(f):
+        names = DRIVER_HEAD.findall(_read(f))
+        if names:
+            return names
+    d = os.path.join(ticker_dir, "Brain", "drivers")
+    return sorted(x[:-3] for x in os.listdir(d) if x.endswith(".md")) if os.path.isdir(d) else []
+
+
+def driver_page(name):
+    """A driver's page in the brain: drivers/<slug>.md (lower case, words joined by '-', at most 60 characters), so a
+    name with a slash or a colon still makes one file."""
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:60].rstrip("-")
+    return f"drivers/{slug or 'driver'}.md"
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["ensure", "position", "add-version", "levels", "versions", "log", "last-log",
-                                    "snapshot"])
+                                    "snapshot", "drivers"])
     for a in ("ticker-dir", "ticker", "brain", "set-status", "since", "entry-price", "file", "kind", "kinds", "title",
               "day", "out"):
         ap.add_argument(f"--{a}")
     a = ap.parse_args()
     if a.cmd == "ensure":
         r = {"brain": ensure(a.ticker_dir, a.ticker)}
+    elif a.cmd == "drivers":
+        r = {"drivers": [{"name": n, "page": driver_page(n)} for n in key_drivers(a.ticker_dir)]}
     elif a.cmd == "versions":
         r = [{k: v[k] for k in ("n", "date", "kind")} for v in versions(a.brain)]
     elif a.cmd == "last-log":

@@ -131,3 +131,23 @@ def test_judgment_prompts_read_the_rules_ledger_in_full():
 def test_agent_personas_name_the_rules_ledger():
     for a in glob.glob(os.path.join(ROOT, "agents", "*.md")):
         assert "rules.md" in open(a).read(), a
+
+
+# lib/brain is a shared exception (one copy, used by the track skills); its prompts are wired like the skills'.
+LIB_PROMPTS = {
+    "brain/references/librarian_prompt.md": ("full", "librarian_brief.md"),
+    "brain/references/lint_prompt.md": ("full", "librarian_brief.md"),
+}
+LIB_NOT_PROMPTS = {"brain/references/librarian_brief.md"}
+
+
+def test_lib_brain_references_are_classified_and_wired():
+    found = {os.path.relpath(p, os.path.join(ROOT, "lib")) for p in glob.glob(os.path.join(ROOT, "lib", "brain",
+                                                                                         "references", "*.md"))}
+    assert found == set(LIB_PROMPTS) | LIB_NOT_PROMPTS, sorted(found ^ (set(LIB_PROMPTS) | LIB_NOT_PROMPTS))
+    for f, (mode, brief) in LIB_PROMPTS.items():
+        head = _header(_read("lib", f))
+        assert "Before anything else" in head and READ_RULES.search(head) and brief in head, f
+        assert head.index("core.md") < head.index("rules.md` in full"), f
+        assert "brain.md" in head, f
+    assert "core.md" in _header(_read("lib", "brain/references/librarian_brief.md"))

@@ -8,7 +8,9 @@ import re
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 FILES = (glob.glob(os.path.join(ROOT, "agents", "*.md")) + glob.glob(os.path.join(ROOT, "skills", "*", "SKILL.md"))
          + glob.glob(os.path.join(ROOT, "skills", "*", "references", "*.md"))
-         + glob.glob(os.path.join(ROOT, "manual", "*.md")))
+         + glob.glob(os.path.join(ROOT, "manual", "*.md"))
+         + glob.glob(os.path.join(ROOT, "lib", "brain", "*.md"))
+         + glob.glob(os.path.join(ROOT, "lib", "brain", "references", "*.md")))
 BAD = [re.compile(r"\bchapter\b", re.I), re.compile(r"\bthe course\b", re.I),
        re.compile(r"(?<!research )(?<!spec )(?<!, )(?<!section's )§\d")]
 

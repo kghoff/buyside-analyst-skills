@@ -57,3 +57,24 @@ def test_log_appends_greppable_entries(tmp_path):
     pages.log(b, "ingest", "2026 Q3 DXCM call", day="2026-12-07")
     assert "## [2026-12-07] ingest | 2026 Q3 DXCM call" in open(os.path.join(b, "log.md")).read()
     assert pages.last_log(b, kinds=("ingest", "backfill")) == "2026-12-07"
+
+
+def test_key_driver_names_come_from_the_filings_research(tmp_path):
+    """R-904: the brain files evidence under the filings research's own driver names, whatever punctuation the driver
+    analyst used in its headings; without that file, the driver pages already in the brain; else none."""
+    td = tmp_path / "DXCM"
+    b = pages.ensure(str(td), "DXCM")
+    assert pages.key_drivers(str(td)) == []
+    open(os.path.join(b, "drivers", "gross-margin.md"), "w").write("# Gross margin\n")
+    assert pages.key_drivers(str(td)) == ["gross-margin"]
+    w = td / "Filings Research" / "_work"
+    w.mkdir(parents=True)
+    (w / "drivers.md").write_text("# x\n### Driver 1: Active customer base (volume)\ntext\n"
+                                  "### Driver 2. Revenue per customer\n### Driver 3 — Gross margin\n"
+                                  "### Considered and rejected\n")
+    assert pages.key_drivers(str(td)) == ["Active customer base (volume)", "Revenue per customer", "Gross margin"]
+
+
+def test_driver_pages_are_safe_file_names():
+    assert pages.driver_page("Cardiovascular revenue (CAS / pulsed-field ablation)") == \
+        "drivers/cardiovascular-revenue-cas-pulsed-field-ablation.md"
