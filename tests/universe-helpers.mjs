@@ -21,14 +21,16 @@ const MEMBERS = {
   30: [{ ticker: 'KO', index: 'S&P 500', status: 'official' }, { ticker: 'BRK.B', index: 'S&P 500', status: 'official' }],
 };
 
-// fail: {TICKER: n} fails that ticker's calls n times ('all' = always); noTrend: tickers whose quote has no EPS trend;
-// noBench: benchmarks that answer with no bars. calls: every call made, for the resume test.
-export function fakeDesk({ fail = {}, noTrend = [], noBench = [] } = {}) {
+// fail: {TICKER: n} fails that ticker's calls n times ('all' = always); failPrices: the same for its price calls only;
+// noTrend: tickers whose quote has no EPS trend; noBench: benchmarks that answer with no bars; members: replaces the
+// GICS member list (one sector, all S&P 500). calls: every call made, for the resume test.
+export function fakeDesk({ fail = {}, failPrices = {}, noTrend = [], noBench = [], members = null } = {}) {
   const calls = [];
   const left = { ...fail };
-  const maybeFail = (t) => {
-    if (left[t] === 'all' || left[t] > 0) {
-      if (left[t] !== 'all') left[t] -= 1;
+  const leftPrices = { ...failPrices };
+  const maybeFail = (t, l = left) => {
+    if (l[t] === 'all' || l[t] > 0) {
+      if (l[t] !== 'all') l[t] -= 1;
       throw new Error('Too Many Requests');
     }
   };
@@ -39,11 +41,13 @@ export function fakeDesk({ fail = {}, noTrend = [], noBench = [] } = {}) {
   };
   return {
     calls,
-    hierarchy: async () => ({ data: HIER, source: 'wikipedia' }),
-    members: async (level, code) => ({ data: { members: MEMBERS[code] }, source: 'wikipedia' }),
+    hierarchy: async () => ({ data: members ? { ...HIER, rows: HIER.rows.slice(0, 1) } : HIER, source: 'wikipedia' }),
+    members: async (level, code) => ({ data: { members: members
+      ? members.map((t) => ({ ticker: t, index: 'S&P 500', status: 'official' })) : MEMBERS[code] }, source: 'wikipedia' }),
     bars: async (t, from) => {
       calls.push(['bars', t, from]);
       maybeFail(t);
+      maybeFail(t, leftPrices);
       if (noBench.includes(t)) return { data: { quotes: [] }, source: 'yahoo' };
       return { data: REC.chartKO, source: 'yahoo' };
     },
