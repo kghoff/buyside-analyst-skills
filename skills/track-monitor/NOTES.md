@@ -51,7 +51,10 @@ idio line, the 14-day earnings window (around the book's "about fourteen days", 
 - The "previous" row is the newest one dated before this run, because step 5 appends this run's row first.
 - R-056 on the first monitor row (no earlier quadrant): a short already sitting in a confirmed group is flagged once.
 - "Days to cover rising" compares Yahoo's `shortRatio` with the previous row's.
-- Prints since the version are the dated release PDFs in `Press Releases/` named after the version's date.
+- Prints since the version are the distinct dates of the release PDFs in `Press Releases/` after the version's date
+  (collect-documents saves one file per 8-K exhibit, so `... release 2026-01-12.pdf` and `... 2026-01-12 EX-99.2.pdf`
+  are one print). **Open question for the user:** a preliminary-revenue release (DXCM's January one) counts as a
+  print today; whether it should is the user's call.
 - Without numbers (the fetch failed) only the print, driver and review-age tripwires run.
 
 ## The note (`note.py`)

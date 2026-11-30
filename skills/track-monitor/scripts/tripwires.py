@@ -35,7 +35,8 @@ def check(r, prev, ctx):
     st, today = ctx["status"], dt.date.fromisoformat(ctx["today"])
     prev = prev or {}
     if ctx.get("prints_since"):
-        add("print_since", "R-299", f"{ctx['prints_since']} print(s) since the last thesis version: re-underwrite")
+        add("print_since", "R-299", f"{ctx['prints_since']} earnings release date(s) since the last thesis version: "
+            "re-underwrite")
     for f in ctx.get("flags", []):
         if f.get("kind") == "driver_turning":
             add("driver_turning", "R-301", f"the librarian flagged {f.get('driver')} turning: {f.get('what')}")
@@ -78,16 +79,18 @@ def check(r, prev, ctx):
 
 
 def prints_since(td, since):
-    """Releases in Press Releases/ dated (by the date in the file name) after `since`. A file with no date is ignored."""
+    """Distinct release dates in Press Releases/ (the date in each PDF's name) after `since`. collect-documents saves one
+    file per 8-K exhibit, so two exhibits of one release are one print. A file with no date is ignored. Open question
+    for the user (NOTES.md): a preliminary-revenue release counts like any other."""
     d = os.path.join(td, "Press Releases")
     if not since or not os.path.isdir(d):
         return 0
-    n = 0
+    days = set()
     for f in os.listdir(d):
         m = NAME_DATE.search(f)
         if m and f.lower().endswith(".pdf") and m.group(1) > since:
-            n += 1
-    return n
+            days.add(m.group(1))
+    return len(days)
 
 
 def main():

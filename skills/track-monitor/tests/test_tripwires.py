@@ -110,6 +110,19 @@ def test_r299_prints_since_counts_releases_dated_after_the_version(tmp_path):
     assert tw.prints_since(str(tmp_path / "nowhere"), "2026-11-19") == 0
 
 
+def test_r299_one_8k_with_two_exhibits_is_one_print(tmp_path):
+    """collect-documents saves one file per 8-K exhibit (the release and, say, the CFO commentary as EX-99.2), so the
+    count is of distinct release dates, not files: one print must not read as two."""
+    pr = tmp_path / "Press Releases"
+    pr.mkdir()
+    for f in ("2026 Q4 DXCM release 2027-02-11.pdf", "2026 Q4 DXCM 2027-02-11 EX-99.2.pdf"):
+        (pr / f).write_text("x")
+    assert tw.prints_since(str(tmp_path), "2026-11-19") == 1
+    trips = tw.check({**BASE}, None, {"status": "watch", "today": "2026-12-07", "last_version_date": "2026-11-19",
+                                      "prints_since": 1, "flags": []})
+    assert trips[0]["says"].startswith("1 earnings release date(s) since the last thesis version")
+
+
 def test_cli_compares_with_the_newest_row_before_this_run(tmp_path):
     """Step 5 appends this run's row before the tripwires run, so 'previous' must be the newest row dated before this
     one: compared with itself, a flip could never fire."""
