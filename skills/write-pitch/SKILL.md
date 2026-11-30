@@ -15,8 +15,10 @@ SKILL="<this skill's base directory>"           # absolute: it fills {SKILL} in 
 MANUAL="$(cd "<this skill's base directory>" && pwd -P)/../../manual"   # the house manual: core.md, rules.md (resolves a symlinked install)
 LIBB="$(cd "<this skill's base directory>" && pwd -P)/../../lib/brain"  # the brain's code (shared: manual/brain.md)
 ```
-Usage: `/write-pitch TICKER [--deck] [--review-note PATH]`. `RN` = the `--review-note` path, or empty. /track-review
-passes its review note this way, so the pitch that ends a re-underwrite is made with the review in hand. `--deck`
+Usage: `/write-pitch TICKER [--deck] [--review-note PATH] [--review-plan PATH]`. `RN` = the `--review-note` path and
+`RP` = the `--review-plan` path (the thesis reviewer's `review_plan.json`), each made absolute
+(`RN="$(cd "$(dirname "<path>")" && pwd -P)/$(basename "<path>")"`; the agent and the scripts run elsewhere), or
+empty. /track-review passes both, so the pitch that ends a re-underwrite is made with the review in hand. `--deck`
 builds the decks even when nothing material changed (Step 8's deck rule).
 Skills and agents are named here without a prefix. Installed as a plugin, Claude Code lists them as `buyside:<name>`.
 
@@ -75,14 +77,21 @@ python3 -I "$SK/render_tabs.py" --values "$V" --out "$W/tabs"
 and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it is deleted.
 
 ## Step 5: The analyst
-0. The brain: `python3 "$LIBB/pages.py" ensure --ticker-dir "$R" --ticker <T>` (creates `$R/Brain/` and its
-   skeleton the first time; never touches a page that exists), then
-   `python3 "$LIBB/pages.py" snapshot --brain "$R/Brain" --out "$W/brain_snap"` (the brain as it was before the
-   analyst ran; Step 10b checks against it).
+0. The brain:
+   1. `python3 "$LIBB/pages.py" ensure --ticker-dir "$R" --ticker <T>` (creates `$R/Brain/` and its skeleton the
+      first time; never touches a page that exists).
+   2. The old plate moves in: if `python3 "$LIBB/pages.py" plate-written --file "$PLATE"` prints
+      `{"written": false}` (still the skeleton's seed) and `$W/plate.md` exists, `cp -p "$W/plate.md" "$PLATE"`
+      (`-p` keeps its date for 5.1). From here on a rerun's `OLD_PLATE` is `$PLATE`.
+   3. `python3 "$LIBB/pages.py" snapshot --brain "$R/Brain" --out "$W/brain_snap"` (the brain as it was before the
+      analyst ran; Step 9b checks against it).
 1. Reading list: `python3 -I "$SK/reading_list.py" --research "$R" --model-dir "$MD" --work "$W"`; on `rerun` add
-   `--since $(date -r "$OLD_PLATE" +%F) --plate "$OLD_PLATE"` (the old plate is listed first, then only what changed
-   since it); with a review note add `--review-note "$RN"` (listed right after the plate). It prints the numbered
-   list in the spec's reading order and a "Missing (optional)" section. Tell the user what is missing.
+   `--since <SINCE> --plate "$OLD_PLATE"` (the old plate is listed first, then only what changed since it). `SINCE`
+   is the date of the newest thesis version (the first `date` that `python3 "$LIBB/pages.py" versions --brain
+   "$R/Brain"` prints: the last decision, whatever touched the plate since); only when there is no version, the old
+   plate's file date, `date -r "$OLD_PLATE" +%F`. With a review note add `--review-note "$RN"` (listed right after
+   the plate). It prints the numbered list in the spec's reading order and a "Missing (optional)" section. Tell the
+   user what is missing.
 2. Fill `$SKILL/references/assignment.md` into `$W/analyst.assignment.md`. Replace every `{KEY}`:
 
    | Key | Value |
@@ -98,7 +107,7 @@ and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it i
    | `{READING_LIST}` | reading_list.py's whole output |
    | `{OPTIONAL_MISSING}` | preflight's `optional_missing`, comma-separated, or `none` |
    | `{PLATE}` | `$PLATE`, the plate the analyst writes (the brain's front page) |
-   | `{OLD_PLATE_OR_NONE}` | `` `$OLD_PLATE` `` on `rerun`, else `none` (the analyst starts from it; when it is the old `$W/plate.md`, it copies the text into `{PLATE}`) |
+   | `{OLD_PLATE_OR_NONE}` | `` `$OLD_PLATE` `` on `rerun` (after 5.0 always `$PLATE` itself), else `none` |
    | `{REVIEW_NOTE_OR_NONE}` | `` `$RN` `` (the /track-review note), else `none` |
    | `{USER_NOTES_OR_NONE}` | the text of `$W/user_notes.md`, or `none` |
 
@@ -127,7 +136,8 @@ and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it i
    python3 -I "$SK/anchors.py" --plan "$W/pitch_plan.json" --values "$V" --research "$R" --json "$W/anchor_problems.json"
    python3 -I "$SK/plan.py" --plan "$W/pitch_plan.json" --valuation-verdict "<valuation_verdict>" \
        --short-verdict "<short_verdict>" --irr-hurdle <irr_hurdle> --buy-rr <buy_rr> --pound-rr <pound_rr> \
-       --irr-years <irr_years> --anchor-problems "$W/anchor_problems.json"     # add --review-note "$RN" if set
+       --irr-years <irr_years> --anchor-problems "$W/anchor_problems.json"
+       # with a review: add --review-note "$RN" --brain "$R/Brain", and --review-plan "$RP" if set
    ```
    Each prints one problem per line (or `anchors OK` / `plan OK`) and exits 1 on any. anchors.py rewrites
    `$W/anchor_problems.json` on every run (`[]` when it finds none; Step 4 cleared the last run's), so plan.py always
@@ -190,6 +200,19 @@ and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it i
    check `$B` is empty. `-n` never overwrites: a file left behind means one of that name appeared since names.py ran,
    so rerun names.py and move it under the new name.
 
+## Step 9b: The brain check (before the model changes)
+1. `python3 "$LIBB/check.py" --ticker-dir "$R" --before "$W/brain_snap" --writer pitch`. It must print `brain OK`:
+   the analyst changed only `plate.md` (outside its `## Links` section, the librarian's), wrote no thesis version and
+   edited no earlier one (code adds this run's in Step 10b, so `Brain/thesis.md` still holds exactly the versions
+   `$W/brain_snap` holds), and left the position block (the user's) as it was.
+2. Problems: code puts the brain back, no agent round: `python3 "$LIBB/pages.py" restore --brain "$R/Brain"
+   --snapshot "$W/brain_snap"` restores every file but the plate's conclusions (the librarian's pages, `thesis.md`,
+   the plate's Links) and prints what it restored. Run the check again. Tell the user in the report every problem
+   and every file restored.
+3. Still failing after the restore: stop before the model changes. Delete the model copies
+   (`rm -rf "$MW/values" "$MW/out.xlsx" "$W/build"`) and tell the user every line; the files already moved into `$P`
+   stand.
+
 ## Step 10: SUM boxes
 ```bash
 python3 -I "$SK/sum_boxes.py" --model "$M" --plan "$W/pitch_plan.json" \
@@ -210,20 +233,15 @@ every other part of the workbook is byte-identical. Any problem: stop, do not co
 5. Delete every copy of the model the run made (keep none): `rm -rf "$MW/values" "$MW/out.xlsx" "$W/look" "$W/build"`.
    Keep the plan, the PM review, the digest, the tab pictures, `unverified.json` and `sum_boxes.json`.
 
-## Step 10b: The brain
-1. The thesis version: `python3 "$LIBB/thesis.py" from-plan --brain "$R/Brain" --plan "$W/pitch_plan.json" --kind
-   <review when RN is set, else pitch> --pitch-md "<md name>"` (add `--review-note "$RN"` if set). It prints
+## Step 10b: The thesis version (only after Step 10 succeeded)
+1. `python3 "$LIBB/thesis.py" from-plan --brain "$R/Brain" --plan "$W/pitch_plan.json" --kind <review when RN is
+   set, else pitch> --pitch-md "<md name>"` (add `--review-note "$RN"` and `--review-plan "$RP"` when set). It prints
    `{"version": n}`: code renders the version from the plan (the call, the action, the price, the buy / no-brainer /
-   trim levels, the thesis points with `thesis_status`, the risks and tripwires, the pre-mortem, the catalysts, links
-   to the review and the pitch) and inserts it above the earlier ones, which it never edits. The same plan applied
-   twice adds nothing.
-2. The permission check: `python3 "$LIBB/check.py" --ticker-dir "$R" --before "$W/brain_snap" --writer pitch`. It
-   must print `brain OK`: the analyst changed only `plate.md` in the brain, no earlier thesis version was edited and
-   the position block (the user's) is as it was. Problems go back to the analyst like check problems: SendMessage
-   it every line and "Restore each file named from `$W/brain_snap/` (the brain before you ran) and change only
-   `{PLATE}`; then reply `PLAN REVISED`"; check again. Still failing after that round: tell the user every line (the
-   decks and SUM boxes stand; the brain needs the fix by hand).
-3. `rm -rf "$W/brain_snap"`.
+   trim levels, the thesis points, `thesis_status` against the previous version's points, the key drivers as the
+   reviewer judged them, the risks and tripwires, the pre-mortem, the catalysts, links to the review and the pitch)
+   and inserts it above the earlier ones, which it never edits. The same plan applied twice adds nothing, so a
+   resumed run may repeat this step.
+2. `rm -rf "$W/brain_snap"`.
 
 ## Step 11: Report
 Tell the user, in plain English:
@@ -241,7 +259,8 @@ Tell the user, in plain English:
 - The deck rule (`$W/deck_rule.json`): decks built and why, or "decks as of <last deck date>; <why>" (the date of the
   newest `* Pitch.pptx` in `$P`) when only the Markdown copy was written.
 - The file paths in `$P`: long deck, core deck, pitch sheet, Markdown copy and their PDFs (or the Markdown copy alone); the plate at `$PLATE` (the
-  brain's front page), the new thesis version's number (`Brain/thesis.md`) and the brain check's result.
+  brain's front page), the new thesis version's number (`Brain/thesis.md`), and the brain check's result (every
+  problem and every file Step 9b restored).
 - On a review (`RN` set): each thesis point's status, ours and the reviewer's, and every point where the analyst
   differs from the reviewer, with its reason.
 - The anchors result, and **every UNVERIFIED item** (`unverified.json`: the number, quote, calendar date or

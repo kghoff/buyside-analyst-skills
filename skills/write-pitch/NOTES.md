@@ -119,8 +119,11 @@ Why things are the way they are. Read before changing scripts.
 - The plate lives in the brain, `<research>/<T>/Brain/plate.md` (2026-11-30, track-upkeep): it is the brain's front
   page, the first page any agent reads on the name. The old `Pitch/_work/plate.md` is still read when the brain has no
   plate yet (a name the brain's backfill has not reached); preflight never takes the skeleton's `(none yet)` seed for
-  an earlier pitch. The analyst may change only `plate.md` in the brain: Step 10b runs `lib/brain/check.py --writer
-  pitch` against a snapshot taken before the analyst ran. The plate is not checked entry by entry (decided with the
+  an earlier pitch; when the brain's plate is still that seed, Step 5.0 `cp -p`s the old plate in (keeping its date),
+  so a rerun always works in `Brain/plate.md`. The analyst may change only `plate.md` in the brain, outside its
+  `## Links` section: Step 9b runs `lib/brain/check.py --writer pitch` against a snapshot taken before the analyst ran,
+  after the look step and before the model changes. A failure is repaired by code (`pages.py restore`), not by an agent
+  round: an agent restoring files by hand could wipe what code adds, and a second failure stops before the model. The plate is not checked entry by entry (decided with the
   brain's schema): its numbers are checked through the plan by anchors.py, and its prose cannot all carry anchors.
 - Copies of the model (the recalculated `values/` and the SUM-box `out.xlsx`) and the SUM record follow the house
   rule: `<model dir>/_model_work/write-pitch/`. The copies are always deleted.
@@ -156,6 +159,10 @@ Why things are the way they are. Read before changing scripts.
   comparing the plan with the newest version in `Brain/thesis.md` (its `Call:` line and plain-number `buy:` level, as
   `lib/brain/thesis.py` writes them; keep the two in step). Decks skipped, the run still writes the Markdown copy, the
   SUM boxes and the thesis version: the record of every run is kept, only the slides are not redrawn.
-- Every run adds a thesis version rendered by code from the plan (`lib/brain/thesis.py`, Step 10b); no agent writes
-  `thesis.md`. `numbers.trim_price` (the Valuation ladder's "Trim (0.5:1 rung)") is required from now so the version
+- Every run adds a thesis version rendered by code from the plan (`lib/brain/thesis.py`, Step 10b, only after the
+  SUM boxes are in, so no version records a run that stopped); no agent writes `thesis.md`. After a review,
+  `thesis_status` is keyed to the previous version's points (number and head as printed there; R28), with `dropped`
+  and `replaced by <n>` beside the reviewer's three statuses, so a point that leaves the thesis leaves a trace. With
+  `--review-plan`, plan.py proves each `review_status` is the reviewer's own. A rerun's `--since` is the newest
+  version's date (the last decision), the plate's file date only when there is no version. `numbers.trim_price` (the Valuation ladder's "Trim (0.5:1 rung)") is required from now so the version
   carries a trim level; versions seeded at backfill from older plans have a blank trim.

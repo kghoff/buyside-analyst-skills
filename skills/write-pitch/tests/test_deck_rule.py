@@ -17,7 +17,7 @@ V1 = {"call": "Watch", "buy": 62.84}
 
 
 def test_first_pitch_always_builds():
-    assert dr.decide(None, {"call": "Watch", "buy": 62.84}, forced=False) == (True, "first pitch")
+    assert dr.decide(None, {"call": "Watch", "buy": 62.84}, forced=False) == (True, "no earlier thesis version")
 
 
 def test_changed_call_builds():
@@ -53,9 +53,9 @@ def run(tmp, brain, p, *extra):
 # adds (Step 10b) comes after the rule, so the rule always sees the previous decision
 def test_cli_reads_the_last_thesis_version(tmp_path):
     brain = str(tmp_path / "XYZ" / "Brain")
-    assert run(tmp_path, brain, plan("Watch", 62.84)) == {"build": True, "why": "first pitch"}     # no brain yet
+    assert run(tmp_path, brain, plan("Watch", 62.84)) == {"build": True, "why": "no earlier thesis version"}     # no brain yet
     pages.ensure(str(tmp_path / "XYZ"), "XYZ")
-    assert run(tmp_path, brain, plan("Watch", 62.84))["why"] == "first pitch"                     # no version yet
+    assert run(tmp_path, brain, plan("Watch", 62.84))["why"] == "no earlier thesis version"                     # no version yet
     thesis.add_from_plan(brain, plan("Watch", 62.84), kind="pitch")
     assert run(tmp_path, brain, plan("Watch", 64.0)) == {"build": False,
                                                          "why": "call and buy price unchanged (buy within 10%)"}

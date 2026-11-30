@@ -1,9 +1,10 @@
 """Step 1 - check the model, the research reports and the earlier skills' output exist and are fresh.
 
 usage: python3 preflight.py --ticker XYZ [--model PATH] [--research DIR]
-Prints JSON {"status": "ok"|"stop", "model", "research", "pitch_dir", "work", "mode": "first"|"rerun",
-"plate" (always <research>/Brain/plate.md: the analyst writes it), "old_plate" (Brain/plate.md once a pitch wrote it,
-else the old Pitch/_work/plate.md, else null; "rerun" when set), "optional_missing", "missing": [{"what", "fix"}], "stale": null|{...}, "warnings"} and exits 0. Read-only.
+Prints JSON {"status": "ok"|"stop", "model", "research", "pitch_dir", "work",
+"mode": "first"|"rerun", "plate" (always <research>/Brain/plate.md: the analyst writes it),
+"old_plate" (Brain/plate.md once a pitch wrote it, else the old Pitch/_work/plate.md, else null; "rerun" when set),
+"optional_missing", "missing": [{"what", "fix"}], "stale": null|{...}, "warnings"} and exits 0. Read-only.
 `stale` is set when Px Events shows full results already released for a quarter MOD still forecasts (fix: run
 /model-update, then /model-valuation and /model-summary), or when MOD's newest quarter was released after the newest
 Valuation note or the last finished /model-summary (its inputs_written.json, promoted only on copy-over).
@@ -24,6 +25,7 @@ REQUIRED = {"MOD": "/model-historicals", "DCF": "/model-dcf", "Multiples": "/mod
 OPTIONAL_TABS = ["Short Check", "Earnings", "Consensus", "Industry P&L", "Industry Comparison", "Filings Charts",
                  "Idio Chart"]
 OPTIONAL_NOTES = ["Valuation", "Short Check", "Earnings Previews", "Earnings Reviews"]
+TRIM_RUNG = "Trim (0.5:1 rung)"     # model-valuation's ladder level; the plan's trim_price is anchored to it
 QUARTER = re.compile(r"^Q[1-4] \d\d$")
 
 
@@ -151,25 +153,14 @@ def note_date(path):
     return datetime.date.fromisoformat(m.group(1)) if m else None
 
 
-SEED = "(none yet)"      # lib/brain/pages.py's skeleton: a brain plate no pitch has written yet
-
-
-def _written(plate):
-    """True when the brain's plate holds a pitch's conclusions, not the skeleton's seed."""
-    if not os.path.isfile(plate):
-        return False
-    with open(plate, encoding="utf-8") as f:
-        text = f.read()
-    body = text.split("## Current conclusions", 1)[1].split("\n## ", 1)[0] if "## Current conclusions" in text else text
-    return body.strip() != SEED
-
-
 def plates(research):
     """(plate, old_plate): the plate the analyst writes is always the brain's front page, <research>/Brain/plate.md;
     the one it reads first is that page when a pitch has written it, else the old Pitch/_work/plate.md, else None."""
+    sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "lib", "brain"))
+    import pages
     plate = os.path.join(research, "Brain", "plate.md")
     old = os.path.join(research, "Pitch", "_work", "plate.md")
-    return plate, plate if _written(plate) else (old if os.path.isfile(old) else None)
+    return plate, plate if pages.plate_written(plate) else (old if os.path.isfile(old) else None)
 
 
 def check(ticker, model, research, importer=importlib.import_module):
@@ -201,6 +192,9 @@ def _check_open(wb, out, research, model):
     for t, fix in REQUIRED.items():
         if t not in tabs:
             out["missing"].append({"what": f"{t} tab", "fix": f"run {fix}"})
+    if "Valuation" in tabs and not any(str(_at(r, 0) or "").strip() == TRIM_RUNG for r in _rows(wb["Valuation"])):
+        out["missing"].append({"what": f'Valuation tab\'s "{TRIM_RUNG}" row (the trim level the pitch records)',
+                               "fix": "rerun /model-valuation"})
     heads = _row2(wb["MOD"]) if "MOD" in tabs else []
     if "MOD" in tabs and not any(h.endswith("E") for h in heads):
         out["missing"].append({"what": "MOD forecast", "fix": "run /model-forecast"})

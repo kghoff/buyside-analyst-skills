@@ -480,10 +480,8 @@ def test_the_plate_is_read_from_the_brain_first(tmp_path):
     that says nothing while the real last view sits at the old path)."""
     r = str(tmp_path / "research")
     os.makedirs(os.path.join(r, "Pitch", "_work"))
-    os.makedirs(os.path.join(r, "Brain"))
     open(os.path.join(r, "Pitch", "_work", "plate.md"), "w").write("# plate\n")
-    seed = os.path.join(r, "Brain", "plate.md")
-    open(seed, "w").write("# TEST plate\n\n## Current conclusions\n(none yet)\n\n## Links\n")
+    seed = os.path.join(context.brain_pages.ensure(r, "TEST"), "plate.md")      # the skeleton, as the brain makes it
     w = []
     assert context.thesis_docs(r, "TEST", w)["plate"] == "Pitch/_work/plate.md"
     open(seed, "w").write("# TEST plate\n\n## Current conclusions\n- Call: Watch\n\n## Links\n")

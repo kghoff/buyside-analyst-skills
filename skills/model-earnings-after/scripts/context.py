@@ -35,6 +35,9 @@ import transcript  # noqa: E402
 import valnote  # noqa: E402
 from modmap import ModMap  # noqa: E402
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "..", "lib", "brain"))
+import pages as brain_pages  # noqa: E402  (lib/brain, a shared exception: one copy)
+
 SKILL = "model-earnings-after"
 REQUIRED = {"MOD": "model-historicals", "Px Data": "model-price-history", "Px Events": "model-price-history"}
 IN_LINE_LABEL = "In-line band (±, for the beat / miss column)"     # band 9's input (build.py writes it)
@@ -452,15 +455,9 @@ def orientation(ev, refs, warnings):
 
 
 def _brain_plate(root):
-    """Brain/plate.md (the brain's front page, /write-pitch's plate) once a pitch has written it; the skeleton's seed,
-    whose Current conclusions say "(none yet)", is no plate. None otherwise."""
-    p = os.path.join(root, "Brain", "plate.md")
-    if not os.path.isfile(p):
-        return None
-    with open(p, encoding="utf-8") as f:
-        text = f.read()
-    body = text.split("## Current conclusions", 1)[1].split("\n## ", 1)[0] if "## Current conclusions" in text else text
-    return "Brain/plate.md" if body.strip() != "(none yet)" else None
+    """Brain/plate.md (the brain's front page, /write-pitch's plate) once a pitch has written it; the skeleton's seed
+    is no plate. None otherwise."""
+    return "Brain/plate.md" if brain_pages.plate_written(os.path.join(root, "Brain", "plate.md")) else None
 
 
 def thesis_docs(root, ticker, warnings):

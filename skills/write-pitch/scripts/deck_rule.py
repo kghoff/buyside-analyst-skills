@@ -15,7 +15,7 @@ def decide(prev, now, forced):
     if forced:
         return True, "asked for (--deck)"
     if not prev:
-        return True, "first pitch"
+        return True, "no earlier thesis version"
     if prev["call"] != now["call"]:
         return True, f"the call changed ({prev['call']} -> {now['call']})"
     if prev.get("buy") and now.get("buy") and abs(now["buy"] / prev["buy"] - 1) > MOVE:
