@@ -32,15 +32,38 @@ def test_render_v1_from_a_plan_without_trim():
     assert "1. Volume runway" in md and "GM below 62%" in md and "Medicare step" in md
 
 
+STATUS = [{"point": 1, "head": "Volume runway", "status": "intact", "review_status": "intact", "reason": ""},
+          {"point": 2, "head": "Set-up", "status": "weakened", "review_status": "broken",
+           "reason": "PM view differs on the guide"},
+          {"point": 3, "head": "Estimates", "status": "replaced by 3", "review_status": "weakened",
+           "reason": "now about margins"},
+          {"point": 4, "head": "Old point", "status": "dropped", "review_status": "broken", "reason": "gone for good"}]
+
+
 def test_review_statuses_are_carried_with_the_pitch_view():
+    """The statuses are keyed to the previous version's points, so a dropped or replaced point leaves a trace."""
     plan = {**PLAN, "numbers": {**PLAN["numbers"], "trim_price": {"value": 112.0, "shown": "$112.00", "anchor": "Valuation!B80"}},
-            "thesis_status": [{"point": 1, "status": "intact", "review_status": "intact", "reason": "r"},
-                              {"point": 2, "status": "weakened", "review_status": "broken", "reason": "PM view differs"}]}
+            "thesis_status": STATUS}
     md = thesis.render(plan, n=2, kind="review", review_note="Reviews/2027-01-05 DXCM review.md")
-    assert "trim: 112.0" in md
-    assert "2. Set-up — weakened (reviewer: broken): PM view differs" in md
-    assert "1. Volume runway — intact\n" in md          # the two agree: no reason repeated
+    assert "trim: 112.00" in md                      # the precision the pitch showed
+    since = md.split("### Since the last version\n", 1)[1].split("\n### ", 1)[0].splitlines()
+    assert since == ["- v1 point 1, Volume runway — intact (reviewer: intact)",
+                     "- v1 point 2, Set-up — weakened (reviewer: broken): PM view differs on the guide",
+                     "- v1 point 3, Estimates — replaced by 3 (reviewer: weakened): now about margins",
+                     "- v1 point 4, Old point — dropped (reviewer: broken): gone for good"]
+    assert "\n1. Volume runway\n2. Set-up\n3. Estimates\n" in md           # this version's points, plain
     assert "Reviews/2027-01-05 DXCM review.md" in md
+
+
+# why: the review judged each key driver (base view holds, turning); the version records it beside the call it fed
+def test_key_drivers_come_from_the_review_plan():
+    rp = {"key_drivers": [{"name": "gross margin", "base_view_holds": True, "turning": False},
+                          {"name": "volume", "base_view_holds": False, "turning": True}]}
+    md = thesis.render(PLAN, n=2, kind="review", review_plan=rp)
+    drivers = md.split("### Key drivers\n", 1)[1].split("\n### ", 1)[0].splitlines()
+    assert drivers[:2] == ["- gross margin — base view holds: yes; turning: no",
+                           "- volume — base view holds: no; turning: yes"]
+    assert "base view" not in thesis.render(PLAN, n=1, kind="pitch").split("### Key drivers", 1)[1].split("###")[0]
 
 
 def test_from_plan_appends_the_next_version(tmp_path):
@@ -58,6 +81,9 @@ def test_shape_follows_brain_md():
     heads = [ln for ln in md.splitlines() if ln.startswith("#")]
     assert heads == ["## v1 2026-11-19 (pitch)", "### Call", "### Levels", "### Thesis points", "### Key drivers",
                      "### Risks and tripwires", "### Pre-mortem", "### Catalysts", "### Links"]
+    md = thesis.render({**PLAN, "thesis_status": STATUS}, n=2, kind="pitch")
+    assert [ln for ln in md.splitlines() if ln.startswith("###")][2:4] == ["### Thesis points",
+                                                                           "### Since the last version"]
     assert md.splitlines()[2] == "Call: Watch" and "Price: $80.19" in md
     assert len(pages.VERSION.findall(md)) == 1
 
@@ -77,13 +103,16 @@ def test_cli_from_plan(tmp_path):
     b = pages.ensure(str(tmp_path / "DXCM"), "DXCM")
     note = tmp_path / "DXCM" / "Reviews" / "2027-01-05 DXCM review.md"
     plan = tmp_path / "pitch_plan.json"
-    plan.write_text(json.dumps({**PLAN, "thesis_status": [{"point": 1, "status": "intact", "review_status": "intact",
-                                                            "reason": "r"}]}))
+    plan.write_text(json.dumps({**PLAN, "thesis_status": STATUS[:1]}))
+    rp = tmp_path / "review_plan.json"
+    rp.write_text(json.dumps({"key_drivers": [{"name": "volume", "base_view_holds": True, "turning": True}]}))
     out = subprocess.run([sys.executable, THESIS, "from-plan", "--brain", b, "--plan", str(plan), "--kind", "review",
-                          "--review-note", str(note), "--pitch-md", "2027-01-05 DXCM Pitch.md"],
+                          "--review-note", str(note), "--pitch-md", "2027-01-05 DXCM Pitch.md",
+                          "--review-plan", str(rp)],
                          capture_output=True, text=True, check=True)
     assert json.loads(out.stdout) == {"version": 1}
     v = pages.versions(b)[0]
     assert v["kind"] == "review"
     assert "(<../Reviews/2027-01-05 DXCM review.md>)" in v["text"]      # relative to Brain/, so the link resolves
     assert "(<../Pitch/2027-01-05 DXCM Pitch.md>)" in v["text"]
+    assert "- volume — base view holds: yes; turning: yes" in v["text"]

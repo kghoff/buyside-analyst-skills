@@ -1,9 +1,11 @@
 """A thesis version rendered from the pitch plan (manual/brain.md section 6). No agent writes thesis.md by hand: the
 pitch analyst writes pitch_plan.json and code turns it into the version (P-3). Stdlib only:
   python3 lib/brain/thesis.py from-plan --brain B --plan pitch_plan.json --kind pitch|review
-                                        [--review-note PATH] [--pitch-md NAME]
+                                        [--review-note PATH] [--review-plan review_plan.json] [--pitch-md NAME]
 Prints {"version": n}. --review-note is the /track-review note this version answers; --pitch-md the pitch's Markdown
-copy in Pitch/ (its file name). Both become links relative to Brain/."""
+copy in Pitch/ (its file name); both become links relative to Brain/. --review-plan is the thesis reviewer's
+review_plan.json: its key_drivers (name, base_view_holds, turning) go under "### Key drivers". The plan's
+thesis_status (keyed to the previous version's points) goes under "### Since the last version"."""
 import argparse
 import json
 import os
@@ -31,9 +33,13 @@ def _fill(text, nums):
 
 
 def _level(nums, key):
+    """A plain number, at the precision the pitch showed it ('$112.00' -> 112.00); blank when absent."""
     n = nums.get(key)
     v = n.get("value") if isinstance(n, dict) else None
-    return "" if v is None or isinstance(v, bool) else f" {v}"
+    if v is None or isinstance(v, bool) or not isinstance(v, (int, float)):
+        return ""
+    m = re.search(r"\d[\d,]*(?:\.(\d+))?", str(n.get("shown") or ""))
+    return f" {v:.{len(m.group(1) or '')}f}" if m else f" {v}"
 
 
 def _pct(x):
@@ -53,7 +59,11 @@ def _link(path, brain):
     return f"[{os.path.basename(path)}](<{path}>)"
 
 
-def render(plan, n, kind, review_note=None, pitch_md=None, brain=None):
+def _yes(x):
+    return "yes" if x is True else "no" if x is False else "?"
+
+
+def render(plan, n, kind, review_note=None, pitch_md=None, brain=None, review_plan=None):
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {KINDS}, not {kind!r}")
     nums = plan.get("numbers") or {}
@@ -68,19 +78,23 @@ def render(plan, n, kind, review_note=None, pitch_md=None, brain=None):
          f"no-brainer:{_level(nums, 'nobrainer_price')}",
          f"trim:{_level(nums, 'trim_price')}",
          "### Thesis points"]
-    status = {s.get("point"): s for s in plan.get("thesis_status") or [] if isinstance(s, dict)}
     for i, p in enumerate(_slide(plan, "thesis").get("points") or [], 1):
-        line = f"{i}. {_fill(p.get('head'), nums)}"
-        s = status.get(i)
-        if s:
-            line += f" — {s.get('status')}"
-            if s.get("review_status") and s.get("review_status") != s.get("status"):
-                line += f" (reviewer: {s['review_status']}): {_fill(s.get('reason'), nums)}"
-        L.append(line)
+        L.append(f"{i}. {_fill(p.get('head'), nums)}")
+    status = [s for s in plan.get("thesis_status") or [] if isinstance(s, dict)]
+    if status:
+        # every point of the previous version once, as it was headed there: a dropped or replaced point leaves a trace
+        L.append("### Since the last version")
+        for s in status:
+            st, rs = _one_line(s.get("status")), _one_line(s.get("review_status"))
+            line = f"- v{n - 1} point {s.get('point')}, {_fill(s.get('head'), nums)} — {st}"
+            line += f" (reviewer: {rs})" if rs else ""
+            if s.get("reason") and (st != rs or st == "dropped" or st.startswith("replaced")):
+                line += f": {_fill(s.get('reason'), nums)}"
+            L.append(line)
     L.append("### Key drivers")
-    drivers = [d for d in plan.get("key_drivers_status") or [] if isinstance(d, dict)]
-    L += [f"- {_one_line(d.get('name'))} — {_one_line(d.get('status'))}"
-          + (f": {_fill(d.get('note'), nums)}" if d.get("note") else "") for d in drivers]
+    drivers = [d for d in (review_plan or {}).get("key_drivers") or [] if isinstance(d, dict)]
+    L += [f"- {_one_line(d.get('name'))} — base view holds: {_yes(d.get('base_view_holds'))}; "
+          f"turning: {_yes(d.get('turning'))}" for d in drivers]
     L.append("- The evidence on each key driver: [drivers/](<drivers/>)")
     L.append("### Risks and tripwires")
     risks = _slide(plan, "risks")
@@ -109,14 +123,15 @@ def render(plan, n, kind, review_note=None, pitch_md=None, brain=None):
     return "\n".join(L) + "\n"
 
 
-def add_from_plan(brain, plan, kind, review_note=None, pitch_md=None):
+def add_from_plan(brain, plan, kind, review_note=None, pitch_md=None, review_plan=None):
     """The next version from the plan; the same plan applied twice (a resumed run) adds nothing and returns the
     version it already made."""
     have = pages.versions(brain)
-    if have and have[0]["text"].strip() == render(plan, have[0]["n"], kind, review_note, pitch_md, brain).strip():
+    if have and have[0]["text"].strip() == render(plan, have[0]["n"], kind, review_note, pitch_md, brain,
+                                                  review_plan).strip():
         return have[0]["n"]
     n = (have[0]["n"] + 1) if have else 1
-    return pages.add_version(brain, render(plan, n, kind, review_note, pitch_md, brain))
+    return pages.add_version(brain, render(plan, n, kind, review_note, pitch_md, brain, review_plan))
 
 
 def main():
@@ -127,10 +142,15 @@ def main():
     ap.add_argument("--kind", required=True, choices=KINDS)
     ap.add_argument("--review-note")
     ap.add_argument("--pitch-md")
+    ap.add_argument("--review-plan")
     a = ap.parse_args()
     with open(a.plan, encoding="utf-8") as f:
         plan = json.load(f)
-    print(json.dumps({"version": add_from_plan(a.brain, plan, a.kind, a.review_note, a.pitch_md)}))
+    rp = None
+    if a.review_plan:
+        with open(a.review_plan, encoding="utf-8") as f:
+            rp = json.load(f)
+    print(json.dumps({"version": add_from_plan(a.brain, plan, a.kind, a.review_note, a.pitch_md, rp)}))
 
 
 if __name__ == "__main__":

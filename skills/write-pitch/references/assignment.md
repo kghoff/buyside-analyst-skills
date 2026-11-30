@@ -43,9 +43,10 @@ How to read:
 The plate is the brain's front page, `{PLATE}`: the page any agent on the team reads first about {TICKER}. Read
 `{MANUAL}/brain.md` (the brain's schema) before you write it. Write `{PLATE}` in the shape `pitch_brief.md` section 11
 gives (`## Current conclusions` first), starting after the first source, and update it after every source: add cited
-bullets to the topic sections and rewrite "Current conclusions" whenever your view moves. On `rerun`, start from the
-old plate: if it is not `{PLATE}` itself, copy its text into `{PLATE}` first; then add a dated change-log entry. The
-plate is how the PM sees your reasoning, so keep it honest: open questions stay open.
+bullets to the topic sections and rewrite "Current conclusions" whenever your view moves. On `rerun`, `{PLATE}`
+already holds the old plate (code moved it in): read it first, work in it, and add a dated change-log entry. Keep the
+plate to about three pages: conclusions on top, detail on the pages it links. The plate is how the PM sees your
+reasoning, so keep it honest: open questions stay open.
 
 You own the plate's Current conclusions and the notes under them; the rest of the brain is the librarian's: read it,
 never edit it. Keep the plate's `## Links` section as you find it (the librarian keeps it current), and never touch any
@@ -73,9 +74,12 @@ of the plate before you write the plan.
 
 **With a review note** ({REVIEW_NOTE_OR_NONE}): the thesis reviewer has judged each thesis point intact, weakened or
 broken on the evidence since the last thesis version; it never makes the call (you are the only caller). Read its
-note right after the plate. Carry its per-point statuses into `thesis_status` (`plan_schema.md`), give your own beside
-each, and say openly, with a cited reason, wherever you see a point differently; put the same in the plate's change
-log. Its sell signals and pre-mortem findings are evidence for your call, not the call itself.
+note right after the plate. `thesis_status` (`plan_schema.md`) answers it point by point: one entry for every
+numbered point of the last thesis version in `Brain/thesis.md` (its number and head exactly as that version prints
+them), the reviewer's status copied, and yours beside it: `intact`, `weakened`, `broken`, `dropped` (no longer part
+of the thesis) or `replaced by <n>` (point n of this pitch takes its place). Say openly, with a cited reason, wherever
+you differ from the reviewer or drop or replace a point; put the same in the plate's change log. Its sell signals and
+pre-mortem findings are evidence for your call, not the call itself.
 
 ## 6. Write the plan
 Write `{WORK}/pitch_plan.json` exactly as `plan_schema.md` describes: the ten core slides in order, 10-25 support

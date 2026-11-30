@@ -529,27 +529,82 @@ def test_trim_price_is_required(tmp_path):
 
 # why: a pitch that ends a /track-review must carry the reviewer's per-point statuses into the thesis version and say
 # openly where the analyst differs (track-upkeep spec section 5 step 7); a silent disagreement is a judgment call the
-# user never hears about
-GOOD_STATUS = [{"point": 1, "status": "intact", "review_status": "intact", "reason": ""},
-               {"point": 2, "status": "weakened", "review_status": "broken",
-                "reason": "The reviewer reads the step-down as permanent; the October deck shows it reverses next year."},
-               {"point": 3, "status": "intact", "review_status": "intact", "reason": ""}]
+# user never hears about. The statuses are keyed to the PREVIOUS version's points (number and head as printed there),
+# so a point the new pitch drops or replaces still leaves a trace in the record
+PREV = [{"point": 1, "head": "Volume runway"}, {"point": 2, "head": "Set-up"}, {"point": 3, "head": "Estimates"}]
+WHY = "The reviewer reads the step-down as permanent; the October deck shows it reverses next year."
+GOOD_STATUS = [{"point": 1, "head": "Volume runway", "status": "intact", "review_status": "intact", "reason": ""},
+               {"point": 2, "head": "Set-up", "status": "weakened", "review_status": "broken", "reason": WHY},
+               {"point": 3, "head": "Estimates", "status": "replaced by 3", "review_status": "weakened",
+                "reason": WHY}]
+
+
+def prev_brain(tmp_path):
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "lib" / "brain"))
+    import pages
+    b = pages.ensure(str(tmp_path / "XYZ"), "XYZ")
+    pages.add_version(b, "## v1 2026-08-01 (pitch)\n### Thesis points\n1. Volume runway\n2. Set-up\n3. Estimates\n"
+                         "### Key drivers\n")
+    return b
+
+
+def r28(p, **kw):
+    return r_lines(plan.check(p, "Buy", review=True, prev_points=PREV, **kw), "R28")
 
 
 def test_review_note_needs_thesis_status(tmp_path):
     note = tmp_path / "review.md"; note.write_text("# review\n")
-    rc, out = check(tmp_path, BASE, "--valuation-verdict", "Buy", "--review-note", str(note))
+    b = prev_brain(tmp_path)
+    rc, out = check(tmp_path, BASE, "--valuation-verdict", "Buy", "--review-note", str(note), "--brain", b)
     assert rc == 1 and "[R28]" in out and "thesis_status" in out
     p = copy.deepcopy(BASE); p["thesis_status"] = copy.deepcopy(GOOD_STATUS)
-    assert check(tmp_path, p, "--valuation-verdict", "Buy", "--review-note", str(note))[0] == 0
+    assert check(tmp_path, p, "--valuation-verdict", "Buy", "--review-note", str(note), "--brain", b)[0] == 0
     assert check(tmp_path, BASE, "--valuation-verdict", "Buy")[0] == 0          # no review: no statuses needed
 
 
-def test_thesis_status_shape_and_reasons():
+def test_thesis_status_is_keyed_to_the_previous_version():
+    p = copy.deepcopy(BASE); p["thesis_status"] = copy.deepcopy(GOOD_STATUS)
+    assert r28(p) == []
+    p["thesis_status"] = copy.deepcopy(GOOD_STATUS)[:2]                       # a previous point left out
+    assert any("point 3" in l for l in r28(p))
+    p["thesis_status"] = copy.deepcopy(GOOD_STATUS); p["thesis_status"][0]["head"] = "Runway"
+    assert any("Volume runway" in l for l in r28(p))                          # the head as that version printed it
+    p["thesis_status"] = copy.deepcopy(GOOD_STATUS); p["thesis_status"][0]["point"] = True
+    assert r28(p)                                                             # a boolean is not a point number
+    assert any("no previous thesis version" in l
+               for l in r_lines(plan.check(p, "Buy", review=True), "R28"))
+
+
+def test_thesis_status_values_and_reasons():
     p = copy.deepcopy(BASE); p["thesis_status"] = copy.deepcopy(GOOD_STATUS)
     p["thesis_status"][1]["reason"] = "PM view differs"                       # differs, under twelve words
-    assert any("12 words" in l for l in r_lines(plan.check(p, "Buy", review=True), "R28"))
-    p["thesis_status"] = copy.deepcopy(GOOD_STATUS)[:2]                       # one point left out
-    assert any("point 3" in l for l in r_lines(plan.check(p, "Buy", review=True), "R28"))
+    assert any("12 words" in l for l in r28(p))
     p["thesis_status"] = copy.deepcopy(GOOD_STATUS); p["thesis_status"][0]["status"] = "fine"
-    assert any("intact / weakened / broken" in l for l in r_lines(plan.check(p, "Buy", review=True), "R28"))
+    assert any("dropped" in l for l in r28(p))
+    p["thesis_status"] = copy.deepcopy(GOOD_STATUS); p["thesis_status"][2]["status"] = "replaced by 7"
+    assert any("replaced by" in l for l in r28(p))                            # no point 7 in the new pitch
+    p["thesis_status"] = copy.deepcopy(GOOD_STATUS)
+    p["thesis_status"][0].update(status="dropped", review_status="dropped")
+    assert any("review_status" in l for l in r28(p))                          # the reviewer's scale has no dropped
+    p["thesis_status"] = copy.deepcopy(GOOD_STATUS)
+    p["thesis_status"][0].update(status="dropped", review_status="intact", reason="short")
+    assert any("12 words" in l for l in r28(p))
+
+
+# why: review_status is the reviewer's judgment, copied, not the analyst's paraphrase of it; with the review plan in
+# hand code proves each one matches, so the record cannot show the reviewer agreeing when it did not
+def test_review_status_must_match_the_review_plan(tmp_path):
+    p = copy.deepcopy(BASE); p["thesis_status"] = copy.deepcopy(GOOD_STATUS)
+    review = {1: "intact", 2: "broken", 3: "weakened"}
+    assert r28(p, review_points=review) == []
+    assert any("point 2" in l and "broken" in l for l in r28(p, review_points={**review, 2: "weakened"}))
+    rp = tmp_path / "review_plan.json"
+    rp.write_text(json.dumps({"thesis_points": [{"point": k, "status": v} for k, v in review.items()]}))
+    note = tmp_path / "review.md"; note.write_text("# review\n")
+    b = prev_brain(tmp_path)
+    assert check(tmp_path, p, "--valuation-verdict", "Buy", "--review-note", str(note), "--brain", b,
+                 "--review-plan", str(rp))[0] == 0
+    rp.write_text(json.dumps({"thesis_points": [{"point": 1, "status": "broken"}]}))
+    rc, out = check(tmp_path, p, "--valuation-verdict", "Buy", "--review-note", str(note), "--brain", b,
+                    "--review-plan", str(rp))
+    assert rc == 1 and "[R28]" in out

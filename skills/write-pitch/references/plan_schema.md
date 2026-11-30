@@ -98,7 +98,7 @@ and three to five stress-test items.
 | `pitch_sheet` | The 2-page pitch sheet's text (section 8). |
 | `sum_boxes` | Text for the SUM tab's write-pitch boxes (section 9). |
 | `notes` | Every judgment call (section 10). |
-| `thesis_status` | Only when the assignment gives a review note (a /track-review): one `{"point", "status", "review_status", "reason"}` per thesis point (`point` 1-3, slide 4's order). `review_status` is the reviewer's status for that point as its note gives it; `status` is yours; each is `intact`, `weakened` or `broken`. Where they differ, `reason` (at least 12 words) says why you see it differently, citing what you read; where they agree it may be empty. Code carries both into the thesis version (`Brain/thesis.md`), so a disagreement with the reviewer is said openly, never silently. |
+| `thesis_status` | Only when the assignment gives a review note (a /track-review): one `{"point", "head", "status", "review_status", "reason"}` for **every numbered point of the previous thesis version** (the newest `## v<n>` in `Brain/thesis.md`), with `point` and `head` exactly as that version prints them, so a point you drop or replace still leaves a trace. `review_status` is the reviewer's status for that point, copied from its note (`intact`, `weakened` or `broken`; code compares it with the review plan when it has it). `status` is yours: `intact`, `weakened`, `broken`, `dropped` (no longer part of the thesis) or `replaced by <n>` (point n of this pitch's thesis slide takes its place). Where the two differ, or the point is dropped or replaced, `reason` (at least 12 words) says why, citing what you read; otherwise it may be empty. Code prints every entry in the thesis version under "Since the last version". |
 
 ## 3. numbers: values, the `{key}` rule and anchors
 Each entry is `"<key>": {"value": <number>, "shown": "<string>", "anchor": "<anchor>"}`.
@@ -322,8 +322,11 @@ Structure (`plan.py`):
   `probability` that is a number strictly between 0 and 1.
 
 - **[R28]** `thesis_status`, required when the run has a review note (and checked whenever present): a list with one
-  object per thesis point, each `point` a thesis point number once; `status` and `review_status` each `intact`,
-  `weakened` or `broken`; where they differ, a `reason` of at least 12 words.
+  object per numbered point of the previous thesis version, each `point` a whole number of that version once and its
+  `head` as that version prints it; `status` one of `intact`, `weakened`, `broken`, `dropped` or `replaced by <n>` (n a
+  thesis point of this plan); `review_status` one of `intact`, `weakened` or `broken`, and equal to the reviewer's
+  status for that point when the skill passes the review plan; a `reason` of at least 12 words where the two differ
+  or the point is dropped or replaced.
 
 Truth (`anchors.py`; the skill runs it before `plan.py` and passes its problems to R20):
 - **[A1]** A `Tab!Cell` anchor's value equals the recalculated cell at the rounding `shown` implies.
