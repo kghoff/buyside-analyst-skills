@@ -26,6 +26,7 @@ plugin `buyside`. Explain everything in plain English.
 | 17 | write-pitch | judgment | the pitch: an Opus analyst reads everything and makes the call, a PM attacks it; long PowerPoint deck, core deck (slides 1-10), 2-page pitch sheet, Markdown copy in Pitch/, SUM's write-pitch boxes |
 | – | model-industry | mechanical | optional: industry P&L and peer comparison tabs |
 | – | model-consensus | mechanical | optional: broker ratings, targets, estimates, rating history, consensus snapshots; rerun each print |
+| – | model-momentum | mechanical | optional, run any time: the neighborhood check (Momentum tab, or a note when there is no model): the stock's GICS group vs the S&P 500 on 12-1, 3-month and estimate revisions, quadrant, overlay size long and short, beta and R² to the group, neighbors' revisions and multiples; feeds Short Check's R-056 |
 
 Type: **judgment** skills dispatch an agent that makes calls the user must hear about; **mechanical** skills are
 code (any helper agent only transcribes or converts). See "The house doctrine" below.
@@ -70,7 +71,7 @@ The agents are one mind, not a panel of independent thinkers: every one reasons 
   pitch-analyst. All were wired to the doctrine on 2026-11-28.
 - **Mechanical skills** are code: they compute, build and check; any helper agent only transcribes numbers or converts
   pages. Today: collect-documents, model-historicals, model-ratios, model-kpis, model-price-history, model-dcf,
-  model-multiples, model-summary, model-industry, model-consensus. Their house rules live in code and are audited
+  model-multiples, model-summary, model-industry, model-consensus, model-momentum. Their house rules live in code and are audited
   against `rules.md`; their helper agents do not read the doctrine.
 - Within a judgment skill, each agent role is either a **judgment role** (reads `core.md` in full, then its brief) or a
   **mechanical role** (reading documents, digesting, checking citations, visuals, fetching pages: reads only the
