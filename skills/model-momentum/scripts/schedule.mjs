@@ -48,9 +48,10 @@ export function mainCheckoutProblem(script) {
 }
 
 export function plist({ node = findNode(), script = SCRIPT(), log = path.join(universeSupplier().dir(), 'refresh.log'), settings = process.env.BUYSIDE_SETTINGS ?? null } = {}) {
-  // launchd gives a job almost no PATH: node's own folder first, then python3's, then the system's. A settings path
-  // other than the default goes with the job, made absolute (launchd starts in /).
-  const dirs = [path.dirname(node), ...PYTHON_DIRS.filter((d) => d !== path.dirname(node)), '/usr/bin', '/bin', '/usr/sbin', '/sbin'];
+  // launchd gives a job almost no PATH: python3's folders first (node's folder may hold another python3, Homebrew's,
+  // without openpyxl), then node's own, then the system's. A settings path other than the default goes with the job,
+  // made absolute (launchd starts in /).
+  const dirs = [...PYTHON_DIRS, ...(PYTHON_DIRS.includes(path.dirname(node)) ? [] : [path.dirname(node)]), '/usr/bin', '/bin', '/usr/sbin', '/sbin'];
   const vars = `<key>PATH</key><string>${esc(dirs.join(':'))}</string>`
     + (settings ? `<key>BUYSIDE_SETTINGS</key><string>${esc(path.resolve(settings))}</string>` : '');
   const env = `  <key>EnvironmentVariables</key>\n  <dict>${vars}</dict>\n`;

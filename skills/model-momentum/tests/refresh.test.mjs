@@ -88,25 +88,39 @@ test('schedule: the default plist uses the PATH node and gives the job a PATH (l
     process.env.PATH = `${path.dirname(cellar)}:${path.dirname(stable)}`;
     const p = plist({ script: '/x/monthly.sh', log: '/r/refresh.log', settings: null });
     assert.doesNotMatch(p, /Cellar/);
-    assert.match(p, new RegExp(`<key>PATH</key><string>${path.dirname(stable)}:/Library/Frameworks/Python\\.framework/`
-      + 'Versions/Current/bin:/usr/local/bin:/usr/bin:/bin'));
+    assert.match(p, new RegExp('<key>PATH</key><string>/Library/Frameworks/Python\\.framework/Versions/Current/bin:'
+      + `/usr/local/bin:${path.dirname(stable)}:/usr/bin:/bin`));
   } finally {
     process.env.PATH = saved;
   }
 });
 
-test('schedule: the job finds the python3 the screen runs with (launchd\'s PATH has only /usr/bin/python3, without openpyxl)', () => {
-  // this Mac's python3 (python.org's framework install, or /usr/local/bin's link to it) is on the job's PATH, before /usr/bin
-  const dirs = plist({ node: '/opt/homebrew/bin/node', script: 's', log: 'l', settings: null })
+test('schedule: the first python3 on the job\'s PATH is this Mac\'s, with openpyxl (not one beside node, not /usr/bin\'s)', () => {
+  // the screen's steps run `python3`: Homebrew's python3 sits beside Homebrew's node and /usr/bin's has no openpyxl,
+  // so python.org's framework folder and /usr/local/bin must come before node's folder and /usr/bin
+  const root = tmp();
+  const node = fakeNode(path.join(root, 'homebrew', 'bin'));
+  fs.writeFileSync(path.join(path.dirname(node), 'python3'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const dirs = plist({ node, script: 's', log: 'l', settings: null })
     .match(/<key>PATH<\/key><string>([^<]*)<\/string>/)[1].split(':');
+  const first = dirs.map((d) => path.join(d, 'python3')).find((f) => {
+    try {
+      fs.accessSync(f, fs.constants.X_OK);
+      return fs.statSync(f).isFile();
+    } catch {
+      return false;
+    }
+  });
+  assert.ok(first, `no python3 on the job's PATH: ${dirs.join(':')}`);
+  assert.notEqual(path.dirname(first), path.dirname(node), 'the python3 beside node won the PATH');
+  assert.ok(dirs.indexOf('/Library/Frameworks/Python.framework/Versions/Current/bin') < dirs.indexOf(path.dirname(node)));
+  assert.ok(dirs.indexOf('/usr/local/bin') < dirs.indexOf(path.dirname(node)));
   const which = execFileSync('/bin/sh', ['-c', 'command -v python3 || true']).toString().trim();
   const real = which && fs.realpathSync(which);
-  const covered = dirs.slice(0, dirs.indexOf('/usr/bin')).some((d) => {
-    const f = path.join(d, 'python3');
-    return fs.existsSync(f) && real && fs.realpathSync(f) === real;
-  });
-  assert.ok(!real || real.startsWith('/usr/bin/') || covered, `python3 (${real}) is not on the job's PATH: ${dirs.join(':')}`);
-  assert.ok(dirs.indexOf('/Library/Frameworks/Python.framework/Versions/Current/bin') < dirs.indexOf('/usr/bin'));
+  if (real && !real.startsWith('/usr/bin/')) {
+    assert.equal(fs.realpathSync(first), real, `the job would run ${first}, not today's python3 (${real})`);
+    execFileSync(first, ['-c', 'import openpyxl']);          // throws when the job's python3 lacks openpyxl
+  }
 });
 
 test('schedule: the job script is monthly.sh in screen-momentum', () => {
