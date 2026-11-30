@@ -6,9 +6,10 @@ model is edited as raw XML parts, every other part byte-identical; the yellow de
 
 usage: python3 build.py --model M --work W --ticker T --out W/out.xlsx
        python3 build.py --no-model --ticker T --work W               (the note only; no workbook)
-Prints the report's facts as JSON. Writes W/momentum.json (what the note, model-short and write-pitch read),
-W/history.json.next (copyover.py promotes it; with no model it is promoted at once) and, with a model,
-W/layout.json (expected values, kinds, notes)."""
+Prints the report's facts as JSON. Writes W/momentum.json.next and W/history.json.next (copyover.py promotes both to
+momentum.json / history.json after the verified copy, so model-short and write-pitch never read a run that is not on
+the tab; with no model both are written in place at once) and, with a model, W/layout.json (expected values, kinds,
+notes)."""
 import argparse
 import datetime as dt
 import json
@@ -25,6 +26,7 @@ import charts  # noqa: E402
 import compute  # noqa: E402
 import group  # noqa: E402
 import layout  # noqa: E402
+import momentum  # noqa: E402
 import stage  # noqa: E402
 import verify  # noqa: E402
 from tabkit import BLUE, W, changed_parts  # noqa: E402
@@ -59,13 +61,92 @@ def read_existing(model):
         wb.close()
 
 
-def all_codes(tickers, run):
-    """{ticker: {level: code}} for every classified universe member: one GICS lookup call."""
+def all_codes(tickers, run, ticker=None):
+    """({ticker: {level: code}}, {kept: [folded]}, [notes]) for every classified universe member: one GICS lookup
+    call. Share classes of one company count once in the ranks (the first by sort is kept); the stock's own company
+    is not noted (its group is ranked as measured, group.choose's folds)."""
     rc, out, err = run(group.GICS, "lookup", *tickers)
     if rc != 0 or not out:
         raise SystemExit(f"model-momentum: the GICS lookup of the universe failed: {err or 'no output'}")
-    return {t: {lv: c[lv]["code"] for lv in group.LEVELS}
-            for t, c in out.items() if c.get("status") != "not_classified" and all(c.get(lv) for lv in group.LEVELS)}
+    ok = {t: c for t, c in out.items() if c.get("status") != "not_classified" and all(c.get(lv) for lv in group.LEVELS)}
+    kept, folded, _ = group.fold([{"ticker": t, "security": c.get("security")} for t, c in sorted(ok.items())],
+                                 None, "", set(ok))
+    mine = {t for k, v in folded.items() for t in (k, *v) if ticker in (k, *v)}
+    notes = group.fold_notes({k: v for k, v in folded.items() if k not in mine}, [], ticker)
+    return {t: {lv: ok[t][lv]["code"] for lv in group.LEVELS} for t in kept}, folded, notes
+
+
+def warnings_for(R, facts, snap):
+    """Every line the user must hear about this run's data (the report's warnings, the note's flags)."""
+    G, S_ = R["group"], R["snapshot"]
+    out = []
+    if S_.get("stale_reason"):
+        out.append(f"The universe snapshot ({S_['as_of']}): {S_['stale_reason']}.")
+    elif S_.get("stale"):
+        out.append(f"The universe snapshot ({S_['as_of']}) is over 35 days old and the refresh did not replace it: "
+                   "every measure is as of that date.")
+    ref = facts.get("refresh")
+    if ref is not None and not ref.get("refreshed"):
+        why = "; ".join(ref.get("rejected") or []) or ref.get("reason") or "no reason given"
+        out.append(f"The universe refresh ran but did not replace the snapshot ({why}); the {S_['as_of']} snapshot "
+                   "is used.")
+    if not facts["in_universe"]:
+        out.append(f"{R['ticker']} is not in the universe ({S_['universe']}); its prices and estimates were fetched "
+                   "as an extra.")
+    for t, probs in facts.get("extras_problems", {}).items():
+        out.append(f"Extra {t}: {'; '.join(probs)}.")
+    if G["prices_left_out"]:
+        out.append(f"{G['prices_left_out']} member(s) had no prices in the snapshot and were left out of the returns, "
+                   f"beta and R² (kept in the revisions): {', '.join(G['no_prices'])}.")
+    if G["m12_1_left_out"] or G["m3_left_out"]:
+        out.append(f"Members without a full price window were left out: {G['m12_1_left_out']} of the 12-1, "
+                   f"{G['m3_left_out']} of the 3-month.")
+    noest = G["n"] - G["revisions"]["counted"]
+    if noest:
+        out.append(f"{noest} member(s) had no usable estimates and were left out of the revision measures.")
+    one = sorted(t for t, p in G["revisions"]["per"].items() if (p.get("note") or "").startswith("one fiscal year"))
+    if one:
+        out.append(f"{len(one)} member(s) had one fiscal year of estimates only, so their NTM is that year alone: "
+                   f"{', '.join(one)}.")
+    tickers = [R["ticker"], *G["revisions"]["per"], *facts.get("trade_wind", [])]
+    cur = sorted({t for t in tickers if _not_usd((snap["rows"].get(t) or {}))})
+    if cur:
+        out.append(f"Estimates or prices not in USD (the P/Es are right, but the group's NTM earnings sum mixes "
+                   f"currencies): {', '.join(cur)}.")
+    for f in R.get("folds", []):
+        out.append(f"Share classes: {f}.")
+    if R["quadrant"]["quadrant"] == "unknown":
+        out.append(f"The quadrant is unknown: {R['quadrant']['why']}.")
+    if R["flip"]:
+        out.append(R["flip"])
+    out += R["stage"].get("warnings", [])
+    return out
+
+
+def _not_usd(row):
+    e = row.get("estimates") or {}
+    cs = [(e.get(k) or {}).get("currency") for k in ("fy1", "fy2")] + [(row.get("valuation") or {}).get("currency")]
+    return any(c and c != "USD" for c in cs)
+
+
+def extras_problems(snap, answers, tickers):
+    """{ticker: [problems]} for every fetched extra the read or the fetch says lacks something, or that is stale."""
+    out = {}
+    for t in tickers:
+        r = snap["rows"].get(t)
+        if r is not None and not r.get("extra"):
+            continue
+        probs = [p for a in answers for p in (((a or {}).get("rows") or {}).get(t) or {}).get("problems") or []]
+        if r is None:
+            probs.append("no row in the snapshot or its extras")
+        else:
+            probs += r.get("problems") or []
+            if r.get("stale"):
+                probs.append(f"fetched {r.get('as_of')}, {r.get('age_days')} days old (stale)")
+        probs = list(dict.fromkeys(probs))
+        if probs:
+            out[t] = probs
+    return out
 
 
 def series_block(w, cs, rr, src):
@@ -107,21 +188,37 @@ def series_block(w, cs, rr, src):
 
 
 def gather(ticker, run, research_dir, model, history):
-    """Universe -> group -> compute. (result, facts for the report)."""
-    status, refreshed = group.ensure_universe(run=run)
+    """Universe -> group -> compute. (result, facts for the report). After the read, members without prices do not
+    count toward the 3: too few left and the group is chosen again with them known (one level up, or a stop)."""
+    status, refresh = group.ensure_universe(run=run)
     cls = group.classify(ticker, run=run)
-    snap0 = group.read([], run=run, prices=False)
-    universe = {t for t, r in snap0["rows"].items() if not r.get("extra")}
-    grp = group.choose(ticker, cls, universe, run=run)
-    fetch = grp["extras"] + ([ticker] if ticker not in universe else [])
-    group.fetch_extras(fetch, run=run)
-    codes = all_codes(sorted(universe), run)
-    snap = group.read(sorted(universe | set(grp["members"]) | {ticker}), run=run)
-    R = compute.result(ticker, snap, cls, grp, codes, history)
+    snap0 = group.read([], run=run, prices=False)          # every member of the universe, no extras
+    universe = {t for t, r in snap0["rows"].items() if r and not r.get("extra")}
+    unpriced, fetched, answers = set(), [], []
+    for _ in range(len(universe) + 1):
+        grp = group.choose(ticker, cls, universe, run=run, unpriced=unpriced)
+        folded_out = [t for v in grp["folded"].values() for t in v]
+        want = grp["extras"] + [t for t in folded_out if t not in universe] + ([ticker] if ticker not in universe else [])
+        new = [t for t in want if t not in fetched]
+        answers.append(group.fetch_extras(new, run=run))
+        fetched += new
+        snap = group.read(sorted(universe | set(grp["members"]) | set(folded_out) | {ticker}), run=run)
+        now = {t for t in grp["members"] if not (snap["rows"].get(t) or {}).get("prices")}
+        if len(grp["members"]) - len(now) >= momentum.MIN_MEMBERS:
+            break
+        if now <= unpriced:
+            raise SystemExit("model-momentum: the group has under 3 members with prices and choosing again did not "
+                             "help: " + "; ".join(grp["why"]))
+        unpriced |= now
+    codes, rank_folded, rank_notes = all_codes(sorted(universe), run, ticker)
+    R = compute.result(ticker, snap, cls, grp, codes, history, folded=rank_folded)
+    R["folds"] = R["folds"] + [f"{n} (in the ranks)" for n in rank_notes if n not in R["folds"]]
     R["stage"] = stage.detect(model, ticker, research_dir, R)
-    facts = {"refreshed": refreshed, "fetched": fetch, "in_universe": ticker in universe,
+    facts = {"refreshed": bool(refresh and refresh.get("refreshed")), "refresh": refresh, "fetched": fetched,
+             "in_universe": ticker in universe, "trade_wind": grp["trade_wind"]["members"],
+             "extras_problems": extras_problems(snap, answers, fetched),
              "series": compute.chart_series(ticker, snap, grp["members"])}
-    return R, facts
+    return R, facts, snap
 
 
 def build(model, work, ticker, out, research_dir, run=None, today=None):
@@ -131,27 +228,13 @@ def build(model, work, ticker, out, research_dir, run=None, today=None):
     os.makedirs(work, exist_ok=True)
     hp = os.path.join(work, "history.json")
     history = json.load(open(hp)) if os.path.exists(hp) else []
-    R, facts = gather(ticker, run, research_dir, model, history)
+    R, facts, full = gather(ticker, run, research_dir, model, history)
     R["run_date"] = (today or dt.date.today()).isoformat()
     G, snap = R["group"], R["snapshot"]
-
-    warnings = []
-    if snap.get("stale"):
-        warnings.append(f"The universe snapshot ({snap['as_of']}) is over 35 days old and the refresh did not replace "
-                        "it: every measure is as of that date.")
-    if not facts["in_universe"]:
-        warnings.append(f"{ticker} is not in the universe ({snap['universe']}); its prices and estimates were fetched "
-                        "as an extra.")
-    if G["m12_1_left_out"] or G["m3_left_out"]:
-        warnings.append(f"Members without a full price window were left out: {G['m12_1_left_out']} of the 12-1, "
-                        f"{G['m3_left_out']} of the 3-month.")
+    snap["refreshed"] = facts["refreshed"]
+    R["extras_problems"] = facts["extras_problems"]
+    warnings = warnings_for(R, facts, full)
     noest = G["n"] - G["revisions"]["counted"]
-    if noest:
-        warnings.append(f"{noest} member(s) had no usable estimates and were left out of the revision measures.")
-    if R["quadrant"]["quadrant"] == "unknown":
-        warnings.append(f"The quadrant is unknown: {R['quadrant']['why']}.")
-    if R["flip"]:
-        warnings.append(R["flip"])
 
     users, users_kept, lay = {}, [], None
     if model:
@@ -186,7 +269,8 @@ def build(model, work, ticker, out, research_dir, run=None, today=None):
     keep = {k: v for k, v in R.items() if k != "rolling_r2"}          # the result minus the price-sized arrays
     keep["group"] = {k: v for k, v in G.items() if k != "revisions"} | {
         "revisions": {k: v for k, v in G["revisions"].items() if k != "per"}}
-    json.dump(keep, open(os.path.join(work, "momentum.json"), "w"), indent=1, default=str)
+    mj = os.path.join(work, "momentum.json")
+    json.dump(keep, open(mj + ".next" if model else mj, "w"), indent=1, default=str)   # copyover promotes .next
     nxt = os.path.join(work, "history.json.next")
     json.dump(R["history"], open(nxt, "w"), indent=1)
     if not model:
@@ -194,12 +278,15 @@ def build(model, work, ticker, out, research_dir, run=None, today=None):
 
     q, ov = R["quadrant"], R["overlay"]
     return {"tab": TAB if model else None, "out": out if model else None,
-            "momentum_json": os.path.join(work, "momentum.json"),
-            "snapshot": {"as_of": snap["as_of"], "stale": snap.get("stale"), "refreshed": facts["refreshed"],
-                         "universe": snap["universe"], "survivorship": snap["survivorship"]},
+            "momentum_json": mj,
+            "snapshot": {"as_of": snap["as_of"], "stale": snap.get("stale"), "stale_reason": snap.get("stale_reason"),
+                         "rejected": snap.get("rejected"), "age_days": snap.get("age_days"),
+                         "refreshed": facts["refreshed"], "universe": snap["universe"],
+                         "survivorship": snap["survivorship"]},
             "level": G["level"], "group": G["name"], "members": G["n"], "why": G["why"], "extras": G["extras"],
-            "fetched": facts["fetched"],
-            "left_out": {"m12_1": G["m12_1_left_out"], "m3": G["m3_left_out"], "estimates": noest},
+            "fetched": facts["fetched"], "extras_problems": facts["extras_problems"], "folds": R["folds"],
+            "left_out": {"m12_1": G["m12_1_left_out"], "m3": G["m3_left_out"], "estimates": noest,
+                         "prices": G["prices_left_out"]},
             "quadrant": q["quadrant"], "label": layout.label_text(q), "overlay": ov,
             "rolling_over": layout.rolling_text(ov["short"]), "fall15": R["fall15"], "flip": R["flip"],
             "ranks": R["ranks"], "stage": R["stage"]["line"], "flags": R["stage"]["flags"],

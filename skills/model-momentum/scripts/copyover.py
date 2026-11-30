@@ -1,7 +1,8 @@
 # Copied from skills/model-summary/scripts/copyover.py (shared helper; keep in sync).
-"""(Changes: model-momentum messages; it promotes history.json.next, the Momentum tab's run history.) Copy the
-verified build over the user's model only if the model is unchanged since the build started (its shasum) and Excel
-does not have it open; then promote history.json.next. No backup copy is kept.
+"""(Changes: model-momentum messages; it promotes momentum.json.next and history.json.next, the run's result and the
+Momentum tab's run history.) Copy the verified build over the user's model only if the model is unchanged since the
+build started (its shasum) and Excel does not have it open; then promote momentum.json.next (what model-short and
+write-pitch read: never a run that is not on the tab) and history.json.next. No backup copy is kept.
 
 usage: python3 copyover.py --model M --built W/out.xlsx --sha SHA256 --work W"""
 import argparse
@@ -22,9 +23,10 @@ def run(model, built, sha, work):
         raise SystemExit("model-momentum: the model changed since the build started (it was saved). Nothing was "
                          "copied; rerun /model-momentum.")
     shutil.copyfile(built, model)
-    nxt = os.path.join(work, "history.json.next")
-    if os.path.exists(nxt):
-        os.replace(nxt, os.path.join(work, "history.json"))
+    for name in ("momentum.json", "history.json"):
+        nxt = os.path.join(work, name + ".next")
+        if os.path.exists(nxt):
+            os.replace(nxt, os.path.join(work, name))
 
 
 def main():

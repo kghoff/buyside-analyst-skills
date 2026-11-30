@@ -14,7 +14,9 @@ boxes the user or the later agents (model-short, write-pitch) fill. No agent, no
   else unchanged. The book says "revised up / down"; a band keeps rounding noise out of the count.
 - **The quadrant mapping:** the 3-month relative return sets the tape (up or down); the 12-1 only labels it (in favor,
   turning, rolling over, out of favor). Numbers improving = more names up than down AND the group's NTM earnings up;
-  both the reverse = deteriorating; a split is "revisions mixed", placed by the group NTM sign.
+  deteriorating = more names down than up AND the group's NTM earnings not up; anything else, a tie in the counts
+  included (decided 2026-11-29 on review), is "revisions mixed", placed by the group NTM sign. momentum.quadrant and
+  the tab's formulas (layout.verdict_formulas) must change together; test_momentum evaluates the formulas against it.
 - **3+ members besides the stock:** fewer and the group is noise. Thin sub-industry → its S&P 1500 members as extras
   → still thin, the industry, then the industry group; the level and why are always said.
 - **104 weeks** of weekly returns for beta and R² (enough points, recent enough); a rolling 52-week R² over 5 years.
@@ -41,18 +43,48 @@ model-short links to for R-056. Never move them without changing model-short's c
   data block and the chart series) to width 0 and adds `hidden="1"` to those `<col>` tags in the sheet XML
   (`hide_columns`). Columns AB:AL are empty.
 - Charts: three, stacked from column J (build_parts.write_parts takes col0 / row0 / across; the copy says so). The
-  chart series are weekly (10 years: about 520 points), not daily.
+  chart series are weekly (10 years: about 520 points), not daily. They sit in hidden columns, so this skill's
+  charts.py copy sets `plotVisOnly val="0"` (with 1, Excel draws the charts blank; LibreOffice draws them anyway).
+- A missing value in the data block is the text n/a and still carries the block's source note.
 - The decoupling boxes are found by their column-A label on a rerun; any non-empty value is kept (the build never
   writes a default there, so no record of what it wrote is needed).
-- History: build writes W/history.json.next; copyover promotes it after the copy. With no model nothing is copied,
-  so it is promoted at once. A same-day rerun replaces that day's row (compute.py).
-- The universe is the snapshot's non-extra rows (an earlier run's extras are in the read too). A stock outside the
-  universe is fetched as an extra with its group's extras.
+- History: one row per universe snapshot, keyed by the snapshot's as_of: a rerun on the same snapshot replaces its
+  row (compute.py), whatever day it runs. Build writes W/history.json.next and W/momentum.json.next; copyover
+  promotes both after the copy, so model-short and write-pitch (which read momentum.json) never see a run that failed
+  verify. With no model nothing is copied, so both are written in place at once.
+- The universe is stage 1's `read` with no tickers: every member of the snapshot, no extras (extras come only when
+  asked for by ticker). A stock outside the universe is fetched as an extra with its group's extras.
+- **Share classes** (review, 2026-11-29): two listings of one company (GOOG / GOOGL, FOX / FOXA, NWS / NWSA) count
+  once. The company is Wikipedia's security name less its "(Class X)" / "(Series X)" (group.issuer; the GICS layer's
+  classification and members both carry `security`). The stock's own other classes leave its basket; of a
+  neighbour's classes the one in the universe is kept, else the first by sort; the same in the trade wind and the
+  ranks. The folded listings' shares are added onto the kept row for the group's NTM earnings sum. This assumes
+  Yahoo's sharesOutstanding is per class: check on the first live snapshot that GOOG + GOOGL shares ≈ Alphabet's
+  total (if Yahoo reports the company total on each class, the fold double-counts and must stop adding). Every fold
+  is in the report's `folds` and warnings.
+- **Members without prices** (stage 1 serves `prices: null` when a member's price fetch failed, a null row for a
+  failed extra): kept in the revision measures and the neighbors table, left out of the returns, beta and R², and
+  counted (`left_out.prices`, a warning naming them). After the read the 3+ rule is checked again on members with
+  prices; too few and the group is chosen again with them known (one level up, or a stop with the reason).
+- **The snapshot's health**: stale_reason (set even on a young snapshot when a newer run was rejected), rejected and
+  age_days ride in momentum.json's snapshot and the report; a refresh that ran and was rejected (exit 0, refreshed
+  false) is a warning; each fetched extra that is stale or has problems is in `extras_problems` and the warnings.
+- **Cross-check reads**: Short Check's verdict (B5) is a formula; a model built by model-short and never recalculated
+  has no stored value, so stage.py reads what model-short's `_model_work/model-short/layout.json` "expected" says B5
+  recalculates to, else warns that the verdict is not readable until the model is recalculated in Excel.
+  Valuation's verdict (B3) is a yellow input (a typed value), so it always reads. A Valuation Buy in an off-menu group
+  is flagged whatever the long overlay (spec 4.4), worded by it (wait or pair vs half). The newest pitch is the
+  newest Markdown by modified time.
+- Warnings also name members whose NTM is one fiscal year only and any estimate or price not in USD.
 - The note carries its own contents list after the cover and is rendered with `--no-toc`, so the Markdown alone
   meets the house rule when the PDF cannot be made; every h2 is `.nobreak` so a short note is not one page per section.
 
 ## Left for later
 - Spec 4.4's "a catalyst and date in the research reports shown beside the decoupling box (by file and line)" is not
-  built: the plan's tasks do not cover it.
-- The group ranks (compute.py) measure every group at the level, the stock's own group included with the stock in
-  its basket (as every other group is measured); the group's own measures exclude the stock.
+  built, pending the user's sign-off: the boxes are for the user or the judgment agents, and SKILL.md's report says
+  the research reports are not scanned.
+
+## Ranks (review, 2026-11-29)
+The group ranks (compute.py) rank the numbers the user sees: the own group's row is always its measures as the tab
+shows them (ex-stock, extras in, share classes folded); every other group at the level is measured with all its
+universe members. The tab's A3 and the note say so.

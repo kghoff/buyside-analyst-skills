@@ -48,7 +48,8 @@ def write_md(work, ticker, out_dir, date):
          f"| Measured at | the {G['level'].replace('_', ' ')}: {G['name']} ({G['n']} members besides {ticker}) |",
          f"| Why this level | {'; '.join(G['why']) or 'the sub-industry has 3 or more members in the universe'} |",
          f"| Extras (S&P 1500, outside the universe) | {', '.join(G['extras']) or 'none'} |",
-         f"| Ranks among {rk['of']} groups at this level | 12-1 {rk['m12_1'] or 'n/a'}, 3-month "
+         f"| Ranks among {rk['of']} groups at this level (this group as measured here, ex-stock; other groups with "
+         f"all members) | 12-1 {rk['m12_1'] or 'n/a'}, 3-month "
          f"{rk['m3'] or 'n/a'}, breadth {rk['breadth'] or 'n/a'} |",
          f"| The stock if the group falls 15% | {pct(R['fall15'])} |",
          f"| Since the last run | {R['flip'] or 'no flip'} |",
@@ -64,8 +65,9 @@ def write_md(work, ticker, out_dir, date):
          f"| Revision breadth | {pct(rv['breadth'])} |",
          f"| Group NTM earnings, 3-month change | {pct(rv['agg_ntm_change'])} |",
          f"| Group forward P/E now / 90 days ago (median) | {mult(G['pe_now'])} / {mult(G['pe_90d'])} |",
-         f"| Left out: 12-1 / 3-month (no full window) / revisions (no estimates) | {G['m12_1_left_out']} / "
-         f"{G['m3_left_out']} / {G['n'] - rv['counted']} |", "",
+         f"| Left out: 12-1 / 3-month (no full window) / revisions (no estimates) / returns (no prices) | "
+         f"{G['m12_1_left_out']} / {G['m3_left_out']} / {G['n'] - rv['counted']} / {G.get('prices_left_out', 0)} |",
+         "",
          h2("The stock and its group"), "", "| | Stock | Group |", "|---|---|---|",
          f"| Beta / R² to the group (104 weeks) | {num(S['beta'])} / {num(S['r2'])} | |",
          f"| Beta / R² to the industry group | {num(S['beta_tw'])} / {num(S['r2_tw'])} | |",
@@ -87,7 +89,11 @@ def write_md(work, ticker, out_dir, date):
     L += ["", h2("Data and caveats"), "", snap["survivorship"], "",
           f"Universe snapshot {snap['as_of']}{' (STALE: over 35 days old)' if snap.get('stale') else ''}; benchmark "
           f"{snap['benchmark']}. Equal-weighted baskets; NTM EPS = days-weighted FY1 and FY2, the same weight now and "
-          "90 days ago."]
+          "90 days ago. Share classes of one company count once."]
+    if snap.get("stale_reason"):
+        L += ["", f"Why the snapshot may not be current: {snap['stale_reason']}."]
+    for t, probs in (R.get("extras_problems") or {}).items():
+        L += ["", f"Extra {t}: {'; '.join(probs)}."]
     os.makedirs(out_dir, exist_ok=True)
     p = os.path.join(out_dir, f"{ticker}_momentum_{date}.md")
     open(p, "w").write("\n".join(L) + "\n")

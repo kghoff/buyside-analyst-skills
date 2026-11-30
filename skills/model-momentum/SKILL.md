@@ -45,7 +45,8 @@ at the PNG it names. On a problem, fix the cause; never copy a failing build ove
 
 ## Step 4: Copy over (model only)
 `python3 "$SK/copyover.py" --model "$M" --built "$W/out.xlsx" --sha "$SHA" --work "$W"`. It refuses if the model
-changed since Step 1 or Excel has it open, and promotes this run's history row.
+changed since Step 1 or Excel has it open, and promotes this run's `momentum.json` (the build wrote it as
+`momentum.json.next`, so model-short and write-pitch never read a run that is not on the tab) and history row.
 
 ## Step 5: The note (every stage)
 `python3 "$SK/note.py" --work "$W" --ticker <T> --out-dir "$RD/<T>/Momentum"`. Markdown + PDF; if the PDF cannot be
@@ -54,25 +55,33 @@ made (`pdf_skipped`), the Markdown stands: say why.
 ## Step 6: Report (plain English)
 - The verdict: `quadrant` and `label`, the `overlay` (`long`, `short`), `rolling_over` (the value Short Check reads),
   `fall15` (the stock if the group falls 15%), `flip` (a 3-month flip since the last run is a re-underwrite trigger,
-  R-055), and the `ranks` among the groups at the same level.
+  R-055), and the `ranks` among the groups at the same level (this group ranked as measured here, ex-stock; other
+  groups with all their members).
 - Where it was written: `tab` (the Momentum tab, last in the workbook; `out` is the verified build) or the note only;
-  `momentum_json`, the file model-short and write-pitch read; `short_cells`, the fixed cells model-short links to;
-  `history_rows`.
+  `momentum_json`, the file model-short and write-pitch read (in place after Step 4; at once with no model);
+  `short_cells`, the fixed cells model-short links to; `history_rows` (one row per universe snapshot).
 - Judgment calls to name every time:
   - the level measured at (`level`, `group`, `members`) and `why` (thin sub-industry → extras → one level up);
   - `extras` in the group from the S&P 1500 and every ticker `fetched` as an extra (the stock itself when it is not in
-    the universe);
+    the universe), with `extras_problems`: each fetched extra that is stale or lacks prices or estimates, and why;
+  - `folds`: share classes of one company counted once (e.g. "GOOG folded into GOOGL: one company") and the stock's
+    own other class dropped from its basket; say each one;
   - members left out for missing data (`left_out`: `m12_1`, `m3` without a full price window; `estimates` without a
-    usable revision);
-  - the snapshot (`snapshot`: `as_of`, `stale`, `refreshed`, `universe`) and its `survivorship` note: today's members
-    only, so the history flatters the group;
+    usable revision; `prices`, members with no prices in the snapshot, kept in the revisions but out of the returns);
+  - the snapshot (`snapshot`: `as_of`, `age_days`, `stale`, `stale_reason`, `rejected`, `refreshed`, `universe`):
+    say `stale_reason` whenever it is set (a newer run was rejected, even on a young snapshot) and that a refresh ran
+    but did not replace it when `refreshed` is false after one; and its `survivorship` note: today's members only, so
+    the history flatters the group;
   - each cross-check flag in `flags`, with the skill it names to rerun, and the `stage` the work is at;
-  - the decoupling boxes kept from the last run (`users_kept`), or that they are empty and waiting;
+  - the decoupling boxes kept from the last run (`users_kept`), or that they are empty and waiting. The boxes are for
+    the user or the judgment agents (model-short, write-pitch) to fill: this skill does not scan the research reports
+    for a catalyst or its date, so say that plainly too;
   - every line in `warnings`;
   - the house extensions (NOTES.md; the user approved them, they are not the book's numbers): the 1% revision band,
     the quadrant mapping (the 3-month sets the tape, the 12-1 labels it), 3+ members besides the stock, 104 weeks for
     beta and R², same-weight NTM now and 90 days ago, the overlay mapping, equal-weighted baskets.
 - The build report's keys: `tab`, `out`, `momentum_json`, `snapshot`, `level`, `group`, `members`, `why`, `extras`,
-  `fetched`, `left_out`, `quadrant`, `label`, `overlay`, `rolling_over`, `fall15`, `flip`, `ranks`, `stage`,
+  `fetched`, `extras_problems`, `folds`, `left_out`, `quadrant`, `label`, `overlay`, `rolling_over`, `fall15`, `flip`,
+  `ranks`, `stage`,
   `flags`, `short_cells`, `users_kept`, `history_rows` and `warnings`.
 - A reminder to open the file in Excel, where it recalculates.

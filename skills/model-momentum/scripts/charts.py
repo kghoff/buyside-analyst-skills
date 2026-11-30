@@ -1,5 +1,6 @@
 # Copied from skills/model-multiples/scripts/charts.py (shared helper; keep in sync).
-"""Charts for the Multiples tab in the house style of the Idio Chart and Consensus tabs (14 pt bold title, grey 404040
+"""(Changes: plotVisOnly is 0, so Excel draws series that sit in hidden columns; the Momentum tab hides its chart
+series in Z:AR. With 1, Excel draws the charts blank.) Charts for the Multiples tab in the house style of the Idio Chart and Consensus tabs (14 pt bold title, grey 404040
 axis text, light E0E0E0 gridlines, legend on top, thin D9D9D9 border). Adapted from model-consensus/scripts/charts.py.
 NM points are missing from the cache and drawn as gaps."""
 import math
@@ -44,7 +45,7 @@ def _wrap(title, plot, legend=True):
     return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
             f'<c:chartSpace {NS}><c:date1904 val="0"/><c:lang val="en-US"/><c:roundedCorners val="0"/>'
             f'<c:chart>{_title(title)}<c:autoTitleDeleted val="0"/><c:plotArea><c:layout/>{plot}'
-            f'<c:spPr><a:noFill/></c:spPr></c:plotArea>{leg}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>'
+            f'<c:spPr><a:noFill/></c:spPr></c:plotArea>{leg}<c:plotVisOnly val="0"/><c:dispBlanksAs val="gap"/></c:chart>'
             '<c:spPr><a:solidFill><a:schemeClr val="bg1"/></a:solidFill><a:ln w="9525"><a:solidFill>'
             '<a:srgbClr val="D9D9D9"/></a:solidFill></a:ln></c:spPr></c:chartSpace>')
 

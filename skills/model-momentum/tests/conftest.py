@@ -59,37 +59,46 @@ def fixture():
     return snap, cls, grp, codes
 
 
-def fake_node(fixture, calls=None):
-    """Stands in for group.node: answers the universe and GICS CLIs from the fixture snapshot (no Node, no network).
-    Every universe member is in G1 / G2 / G3 under one industry and industry group; G4 is an earlier extra."""
+def fake_node(fixture, calls=None, status=None, refresh=None, extras=None, security=None):
+    """Stands in for group.node: answers the universe and GICS CLIs from the fixture snapshot (no Node, no network),
+    shaped as the real ones answer: a read with no tickers is every member and no extras; a ticker in neither is a
+    null row. Every universe member is in G1 / G2 / G3 under one industry and industry group; G4 is an earlier extra.
+    status / refresh / extras = the universe status, refresh and --extras answers; security = {ticker: name}."""
     import os
     snap, _, _, codes = fixture
+    name_of = lambda t: (security or {}).get(t, f"{t} Inc.")   # noqa: E731
 
     def cls(t):
         sub = codes[t]["sub_industry"]
-        return {"status": "official", "sector": {"code": "S1", "name": "Sec"},
+        return {"status": "official", "security": name_of(t), "sector": {"code": "S1", "name": "Sec"},
                 "industry_group": {"code": "IG1", "name": "IG"}, "industry": {"code": "I1", "name": "Ind"},
                 "sub_industry": {"code": sub, "name": f"Sub {sub}"}}
 
     def run(script, *args, timeout=None):
-        name, (cmd, *rest) = os.path.basename(script), args
+        name, (cmd, *rest) = os.path.basename(script), (args or ("",))
         if calls is not None:
             calls.append((name, *args))
         if name == "universe-cli.mjs" and cmd == "status":
-            return 0, {"as_of": snap["as_of"], "stale": False}, ""
+            return 0, status or {"as_of": snap["as_of"], "stale": False}, ""
         if name == "universe-cli.mjs" and cmd == "read":
             prices = "--no-prices" not in rest
-            want = [t for t in rest if not t.startswith("--")] or list(snap["rows"])
-            rows = {t: (r if prices else {k: v for k, v in r.items() if k != "prices"})
-                    for t, r in snap["rows"].items() if t in want}
+            want = [t for t in rest if not t.startswith("--")]
+            if not want:
+                want = [t for t, r in snap["rows"].items() if not r.get("extra")]
+            rows = {t: None if snap["rows"].get(t) is None else
+                    (snap["rows"][t] if prices else {k: v for k, v in snap["rows"][t].items() if k != "prices"})
+                    for t in want}
             return 0, {**snap, "rows": rows}, ""
         if name == "gics-cli.mjs" and cmd == "lookup":
             return 0, {t: cls(t) for t in rest if t in codes}, ""
         if name == "gics-cli.mjs" and cmd == "members":
             level, code = rest[0], rest[1]
             ts = [t for t in codes if level != "sub_industry" or codes[t]["sub_industry"] == code]
-            return 0, {"code": code, "name": f"{level} {code}", "members": [{"ticker": t} for t in ts]}, ""
+            return 0, {"code": code, "name": f"{level} {code}",
+                       "members": [{"ticker": t, "security": name_of(t)} for t in ts]}, ""
         if name == "refresh_universe.mjs" and cmd == "--extras":
-            return 0, {"fetched": rest}, ""
+            return 0, {"as_of": snap["as_of"], "rows": {t: (extras or {}).get(t, {"problems": []}) for t in rest}}, ""
+        if name == "refresh_universe.mjs":
+            return 0, refresh or {"refreshed": True, "as_of": snap["as_of"]}, ""
         raise AssertionError(f"unexpected node call {name} {args}")
     return run

@@ -29,6 +29,22 @@ def label_text(q):
     return f"{q['tape'] or 'tape n/a'} · revisions {q['revisions']}"
 
 
+def verdict_formulas(g3, g12, up, dn, agg):
+    """The verdict cells' formulas on the data block's refs, written to match momentum.quadrant / overlay exactly
+    (B6 = the quadrant cell, B10 = the short overlay). {quadrant, label, long, short, rolling_over}."""
+    revs = f'IF(AND({up}>{dn},{agg}>0),"improving",IF(AND({dn}>{up},{agg}<=0),"deteriorating","mixed"))'
+    good = f'IF({revs}="mixed",{agg}>0,{revs}="improving")'
+    tape = f'IF({g3}>0,IF({g12}>0,"in favor","turning"),IF({g12}>0,"rolling over","out of favor"))'
+    return {
+        "quadrant": f'IF(OR(NOT(ISNUMBER({g3})),NOT(ISNUMBER({agg}))),"unknown",'
+                    f'IF({g3}>0,IF({good},"confirmed","peak on peak"),IF({good},"early","off menu")))',
+        "label": f'IF(B6="unknown","unknown",IF(ISNUMBER({g12}),{tape},"tape n/a")&" · revisions "&{revs})',
+        "long": f'IF(B6="unknown","unknown",IF(AND(B6="confirmed",{revs}<>"mixed"),'
+                f'"full",IF(AND(B6="off menu",ISNUMBER({g12}),{g12}<0),"wait or pair","half")))',
+        "short": 'IF(B6="off menu","rolling over",IF(B6="confirmed","confirmed",IF(B6="unknown","unknown","mixed")))',
+        "rolling_over": 'IF(B10="rolling over","yes",IF(B10="confirmed","no",B10))'}
+
+
 def rolling_text(short):
     return {"rolling over": "yes", "confirmed": "no"}.get(short, short)
 
@@ -43,6 +59,8 @@ class Data:
         r = self.row
         self.w.text(f"{DATA_COL}{r}", label)
         self.w.typed(f"{VAL_COL}{r}", v, fmt, self.src)       # a missing value is written as the text n/a
+        if not _n(v):
+            self.w.notes[f"{VAL_COL}{r}"] = self.src          # n/a is the snapshot's answer too: it keeps the source
         self.at[key], self.val[key] = f"${VAL_COL}${r}", v if _n(v) else None
         self.row += 1
         return self.at[key]
@@ -73,6 +91,7 @@ def lay_out(w, R, users_text):
     d.put("g_left12", "Left out of the 12-1 (no full window)", G["m12_1_left_out"], COUNT)
     d.put("g_left3", "Left out of the 3-month (no full window)", G["m3_left_out"], COUNT)
     d.put("g_noest", "Left out of the revisions (no estimates)", G["n"] - rv["counted"], COUNT)
+    d.put("g_nopx", "Left out of the returns (no prices)", G["prices_left_out"], COUNT)
     for k, lab, fmt in (("beta", "Beta to the group (104 weeks)", NUM), ("r2", "R² to the group (104 weeks)", NUM),
                         ("beta_tw", "Beta to the industry group", NUM), ("r2_tw", "R² to the industry group", NUM),
                         ("ntm_rev", "Stock NTM revision, 3 months", PCT), ("pe", "Stock forward P/E", MULT)):
@@ -91,29 +110,22 @@ def lay_out(w, R, users_text):
                  f"{', ' + str(len(G['extras'])) + ' extras' if G['extras'] else ''})", i=True)
     rank = lambda x: f"#{x}" if x else NA   # noqa: E731
     w.text("A3", ("; ".join(G["why"]) or f"Measured at the sub-industry ({G['n']} members besides the stock).")
-           + f" Ranks among {rk['of']} groups at this level: 12-1 {rank(rk['m12_1'])}, 3-month {rank(rk['m3'])}, "
+           + f" Ranks among {rk['of']} groups at this level (this group ranked as measured here, ex-stock; other "
+           f"groups with all members): 12-1 {rank(rk['m12_1'])}, 3-month {rank(rk['m3'])}, "
            f"breadth {rank(rk['breadth'])}.", i=True)
     w.text("A4", snap["survivorship"], i=True)
 
     # 2 verdict (formulas on the measures: the rule is visible)
-    g3, g12, up, dn, agg = (d.at[k] for k in ("g_m3", "g_m12_1", "g_up", "g_down", "g_agg_ntm_change"))
-    revs = f'IF(AND({up}>{dn},{agg}>0),"improving",IF(AND({up}<={dn},{agg}<=0),"deteriorating","mixed"))'
-    good = f'IF({revs}="mixed",{agg}>0,{revs}="improving")'
-    tape = f'IF({g3}>0,IF({g12}>0,"in favor","turning"),IF({g12}>0,"rolling over","out of favor"))'
+    F = verdict_formulas(*(d.at[k] for k in ("g_m3", "g_m12_1", "g_up", "g_down", "g_agg_ntm_change")))
     w.text("A5", "VERDICT", b=True)
     q, ov = R["quadrant"], R["overlay"]
     rows = [
-        ("quadrant", "Quadrant", f'IF(OR(NOT(ISNUMBER({g3})),NOT(ISNUMBER({agg}))),"unknown",'
-         f'IF({g3}>0,IF({good},"confirmed","peak on peak"),IF({good},"early","off menu")))', q["quadrant"], GEN),
-        ("label", "Label", f'IF(B6="unknown","unknown",IF(ISNUMBER({g12}),{tape},"tape n/a")&" · revisions "&{revs})',
-         label_text(q), GEN),
+        ("quadrant", "Quadrant", F["quadrant"], q["quadrant"], GEN),
+        ("label", "Label", F["label"], label_text(q), GEN),
         ("level", "Level measured at", None, G["level"].replace("_", " "), GEN),
-        ("long", "Overlay, long side (R-055)", f'IF(B6="unknown","unknown",IF(AND(B6="confirmed",{revs}<>"mixed"),'
-         f'"full",IF(AND(B6="off menu",ISNUMBER({g12}),{g12}<0),"wait or pair","half")))', ov["long"], GEN),
-        ("short", "Overlay, short side (R-056)", 'IF(B6="off menu","rolling over",IF(B6="confirmed","confirmed",'
-         'IF(B6="unknown","unknown","mixed")))', ov["short"], GEN),
-        ("rolling_over", "Group rolling over? (yes / no / mixed)",
-         'IF(B10="rolling over","yes",IF(B10="confirmed","no",B10))', rolling_text(ov["short"]), GEN),
+        ("long", "Overlay, long side (R-055)", F["long"], ov["long"], GEN),
+        ("short", "Overlay, short side (R-056)", F["short"], ov["short"], GEN),
+        ("rolling_over", "Group rolling over? (yes / no / mixed)", F["rolling_over"], rolling_text(ov["short"]), GEN),
         ("as_of", "As of (universe snapshot)", None, snap["as_of"], GEN),
         ("fall15", "The stock if the group falls 15%", f'IF(ISNUMBER({d.at["s_beta"]}),-0.15*{d.at["s_beta"]},"{NA}")',
          R["fall15"] if _n(R["fall15"]) else NA, PCT),
@@ -169,8 +181,8 @@ def lay_out(w, R, users_text):
     w.formula(f"D{r}", f'IF(AND(ISNUMBER({pe}),ISNUMBER({pe90})),IF({pe}>{pe90},"expanding","compressing"),"{NA}")',
               GEN, pv)
     r += 1
-    w.text(f"A{r}", "Left out: 12-1 / 3-month (no full window) / revisions (no estimates)")
-    for col, k in zip("BCD", ("g_left12", "g_left3", "g_noest")):
+    w.text(f"A{r}", "Left out: 12-1 / 3-month (no full window) / revisions (no estimates) / returns (no prices)")
+    for col, k in zip("BCDE", ("g_left12", "g_left3", "g_noest", "g_nopx")):
         d.show(f"{col}{r}", k, COUNT)
 
     # 4 the stock
@@ -215,9 +227,9 @@ def lay_out(w, R, users_text):
                  "group, the catalyst and its date. Against the group with no dated catalyst = not quite yet (R-054).")
         refs[lab] = f"B{r}"
 
-    # 8 history: one row per run
+    # 8 history: one row per universe snapshot (a rerun on the same snapshot replaces its row)
     r += 2
-    w.text(f"A{r}", "HISTORY (one row per run)", b=True)
+    w.text(f"A{r}", "HISTORY (one row per universe snapshot)", b=True)
     for col, h in zip("BCDEF", ("Quadrant", "Label", "Long", "Short", "Group 3-month")):
         w.text(f"{col}{r}", h, b=True)
     for h in R["history"]:

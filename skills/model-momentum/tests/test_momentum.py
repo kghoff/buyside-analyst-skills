@@ -105,3 +105,64 @@ def test_flip_is_a_review_trigger_on_the_3_month_sign_change():
     assert "re-check the short" in m.flip({"m3": -0.02}, {"m3": 0.01})
     assert m.flip({"m3": 0.02}, {"m3": 0.05}) is None
     assert m.flip(None, {"m3": 0.05}) is None
+
+
+def test_a_series_that_ends_before_the_window_ends_is_left_out():
+    """M2: a name whose prices stop (halted, delisted, a failed update) would otherwise carry its last close forward
+    as if it had a full window."""
+    cal = _cal()
+    w = m.windows(cal)
+    cut = {"dates": cal[:-10], "close": [1.0] * (len(cal) - 10), "adjclose": [1.0] * (len(cal) - 10)}
+    assert m.window_return(cut, *w["m3"]) is None
+    assert m.group_return([cut], *w["m3"])[1:] == (0, 1)
+
+
+def test_ntm_without_an_fy1_end_date_falls_back_to_one_year():
+    """M3: no end date means no weight; the one-year path, said in the note, never a crash."""
+    e = {"fy1": {"end": None, "now": 1.0, "d90": 1.0}, "fy2": {"end": "2027-12-31", "now": 2.0, "d90": 1.5}}
+    n, a, note = m.ntm(e, "2026-11-29")
+    assert (n, a) == (2.0, 1.5) and note.startswith("one fiscal year only")
+
+
+def test_a_tie_in_the_counts_is_mixed_placed_by_the_group_ntm_sign():
+    """M4: as many names down as up is not 'more down than up': revisions mixed, placed by the aggregate."""
+    q = m.quadrant(-0.02, 0.05, {"up": 3, "down": 3, "agg_ntm_change": -0.01})
+    assert (q["quadrant"], q["revisions"]) == ("off menu", "mixed")
+    q = m.quadrant(0.02, 0.05, {"up": 3, "down": 3, "agg_ntm_change": 0.01})
+    assert (q["quadrant"], q["revisions"]) == ("confirmed", "mixed")
+    assert m.overlay(q, 0.05)["long"] == "half"
+
+
+def _excel(formula, cells):
+    """A tiny evaluator for the verdict formulas (IF / AND / OR / NOT / ISNUMBER, comparisons, &): the tab's rule must
+    give the same answer as momentum.py's, or Excel and the report disagree."""
+    import re
+    py = formula
+    for ref in sorted(cells, key=len, reverse=True):
+        py = py.replace(ref, f"_c[{ref!r}]")
+    py = py.replace("<>", "!=").replace("&", "+")
+    py = re.sub(r"(?<![<>!=])=(?!=)", "==", py)
+    env = {"IF": lambda c, a, b: a if c else b, "AND": lambda *x: all(x), "OR": lambda *x: any(x),
+           "NOT": lambda x: not x, "ISNUMBER": lambda x: isinstance(x, (int, float)) and not isinstance(x, bool),
+           "_c": cells}
+    return eval(py, env)
+
+
+CASES = [(0.06, 0.15, 7, 1, 0.05), (0.04, -0.12, 6, 2, 0.03), (-0.05, 0.10, 2, 6, -0.04), (0.02, -0.03, 3, 2, -0.01),
+         (-0.05, -0.10, 1, 5, -0.02), (-0.03, -0.08, 5, 1, 0.02), (0.03, 0.05, 2, 4, 0.02),
+         (-0.02, 0.05, 3, 3, -0.01), (0.02, -0.05, 3, 3, 0.01), (-0.02, -0.05, 3, 3, -0.01)]
+
+
+@pytest.mark.parametrize("m3, m12, up, dn, agg", CASES)
+def test_the_tabs_verdict_formulas_match_momentum_py(m3, m12, up, dn, agg):
+    import layout
+    F = layout.verdict_formulas("$AA$2", "$AA$3", "$AA$4", "$AA$5", "$AA$6")
+    c = {"$AA$2": m3, "$AA$3": m12, "$AA$4": up, "$AA$5": dn, "$AA$6": agg}
+    q = m.quadrant(m3, m12, {"up": up, "down": dn, "agg_ntm_change": agg})
+    ov = m.overlay(q, m12)
+    c["B6"] = _excel(F["quadrant"], c)
+    c["B10"] = _excel(F["short"], c)
+    assert c["B6"] == q["quadrant"]
+    assert _excel(F["label"], c) == layout.label_text(q)
+    assert _excel(F["long"], c) == ov["long"] and c["B10"] == ov["short"]
+    assert _excel(F["rolling_over"], c) == layout.rolling_text(ov["short"])

@@ -25,12 +25,13 @@ def _d(s):
 def ntm(est, asof):
     """(NTM EPS now, NTM EPS 90 days ago, note). w = days left in FY1 / 365, the same w for both, so the change is the
     analysts' revision and not the roll into next year. FY1 already ended (Yahoo not rolled yet) -> FY2 alone; one year
-    missing -> the other alone, said in the note; nothing -> (None, None, why)."""
+    missing (or FY1's end date missing, so no weight) -> one year alone, said in the note; nothing -> (None, None,
+    why)."""
     if not est:
         return None, None, "no estimates"
     f1, f2 = est.get("fy1"), est.get("fy2")
     ok = lambda f: f and f.get("now") is not None and f.get("d90") is not None   # noqa: E731
-    if ok(f1) and ok(f2):
+    if ok(f1) and ok(f2) and f1.get("end"):                # no FY1 end date: no weight, so the one-year path
         w = min(max((_d(f1["end"]) - _d(asof)).days / 365, 0.0), 1.0)
         return w * f1["now"] + (1 - w) * f2["now"], w * f1["d90"] + (1 - w) * f2["d90"], None
     one = f2 if ok(f2) else f1 if ok(f1) else None
@@ -55,7 +56,7 @@ def at(series, day, key="adjclose"):
 
 def window_return(series, start, end):
     a, b = at(series, start), at(series, end)
-    if a is None or b is None or a <= 0 or series["dates"][0] > start:
+    if a is None or b is None or a <= 0 or series["dates"][0] > start or series["dates"][-1] < end:
         return None                                    # no full window: left out of the measure, counted
     return b / a - 1
 
@@ -169,16 +170,17 @@ def forward_pe(rows, per, day_90):
 
 def quadrant(m3, m12_1, rev):
     """R-052 with the user's mapping (2026-11-29). Tape = the 3-month sign; the 12-1 labels it. Numbers improving =
-    more names up than down AND group NTM earnings up; both the reverse = deteriorating; a split = 'revisions mixed',
-    placed by the group NTM sign."""
+    more names up than down AND group NTM earnings up; deteriorating = more names down than up AND group NTM earnings
+    not up; anything else (a split, or a tie in the counts) = 'revisions mixed', placed by the group NTM sign."""
     if m3 is None or rev["agg_ntm_change"] is None:
         return {"quadrant": "unknown", "tape": None, "revisions": None,
                 "why": "no 3-month return" if m3 is None else "no group NTM earnings change"}
     tape_up = m3 > 0
     tape = (None if m12_1 is None else "in favor" if tape_up and m12_1 > 0 else "turning" if tape_up
             else "rolling over" if m12_1 > 0 else "out of favor")
-    more_up, agg_up = rev["up"] > rev["down"], rev["agg_ntm_change"] > 0
-    revs = "improving" if more_up and agg_up else "deteriorating" if not more_up and not agg_up else "mixed"
+    agg_up = rev["agg_ntm_change"] > 0
+    revs = ("improving" if rev["up"] > rev["down"] and agg_up else
+            "deteriorating" if rev["down"] > rev["up"] and not agg_up else "mixed")   # a tie in counts is mixed
     good = agg_up if revs == "mixed" else revs == "improving"
     q = ("confirmed" if good else "peak on peak") if tape_up else ("early" if good else "off menu")
     return {"quadrant": q, "tape": tape, "revisions": revs, "why": None}

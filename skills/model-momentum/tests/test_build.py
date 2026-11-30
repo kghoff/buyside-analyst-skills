@@ -124,8 +124,9 @@ def test_a_rerun_keeps_the_typed_box_and_appends_one_history_row(built, fixture,
     out2 = os.path.join(w2, "out2.xlsx")
     rep = build.build(model, w2, "AAA", out2, str(tmp_path / "rd"), run=fake_node(fixture))
     assert rep["users_kept"] == [layout.DECOUPLE[0]]
-    ws2 = openpyxl.load_workbook(out2, read_only=True)["Momentum"]
-    assert ws2[f"B{row}"].value == "FDA decision on the new sensor"
+    ws2 = openpyxl.load_workbook(out2)["Momentum"]       # found by label: the flags above it may differ by a row
+    row2 = next(r for r in range(1, ws2.max_row + 1) if ws2[f"A{r}"].value == layout.DECOUPLE[0])
+    assert ws2[f"B{row2}"].value == "FDA decision on the new sensor"
     assert rep["history_rows"] == 2
     assert [s[0] for s in Package(out2).sheets()].count("Momentum") == 1
 
@@ -158,3 +159,100 @@ def test_recalculated_tab_matches_compute_and_has_no_errors(recalculated):
     assert r["failed"] == [] and r["errors"] == [] and r["changed_parts"] == [], r
     assert r["checked"] > 50
     assert not str(r["png"]).startswith("not rendered"), r["png"]
+
+
+def variant(fixture, **rows):
+    snap, cls, grp, codes = fixture
+    return {**snap, "rows": {**snap["rows"], **rows}}, cls, grp, codes
+
+
+def no_model(fx, tmp_path, **kw):
+    return build.build(None, str(tmp_path / "w"), "AAA", None, str(tmp_path / "rd"), run=fake_node(fx, **kw))
+
+
+def test_the_charts_draw_series_from_hidden_columns(built):
+    """I5: the chart series sit in hidden columns; with plotVisOnly 1 Excel draws every chart blank."""
+    _, out, _, _, _ = built
+    z = zipfile.ZipFile(out)
+    xs = [z.read(n).decode() for n in z.namelist() if n.startswith("xl/charts/chart")]
+    assert xs and all('<c:plotVisOnly val="0"/>' in x for x in xs)
+
+
+def test_momentum_json_waits_for_the_copy_over(built, tmp_path):
+    """M1: model-short and write-pitch read momentum.json; a build that fails verify must not change what they read,
+    so the build writes .next and copyover promotes it with the history."""
+    import copyover
+    model, out, rep, work, _ = built
+    assert os.path.exists(os.path.join(work, "momentum.json.next"))
+    assert not os.path.exists(os.path.join(work, "momentum.json"))
+    assert rep["momentum_json"] == os.path.join(work, "momentum.json")
+    w2, m2 = str(tmp_path / "w"), str(tmp_path / "AAA_model.xlsx")
+    shutil.copytree(work, w2)
+    shutil.copyfile(model, m2)
+    copyover.run(m2, out, copyover.sha256(m2), w2)
+    assert sorted(f for f in os.listdir(w2) if f.endswith("json") or f.endswith(".next")) == [
+        "history.json", "layout.json", "momentum.json"]
+
+
+def test_every_data_block_value_has_its_source_note_even_n_a(fixture, tmp_path):
+    """M8: an n/a is the snapshot's answer too; no number-or-n/a cell may lack a source note."""
+    fx = variant(fixture, G1={**fixture[0]["rows"]["G1"], "prices": None})
+    model = make_fixture.build(str(tmp_path / "AAA_model.xlsx"))
+    work = str(tmp_path / "w")
+    build.build(model, work, "AAA", os.path.join(work, "out.xlsx"), str(tmp_path / "rd"), run=fake_node(fx))
+    lay = json.load(open(os.path.join(work, "layout.json")))
+    ws = openpyxl.load_workbook(os.path.join(work, "out.xlsx"), read_only=True)["Momentum"]
+    vals = {f"AA{r}": row[0] for r, row in enumerate(ws.iter_rows(min_col=27, max_col=27, values_only=True), 1)
+            if r > 1 and row[0] is not None}
+    assert "n/a" in vals.values(), "the fixture needs an n/a (G1 has no prices)"
+    assert [ref for ref in vals if ref not in lay["notes"]] == []
+
+
+def test_members_without_prices_are_counted_and_a_thin_priced_group_steps_up(fixture, tmp_path):
+    """I2: three of the four priced sub-industry members lost their prices: two priced neighbours is noise, so the
+    group is chosen again one level up and says why; the no-price members are counted, never silently dropped."""
+    rows = {t: {**fixture[0]["rows"][t], "prices": None} for t in ("G0", "G1", "G2")}
+    rep = no_model(variant(fixture, **rows), tmp_path, extras={"G4": {"problems": ["G4: no EPS trend (none)"]}})
+    assert rep["level"] == "industry"
+    assert any("without prices" in w for w in rep["why"])
+    assert rep["left_out"]["prices"] == 3
+    assert any("no prices" in w and "G0, G1, G2" in w for w in rep["warnings"])
+    assert rep["extras_problems"] == {"G4": ["G4: no EPS trend (none)"]}
+    assert any(w.startswith("Extra G4:") for w in rep["warnings"])
+
+
+def test_a_rejected_refresh_and_the_stale_reason_are_said(fixture, tmp_path):
+    """I3: a rejected refresh exits 0 with refreshed false and keeps the older snapshot; a newer rejected run sets
+    stale_reason even on a young snapshot. Both reach the user."""
+    snap = {**fixture[0], "stale_reason": "the 2026-11-28 snapshot was rejected (gate), so the 2026-11-27 one is "
+                                          "served", "rejected": [{"day": "2026-11-28", "reasons": ["gate"]}]}
+    rep = no_model((snap, *fixture[1:]), tmp_path, status={"as_of": "2026-11-27", "stale": True},
+                   refresh={"refreshed": False, "as_of": "2026-11-27", "rejected": ["84% with an EPS trend"]})
+    assert rep["snapshot"]["refreshed"] is False
+    assert rep["snapshot"]["stale_reason"].startswith("the 2026-11-28 snapshot was rejected")
+    assert any("2026-11-28 snapshot was rejected" in w for w in rep["warnings"])
+    assert any("did not replace" in w and "84% with an EPS trend" in w for w in rep["warnings"])
+
+
+def test_one_year_estimates_and_other_currencies_are_warned_with_their_tickers(fixture, tmp_path):
+    """M5 / M6: a one-year NTM and a non-USD row change what the group numbers mean; the user hears which names."""
+    g0, g1 = fixture[0]["rows"]["G0"], fixture[0]["rows"]["G1"]
+    rows = {"G0": {**g0, "estimates": {"fy1": g0["estimates"]["fy1"], "fy2": None}},
+            "G1": {**g1, "valuation": {**g1["valuation"], "currency": "CAD"}}}
+    rep = no_model(variant(fixture, **rows), tmp_path)
+    assert any("one fiscal year" in w and w.endswith("G0.") for w in rep["warnings"])
+    assert any("not in USD" in w and "G1" in w for w in rep["warnings"])
+
+
+def test_share_classes_fold_into_one_company_and_the_stocks_twin_leaves_its_basket(fixture, tmp_path):
+    """C1: G3 is the stock's other class (its own basket would explain it perfectly); G0 / G1 are one company."""
+    sec = {"AAA": "Ay Corp (Class A)", "G3": "Ay Corp (Class B)", "G0": "Gee Inc. (Class A)",
+           "G1": "Gee Inc. (Class C)"}
+    rep = no_model(fixture, tmp_path, security=sec)
+    m = json.load(open(os.path.join(str(tmp_path / "w"), "momentum.json")))
+    tickers = [n["ticker"] for n in m["neighbors"]]
+    assert "G3" not in tickers and "G1" not in tickers and "G0" in tickers
+    assert "G3 dropped: AAA's own other share class, not a neighbour" in rep["folds"]
+    assert "G1 folded into G0: one company, counted once" in rep["folds"]
+    assert not any("G3" in f and "ranks" in f for f in rep["folds"]), "the stock's own company is not a rank fold"
+    assert any(w.startswith("Share classes:") for w in rep["warnings"])
