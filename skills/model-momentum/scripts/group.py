@@ -3,9 +3,9 @@
 lib/marketdata/gics-cli.mjs for classification and members, lib/marketdata/universe-cli.mjs for the snapshot, and
 refresh_universe.mjs --extras for neighbours outside the universe. Never the snapshot folders directly.
 
-The rule (decided 2026-11-29): the sub-industry's members besides the stock; under 3 in the universe, fetch the
-sub-industry's S&P 1500 members as extras; still under 3, the industry (6-digit), then the industry group, within
-the universe plus extras. The level used and why are always said. The industry group is also returned as the trade
+The rule (decided 2026-11-29): the sub-industry's members besides the stock; under 3 in the universe (the S&P 1500),
+fetch the sub-industry's members outside it as extras (rare: an index addition after the snapshot, a user-classified
+name); still under 3, the industry (6-digit), then the industry group, within the universe plus extras. The level used and why are always said. The industry group is also returned as the trade
 wind (R-050), measured alongside whatever level the group lands on.
 
 Share classes (decided 2026-11-29): two listings of one company (GOOG / GOOGL, FOX / FOXA) count once. The stock's own
@@ -108,7 +108,7 @@ def choose(ticker, cls, universe, run=node, unpriced=()):
             extras = [t for t in names if t not in universe]
             if extras:
                 why.append(f"{len(ok(inside))} other {m['name']} member(s) with prices in the universe; fetched "
-                           f"{len(extras)} from the S&P 1500 as extras ({', '.join(extras)})")
+                           f"{len(extras)} from outside the universe as extras ({', '.join(extras)})")
         pool = inside + (extras if level == "sub_industry" else [t for t in names if t in extras])
         if len(ok(pool)) >= MIN_MEMBERS:
             folded = {k: v for k, v in folded.items() if k in pool}
@@ -133,8 +133,8 @@ def choose(ticker, cls, universe, run=node, unpriced=()):
 
 
 def ensure_universe(run=node):
-    """(status, the refresh's answer or None). Refreshed first when there is none or it is over 35 days old (about 6
-    minutes). A rejected refresh exits 0 with refreshed false (the older snapshot is kept): the answer says so."""
+    """(status, the refresh's answer or None). Refreshed first when there is none or it is over 35 days old (about 25
+    minutes for the S&P 1500). A rejected refresh exits 0 with refreshed false (the older snapshot is kept): the answer says so."""
     rc, s, err = run(UNIV, "status")
     if rc == 0 and s and not s.get("stale"):
         return s, None

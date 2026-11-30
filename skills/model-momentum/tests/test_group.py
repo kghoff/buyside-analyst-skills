@@ -23,7 +23,7 @@ def test_thin_sub_industry_pulls_extras_and_stays_at_the_sub_industry():
     assert r["level"] == "sub_industry"
     assert sorted(r["extras"]) == ["IMKTA", "VLGEA", "WMK"]
     assert "SFM" not in r["members"], "the stock is never its own neighbour"
-    assert "fetched 3 from the S&P 1500" in r["why"][0]
+    assert "fetched 3 from outside the universe" in r["why"][0]
     assert r["trade_wind"]["members"] == ["KR", "COST", "WMT", "DG", "DLTR", "SYY"]
 
 

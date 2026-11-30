@@ -17,8 +17,9 @@ boxes the user or the later agents (model-short, write-pitch) fill. No agent, no
   deteriorating = more names down than up AND the group's NTM earnings not up; anything else, a tie in the counts
   included (decided 2026-11-29 on review), is "revisions mixed", placed by the group NTM sign. momentum.quadrant and
   the tab's formulas (layout.verdict_formulas) must change together; test_momentum evaluates the formulas against it.
-- **3+ members besides the stock:** fewer and the group is noise. Thin sub-industry → its S&P 1500 members as extras
-  → still thin, the industry, then the industry group; the level and why are always said.
+- **3+ members besides the stock:** fewer and the group is noise. Thin sub-industry → its members outside the universe as
+  extras (rare since the universe became the S&P 1500 on 2026-11-30: a name added to an index after the snapshot,
+  or one the user classified) → still thin, the industry, then the industry group; the level and why are always said.
 - **104 weeks** of weekly returns for beta and R² (enough points, recent enough); a rolling 52-week R² over 5 years.
 - **Same-weight NTM:** NTM = w·FY1 + (1-w)·FY2 with w = days left in FY1 / 365, and the 90-day-ago NTM uses today's w,
   so the change is the analysts' revision, not the roll into next year.
@@ -54,6 +55,12 @@ model-short links to for R-056. Never move them without changing model-short's c
   verify. With no model nothing is copied, so both are written in place at once.
 - The universe is stage 1's `read` with no tickers: every member of the snapshot, no extras (extras come only when
   asked for by ticker). A stock outside the universe is fetched as an extra with its group's extras.
+- **Two reads, not one** (2026-11-30, the S&P 1500): a 10-year read of 1,500 members is about 100 MB of JSON, and
+  the ranks need only 13 months. build.gather reads every member with `--since` (the snapshot date minus 400 days:
+  the 12-1 window is about 365 calendar days, plus slack for holidays) for the ranks, and only the stock, its group,
+  the trade wind and their folded listings in full (104-week beta and R², 5-year rolling R², the 10-year charts, the
+  group's P/E 90 days ago). The full rows and the full benchmark calendar (compute's windows) win the merge, so
+  compute.result is unchanged; test_build proves the result equals one built from full reads.
 - **Share classes** (review, 2026-11-29): two listings of one company (GOOG / GOOGL, FOX / FOXA, NWS / NWSA) count
   once. The company is Wikipedia's security name less its "(Class X)" / "(Series X)" (group.issuer; the GICS layer's
   classification and members both carry `security`). The stock's own other classes leave its basket; of a

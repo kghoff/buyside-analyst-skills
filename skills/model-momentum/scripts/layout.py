@@ -214,7 +214,7 @@ def lay_out(w, R, users_text):
         for col, (k, fmt) in zip("BCDEF", (("m12_1", PCT), ("m3", PCT), ("ntm_rev", PCT), ("pe", MULT),
                                            ("pe_90d", MULT))):
             d.show(f"{col}{r}", f"n_{nb['ticker']}_{k}", fmt)
-        w.text(f"G{r}", "extra (S&P 1500)" if nb["extra"] else "universe", i=True)
+        w.text(f"G{r}", "extra (outside the universe)" if nb["extra"] else "universe", i=True)
 
     # 6 charts: build.py anchors them from column J
     # 7 decoupling: yellow boxes, the user's or the downstream agents' (kept on reruns, found by label)

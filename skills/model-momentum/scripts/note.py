@@ -47,7 +47,7 @@ def write_md(work, ticker, out_dir, date):
          "| | |", "|---|---|",
          f"| Measured at | the {G['level'].replace('_', ' ')}: {G['name']} ({G['n']} members besides {ticker}) |",
          f"| Why this level | {'; '.join(G['why']) or 'the sub-industry has 3 or more members in the universe'} |",
-         f"| Extras (S&P 1500, outside the universe) | {', '.join(G['extras']) or 'none'} |",
+         f"| Extras (outside the universe) | {', '.join(G['extras']) or 'none'} |",
          f"| Ranks among {rk['of']} groups at this level (this group as measured here, ex-stock; other groups with "
          f"all members) | 12-1 {rk['m12_1'] or 'n/a'}, 3-month "
          f"{rk['m3'] or 'n/a'}, breadth {rk['breadth'] or 'n/a'} |",
@@ -79,7 +79,7 @@ def write_md(work, ticker, out_dir, date):
          "|---|---|---|---|---|---|---|"]
     for n in R["neighbors"]:
         L.append(f"| {n['ticker']} | {pct(n['m12_1'])} | {pct(n['m3'])} | {pct(n['ntm_rev'])} | {mult(n['pe'])} | "
-                 f"{mult(n['pe_90d'])} | {'extra (S&P 1500)' if n['extra'] else 'universe'} |")
+                 f"{mult(n['pe_90d'])} | {'extra (outside the universe)' if n['extra'] else 'universe'} |")
     L += ["", h2("Flags"), ""]
     L += [f"> [!WATCH] {f}" for f in R["stage"]["flags"]] or ["None: the later work agrees with the neighborhood."]
     L += [""] + [f"- {x}" for x in R.get("warnings") or []]

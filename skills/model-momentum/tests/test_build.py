@@ -256,3 +256,35 @@ def test_share_classes_fold_into_one_company_and_the_stocks_twin_leaves_its_bask
     assert "G1 folded into G0: one company, counted once" in rep["folds"]
     assert not any("G3" in f and "ranks" in f for f in rep["folds"]), "the stock's own company is not a rank fold"
     assert any(w.startswith("Share classes:") for w in rep["warnings"])
+
+
+def test_the_ranks_read_13_months_and_only_the_stock_its_group_and_the_trade_wind_read_ten_years(fixture, tmp_path):
+    """A 10-year read of all 1,500 members is about 100 MB of JSON; the ranks need only 13 months (the 12-1 window
+    plus slack). So every member is read with --since (the snapshot date minus 400 days), and only the stock, its
+    group, the trade wind and their folded twins in full (beta / R² over 104 weeks, rolling R² over 5 years, the
+    10-year charts, the group's P/E 90 days ago). G2 (O0-O2) sits in another industry group here, so it is ranked
+    but in no 10-year view. The trimmed read must change no number: the result equals a build where every read is
+    full."""
+    snap, cls, grp, codes = fixture
+    codes = {**codes, **{t: {**codes[t], "industry": "I2", "industry_group": "IG2"} for t in ("O0", "O1", "O2")}}
+    fx = (snap, cls, grp, codes)
+    calls = []
+    R, facts, _ = build.gather("AAA", fake_node(fx, calls), str(tmp_path / "rd"), None, [])
+    reads = [c[2:] for c in calls if c[:2] == ("universe-cli.mjs", "read")]
+    assert ("--since", "2025-10-23") in reads, "every member, 13 months: as_of 2026-11-27 minus 400 days"
+    full = [r for r in reads if "--since" not in r and "--no-prices" not in r]
+    assert full, "the stock and its group still need their 10-year series"
+    ten_year = {t for r in full for t in r}
+    assert ten_year <= {"AAA", "G0", "G1", "G2", "G3", "G4", "O3", "O4"}, ten_year
+    assert {"AAA", "G0", "O3"} <= ten_year, "the stock, its group and its trade wind (O3 / O4 share IG1)"
+
+    def full_reads(script, *args, timeout=None):              # the same build with every read in full
+        if os.path.basename(script) == "universe-cli.mjs" and args[:2] == ("read", "--since"):
+            args = ("read", *args[3:])
+        return fake_node(fx)(script, *args, timeout=timeout)
+    R2, facts2, _ = build.gather("AAA", full_reads, str(tmp_path / "rd"), None, [])
+    assert R["ranks"]["of"] == 2, "G1 and G2 ranked (G3 has 2 members, too few)"
+    for k in ("ranks", "group", "trade_wind", "stock", "quadrant", "fall15", "rolling_r2", "neighbors"):
+        assert R[k] == R2[k], k
+    assert len(R["rolling_r2"]["weeks"]) == 5 * 52, "five years of rolling R², not 13 months"
+    assert facts["series"] == facts2["series"], "the 10-year charts"

@@ -187,22 +187,35 @@ def series_block(w, cs, rr, src):
     ]
 
 
+RANK_DAYS = 400   # the ranks' read: the 12-1 window (about 365 calendar days) plus slack for holidays
+
+
 def gather(ticker, run, research_dir, model, history):
     """Universe -> group -> compute. (result, facts for the report). After the read, members without prices do not
-    count toward the 3: too few left and the group is chosen again with them known (one level up, or a stop)."""
+    count toward the 3: too few left and the group is chosen again with them known (one level up, or a stop).
+    Two reads (a 10-year read of 1,500 members is about 100 MB of JSON): every member from RANK_DAYS before the
+    snapshot for the ranks, and the stock, its group, the trade wind and their folded listings in full for the
+    10-year views; the full rows (and the full benchmark calendar compute.windows needs) win the merge."""
     status, refresh = group.ensure_universe(run=run)
     cls = group.classify(ticker, run=run)
     snap0 = group.read([], run=run, prices=False)          # every member of the universe, no extras
     universe = {t for t, r in snap0["rows"].items() if r and not r.get("extra")}
+    since = (dt.date.fromisoformat(snap0["as_of"]) - dt.timedelta(days=RANK_DAYS)).isoformat()
+    ranks = group.read([], run=run, since=since)            # every member, 13 months
     unpriced, fetched, answers = set(), [], []
     for _ in range(len(universe) + 1):
         grp = group.choose(ticker, cls, universe, run=run, unpriced=unpriced)
-        folded_out = [t for v in grp["folded"].values() for t in v]
+        tw = grp["trade_wind"]
+        folded_out = [t for f in (grp["folded"], tw.get("folded", {})) for v in f.values() for t in v]
         want = grp["extras"] + [t for t in folded_out if t not in universe] + ([ticker] if ticker not in universe else [])
         new = [t for t in want if t not in fetched]
         answers.append(group.fetch_extras(new, run=run))
         fetched += new
-        snap = group.read(sorted(universe | set(grp["members"]) | set(folded_out) | {ticker}), run=run)
+        full = group.read(sorted(set(grp["members"]) | set(tw["members"]) | set(folded_out) | {ticker}), run=run)
+        if full["as_of"] != ranks["as_of"]:
+            raise SystemExit(f"model-momentum: the universe snapshot changed during the run ({ranks['as_of']} to "
+                             f"{full['as_of']}); run again")
+        snap = {**full, "rows": {**ranks["rows"], **{t: r for t, r in full["rows"].items() if r}}}
         now = {t for t in grp["members"] if not (snap["rows"].get(t) or {}).get("prices")}
         if len(grp["members"]) - len(now) >= momentum.MIN_MEMBERS:
             break

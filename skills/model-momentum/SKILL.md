@@ -1,6 +1,6 @@
 ---
 name: model-momentum
-description: The per-stock neighborhood check - adds the Momentum tab to a company model (TICKER_model.xlsx), or writes a note when there is no model yet. Measures the stock's GICS group (its sub-industry; thin groups pull S&P 1500 neighbours as extras, then step up to the industry or industry group, said why) against the S&P 500 on the book's three measures (12-1 and 3-month relative return, NTM estimate revisions with the group's NTM earnings change), places it in a quadrant (confirmed / early / peak on peak / off menu) with a label, sizes the group overlay long (R-055) and short (R-056), shows beta and R² to the group and to the industry group, the stock if the group falls 15%, the neighbors' returns, revisions and forward P/Es now and 90 days ago, three charts, yellow decoupling boxes kept on reruns, a run history and read-only cross-check flags against Valuation, Short Check and the pitch. Reads a monthly S&P 500 universe snapshot through lib/marketdata (refreshed first when over 35 days old). Code only, no agent. Optional; run any time, at any stage. Feeds Short Check's R-056 neighborhood cell. Use when the user runs /model-momentum TICKER or asks for the neighborhood check, group momentum, the stock's quadrant or the group overlay.
+description: The per-stock neighborhood check - adds the Momentum tab to a company model (TICKER_model.xlsx), or writes a note when there is no model yet. Measures the stock's GICS group (its sub-industry; thin groups, now rare, pull members outside the universe snapshot as extras, then step up to the industry or industry group, said why) against the S&P 500 on the book's three measures (12-1 and 3-month relative return, NTM estimate revisions with the group's NTM earnings change), places it in a quadrant (confirmed / early / peak on peak / off menu) with a label, sizes the group overlay long (R-055) and short (R-056), shows beta and R² to the group and to the industry group, the stock if the group falls 15%, the neighbors' returns, revisions and forward P/Es now and 90 days ago, three charts, yellow decoupling boxes kept on reruns, a run history and read-only cross-check flags against Valuation, Short Check and the pitch. Reads a monthly S&P 1500 universe snapshot (the S&P 500, 400 and 600) through lib/marketdata (refreshed first when over 35 days old). Code only, no agent. Optional; run any time, at any stage. Feeds Short Check's R-056 neighborhood cell. Use when the user runs /model-momentum TICKER or asks for the neighborhood check, group momentum, the stock's quadrant or the group overlay.
 ---
 
 # /model-momentum
@@ -18,8 +18,8 @@ agent: the "what decouples it" question is a yellow box for the user or the late
 
 ## Requirements
 Node.js (the data layers in `lib/marketdata`) and `npm install` once in this skill's folder (its Yahoo client).
-The first run on a Mac with no universe snapshot, or one over 35 days old, refreshes it first: about 8 minutes for
-the S&P 500. Say so before Step 2. The monthly job (`node "$SK/schedule.mjs" install`) keeps it fresh; offer it once
+The first run on a Mac with no universe snapshot, or one over 35 days old, refreshes it first: about 25 minutes for
+the S&P 1500. Say so before Step 2. The monthly job (`node "$SK/schedule.mjs" install`) keeps it fresh; offer it once
 if `node "$REPO/lib/marketdata/universe-cli.mjs" status` shows no recent snapshot.
 
 ## Step 1: Locate and check
@@ -62,7 +62,7 @@ made (`pdf_skipped`), the Markdown stands: say why.
   `short_cells`, the fixed cells model-short links to; `history_rows` (one row per universe snapshot).
 - Judgment calls to name every time:
   - the level measured at (`level`, `group`, `members`) and `why` (thin sub-industry → extras → one level up);
-  - `extras` in the group from the S&P 1500 and every ticker `fetched` as an extra (the stock itself when it is not in
+  - `extras` in the group from outside the universe (rare with the S&P 1500) and every ticker `fetched` as an extra (the stock itself when it is not in
     the universe), with `extras_problems`: each fetched extra that is stale or lacks prices or estimates, and why;
   - `folds`: share classes of one company counted once (e.g. "GOOG folded into GOOGL: one company") and the stock's
     own other class dropped from its basket; say each one;
