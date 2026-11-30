@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { main } from '../scripts/refresh_universe.mjs';
+import { main, YF_OPTIONS } from '../scripts/refresh_universe.mjs';
 import { plist, LABEL, findNode, mainCheckoutProblem } from '../scripts/schedule.mjs';
 import { universeSupplier } from '../../../lib/marketdata/universe.mjs';
 import { marketData } from '../../../lib/marketdata/index.mjs';
@@ -152,3 +152,8 @@ test('live: Yahoo still answers in the shapes the layer reads (3 tickers + the b
       assert.ok(rows[t].prices.dates.length > 2000, `${t} ten years of bars`);
     }
   });
+
+test('refresh_universe: the Yahoo client does not log schema failures to stdout (they buried the JSON answer)', () => {
+  assert.equal(YF_OPTIONS.validation.logErrors, false);
+  assert.doesNotThrow(() => new YF(YF_OPTIONS));
+});

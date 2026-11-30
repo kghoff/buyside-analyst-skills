@@ -119,3 +119,25 @@ def test_the_snapshot_carries_why_it_may_not_be_current(fixture):
     r = c.result("AAA", s2, cls, grp, codes)
     assert r["snapshot"]["stale_reason"].startswith("the 2026-11-28 snapshot was rejected")
     assert r["snapshot"]["rejected"] == [{"day": "2026-11-28"}] and r["snapshot"]["age_days"] == 2
+
+
+def test_a_kept_share_class_without_estimates_takes_its_twins():
+    """The fold keeps a class before the data is read; on 2026-11-30 it kept FOX (no Yahoo estimates) over FOXA,
+    which dropped Fox from every revision count. The company now takes FOXA's estimates and still counts once."""
+    est = {"fy1": {"end": "2026-12-31", "now": 2.0, "d90": 1.8}, "fy2": {"end": "2027-12-31", "now": 2.2, "d90": 2.0}}
+    px = {"dates": ["2026-11-27"], "close": [10.0], "adjclose": [10.0]}
+    snap = {"rows": {"FOX": {"estimates": None, "prices": px, "valuation": {"shares": 200.0, "price": 10.0}},
+                     "FOXA": {"estimates": est, "prices": px, "valuation": {"shares": 300.0, "price": 10.0}}}}
+    out = c._sub(snap, ["FOX"], {"FOX": ["FOXA"]})
+    assert list(out) == ["FOX"]
+    assert out["FOX"]["estimates"] == est and out["FOX"]["borrowed"] == {"estimates": "FOXA"}
+    assert out["FOX"]["valuation"]["shares"] == 500.0, "both classes' shares, counted once"
+
+
+def test_a_kept_class_with_its_own_estimates_borrows_nothing():
+    est = {"fy1": {"end": "2026-12-31", "now": 2.0, "d90": 1.8}, "fy2": None}
+    snap = {"rows": {"GOOG": {"estimates": est, "prices": {"dates": []}, "valuation": {"shares": 5.0}},
+                     "GOOGL": {"estimates": {"fy1": None}, "prices": {"dates": []}, "valuation": {"shares": 6.0}}}}
+    out = c._sub(snap, ["GOOG"], {"GOOG": ["GOOGL"]})
+    assert "borrowed" not in out["GOOG"] and out["GOOG"]["estimates"] == est
+    assert out["GOOG"]["valuation"]["shares"] == 11.0

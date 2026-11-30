@@ -11,10 +11,15 @@ import YF from 'yahoo-finance2';
 import { marketData } from '../../../lib/marketdata/index.mjs';
 import { universeSupplier } from '../../../lib/marketdata/universe.mjs';
 
+// The library prints every schema failure (and an "out of date" notice) to stdout, which buried this script's JSON
+// answer under ~1,500 tickers' worth of warnings on the first S&P 1500 run. A failure still throws and becomes the
+// ticker's problem line in the snapshot, so nothing is lost by not logging it.
+export const YF_OPTIONS = { suppressNotices: ['yahooSurvey'], validation: { logErrors: false } };
+
 const USAGE = 'usage: refresh_universe.mjs [--force] [--scheduled] [--index "S&P 1500"] | --extras T [T ...]';
 
 export async function main(argv, { desk, universe } = {}) {
-  const d = desk ?? marketData({ yahoo: typeof YF === 'function' ? new YF({ suppressNotices: ['yahooSurvey'] }) : YF });
+  const d = desk ?? marketData({ yahoo: typeof YF === 'function' ? new YF(YF_OPTIONS) : YF });
   const u = universe ?? universeSupplier();
   if (argv[0] === '--extras') {
     const tickers = argv.slice(1);

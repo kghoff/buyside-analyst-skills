@@ -71,7 +71,11 @@ model-short links to for R-056. Never move them without changing model-short's c
   ranks. The folded listings' shares are added onto the kept row for the group's NTM earnings sum. This assumes
   Yahoo's sharesOutstanding is per class: check on the first live snapshot that GOOG + GOOGL shares ≈ Alphabet's
   total (if Yahoo reports the company total on each class, the fold double-counts and must stop adding). Every fold
-  is in the report's `folds` and warnings.
+  is in the report's `folds` and warnings. Checked live 2026-11-29: Yahoo's shares are per class (GOOG 5.58bn + GOOGL
+  5.89bn), so the sum is right. The fold picks the kept class before the data is read; when the kept class has no
+  estimates or prices on Yahoo and a folded class does (FOX vs FOXA, UA vs UAA on 2026-11-30), `compute._sub` takes
+  them from that class (`borrowed` on the row): one company's classes trade together and share one EPS. Yahoo has no
+  data at all for some classes (CWEN.A): the other class carries the company.
 - **Members without prices** (stage 1 serves `prices: null` when a member's price fetch failed, a null row for a
   failed extra): kept in the revision measures and the neighbors table, left out of the returns, beta and R², and
   counted (`left_out.prices`, a warning naming them). After the read the 3+ rule is checked again on members with

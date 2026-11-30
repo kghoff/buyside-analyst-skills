@@ -18,16 +18,36 @@ import momentum as m
 
 def _sub(snap, tickers, folded=None):
     """The snapshot rows of those tickers that have one, prices or not. A kept share class carries its folded
-    listings' shares (one company: its NTM earnings are EPS x every class's shares)."""
+    listings' shares (one company: its NTM earnings are EPS x every class's shares). The fold picks the kept class
+    before anything is read, so when the kept class has no estimates or no prices on Yahoo and a folded class does
+    (FOX vs FOXA, UA vs UAA on 2026-11-30), the company takes them from that class (`borrowed` says which): one
+    company's classes trade together and share one EPS."""
     out = {}
     for t in tickers:
         r = snap["rows"].get(t)
         if not r:
             continue
-        add = [((snap["rows"].get(f) or {}).get("valuation") or {}).get("shares") for f in (folded or {}).get(t, ())]
+        twins = [snap["rows"].get(f) for f in (folded or {}).get(t, ())]
+        twins = [(f, x) for f, x in zip((folded or {}).get(t, ()), twins) if x]
+        borrowed = {}
+        for key in ("estimates", "prices"):
+            if not r.get(key):
+                src = next(((f, x) for f, x in twins if x.get(key)), None)
+                if src:
+                    r = {**r, key: src[1][key]}
+                    borrowed[key] = src[0]
+        if not (r.get("valuation") or {}).get("shares"):
+            src = next(((f, x) for f, x in twins if (x.get("valuation") or {}).get("shares")), None)
+            if src:
+                r = {**r, "valuation": {**(r.get("valuation") or {}), **src[1]["valuation"]}}
+                borrowed["valuation"] = src[0]
+                twins = [(f, x) for f, x in twins if f != src[0]]
+        add = [((x.get("valuation") or {}).get("shares")) for f, x in twins]
         add = [x for x in add if x]
         if add and (r.get("valuation") or {}).get("shares"):
             r = {**r, "valuation": {**r["valuation"], "shares": r["valuation"]["shares"] + sum(add)}}
+        if borrowed:
+            r = {**r, "borrowed": borrowed}
         out[t] = r
     return out
 

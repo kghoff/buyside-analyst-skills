@@ -257,3 +257,12 @@ def test_verify_recalculates_and_every_other_part_is_identical(tmp_path, node_fo
     assert r["ok"], r
     assert r["changed_parts"] == [] and r["errors"] == [] and r["tabs_missing"] == []
     assert r["png"].endswith("screen.png") and os.path.exists(r["png"]), r["png"]
+
+
+def test_the_note_is_named_by_the_snapshot_date_not_the_run_date(tmp_path):
+    """The first live note was named 2026-11-29 (the Mac's date) for the 2026-11-30 snapshot."""
+    import json, note
+    work = tmp_path / "w"
+    work.mkdir()
+    (work / "screen.json").write_text(json.dumps({"snapshot": {"as_of": "2026-11-30"}}))
+    assert note.snapshot_date(str(work)) == "2026-11-30"

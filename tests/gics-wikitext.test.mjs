@@ -76,3 +76,8 @@ test('an unclosed {{, <ref> or <!-- in one row does not swallow the rows after i
     assert.deepEqual(t.rows.slice(2).map((r) => r[0]), ['CCC', 'DDD'], junk);
   }
 });
+
+test('clean: a link whose URL is a module call keeps only its shown text (the S&P 600 list wrote PRK and TMP this way)', () => {
+  assert.equal(clean('[{{#invoke:Stock tickers/NYSE|GetURL|PRK|exchange=AMEX}} PRK]'), 'PRK');
+  assert.equal(clean('[{{#invoke:Stock tickers/NYSE|GetURL|TMP|exchange=AMEX}} TMP]'), 'TMP');
+});

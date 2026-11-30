@@ -4,9 +4,8 @@ note.py pattern). Every number comes from W/screen.json (build.py's result); not
 follows the cover in the Markdown itself (house rule), so the PDF is rendered with --no-toc and the Markdown stands
 alone when the PDF cannot be made ("pdf_skipped" says why). Run it after copyover: the note describes the workbook.
 
-usage: python3 note.py --work W --out-dir "<research_dir>/_momentum" [--date YYYY-MM-DD]"""
+usage: python3 note.py --work W --out-dir "<research_dir>/_momentum" [--date YYYY-MM-DD; default: the snapshot's date]"""
 import argparse
-import datetime as dt
 import json
 import os
 import subprocess
@@ -87,6 +86,12 @@ def write_md(work, out_dir, date):
     return p
 
 
+def snapshot_date(work):
+    """The universe snapshot's date from W/screen.json. The note was named by the run date, which can differ (the
+    first run, at 00:30 New York time on 2026-11-30, was named 11-29 by the Mac's own date)."""
+    return json.load(open(os.path.join(work, "screen.json")))["snapshot"]["as_of"]
+
+
 def render(md, pdf, footer):
     """(pdf path, None) or (None, the reason the PDF was not made)."""
     if not os.path.exists(RENDER):
@@ -103,8 +108,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[1])
     ap.add_argument("--work", required=True)
     ap.add_argument("--out-dir", required=True)
-    ap.add_argument("--date", default=dt.date.today().isoformat())
+    ap.add_argument("--date", default=None, help="the file's date (default: the snapshot's, so note and Tracker column match)")
     a = ap.parse_args()
+    a.date = a.date or snapshot_date(a.work)
     md = write_md(a.work, a.out_dir, a.date)
     pdf, why = render(md, md[:-3] + ".pdf", f"Momentum screen · {a.date}")
     print(json.dumps({"md": md, "pdf": pdf, "pdf_skipped": why}, indent=1))
