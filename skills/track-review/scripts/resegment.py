@@ -3,11 +3,15 @@ no longer matches is wrong in a way no later check catches, so a re-segment stop
 re-segment work, N9, is not built).
 
 usage: python3 resegment.py --ticker-dir <research_dir>/<T> --since YYYY-MM-DD [--update-work <model dir>/_model_work/update]
-Prints {"stop": bool, "why": [...]}. Signals:
-- a file in <T>/Segment Recasts/ dated after --since (the date in its name, else its modified time);
-- a model-update match.json / match_10q.json modified after --since whose no_layout lists a line model-update could
-  not place in a column (segment columns it cannot tell apart). Full-year lines match.py parks there before a Q4
-  (`annual`: no quarter to go to) are routine and do not count."""
+       python3 resegment.py --match <update work>/<Q>/match.json --update-work <model dir>/_model_work/update
+Prints {"stop": bool, "why": [...], "warnings": [...]}. Signals:
+- a file in <T>/Segment Recasts/ dated on or after --since (the date in its name, else its modified time);
+- a model-update match.json / match_10q.json modified on or after --since whose no_layout (lines model-update could
+  not place in a column) holds a label that the newest earlier quarter's file of the same name did not. match.py
+  files every line of a table whose columns it cannot tell apart there (a release's US | International | Total
+  revenue table, every quarter), so only a NEW label is a re-segment. Full-year lines parked before a Q4 (`annual`)
+  never count. No earlier quarter to compare with: a warning, not a stop.
+The --match form checks one quarter (model-update --stop-on-resegment, before it writes)."""
 import argparse
 import datetime as dt
 import glob
@@ -16,6 +20,7 @@ import os
 import re
 import sys
 
+QUARTER = re.compile(r"^Q([1-4]) (\d{2})$")
 NAME_DATE = re.compile(r"(\d{4}-\d{2}-\d{2})")
 
 
@@ -33,39 +38,85 @@ def _file_date(p):
     return _mdate(p)
 
 
+def _labels(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = json.load(f).get("no_layout") or []
+    except (OSError, ValueError, AttributeError):
+        return None
+    return [str(x.get("label")) for x in lines if isinstance(x, dict) and not x.get("annual")]
+
+
+def _qkey(folder):
+    m = QUARTER.match(folder)
+    return (int(m.group(2)), int(m.group(1))) if m else None
+
+
+def _baseline(path, update_work):
+    """The same-named match file of the newest quarter folder before this one, or None."""
+    q, name = _qkey(os.path.basename(os.path.dirname(path))), os.path.basename(path)
+    if q is None or not update_work or not os.path.isdir(update_work):
+        return None
+    earlier = sorted((k, d) for d in os.listdir(update_work) if (k := _qkey(d)) and k < q
+                     and os.path.isfile(os.path.join(update_work, d, name)))
+    return os.path.join(update_work, earlier[-1][1], name) if earlier else None
+
+
+def check_match(path, update_work):
+    """One quarter's match file against its baseline: {"stop", "why", "warnings"}."""
+    labels = _labels(path)
+    q = os.path.basename(os.path.dirname(path))
+    out = {"stop": False, "why": [], "warnings": []}
+    if not labels:
+        return out
+    base = _baseline(path, update_work)
+    if base is None:
+        out["warnings"].append(f"/model-update {q} ({os.path.basename(path)}) could not place these lines in the "
+                               f"model's columns: {', '.join(labels)}; no earlier quarter to compare with, so this is "
+                               f"not read as a re-segment. Check them")
+        return out
+    new = [x for x in labels if x not in set(_labels(base) or [])]
+    if new:
+        out["stop"] = True
+        out["why"].append(f"/model-update {q} ({os.path.basename(path)}) found lines it could not place in the "
+                          f"model's columns that {os.path.basename(os.path.dirname(base))} did not have: "
+                          f"{', '.join(new)}")
+    return out
+
+
 def detect(td, since, update_work=None):
     since_d = dt.date.fromisoformat(since)
-    why = []
+    why, warnings = [], []
     rd = os.path.join(td, "Segment Recasts")
     if os.path.isdir(rd):
         for p in sorted(glob.glob(os.path.join(rd, "*"))):
-            if os.path.isfile(p) and not os.path.basename(p).startswith(".") and _file_date(p) > since_d:
-                why.append(f"Segment Recasts/{os.path.basename(p)} is dated {_file_date(p)}, after the last thesis "
-                           f"version ({since}): the company has recast its segments")
+            if os.path.isfile(p) and not os.path.basename(p).startswith(".") and _file_date(p) >= since_d:
+                why.append(f"Segment Recasts/{os.path.basename(p)} is dated {_file_date(p)}, on or after the last "
+                           f"thesis version ({since}): the company has recast its segments")
     if update_work and os.path.isdir(update_work):
         for p in sorted(glob.glob(os.path.join(update_work, "*", "match*.json"))):
-            if os.path.basename(p) not in ("match.json", "match_10q.json") or _mdate(p) <= since_d:
+            if os.path.basename(p) not in ("match.json", "match_10q.json") or _mdate(p) < since_d:
                 continue
-            try:
-                with open(p, encoding="utf-8") as f:
-                    lines = [x for x in json.load(f).get("no_layout") or [] if not x.get("annual")]
-            except (OSError, ValueError, AttributeError):
-                continue
-            if lines:
-                labels = ", ".join(str(x.get("label")) for x in lines)
-                q = os.path.basename(os.path.dirname(p))
-                why.append(f"/model-update {q} ({os.path.basename(p)}) could not place these lines in the model's "
-                           f"columns: {labels}")
-    return {"stop": bool(why), "why": why}
+            r = check_match(p, update_work)
+            why += r["why"]
+            warnings += r["warnings"]
+    return {"stop": bool(why), "why": why, "warnings": warnings}
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--ticker-dir", required=True)
-    ap.add_argument("--since", required=True)
+    ap.add_argument("--ticker-dir")
+    ap.add_argument("--since")
     ap.add_argument("--update-work")
+    ap.add_argument("--match")
     a = ap.parse_args(argv)
-    print(json.dumps(detect(a.ticker_dir, a.since, a.update_work), indent=1))
+    if a.match:
+        r = check_match(a.match, a.update_work)
+    elif a.ticker_dir and a.since:
+        r = detect(a.ticker_dir, a.since, a.update_work)
+    else:
+        ap.error("give --ticker-dir and --since, or --match")
+    print(json.dumps(r, indent=1))
     return 0
 
 
