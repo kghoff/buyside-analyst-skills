@@ -37,7 +37,7 @@ def conclusion(trips):
 
 def _price(r):
     L = ["## Price", "", "| Period | From | Stock | vs S&P 500 | vs group |", "|---|---|---|---|---|"]
-    for key, label, start in (("since", "Since the last look", r["since"]),
+    for key, label, start in (("since", "Since the last look", f"close of {r.get('since_base') or r['since']}"),
                               ("thesis", "Since the thesis version", r.get("thesis_date")),
                               ("ytd", "Year to date", f"{r['as_of'][:4]}-01-01")):
         L.append(f"| {label} | {start or 'n/a'} | {pct(r.get(f'ret_{key}'))} | {pct(r.get(f'rel_spx_{key}'))} | "

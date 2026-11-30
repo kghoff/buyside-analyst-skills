@@ -111,3 +111,9 @@ def test_annual_idio_vol_uses_the_r274_divisor(tmp_path):
     import numbers_week as nw
     t = open(note.write(str(tmp_path), {**ROW, "idio_sigma_daily": 0.01}, [], [], [], None, "watch")).read()
     assert f"annual {0.01 * nw.DAILY_DIVISOR:.1%}" in t
+
+
+def test_since_row_shows_the_close_the_period_starts_from(tmp_path):
+    """The period starts at last week's close (since_base), not at SINCE; the table says which close."""
+    t = open(note.write(str(tmp_path), {**ROW, "since_base": "2026-11-27"}, [], [], [], None, "watch")).read()
+    assert "| Since the last look | close of 2026-11-27 |" in t
