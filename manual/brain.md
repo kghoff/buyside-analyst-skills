@@ -1,0 +1,153 @@
+# The brain: one ticker's memory
+
+Read `core.md` (in full) and `rules.md` first; this file is the brain's schema. Every agent that reads or writes a
+ticker's brain reads it after those two. It says what the brain holds, how an entry is written, who may write what, and
+how the brain is kept up.
+
+## 1. What the brain is
+
+The team hands each other finished reports; the brain is what remembers how we got there: what each source said, when
+we learned it, how a claim changed over time, and what the thesis said at each decision. It has three layers:
+
+| Layer | Where | Who writes it |
+|---|---|---|
+| Raw sources | The ticker folder as it is: filings, calls, decks, events, sell-side, the research reports and notes, plus `Monitor/`, `Reviews/` and `Analyst Notes/` | The skills and the user. **Read-only to every agent that keeps the brain** |
+| The wiki | `<research_dir>/<TICKER>/Brain/` | The agents named in section 5, through the operations in section 7 |
+| The schema | This file | The user |
+
+**The brain cites; it is never the source of a number.** Every fact in it points at the line, the cell or the
+calculation it came from. An agent that needs a number follows the anchor to the raw source and reads it there (R-900).
+
+Links are ordinary relative Markdown links, so the brain reads in any Markdown viewer; Obsidian with the research
+folder as its vault resolves the links into the raw sources too. Nothing needs installing.
+
+## 2. Pages
+
+| Page | Holds |
+|---|---|
+| `plate.md` | The plate file (R-062): current conclusions on top (the call, the buy / no-brainer / trim prices, risk / reward, the catalyst path, sentiment, open questions), then links to everything below. Kept to about three pages |
+| `thesis.md` | The **position block** (the user's: status, since, entry price), then the **dated thesis versions**, newest first. Versions are only ever added |
+| `drivers/<driver>.md` | One page per key driver, named with the filings research's names (R-904): a dated evidence timeline (company, Street, numbers) |
+| `debate.md` | Each bull and bear point: first seen, last seen, who holds it, status (rising / fading / resolved), the narrative stage (R-165) |
+| `guidance.md` | Hard and soft guidance, breadcrumbs, long-term targets and their run-rate (R-150, R-151, R-107, R-279) |
+| `management.md` | Management's language baseline across calls and its shifts (R-106) |
+| `catalysts.md` | The dated calendar of events that can move the stock |
+| `sources/` | One short summary per ingested document or article |
+| `index.md` | The catalog: one line per page with its link, a one-line summary and the date |
+| `log.md` | Append-only: `## [YYYY-MM-DD] <kind> \| <title>` with kind `ingest`, `backfill`, `review` or `lint` |
+
+Two files belong to code, not to any agent: `log.md` (written by `lib/brain/pages.py`) and `_ingested.json` (the
+ledger of what the sweep has offered, written by `lib/brain/sweep.py`).
+
+## 3. Entry format
+
+**Timeline pages** (`drivers/*.md`, `debate.md`, `guidance.md`, `management.md`, `catalysts.md`) hold one bullet per
+fact:
+
+```
+- [YYYY-MM-DD] <text> [<anchor>] [<anchor>]
+```
+
+- The date is **the date the fact was published** (the call, the release, the note), not today. For a fact in a
+  filing it is the filing's date.
+- **Anchors**, one or more on every entry:
+  - a document line: `[<path relative to the ticker folder>:<line>]` or a range `[<path>:<first>-<last>]`, Markdown
+    only (read Markdown before PDF, R-902);
+  - a model cell: `[<Tab>!<Cell>]`, for example `[Multiples!F7]`;
+  - a calculation: `(calc: <expression over anchored numbers>)`, for example `(calc: (62+63.8)/2)`, written beside
+    the anchors of the numbers it uses.
+- **Quotes** are in straight double quotes and must appear verbatim at their anchor. A paraphrase is never put in
+  quotation marks.
+- **Numbers.** Every number in an entry appears on its cited line, or the entry carries a calc anchor. An entry that
+  cites a model cell is not checked number by number (the brain does not recalculate workbooks; write-pitch's own
+  anchor check reads the model), so write a cell-anchored number exactly as the cell shows it.
+- "Not in the documents" is a finding: write it as an entry anchored to where you looked.
+
+`sources/` summaries and `plate.md` bullets follow the same anchor, quote and number rules; their bullets need no
+date of their own (the summary's header carries the source's date; the plate is dated in its title and change log).
+
+## 4. Page headings the code relies on
+
+- `plate.md` starts `# <TICKER> plate` and its first section is `## Current conclusions`.
+- Every timeline page has a `## Timeline` section, newest entries last, and may have an `## Earlier` section: older
+  entries condensed at lint into dated summary paragraphs that keep their anchors. Nothing is deleted.
+- A `debate.md` entry carries its tags right after the date:
+  `{bull|bear} · {new|returning} · {rising|fading|resolved} · stage: {formation|validation|violation|reversal}`, then
+  the point, who holds it and the anchors. "Returning" means the point was seen before (search `debate.md` first).
+- A `sources/` page is named `<YYYY-MM-DD> <short name>.md` and opens with what the source is, its date and its path;
+  then at most 15 anchored bullets.
+
+## 5. Who may write what
+
+`lib/brain/check.py` enforces this table on every write: it compares the brain with a snapshot taken before the
+writer ran.
+
+| Writer | May change |
+|---|---|
+| Librarian (judgment) | `sources/`, `drivers/`, `debate.md`, `guidance.md`, `management.md`, `catalysts.md`, `index.md`, and `plate.md` outside its `## Current conclusions` (links only). **Never** `plate.md`'s conclusions, **never** `thesis.md`. Never deletes a page |
+| Pitch analyst (the one caller) | `plate.md` (its conclusions and the notes under them); adds a thesis version through `lib/brain/pages.py` (rendered by `lib/brain/thesis.py`). Never edits an earlier version or the position block |
+| Thesis reviewer | Nothing in the brain. Its review note goes to `<TICKER>/Reviews/` (the raw layer), where the librarian ingests it; its per-point statuses reach the thesis version through the pitch analyst |
+| The user | The position block in `thesis.md`; `Analyst Notes/` (raw) |
+| Code | `log.md`, `_ingested.json`, the skeleton |
+
+## 6. thesis.md
+
+**The position block** is the user's. It sits first:
+
+```
+## Position (yours)
+status: long | short | watch
+since: YYYY-MM-DD
+entry price: <number, for long or short; blank for watch>
+```
+
+It defaults from the pitch's call (Long → long, Short → short, Watch → watch) and the user confirms it once. No agent
+changes it.
+
+**A thesis version** is rendered by code from the pitch plan (and, after a review, the reviewer's per-point statuses);
+no agent writes `thesis.md` by hand. Versions sit below the position block, newest first, and are **never edited**:
+a post-mortem needs each version as it stood when the call was made. The shape:
+
+```
+## v<n> <YYYY-MM-DD> (<pitch|review>)
+### Call
+Call: <Long | Short | Watch>
+Action: <the pitch's action line>
+Price: <the price on the version's date>
+### Levels
+buy: <price, blank when none>
+no-brainer: <price, blank when none>
+trim: <price, blank when none>
+### Thesis points
+1. <head> — <status> (reviewer: <status>): <reason, when the two differ>
+### Key drivers
+### Risks and tripwires
+### Pre-mortem
+### Catalysts
+### Links
+```
+
+`v<n>` counts up from 1 with no gaps; the date is the plan's as-of date; `(pitch)` when write-pitch ran on its own,
+`(review)` when a `/track-review` produced it. The levels are plain numbers (no `$`) so code can read them.
+
+## 7. Operations
+
+- **Ingest** (the procedure is `lib/brain/ingest.md`). A sweep, not wiring into every skill: `/track-monitor` and
+  `/track-review` run it, so the brain catches up with whatever ran in between. Code lists the new Markdown sources
+  (`sweep.py`), the librarian files them in batches of at most twelve, `check.py` gates each batch, and code marks
+  them ingested and writes the log. A new source yields a `sources/` summary, timeline and debate entries, and flags.
+- **Query.** Any agent, or the user in a chat, reads `plate.md` and `index.md` first, then drills into the pages, then
+  follows the anchors to the raw sources for any number it uses.
+- **Lint** (the librarian with `lint_prompt.md`, at the start of each review): contradictions between pages; claims
+  superseded by a newer source (marked `(superseded <date> by <anchor>)`, never deleted); key drivers with no entry in
+  180 days; pages over length.
+- **Backfill** (the first run on a name with no brain): the librarian ingests the latest research reports and notes,
+  the pitch, the last four releases and calls, the newest 10-K and 10-Q, and the last twelve months of events,
+  sell-side and the user's notes; everything older is recorded as seen and parked, not read. write-pitch's old plate
+  becomes `plate.md`; thesis version 1 comes from the current pitch plan; the user confirms the position block.
+
+## 8. Size
+
+`plate.md` stays at about three pages: conclusions on top, links below, detail on the pages it links. A timeline page
+over 150 bullets is condensed at lint: the oldest entries move into `## Earlier` as dated summary paragraphs that keep
+their anchors. `sources/` summaries hold at most 15 bullets.
