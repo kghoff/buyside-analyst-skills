@@ -37,6 +37,14 @@ def test_valuation_labels_exist(label):
     assert written_whole(label, VALUATION), f"model-valuation no longer writes {label!r}"
 
 
+# the analyst anchors trim_price to this ladder level by its label (plan_schema.md section 3); renamed, it would anchor
+# the thesis version's trim level to the wrong row or to none
+def test_trim_rung_label_exists():
+    schema = re.sub(r"\s+", " ", (SKILLS / "write-pitch" / "references" / "plan_schema.md").read_text())
+    assert '"Trim (0.5:1 rung)"' in schema
+    assert written_whole("Trim (0.5:1 rung)", VALUATION), "model-valuation no longer writes 'Trim (0.5:1 rung)'"
+
+
 @pytest.mark.parametrize("label", [labels.SHORT_AGENT, labels.SHORT_RULE])
 def test_short_labels_exist(label):
     # a renamed short verdict reads as none, so a short call would be checked against nothing

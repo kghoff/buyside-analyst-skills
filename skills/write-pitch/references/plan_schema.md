@@ -98,6 +98,7 @@ and three to five stress-test items.
 | `pitch_sheet` | The 2-page pitch sheet's text (section 8). |
 | `sum_boxes` | Text for the SUM tab's write-pitch boxes (section 9). |
 | `notes` | Every judgment call (section 10). |
+| `thesis_status` | Only when the assignment gives a review note (a /track-review): one `{"point", "status", "review_status", "reason"}` per thesis point (`point` 1-3, slide 4's order). `review_status` is the reviewer's status for that point as its note gives it; `status` is yours; each is `intact`, `weakened` or `broken`. Where they differ, `reason` (at least 12 words) says why you see it differently, citing what you read; where they agree it may be empty. Code carries both into the thesis version (`Brain/thesis.md`), so a disagreement with the reviewer is said openly, never silently. |
 
 ## 3. numbers: values, the `{key}` rule and anchors
 Each entry is `"<key>": {"value": <number>, "shown": "<string>", "anchor": "<anchor>"}`.
@@ -115,7 +116,9 @@ Each entry is `"<key>": {"value": <number>, "shown": "<string>", "anchor": "<anc
   that measures the company or the stock goes through `numbers`.
 - **Required keys** (the call check reads them): `price` (today's price), `base_ret` (12-month base return),
   `risk_ret` (12-month risk-case return, negative), `irr_3y` (3-year IRR at today's price), `target_3y` (3-year
-  target price), `buy_price` and `nobrainer_price`. Add `rr_12m` (= base_ret / abs(risk_ret)) if you show the R/R.
+  target price), `buy_price`, `nobrainer_price` and `trim_price` (the price to trim at: the Valuation tab's ladder
+  level labelled "Trim (0.5:1 rung)", anchored to its Entry cell in column B; it goes into the thesis version's
+  levels and the trading plan). Add `rr_12m` (= base_ret / abs(risk_ret)) if you show the R/R.
   `buy_price` = `target_3y` / (1 + IRR hurdle)^N and `nobrainer_price` = `target_3y` / (1 + no-brainer IRR)^N, N the
   Valuation tab's "IRR: years" (3 when the tab has none; the examples here use N = 3), the
   IRR hurdle being the Valuation tab's "IRR hurdle" input as the digest shows it (`calc: target_3y/1.15^3` for 15%;
@@ -243,7 +246,7 @@ Structure (`plan.py`):
 - **[R1]** The file is valid JSON holding one object.
 - **[R2]** `call` is one of `Long`, `Short`, `Watch`.
 - **[R3]** `numbers` is a non-empty object holding every required key: `price`, `base_ret`, `risk_ret`, `irr_3y`,
-  `target_3y`, `buy_price`, `nobrainer_price`.
+  `target_3y`, `buy_price`, `nobrainer_price`, `trim_price`.
 - **[R4]** Every number key is lower-case letters, digits and `_`; every entry is an object with a finite numeric
   `value`, a non-empty `shown` and a non-empty `anchor`.
 - **[R5]** `slides` is a list whose first 10 are the core types in order: `title`, `summary`, `setup`, `thesis`,
@@ -317,6 +320,10 @@ Structure (`plan.py`):
   `file:line` or `Tab!Cell`.
 - **[R27]** `stress_test` is a list of 3 to 5 objects, each with non-empty `what_kills_it` and `tell_tale` and a
   `probability` that is a number strictly between 0 and 1.
+
+- **[R28]** `thesis_status`, required when the run has a review note (and checked whenever present): a list with one
+  object per thesis point, each `point` a thesis point number once; `status` and `review_status` each `intact`,
+  `weakened` or `broken`; where they differ, a `reason` of at least 12 words.
 
 Truth (`anchors.py`; the skill runs it before `plan.py` and passes its problems to R20):
 - **[A1]** A `Tab!Cell` anchor's value equals the recalculated cell at the rounding `shown` implies.

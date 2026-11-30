@@ -71,6 +71,12 @@ both the IRR hurdle and the buy R/R (`hurdle_override` otherwise). Work the buy 
 shows for the Valuation tab, not at the house 20% unless the tab lacks it. Write the call and its reasons at the top
 of the plate before you write the plan.
 
+**With a review note** ({REVIEW_NOTE_OR_NONE}): the thesis reviewer has judged each thesis point intact, weakened or
+broken on the evidence since the last thesis version; it never makes the call (you are the only caller). Read its
+note right after the plate. Carry its per-point statuses into `thesis_status` (`plan_schema.md`), give your own beside
+each, and say openly, with a cited reason, wherever you see a point differently; put the same in the plate's change
+log. Its sell signals and pre-mortem findings are evidence for your call, not the call itself.
+
 ## 6. Write the plan
 Write `{WORK}/pitch_plan.json` exactly as `plan_schema.md` describes: the ten core slides in order, 10-25 support
 slides (at least one per thesis point and per risk), the appendix slides the brief lists, the catalyst calendar on

@@ -5,6 +5,7 @@ check(plan, valuation_verdict, short_verdict, hurdles) returns plain-English pro
 is sound. Each line starts with its rule id ([R1] ...), the same id plan_schema.md section 12 gives the rule.
 usage: python3 plan.py --plan pitch_plan.json [--valuation-verdict Buy] [--short-verdict "Alpha short"]
        [--irr-hurdle 0.2] [--buy-rr 2] [--pound-rr 3] [--irr-years 3] [--anchor-problems anchor_problems.json]
+       [--review-note REVIEW.md]
 (the hurdles are the Valuation tab's inputs; common.HURDLES when not given. --anchor-problems is anchors.py's --json
 output, [{"key" or "quote", "rule", "problem"}]: a Long whose irr_3y, base_ret, risk_ret, target_3y, buy_price or
 nobrainer_price is in it gets [R20], since the hurdle check would rest on unproved numbers; so run anchors.py first.
@@ -33,7 +34,7 @@ from anchors import CALC, CELL, LINE, _tolerance, parse_shown  # noqa: E402
 
 HOLDER = re.compile(r"\{(\w+)\}")
 VERDICT_CALL = {"buy": "Long", "sell": "Short", "hold": "Watch"}
-REQUIRED = ("price", "base_ret", "risk_ret", "irr_3y", "target_3y", "buy_price", "nobrainer_price")
+REQUIRED = ("price", "base_ret", "risk_ret", "irr_3y", "target_3y", "buy_price", "nobrainer_price", "trim_price")
 KNOW_COLD = ("price", "base_ret", "risk_ret", "irr_3y", "buy_price")
 HURDLE_KEYS = ("irr_3y", "base_ret", "risk_ret", "target_3y", "buy_price", "nobrainer_price")    # the call check's
 BULLETS = {"summary": (0, 3), "setup": (3, 5), "why_now": (3, 5), "valuation": (2, 4), "different": (2, 4),
@@ -50,6 +51,7 @@ PRICE_BOXES = ("Buy price", "No-brainer price")
 LABEL = re.compile(r"(?:19|20)\d\d[EA]?(?:[-\u2013/](?:(?:19|20)?\d\d)[EA]?)?|[1-4]Q(?:\d\d)?|[12]H(?:\d\d)?"
                    r"|\d{1,2}-[KQ](?:/A)?|(?:19|20)\d\d-\d\d-\d\d", re.I)
 ORDINAL_WORDS = {"slide", "slides", "step", "steps", "section", "page", "p"}
+POINT_STATUS = ("intact", "weakened", "broken")       # the thesis reviewer's scale (track-review)
 MONTHS = {"jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"}
 
 
@@ -680,13 +682,47 @@ def _stress(plan, out):
                        f"got {p!r}")
 
 
+def _thesis_status(plan, review, out):
+    """[R28] after a /track-review: one {point, status, review_status, reason} per thesis point; status (ours) and
+    review_status (the reviewer's) in intact / weakened / broken; where they differ, a reason of 12 words or more."""
+    ts = plan.get("thesis_status")
+    if ts is None and not review:
+        return
+    if not isinstance(ts, list) or not ts:
+        out.append("[R28] thesis_status: a pitch run with a review note needs one {point, status, review_status, "
+                   "reason} per thesis point")
+        return
+    points = next((s.get("points") for s in plan.get("slides") or [] if isinstance(s, dict)
+                   and s.get("type") == "thesis"), None)
+    want = set(range(1, (len(points) if isinstance(points, list) else 3) + 1))
+    seen = set()
+    for j, x in enumerate(ts, 1):
+        if not isinstance(x, dict):
+            out.append(f"[R28] thesis_status {j}: must be an object with point, status, review_status and reason")
+            continue
+        p = x.get("point")
+        if p not in want or p in seen:
+            out.append(f"[R28] thesis_status {j}: point must be a thesis point number ({min(want)} to {max(want)}), "
+                       f"each once; got {p!r}")
+        seen.add(p)
+        for k in ("status", "review_status"):
+            if x.get(k) not in POINT_STATUS:
+                out.append(f"[R28] thesis_status {j}: {k} must be intact / weakened / broken, got {x.get(k)!r}")
+        if x.get("status") != x.get("review_status") and len(str(x.get("reason") or "").split()) < REASON_WORDS:
+            out.append(f"[R28] thesis_status {j}: your status differs from the reviewer's, so the reason needs at "
+                       f"least {REASON_WORDS} words saying why")
+    for p in sorted(want - seen):
+        out.append(f"[R28] thesis_status: no entry for thesis point {p}")
+
+
 def _verdict(x):
     return x if isinstance(x, str) else None
 
 
-def check(plan, valuation_verdict=None, short_verdict=None, hurdles=None, unverified=()):
+def check(plan, valuation_verdict=None, short_verdict=None, hurdles=None, unverified=(), review=False):
     """hurdles: {"irr", "buy_rr", "pound_rr", "irr_years"} from the Valuation tab; any key left out falls back to common.HURDLES.
-    unverified: number keys anchors.py could not prove (its --json output)."""
+    unverified: number keys anchors.py could not prove (its --json output). review: the run has a /track-review note,
+    so thesis_status is required (R28)."""
     h = dict(HURDLES)
     h.update({k: v for k, v in (hurdles or {}).items() if v is not None})
     if not isinstance(plan, dict):
@@ -701,6 +737,7 @@ def check(plan, valuation_verdict=None, short_verdict=None, hurdles=None, unveri
     _calendar(plan, slides, out)
     _ways(plan, out)
     _stress(plan, out)
+    _thesis_status(plan, review, out)
     sv = plan.get("starting_verdicts") if isinstance(plan.get("starting_verdicts"), dict) else {}
     _call(plan, nums, valuation_verdict or _verdict(sv.get("valuation")),
           short_verdict or _verdict(sv.get("short")), h, out, set(unverified))
@@ -719,7 +756,11 @@ def main(argv=None):
     ap.add_argument("--pound-rr", type=float, help="Valuation tab's Table-pound at R/R (3)")
     ap.add_argument("--irr-years", type=float, help="Valuation tab's \"IRR: years\" (3)")
     ap.add_argument("--anchor-problems", help="anchors.py --json output: the numbers it could not prove")
+    ap.add_argument("--review-note", help="the /track-review note this pitch answers: thesis_status is then required")
     a = ap.parse_args(argv)
+    if a.review_note and not os.path.isfile(a.review_note):
+        print(f"plan.py: --review-note {a.review_note} is not a file")
+        return 1
     try:
         plan = load(a.plan)
     except ValueError as e:
@@ -733,7 +774,8 @@ def main(argv=None):
             print(f"plan.py: cannot read --anchor-problems {a.anchor_problems} ({e}); run anchors.py --json first")
             return 1
     problems = check(plan, a.valuation_verdict, a.short_verdict,
-                     {"irr": a.irr_hurdle, "buy_rr": a.buy_rr, "pound_rr": a.pound_rr, "irr_years": a.irr_years}, unverified)
+                     {"irr": a.irr_hurdle, "buy_rr": a.buy_rr, "pound_rr": a.pound_rr, "irr_years": a.irr_years}, unverified,
+                     review=bool(a.review_note))
     print("\n".join(problems) if problems else "plan OK")
     return 1 if problems else 0
 

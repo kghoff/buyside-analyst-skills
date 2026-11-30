@@ -126,7 +126,7 @@ and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it i
    python3 -I "$SK/anchors.py" --plan "$W/pitch_plan.json" --values "$V" --research "$R" --json "$W/anchor_problems.json"
    python3 -I "$SK/plan.py" --plan "$W/pitch_plan.json" --valuation-verdict "<valuation_verdict>" \
        --short-verdict "<short_verdict>" --irr-hurdle <irr_hurdle> --buy-rr <buy_rr> --pound-rr <pound_rr> \
-       --irr-years <irr_years> --anchor-problems "$W/anchor_problems.json"
+       --irr-years <irr_years> --anchor-problems "$W/anchor_problems.json"     # add --review-note "$RN" if set
    ```
    Each prints one problem per line (or `anchors OK` / `plan OK`) and exits 1 on any. anchors.py rewrites
    `$W/anchor_problems.json` on every run (`[]` when it finds none; Step 4 cleared the last run's), so plan.py always
@@ -204,13 +204,19 @@ every other part of the workbook is byte-identical. Any problem: stop, do not co
    Keep the plan, the PM review, the digest, the tab pictures, `unverified.json` and `sum_boxes.json`.
 
 ## Step 10b: The brain
-1. The permission check: `python3 "$LIBB/check.py" --ticker-dir "$R" --before "$W/brain_snap" --writer pitch`. It
+1. The thesis version: `python3 "$LIBB/thesis.py" from-plan --brain "$R/Brain" --plan "$W/pitch_plan.json" --kind
+   <review when RN is set, else pitch> --pitch-md "<md name>"` (add `--review-note "$RN"` if set). It prints
+   `{"version": n}`: code renders the version from the plan (the call, the action, the price, the buy / no-brainer /
+   trim levels, the thesis points with `thesis_status`, the risks and tripwires, the pre-mortem, the catalysts, links
+   to the review and the pitch) and inserts it above the earlier ones, which it never edits. The same plan applied
+   twice adds nothing.
+2. The permission check: `python3 "$LIBB/check.py" --ticker-dir "$R" --before "$W/brain_snap" --writer pitch`. It
    must print `brain OK`: the analyst changed only `plate.md` in the brain, no earlier thesis version was edited and
    the position block (the user's) is as it was. Problems go back to the analyst like check problems: SendMessage
    it every line and "Restore each file named from `$W/brain_snap/` (the brain before you ran) and change only
    `{PLATE}`; then reply `PLAN REVISED`"; check again. Still failing after that round: tell the user every line (the
    decks and SUM boxes stand; the brain needs the fix by hand).
-2. `rm -rf "$W/brain_snap"`.
+3. `rm -rf "$W/brain_snap"`.
 
 ## Step 11: Report
 Tell the user, in plain English:
@@ -226,7 +232,9 @@ Tell the user, in plain English:
 - The PM's verdict (pass to IC / not good enough yet / kill), what the analyst conceded, and every challenge left
   standing (they are on the "PM challenges" slide and the hard questions).
 - The file paths in `$P`: long deck, core deck, pitch sheet, Markdown copy and their PDFs; the plate at `$PLATE` (the
-  brain's front page) and the brain check's result.
+  brain's front page), the new thesis version's number (`Brain/thesis.md`) and the brain check's result.
+- On a review (`RN` set): each thesis point's status, ours and the reviewer's, and every point where the analyst
+  differs from the reviewer, with its reason.
 - The anchors result, and **every UNVERIFIED item** (`unverified.json`: the number, quote, calendar date or
   ways-to-win evidence, and why it failed). The
   run is not done until the user has seen them.

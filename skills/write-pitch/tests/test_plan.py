@@ -517,3 +517,39 @@ def test_override_reasons_need_twelve_words():
     assert out and "12 words" in out[0]
     w["override"] = long_
     assert plan.check(w, "Buy") == []
+
+
+# why: the thesis version records the trim level the trading plan holds (the ladder's trim rung on the Valuation tab),
+# and track-monitor's trim tripwire reads it; a plan without it leaves the position with no level to trim at
+def test_trim_price_is_required(tmp_path):
+    p = copy.deepcopy(BASE); del p["numbers"]["trim_price"]
+    rc, out = check(tmp_path, p, "--valuation-verdict", "Buy")
+    assert rc == 1 and "[R3]" in out and "trim_price" in out
+
+
+# why: a pitch that ends a /track-review must carry the reviewer's per-point statuses into the thesis version and say
+# openly where the analyst differs (track-upkeep spec section 5 step 7); a silent disagreement is a judgment call the
+# user never hears about
+GOOD_STATUS = [{"point": 1, "status": "intact", "review_status": "intact", "reason": ""},
+               {"point": 2, "status": "weakened", "review_status": "broken",
+                "reason": "The reviewer reads the step-down as permanent; the October deck shows it reverses next year."},
+               {"point": 3, "status": "intact", "review_status": "intact", "reason": ""}]
+
+
+def test_review_note_needs_thesis_status(tmp_path):
+    note = tmp_path / "review.md"; note.write_text("# review\n")
+    rc, out = check(tmp_path, BASE, "--valuation-verdict", "Buy", "--review-note", str(note))
+    assert rc == 1 and "[R28]" in out and "thesis_status" in out
+    p = copy.deepcopy(BASE); p["thesis_status"] = copy.deepcopy(GOOD_STATUS)
+    assert check(tmp_path, p, "--valuation-verdict", "Buy", "--review-note", str(note))[0] == 0
+    assert check(tmp_path, BASE, "--valuation-verdict", "Buy")[0] == 0          # no review: no statuses needed
+
+
+def test_thesis_status_shape_and_reasons():
+    p = copy.deepcopy(BASE); p["thesis_status"] = copy.deepcopy(GOOD_STATUS)
+    p["thesis_status"][1]["reason"] = "PM view differs"                       # differs, under twelve words
+    assert any("12 words" in l for l in r_lines(plan.check(p, "Buy", review=True), "R28"))
+    p["thesis_status"] = copy.deepcopy(GOOD_STATUS)[:2]                       # one point left out
+    assert any("point 3" in l for l in r_lines(plan.check(p, "Buy", review=True), "R28"))
+    p["thesis_status"] = copy.deepcopy(GOOD_STATUS); p["thesis_status"][0]["status"] = "fine"
+    assert any("intact / weakened / broken" in l for l in r_lines(plan.check(p, "Buy", review=True), "R28"))
