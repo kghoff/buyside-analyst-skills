@@ -1,0 +1,226 @@
+"""The monitor's weekly row (spec 4 step 3) from week.json. Pure math; the basket, the measures and the quadrant are
+model-momentum's (live import, so the two never disagree; P-4: members from the universe snapshot, prices fetched
+fresh this week). Named numbers_week, not numbers: `numbers` is a standard-library module.
+
+Conventions (NOTES.md):
+- A period's return runs from the last close before its start date to the latest close, so no day is ever missed.
+- Idio days (R-274): the stock's daily return minus beta x the group basket's, in daily idio sigmas. Beta is on the 104
+  weeks before the period (model-momentum's ols on the equal-weighted basket); the sigma is the idio series' daily
+  standard deviation over the 252 trading days before the period (the period's own moves would dilute it, as
+  model-earnings-after measures the print against the days before it). Days beyond 2 sigma are flagged and dated.
+- The quadrant (R-052) uses this week's prices and the snapshot's revisions (members.py): R-056 reads it for shorts.
+
+  python3 numbers_week.py --week WORK/week.json --brain BRAIN [--thesis-date D] [--members WORK/members.json]
+                          --out WORK/row.json [--append-csv Monitor/monitor.csv]"""
+import argparse
+import csv
+import json
+import os
+import statistics
+import sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "model-momentum", "scripts"))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "lib", "brain"))
+import momentum as mm  # noqa: E402
+
+DAILY_DIVISOR = 15.87      # R-274: daily sigma = annual sigma / 15.87 (the square root of 252 trading days)
+FLAG_SIGMAS = 2.0          # house line: a day beyond 2 daily sigmas is flagged
+SIGMA_DAYS = 252
+BENCHMARKS = ("SPY", "^SP500TR")
+
+
+def _ret(s, a, b):
+    return mm.window_return(s, a, b) if a and b else None
+
+
+def _daily(s):
+    c = s["adjclose"]
+    return {d: (c[i] / c[i - 1] - 1) for i, d in enumerate(s["dates"]) if i and c[i - 1] and c[i - 1] > 0}
+
+
+def _basket_daily(members, dates):
+    ds = [_daily(m) for m in members]
+    out = {}
+    for d in dates:
+        got = [x[d] for x in ds if d in x]
+        if got:
+            out[d] = statistics.fmean(got)
+    return out
+
+
+def idio(stock, members, start):
+    """(flagged days on or after `start` [{date, move, group, idio, sigmas}], beta, daily idio sigma). No members: no
+    idio measure ([], None, None)."""
+    if not members:
+        return [], None, None
+    cal = stock["dates"]
+    before = [d for d in cal if d < start]
+    weeks = mm.fridays(before)[-(mm.WEEKS + 1):]
+    beta = mm.ols(mm.weekly(stock, weeks), mm.basket_weekly(members, weeks))[0] if len(weeks) > 1 else None
+    beta = 1.0 if beta is None else beta                     # too few weeks or a flat basket: the group one for one
+    sd, gd = _daily(stock), _basket_daily(members, cal)
+    res = {d: sd[d] - beta * gd[d] for d in cal if d in sd and d in gd}
+    hist = [res[d] for d in before[-SIGMA_DAYS:] if d in res]
+    sig = statistics.pstdev(hist) if len(hist) > 20 else None
+    if not sig:
+        return [], beta, None
+    out = []
+    for d in cal:
+        if d >= start and d in res and abs(res[d] / sig) > FLAG_SIGMAS:
+            out.append({"date": d, "move": sd[d], "group": gd[d], "idio": res[d], "sigmas": res[d] / sig})
+    return out, beta, sig
+
+
+def revisions(trend):
+    out = {}
+    for t in trend:
+        e, r = t.get("eps") or {}, t.get("revisions") or {}
+        now = e.get("current")
+
+        def ch(k):
+            return (now / e[k] - 1) if now is not None and e.get(k) not in (None, 0) else None
+
+        out[t["period"]] = {"end": t.get("end"), "now": now, "chg_7d": ch("7daysAgo"), "chg_30d": ch("30daysAgo"),
+                            "chg_90d": ch("90daysAgo"), "up_30d": r.get("upLast30days"),
+                            "down_30d": r.get("downLast30days")}
+    return out
+
+
+def row(w, levels, thesis_date, group_rev=None):
+    t = w["ticker"]
+    s, b = w["prices"][t], w["prices"][w["benchmark"]]
+    members = [v for k, v in w["prices"].items() if k not in (t, w["benchmark"], *BENCHMARKS)]
+    end = s["dates"][-1]
+    since = w["since"]
+
+    def last_before(d):
+        return max([x for x in s["dates"] if x < d], default=None) if d else None
+
+    r = {"ticker": t, "as_of": end, "since": since, "thesis_date": thesis_date, "price": s["close"][-1]}
+    for key, start in (("since", since), ("thesis", thesis_date), ("ytd", f"{end[:4]}-01-01")):
+        a = last_before(start)
+        rs, rb = _ret(s, a, end), _ret(b, a, end)
+        rg = mm.group_return(members, a, end)[0] if a and members else None
+        r[f"ret_{key}"] = rs
+        r[f"rel_spx_{key}"] = mm.relative(rs, rb)
+        r[f"rel_group_{key}"] = mm.relative(rs, rg)
+        r[f"group_{key}"] = rg
+    win = mm.windows(b["dates"])
+    g3 = mm.group_return(members, *win["m3"])[0] if members else None
+    g12 = mm.group_return(members, *win["m12_1"])[0] if members else None
+    r["group_rel_3m"] = mm.relative(g3, _ret(b, *win["m3"]))
+    r["group_rel_12_1"] = mm.relative(g12, _ret(b, *win["m12_1"]))
+    q = mm.quadrant(r["group_rel_3m"], r["group_rel_12_1"], group_rev) if group_rev else {"quadrant": "unknown"}
+    r["quadrant"] = q["quadrant"]
+    first = next((x for x in s["dates"] if x >= since), end)
+    r["idio_days"], r["beta"], r["idio_sigma_daily"] = idio(s, members, first)
+    st = w["street"]
+    r["revisions"] = revisions(st["trend"])
+    r["changes"] = st["changes"]
+    r["short"] = st["short"]
+    r["next_earnings"] = st["next_earnings"]
+    r["target_mean"] = st["target_mean"]
+    r["analysts"] = st.get("analysts")
+    for k in ("buy", "no_brainer", "trim"):
+        lv = levels.get(k)
+        r[f"to_{k}"] = (lv / r["price"] - 1) if lv else None
+    r["levels"] = levels
+    r["members"] = len(members)
+    r["member_problems"] = w["member_problems"]
+    notes = [f"{m} left out of the group basket: {why}" for m, why in w["member_problems"].items()]
+    if not members:
+        notes.append("no group members with prices: no relative-to-group or idio measures")
+    if w.get("street_problem"):
+        notes.append(f"the Street fields are missing (Yahoo quoteSummary failed: {w['street_problem']})")
+    if w.get("news_problem"):
+        notes.append(f"no headlines (Yahoo search failed: {w['news_problem']})")
+    if not thesis_date:
+        notes.append("no thesis version yet: the since-thesis measures and the levels are empty")
+    if group_rev is None:
+        notes.append("no group revisions from the universe snapshot: the quadrant is unknown")
+    r["data_notes"] = notes
+    return r
+
+
+CSV_COLS = ["as_of", "price", "ret_since", "rel_spx_since", "rel_group_since", "ret_thesis", "rel_spx_thesis",
+            "rel_group_thesis", "ret_ytd", "group_rel_3m", "group_rel_12_1", "quadrant", "beta", "idio_days_flagged",
+            "eps_fy1", "eps_fy1_chg_30d", "eps_fy2", "eps_fy2_chg_30d", "rating_changes", "short_pct_float",
+            "days_to_cover", "next_earnings", "to_buy", "to_no_brainer", "to_trim", "missing"]
+
+
+def csv_row(r):
+    rv = r["revisions"]
+
+    def g(p, k):
+        return (rv.get(p) or {}).get(k)
+
+    out = {"as_of": r["as_of"], "price": r["price"], "ret_since": r["ret_since"], "rel_spx_since": r["rel_spx_since"],
+           "rel_group_since": r["rel_group_since"], "ret_thesis": r["ret_thesis"],
+           "rel_spx_thesis": r["rel_spx_thesis"], "rel_group_thesis": r["rel_group_thesis"], "ret_ytd": r["ret_ytd"],
+           "group_rel_3m": r["group_rel_3m"], "group_rel_12_1": r["group_rel_12_1"],
+           "quadrant": None if r["quadrant"] == "unknown" else r["quadrant"], "beta": r["beta"],
+           "idio_days_flagged": len(r["idio_days"]), "eps_fy1": g("0y", "now"), "eps_fy1_chg_30d": g("0y", "chg_30d"),
+           "eps_fy2": g("+1y", "now"), "eps_fy2_chg_30d": g("+1y", "chg_30d"), "rating_changes": len(r["changes"]),
+           "short_pct_float": r["short"].get("pct_float"), "days_to_cover": r["short"].get("days_to_cover"),
+           "next_earnings": r["next_earnings"], "to_buy": r["to_buy"], "to_no_brainer": r["to_no_brainer"],
+           "to_trim": r["to_trim"]}
+    # Spec 8: a field Yahoo (or the thesis) could not give is left empty and named here. The levels are blank by
+    # design when the thesis has none, so they are not "missing".
+    out["missing"] = ";".join(k for k, v in out.items() if v is None and not k.startswith("to_"))
+    return out
+
+
+def append_csv(path, r):
+    """One row per run. A file written under older columns is not mixed with new ones: that is an error to fix."""
+    new = not os.path.exists(path)
+    if not new:
+        with open(path, newline="") as f:
+            head = next(csv.reader(f), None)
+        if head != CSV_COLS:
+            raise SystemExit(f"track-monitor: {path} has other columns than this version writes; move it aside")
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "a", newline="") as f:
+        wr = csv.DictWriter(f, fieldnames=CSV_COLS)
+        if new:
+            wr.writeheader()
+        wr.writerow(csv_row(r))
+
+
+def previous(path, before=None):
+    """The newest row, or the newest dated before `before` (the tripwires compare with last week, not this run)."""
+    if not os.path.exists(path):
+        return None
+    with open(path, newline="") as f:
+        rows = [x for x in csv.DictReader(f) if before is None or x["as_of"] < before]
+    return rows[-1] if rows else None
+
+
+def main():
+    import pages
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--week", required=True)
+    ap.add_argument("--brain", required=True)
+    ap.add_argument("--thesis-date")
+    ap.add_argument("--members")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--append-csv")
+    a = ap.parse_args()
+    with open(a.week) as f:
+        w = json.load(f)
+    if w.get("error"):
+        raise SystemExit(f"track-monitor: the fetch failed: {w['error']}")
+    rev = None
+    if a.members and os.path.exists(a.members):
+        with open(a.members) as f:
+            rev = json.load(f).get("revisions")
+    r = row(w, pages.latest_levels(a.brain), a.thesis_date or None, group_rev=rev)
+    with open(a.out, "w") as f:
+        json.dump(r, f, indent=1)
+    if a.append_csv:
+        append_csv(a.append_csv, r)
+    print(json.dumps({k: r[k] for k in ("as_of", "price", "ret_since", "rel_group_since", "rel_spx_since", "quadrant")}))
+
+
+if __name__ == "__main__":
+    main()
