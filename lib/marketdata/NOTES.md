@@ -103,4 +103,4 @@ band 6 already has D-c for one ticker). Spec: `docs/superpowers/specs/2026-11-29
   that is removed after the merge; install from the main checkout.
   Reads go through `universe-cli.mjs` (Python) or `universe.mjs` (Node); `tests/universe-guard.test.mjs` fails if a
   skill script names the store folder itself.
-- **Timing (2026-11-29):** about 0.5 s per ticker with the 0.2 s gap, so the S&P 500 takes 5 to 6 minutes.
+- **Timing (measured on the first live run, 2026-11-29):** 503 tickers in 7 min 42 s (about 0.9 s a ticker with the 0.2 s gap), no throttling; 503 with prices, 501 with estimates (FOX and L have none on Yahoo). Yahoo's sharesOutstanding is per share class (GOOG 5.58bn + GOOGL 5.89bn), so model-momentum's share-class fold sums them correctly; its marketCap is the whole company on each class (unused).
