@@ -57,3 +57,14 @@ def test_cli_next_and_done(tmp_path, capsys):
     state.main(["next", "--work", w, "--day", "2027-01-05"])
     out = json.loads(capsys.readouterr().out)
     assert out["next"] == "lint" and out["done"]["monitor"]["sources"] == 3
+
+
+def test_an_old_log_with_a_brain_step_resumes_after_the_lint(tmp_path):
+    """A review stopped before the brain step was split (monitor + lint) must not redo the catch-up or lose VN."""
+    d = tmp_path / "2027-01-05"
+    d.mkdir()
+    (d / "state.json").write_text(json.dumps({"day": "2027-01-05", "stops": [],
+                                              "steps": {"brain": {"since_version": 1, "since_date": "2026-11-19"}}}))
+    s = state.load(str(tmp_path), "2027-01-05")
+    assert state.next_step(s) == "prints"
+    assert s["steps"]["monitor"]["since_version"] == 1 and "brain" not in s["steps"]

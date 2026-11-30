@@ -26,6 +26,9 @@ def load(work, day):
             s = json.load(f)
     else:
         s = {"day": day, "steps": {}, "stops": []}
+    if "brain" in s["steps"]:            # a log from before the brain step became monitor + lint (both were done)
+        facts = s["steps"].pop("brain")
+        s["steps"] = {"monitor": facts, "lint": {}, **s["steps"]}
     s["_path"] = p
     return s
 
