@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Take the monthly universe snapshot (lib/marketdata/universe.mjs) with this skill's own Yahoo client, or fetch extras
-// (tickers outside the universe: a thin group's S&P 1500 neighbours). JSON on stdout, progress on stderr.
-// usage: node refresh_universe.mjs [--force] [--scheduled] [--index "S&P 500"]
+// (tickers outside the S&P 1500 universe that a thin group still needs). JSON on stdout, progress on stderr.
+// usage: node refresh_universe.mjs [--force] [--scheduled] [--index "S&P 1500"]
 //        node refresh_universe.mjs --extras T [T ...]
 // --scheduled (the monthly launchd job): do nothing when the newest snapshot is under 25 days old.
 // Exit 0 when a snapshot is usable afterwards (refreshed, or still young, or rejected with an older one kept), 1 when
@@ -11,7 +11,7 @@ import YF from 'yahoo-finance2';
 import { marketData } from '../../../lib/marketdata/index.mjs';
 import { universeSupplier } from '../../../lib/marketdata/universe.mjs';
 
-const USAGE = 'usage: refresh_universe.mjs [--force] [--scheduled] [--index "S&P 500"] | --extras T [T ...]';
+const USAGE = 'usage: refresh_universe.mjs [--force] [--scheduled] [--index "S&P 1500"] | --extras T [T ...]';
 
 export async function main(argv, { desk, universe } = {}) {
   const d = desk ?? marketData({ yahoo: typeof YF === 'function' ? new YF({ suppressNotices: ['yahooSurvey'] }) : YF });
@@ -21,7 +21,7 @@ export async function main(argv, { desk, universe } = {}) {
     if (!tickers.length || tickers.some((t) => t.startsWith('--'))) throw new Error(USAGE);
     return u.fetchExtras(d, tickers);
   }
-  const opt = { force: false, scheduled: false, index: 'S&P 500' };
+  const opt = { force: false, scheduled: false, index: 'S&P 1500' };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--force') opt.force = true;
     else if (argv[i] === '--scheduled') opt.scheduled = true;

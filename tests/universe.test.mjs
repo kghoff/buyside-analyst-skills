@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { FETCH_POLICY, universeSupplier, estimatesFrom, valuationFrom, seriesFrom, gate, SURVIVORSHIP } from '../lib/marketdata/universe.mjs';
-import { REC, DAY0, plus, tmp, fakeDesk, supplier } from './universe-helpers.mjs';
+import { REC, DAY0, plus, tmp, fakeDesk, supplier, MEMBERS_500, MEMBERS_1500 } from './universe-helpers.mjs';
 
 test('estimatesFrom keeps both fiscal years with their end dates (the NTM blend weights them by days left)', () => {
   const e = estimatesFrom(REC.DXCM);
@@ -55,27 +55,68 @@ test('gate: rejects a snapshot short of prices or estimates, saying which and by
   assert.deepEqual(gate({ prices: 0, estimates: 0 }, 0), ['the index has no members in the GICS snapshot']);
 });
 
-test('refresh: only the S&P 500 members, the benchmark first, a dated snapshot with counts', async () => {
+test('refresh: the S&P 1500 is the 500, 400 and 600 official members, a ticker in two lists once, each with its index', async () => {
+  // a thin group needs the mid and small caps in its basket; a name counted twice would weigh double in the group's
+  // median and its aggregate NTM EPS; a user override is not an index member
   const u = supplier();
   const desk = fakeDesk();
   const r = await u.refresh(desk);
   assert.equal(r.refreshed, true);
   assert.equal(r.as_of, '2026-11-29');
-  assert.equal(r.members, 4, 'XRAY is S&P 400: not in the S&P 500 universe');
+  assert.equal(r.members, MEMBERS_1500.length);
   assert.equal(r.benchmark, '^SP500TR');
   assert.equal(desk.calls[0][1], '^SP500TR');
   assert.equal(desk.calls[0][2], '2016-11-29', 'ten years of daily prices');
+  assert.equal(desk.calls.filter((c) => c[0] === 'quote' && c[1] === 'CORT').length, 1, 'CORT is fetched once');
   const snap = u.read({ prices: false });
-  assert.deepEqual(Object.keys(snap.rows).sort(), ['ABT', 'BRK.B', 'DXCM', 'KO']);
+  assert.equal(snap.universe, 'S&P 1500');
+  assert.deepEqual(Object.keys(snap.rows).sort(), MEMBERS_1500);
+  assert.equal(snap.rows.XRAY.index, 'S&P 400');
+  assert.equal(snap.rows.WDFC.index, 'S&P 600');
+  assert.equal(snap.rows.DXCM.index, 'S&P 500');
+  assert.equal(snap.rows.CORT.index, 'S&P 400', 'the first list seen is kept (the GICS layer already keeps the larger)');
   assert.equal(snap.rows.DXCM.estimates.fy1.now, 2.70066);
   assert.equal(snap.survivorship, SURVIVORSHIP);
+});
+
+test('refresh: a young snapshot of another universe does not count as young (the switch to the 1500 runs at once)', async () => {
+  // the live store holds an S&P 500 snapshot from 2026-11-29; waiting 25 days for the first 1500 would leave thin
+  // groups without their mid and small caps for a month
+  const dir = tmp();
+  await supplier({ dir }).refresh(fakeDesk(), { index: 'S&P 500', force: true, allowOld: true });
+  const r = await supplier({ dir, now: plus(1) }).refresh(fakeDesk(), { scheduled: true });
+  assert.equal(r.refreshed, true);
+  assert.equal(r.members, MEMBERS_1500.length);
+  assert.equal(supplier({ dir, now: plus(1) }).read({ prices: false }).universe, 'S&P 1500');
+  const again = await supplier({ dir, now: plus(2) }).refresh(fakeDesk(), { scheduled: true });
+  assert.equal(again.refreshed, false, 'once the 1500 is in, the age rule is back');
+});
+
+test('read: an older S&P 500 snapshot still reads and says its universe; rows written before index existed say null', async () => {
+  // the 2026-11-29 snapshot has no index in tickers.json: a reader must not break on it, nor invent an index
+  const dir = tmp();
+  await supplier({ dir }).refresh(fakeDesk(), { index: 'S&P 500', force: true, allowOld: true });
+  const u = supplier({ dir });
+  const r = u.read({ prices: false });
+  assert.equal(r.universe, 'S&P 500');
+  assert.deepEqual(Object.keys(r.rows).sort(), MEMBERS_500);
+  assert.equal(r.rows.DXCM.index, 'S&P 500');
+  const f = path.join(dir, '2026-11-29', 'tickers.json');
+  const t = JSON.parse(fs.readFileSync(f, 'utf8'));
+  for (const k of Object.keys(t)) delete t[k].index;
+  fs.writeFileSync(f, JSON.stringify(t));
+  const legacy = u.read({ prices: false });
+  assert.equal(legacy.universe, 'S&P 500');
+  assert.equal(legacy.rows.DXCM.index, null);
+  assert.ok(legacy.rows.DXCM.estimates);
+  assert.equal(u.status().universe, 'S&P 500');
 });
 
 test('refresh: a ticker that fails after the retries is a problem line, the rest of the run carries on', async () => {
   const u = supplier();
   const r = await u.refresh(fakeDesk({ fail: { ABT: 'all' } }), { force: true });
-  assert.equal(r.refreshed, false, '3 of 4 with prices is under the 95% gate');
-  assert.match(r.rejected[0], /prices for 3 of 4/);
+  assert.equal(r.refreshed, false, '6 of 7 with prices is under the 95% gate');
+  assert.match(r.rejected[0], /prices for 6 of 7/);
   assert.ok(r.problems.some((p) => /ABT: prices not fetched \(ABT prices: Too Many Requests\)/.test(p)));
   assert.ok(fs.existsSync(path.join(u.dir(), '2026-11-29.rejected')));
   assert.throws(() => u.read(), /no universe snapshot yet/, 'a rejected snapshot is never read');
@@ -84,14 +125,14 @@ test('refresh: a ticker that fails after the retries is a problem line, the rest
 test('refresh: a throttled ticker that recovers within the retries counts as fetched', async () => {
   const r = await supplier().refresh(fakeDesk({ fail: { KO: 2 } }));
   assert.equal(r.refreshed, true);
-  assert.equal(r.counts.prices, 4);
+  assert.equal(r.counts.prices, MEMBERS_1500.length);
 });
 
 test('refresh: a name with no estimates is null with a reason, counted against the gate, never filled', async () => {
   const u = supplier({ limits: { prices: 0.95, estimates: 0.7 } });
   const r = await u.refresh(fakeDesk({ noTrend: ['BRK.B'] }));
   assert.equal(r.refreshed, true);
-  assert.equal(r.counts.estimates, 3);
+  assert.equal(r.counts.estimates, MEMBERS_1500.length - 1);
   assert.equal(u.read({ prices: false }).rows['BRK.B'].estimates, null);
   assert.ok(r.problems.includes('BRK.B: no EPS trend (no analyst estimates on Yahoo)'));
 });
@@ -118,9 +159,9 @@ test('refresh: a crashed run resumes the same day without refetching finished ti
   const again = fakeDesk();
   const r = await supplier({ dir }).refresh(again);
   assert.equal(r.refreshed, true);
-  assert.equal(r.members, 4);
+  assert.equal(r.members, MEMBERS_1500.length);
   const quoted = again.calls.filter((c) => c[0] === 'quote').map((c) => c[1]);
-  assert.deepEqual(quoted, ['DXCM', 'KO'], 'ABT and BRK.B were done before the crash');
+  assert.deepEqual(quoted, ['CORT', 'DXCM', 'KO', 'WDFC', 'XRAY'], 'ABT and BRK.B were done before the crash');
   assert.ok(!fs.existsSync(path.join(dir, '.partial-2026-11-29')), 'the partial is removed once the snapshot is written');
 });
 
@@ -132,7 +173,7 @@ test('refresh: a partial from an earlier day is discarded, not mixed into today'
   await assert.rejects(dies.refresh(fakeDesk()), /killed/);
   const next = fakeDesk();
   await supplier({ dir, now: plus(1) }).refresh(next);
-  assert.equal(next.calls.filter((c) => c[0] === 'quote').length, 4);
+  assert.equal(next.calls.filter((c) => c[0] === 'quote').length, MEMBERS_1500.length);
   assert.ok(!fs.existsSync(path.join(dir, '.partial-2026-11-29')));
 });
 
@@ -219,7 +260,7 @@ test('read and status: a rejected newer snapshot is named, with its reasons and 
     assert.equal(a.as_of, '2026-11-29');
     assert.equal(a.rejected.length, 1);
     assert.equal(a.rejected[0].day, '2026-12-04');
-    assert.match(a.rejected[0].reasons[0], /prices for 3 of 4/);
+    assert.match(a.rejected[0].reasons[0], /prices for 6 of 7/);
     assert.equal(a.stale, false, 'five days old is not stale');
     assert.match(a.stale_reason, /2026-12-04 snapshot was rejected/);
     assert.match(a.stale_reason, /refresh_universe\.mjs --force/);
@@ -237,12 +278,15 @@ test('read: extras rows carry their own age and stale flag (35 days, as for snap
   assert.equal(u0.read({ tickers: ['WMK'], prices: false }).rows.WMK.stale, false);
 });
 
-test('refresh: only the S&P 500 is built; another --index is refused before anything is written', async () => {
-  const u = supplier();
-  const desk = fakeDesk();
-  await assert.rejects(u.refresh(desk, { index: 'S&P 1500' }), /S&P 1500.*not built yet/);
-  assert.equal(desk.calls.length, 0);
-  assert.deepEqual(fs.readdirSync(u.dir()), []);
+test('refresh: only the S&P 1500 is built; another --index is refused before anything is written', async () => {
+  // every read serves the store's newest snapshot as "the universe": a run on another index would quietly become it
+  for (const index of ['S&P 500', 'Russell 2000']) {
+    const u = supplier();
+    const desk = fakeDesk();
+    await assert.rejects(u.refresh(desk, { index }), new RegExp(`the universe is the S&P 1500 only; "${index.replace(/[&]/g, '.')}"`));
+    assert.equal(desk.calls.length, 0);
+    assert.deepEqual(fs.readdirSync(u.dir()), []);
+  }
 });
 
 test('refresh: a rejected run keeps its good rows, so a --force rerun the same day refetches only the failures', async () => {
@@ -264,7 +308,7 @@ test('refresh: a resumed run retries the rows that failed, not only the ones nev
   await assert.rejects(dies.refresh(fakeDesk({ failPrices: { ABT: 'all' } })), /killed/);
   const again = fakeDesk();
   await supplier({ dir }).refresh(again);
-  assert.deepEqual(again.calls.filter((c) => c[0] === 'quote').map((c) => c[1]), ['ABT', 'DXCM', 'KO'],
+  assert.deepEqual(again.calls.filter((c) => c[0] === 'quote').map((c) => c[1]), ['ABT', 'CORT', 'DXCM', 'KO', 'WDFC', 'XRAY'],
     'ABT got its quote but not its prices: it is not done');
 });
 
@@ -287,6 +331,7 @@ test('read: a non-member comes from extras, labelled with its own date; an unkno
   const r = u.read({ tickers: ['DXCM', 'wmk', 'ZZZZ'], prices: false });
   assert.equal(r.rows.DXCM.extra, false);
   assert.equal(r.rows.WMK.extra, true);
+  assert.equal(r.rows.WMK.index, null, 'an extra is in no index of the universe');
   assert.equal(r.rows.WMK.as_of, '2026-11-29');
   assert.equal(r.rows.ZZZZ, null);
 });
@@ -298,7 +343,7 @@ test('status: newest date, age, counts and rejected days; none says how to make 
   const s = u.status();
   assert.equal(s.as_of, '2026-11-29');
   assert.equal(s.age_days, 0);
-  assert.equal(s.counts.prices, 4);
+  assert.equal(s.counts.prices, MEMBERS_1500.length);
 });
 
 test('the supplier resolves its folder from the research_dir setting, under _universe', () => {

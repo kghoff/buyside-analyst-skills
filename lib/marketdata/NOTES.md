@@ -57,10 +57,18 @@ measures (12-1 and 3-month relative return, revision breadth with the 3-month ch
 prices and consensus estimates for every member of every group: roster D-e, and D-c across the group (model-consensus
 band 6 already has D-c for one ticker). Spec: `docs/superpowers/specs/2026-11-29-universe-and-model-momentum-design.md`.
 
-- **Universe:** today's S&P 500 members (official, from the GICS layer), the user's choice for now. Refresh refuses
+- **Universe:** the S&P 1500 since 2026-11-30: today's official S&P 500, 400 and 600 members from the GICS layer
+  (the user's choice; the S&P 500 alone left thin groups needing extras). A ticker in two lists (an index migration)
+  is one member: the GICS layer keeps the larger index; failing that, the first list seen. Each snapshot's
+  `tickers.json` records each member's index and every `read()` row carries `index` ("S&P 500" / "S&P 400" /
+  "S&P 600"; null for extras and for snapshots taken before 2026-11-30, which did not record it). Refresh refuses
   any other `--index` before fetching or writing anything: every read serves the store's snapshot as "the universe",
-  so a different index in the same store would quietly become it. Widening is a later build. Every answer carries the survivorship note: free data has no membership history, so past group returns
-  leave out the names that dropped out and are biased up.
+  so a different index in the same store would quietly become it (`allowOld` is a test-only escape that writes the
+  older S&P 500 shape). Every answer carries the survivorship note: free data has no membership history, so past
+  group returns leave out the names that dropped out and are biased up.
+- **The switch rule:** a snapshot of a different universe than the one being built is never "young": the first
+  S&P 1500 refresh runs at once even though the 2026-11-29 S&P 500 snapshot is young. Older S&P 500 snapshots
+  stay as dated history and still read; their `universe` says "S&P 500".
 - **Contents (raw only):** 10 years of daily close (P/E) and adjusted close (returns) per ticker; Yahoo's earningsTrend
   for the current and next fiscal year (consensus now and 7 / 30 / 60 / 90 days ago, up / down counts over 7 and 30
   days, analyst count, the year's end date); price, shares, market cap, trailing and forward EPS and P/E. No NTM
@@ -93,8 +101,8 @@ band 6 already has D-c for one ticker). Spec: `docs/superpowers/specs/2026-11-29
 - **Circuit breaker:** 15 tickers in a row failing both their price and quote fetches means Yahoo is blocking, not
   that 15 names lack data; the run stops, writes no snapshot (so nothing is rejected), keeps the partial and says to
   rerun later with `--force` (a young older snapshot would otherwise make the rerun skip).
-- **Extras:** tickers outside the universe (a thin group's S&P 1500 neighbours, for model-momentum) are fetched on
-  demand into `extras/<day>/`, not gated, labelled `extra` with their own date in every read.
+- **Extras:** tickers outside the S&P 1500 (a thin group's neighbours, for model-momentum; now rare) are fetched on
+  demand into `extras/<day>/`, not gated, labelled `extra` with their own date (and `index: null`) in every read.
 - **Who fetches:** `lib/` has no Yahoo client (each skill brings its own), so the refresh entry point is
   `skills/model-momentum/scripts/refresh_universe.mjs`; the monthly launchd job (`schedule.mjs install`) runs it.
   The job runs the first `node` on PATH outside a Homebrew Cellar folder (`/opt/homebrew/bin/node`, not
@@ -103,4 +111,5 @@ band 6 already has D-c for one ticker). Spec: `docs/superpowers/specs/2026-11-29
   that is removed after the merge; install from the main checkout.
   Reads go through `universe-cli.mjs` (Python) or `universe.mjs` (Node); `tests/universe-guard.test.mjs` fails if a
   skill script names the store folder itself.
-- **Timing (measured on the first live run, 2026-11-29):** 503 tickers in 7 min 42 s (about 0.9 s a ticker with the 0.2 s gap), no throttling; 503 with prices, 501 with estimates (FOX and L have none on Yahoo). Yahoo's sharesOutstanding is per share class (GOOG 5.58bn + GOOGL 5.89bn), so model-momentum's share-class fold sums them correctly; its marketCap is the whole company on each class (unused).
+- **Timing:** the S&P 1500 takes about 25 minutes (about 1,500 tickers at the measured 0.9 s each). Measured on the
+  first live run (the S&P 500, 2026-11-29): 503 tickers in 7 min 42 s (about 0.9 s a ticker with the 0.2 s gap), no throttling; 503 with prices, 501 with estimates (FOX and L have none on Yahoo). Yahoo's sharesOutstanding is per share class (GOOG 5.58bn + GOOGL 5.89bn), so model-momentum's share-class fold sums them correctly; its marketCap is the whole company on each class (unused).

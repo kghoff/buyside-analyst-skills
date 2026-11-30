@@ -27,6 +27,7 @@ test('refresh_universe: takes the snapshot, then --scheduled does nothing while 
   const dir = tmp();
   const r = await main([], { desk: desk(['AAA', 'BBB']), universe: sup(dir) });
   assert.equal(r.refreshed, true);
+  assert.equal(sup(dir).read({ prices: false }).universe, 'S&P 1500', 'the monthly job builds the S&P 1500 by default');
   const again = await main(['--scheduled'], { desk: desk(['AAA', 'BBB']), universe: sup(dir) });
   assert.equal(again.refreshed, false);
 });

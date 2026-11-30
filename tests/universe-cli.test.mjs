@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { main } from '../lib/marketdata/universe-cli.mjs';
-import { fakeDesk, supplier, tmp } from './universe-helpers.mjs';
+import { fakeDesk, supplier, tmp, MEMBERS_1500 } from './universe-helpers.mjs';
 
 const CLI = new URL('../lib/marketdata/universe-cli.mjs', import.meta.url).pathname;
 
@@ -15,7 +15,8 @@ test('cli: status and read answer as JSON; read without tickers gives every memb
   const s = await main(['status'], { universe: u });
   assert.equal(s.as_of, '2026-11-29');
   const all = await main(['read', '--no-prices'], { universe: u });
-  assert.equal(Object.keys(all.rows).length, 4);
+  assert.equal(Object.keys(all.rows).length, MEMBERS_1500.length);
+  assert.equal(all.rows.XRAY.index, 'S&P 400', 'the Python skills read each row\'s index from here');
   assert.equal(all.rows.KO.prices, null, '--no-prices leaves the series out');
   const two = await main(['read', '--since', '2026-11-20', 'KO', 'DXCM'], { universe: u });
   assert.deepEqual(Object.keys(two.rows), ['KO', 'DXCM']);
