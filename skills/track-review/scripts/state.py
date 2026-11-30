@@ -12,7 +12,7 @@ import json
 import os
 import sys
 
-STEPS = ["brain", "prints", "street", "review", "roll", "valuation", "pitch", "note"]
+STEPS = ["monitor", "lint", "prints", "street", "review", "roll", "valuation", "pitch", "note"]
 
 
 def _path(work, day):

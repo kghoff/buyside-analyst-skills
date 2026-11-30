@@ -13,7 +13,8 @@ def test_new_run_starts_at_the_first_step(tmp_path):
 
 def test_done_steps_are_skipped_on_resume(tmp_path):
     s = state.load(str(tmp_path), "2027-01-05")
-    state.done(s, "brain", {"sources": 7})
+    state.done(s, "monitor", {"since_version": 1})
+    state.done(s, "lint", {"flags": 2})
     state.done(s, "prints", {"quarters": ["Q4 26"]})
     s2 = state.load(str(tmp_path), "2027-01-05")
     assert state.next_step(s2) == "street"
@@ -22,10 +23,11 @@ def test_done_steps_are_skipped_on_resume(tmp_path):
 
 def test_a_stop_is_recorded_and_the_step_is_retried(tmp_path):
     s = state.load(str(tmp_path), "2027-01-05")
-    state.stopped(s, "brain", "check failed twice")
+    state.done(s, "monitor", {})
+    state.stopped(s, "lint", "check failed twice")
     s2 = state.load(str(tmp_path), "2027-01-05")
-    assert state.next_step(s2) == "brain"
-    assert s2["stops"][0]["step"] == "brain" and "twice" in s2["stops"][0]["why"]
+    assert state.next_step(s2) == "lint"       # a lint stop does not rerun the monitor pass
+    assert s2["stops"][0]["step"] == "lint" and "twice" in s2["stops"][0]["why"]
 
 
 def test_a_later_step_is_not_done_before_an_earlier_one(tmp_path):
@@ -34,7 +36,7 @@ def test_a_later_step_is_not_done_before_an_earlier_one(tmp_path):
     try:
         state.done(s, "roll", {})
     except ValueError as e:
-        assert "brain" in str(e)
+        assert "monitor" in str(e)
     else:
         raise AssertionError("done out of order was accepted")
 
@@ -49,9 +51,9 @@ def test_all_done_says_finished(tmp_path):
 def test_cli_next_and_done(tmp_path, capsys):
     w = str(tmp_path)
     assert state.main(["next", "--work", w, "--day", "2027-01-05"]) == 0
-    assert json.loads(capsys.readouterr().out)["next"] == "brain"
-    state.main(["done", "--work", w, "--day", "2027-01-05", "--step", "brain", "--facts", '{"sources": 3}'])
+    assert json.loads(capsys.readouterr().out)["next"] == "monitor"
+    state.main(["done", "--work", w, "--day", "2027-01-05", "--step", "monitor", "--facts", '{"sources": 3}'])
     capsys.readouterr()
     state.main(["next", "--work", w, "--day", "2027-01-05"])
     out = json.loads(capsys.readouterr().out)
-    assert out["next"] == "prints" and out["done"]["brain"]["sources"] == 3
+    assert out["next"] == "lint" and out["done"]["monitor"]["sources"] == 3
