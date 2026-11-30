@@ -1,0 +1,430 @@
+{
+ "DXCM": {
+  "earningsTrend": {
+   "trend": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31T00:00:00.000Z",
+     "epsTrend": {
+      "current": 0.717,
+      "7daysAgo": 0.717,
+      "30daysAgo": 0.73633,
+      "60daysAgo": 0.73424,
+      "90daysAgo": 0.73424,
+      "epsTrendCurrency": "USD"
+     },
+     "epsRevisions": {
+      "upLast7days": 3,
+      "upLast30days": 2,
+      "downLast30days": 9,
+      "downLast7Days": 9,
+      "downLast90days": null,
+      "epsRevisionsCurrency": "USD"
+     },
+     "earningsEstimate": {
+      "numberOfAnalysts": 21
+     }
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31T00:00:00.000Z",
+     "epsTrend": {
+      "current": 0.63952,
+      "7daysAgo": 0.63716,
+      "30daysAgo": 0.64049,
+      "60daysAgo": 0.64263,
+      "90daysAgo": 0.63591,
+      "epsTrendCurrency": "USD"
+     },
+     "epsRevisions": {
+      "upLast7days": 2,
+      "upLast30days": 2,
+      "downLast30days": 5,
+      "downLast7Days": 4,
+      "downLast90days": null,
+      "epsRevisionsCurrency": "USD"
+     },
+     "earningsEstimate": {
+      "numberOfAnalysts": 17
+     }
+    },
+    {
+     "period": "0y",
+     "endDate": "2026-12-31T00:00:00.000Z",
+     "epsTrend": {
+      "current": 2.70066,
+      "7daysAgo": 2.70066,
+      "30daysAgo": 2.66531,
+      "60daysAgo": 2.66466,
+      "90daysAgo": 2.66466,
+      "epsTrendCurrency": "USD"
+     },
+     "epsRevisions": {
+      "upLast7days": 23,
+      "upLast30days": 20,
+      "downLast30days": 2,
+      "downLast7Days": 0,
+      "downLast90days": null,
+      "epsRevisionsCurrency": "USD"
+     },
+     "earningsEstimate": {
+      "numberOfAnalysts": 25
+     }
+    },
+    {
+     "period": "+1y",
+     "endDate": "2027-12-31T00:00:00.000Z",
+     "epsTrend": {
+      "current": 3.14043,
+      "7daysAgo": 3.13483,
+      "30daysAgo": 3.1253,
+      "60daysAgo": 3.12603,
+      "90daysAgo": 3.12644,
+      "epsTrendCurrency": "USD"
+     },
+     "epsRevisions": {
+      "upLast7days": 9,
+      "upLast30days": 8,
+      "downLast30days": 5,
+      "downLast7Days": 4,
+      "downLast90days": null,
+      "epsRevisionsCurrency": "USD"
+     },
+     "earningsEstimate": {
+      "numberOfAnalysts": 25
+     }
+    }
+   ]
+  },
+  "price": {
+   "regularMarketPrice": 85.15,
+   "currency": "USD",
+   "marketCap": 31756771328
+  },
+  "defaultKeyStatistics": {
+   "sharesOutstanding": 372950922,
+   "trailingEps": 2.55,
+   "forwardEps": 3.14043
+  },
+  "summaryDetail": {
+   "trailingPE": 33.39216,
+   "forwardPE": 27.114122
+  }
+ },
+ "KO": {
+  "earningsTrend": {
+   "trend": [
+    {
+     "period": "0q",
+     "endDate": "2026-12-31T00:00:00.000Z",
+     "epsTrend": {
+      "current": 0.60807,
+      "7daysAgo": 0.60091,
+      "30daysAgo": 0.59541,
+      "60daysAgo": 0.59561,
+      "90daysAgo": 0.59561,
+      "epsTrendCurrency": "USD"
+     },
+     "epsRevisions": {
+      "upLast7days": 12,
+      "upLast30days": 11,
+      "downLast30days": 4,
+      "downLast7Days": 4,
+      "downLast90days": null,
+      "epsRevisionsCurrency": "USD"
+     },
+     "earningsEstimate": {
+      "numberOfAnalysts": 19
+     }
+    },
+    {
+     "period": "+1q",
+     "endDate": "2027-03-31T00:00:00.000Z",
+     "epsTrend": {
+      "current": 0.8916,
+      "7daysAgo": 0.89071,
+      "30daysAgo": 0.8938,
+      "60daysAgo": 0.89551,
+      "90daysAgo": 0.89628,
+      "epsTrendCurrency": "USD"
+     },
+     "epsRevisions": {
+      "upLast7days": 4,
+      "upLast30days": 3,
+      "downLast30days": 7,
+      "downLast7Days": 7,
+      "downLast90days": null,
+      "epsRevisionsCurrency": "USD"
+     },
+     "earningsEstimate": {
+      "numberOfAnalysts": 12
+     }
+    },
+    {
+     "period": "0y",
+     "endDate": "2026-12-31T00:00:00.000Z",
+     "epsTrend": {
+      "current": 3.34942,
+      "7daysAgo": 3.34958,
+      "30daysAgo": 3.33617,
+      "60daysAgo": 3.30149,
+      "90daysAgo": 3.30148,
+      "epsTrendCurrency": "USD"
+     },
+     "epsRevisions": {
+      "upLast7days": 23,
+      "upLast30days": 23,
+      "downLast30days": 0,
+      "downLast7Days": 0,
+      "downLast90days": null,
+      "epsRevisionsCurrency": "USD"
+     },
+     "earningsEstimate": {
+      "numberOfAnalysts": 26
+     }
+    },
+    {
+     "period": "+1y",
+     "endDate": "2027-12-31T00:00:00.000Z",
+     "epsTrend": {
+      "current": 3.53483,
+      "7daysAgo": 3.53364,
+      "30daysAgo": 3.52378,
+      "60daysAgo": 3.52639,
+      "90daysAgo": 3.52638,
+      "epsTrendCurrency": "USD"
+     },
+     "epsRevisions": {
+      "upLast7days": 10,
+      "upLast30days": 10,
+      "downLast30days": 12,
+      "downLast7Days": 10,
+      "downLast90days": null,
+      "epsRevisionsCurrency": "USD"
+     },
+     "earningsEstimate": {
+      "numberOfAnalysts": 26
+     }
+    }
+   ]
+  },
+  "price": {
+   "regularMarketPrice": 97.4,
+   "currency": "USD",
+   "marketCap": 419005300736
+  },
+  "defaultKeyStatistics": {
+   "sharesOutstanding": 4301902335,
+   "trailingEps": 3.39,
+   "forwardEps": 3.53364
+  },
+  "summaryDetail": {
+   "trailingPE": 28.731564,
+   "forwardPE": 27.563646
+  }
+ },
+ "chartKO": {
+  "quotes": [
+   {
+    "date": "2026-10-01T13:30:00.000Z",
+    "close": 86.0999984741211,
+    "adjclose": 86.0999984741211
+   },
+   {
+    "date": "2026-10-02T13:30:00.000Z",
+    "close": 85.6500015258789,
+    "adjclose": 85.6500015258789
+   },
+   {
+    "date": "2026-10-05T13:30:00.000Z",
+    "close": 86.51000213623047,
+    "adjclose": 86.51000213623047
+   },
+   {
+    "date": "2026-10-06T13:30:00.000Z",
+    "close": 86.16999816894531,
+    "adjclose": 86.16999816894531
+   },
+   {
+    "date": "2026-10-07T13:30:00.000Z",
+    "close": 85.81999969482422,
+    "adjclose": 85.81999969482422
+   },
+   {
+    "date": "2026-10-08T13:30:00.000Z",
+    "close": 87.7699966430664,
+    "adjclose": 87.7699966430664
+   },
+   {
+    "date": "2026-10-09T13:30:00.000Z",
+    "close": 88.05000305175781,
+    "adjclose": 88.05000305175781
+   },
+   {
+    "date": "2026-10-12T13:30:00.000Z",
+    "close": 89.79000091552734,
+    "adjclose": 89.79000091552734
+   },
+   {
+    "date": "2026-10-13T13:30:00.000Z",
+    "close": 90.11000061035156,
+    "adjclose": 90.11000061035156
+   },
+   {
+    "date": "2026-10-14T13:30:00.000Z",
+    "close": 91.77999877929688,
+    "adjclose": 91.77999877929688
+   },
+   {
+    "date": "2026-10-15T13:30:00.000Z",
+    "close": 92,
+    "adjclose": 92
+   },
+   {
+    "date": "2026-10-16T13:30:00.000Z",
+    "close": 93.9000015258789,
+    "adjclose": 93.9000015258789
+   },
+   {
+    "date": "2026-10-19T13:30:00.000Z",
+    "close": 93.41999816894531,
+    "adjclose": 93.41999816894531
+   },
+   {
+    "date": "2026-10-20T13:30:00.000Z",
+    "close": 93.48999786376953,
+    "adjclose": 93.48999786376953
+   },
+   {
+    "date": "2026-10-21T13:30:00.000Z",
+    "close": 92.68000030517578,
+    "adjclose": 92.68000030517578
+   },
+   {
+    "date": "2026-10-22T13:30:00.000Z",
+    "close": 95.33999633789062,
+    "adjclose": 95.33999633789062
+   },
+   {
+    "date": "2026-10-23T13:30:00.000Z",
+    "close": 92.70999908447266,
+    "adjclose": 92.70999908447266
+   },
+   {
+    "date": "2026-10-26T13:30:00.000Z",
+    "close": 92.69999694824219,
+    "adjclose": 92.69999694824219
+   },
+   {
+    "date": "2026-10-27T13:30:00.000Z",
+    "close": 91.18000030517578,
+    "adjclose": 91.18000030517578
+   },
+   {
+    "date": "2026-10-28T13:30:00.000Z",
+    "close": 91.7300033569336,
+    "adjclose": 91.7300033569336
+   },
+   {
+    "date": "2026-10-29T13:30:00.000Z",
+    "close": 92.81999969482422,
+    "adjclose": 92.81999969482422
+   },
+   {
+    "date": "2026-10-30T13:30:00.000Z",
+    "close": 94.08000183105469,
+    "adjclose": 94.08000183105469
+   },
+   {
+    "date": "2026-11-02T14:30:00.000Z",
+    "close": 95.83000183105469,
+    "adjclose": 95.83000183105469
+   },
+   {
+    "date": "2026-11-03T14:30:00.000Z",
+    "close": 94.80000305175781,
+    "adjclose": 94.80000305175781
+   },
+   {
+    "date": "2026-11-04T14:30:00.000Z",
+    "close": 95.80000305175781,
+    "adjclose": 95.80000305175781
+   },
+   {
+    "date": "2026-11-05T14:30:00.000Z",
+    "close": 95.7300033569336,
+    "adjclose": 95.7300033569336
+   },
+   {
+    "date": "2026-11-06T14:30:00.000Z",
+    "close": 95.66999816894531,
+    "adjclose": 95.66999816894531
+   },
+   {
+    "date": "2026-11-09T14:30:00.000Z",
+    "close": 96.02999877929688,
+    "adjclose": 96.02999877929688
+   },
+   {
+    "date": "2026-11-10T14:30:00.000Z",
+    "close": 96.91000366210938,
+    "adjclose": 96.91000366210938
+   },
+   {
+    "date": "2026-11-11T14:30:00.000Z",
+    "close": 97.56999969482422,
+    "adjclose": 97.56999969482422
+   },
+   {
+    "date": "2026-11-12T14:30:00.000Z",
+    "close": 97.44000244140625,
+    "adjclose": 97.44000244140625
+   },
+   {
+    "date": "2026-11-13T14:30:00.000Z",
+    "close": 99.25,
+    "adjclose": 99.25
+   },
+   {
+    "date": "2026-11-16T14:30:00.000Z",
+    "close": 99.4800033569336,
+    "adjclose": 99.4800033569336
+   },
+   {
+    "date": "2026-11-17T14:30:00.000Z",
+    "close": 98.79000091552734,
+    "adjclose": 98.79000091552734
+   },
+   {
+    "date": "2026-11-18T14:30:00.000Z",
+    "close": 98.08999633789062,
+    "adjclose": 98.08999633789062
+   },
+   {
+    "date": "2026-11-19T14:30:00.000Z",
+    "close": 96.08999633789062,
+    "adjclose": 96.08999633789062
+   },
+   {
+    "date": "2026-11-20T14:30:00.000Z",
+    "close": 96.98999786376953,
+    "adjclose": 96.98999786376953
+   },
+   {
+    "date": "2026-11-23T14:30:00.000Z",
+    "close": 95.87999725341797,
+    "adjclose": 95.87999725341797
+   },
+   {
+    "date": "2026-11-24T14:30:00.000Z",
+    "close": 97.62000274658203,
+    "adjclose": 97.62000274658203
+   },
+   {
+    "date": "2026-11-25T14:30:00.000Z",
+    "close": 97.58999633789062,
+    "adjclose": 97.58999633789062
+   }
+  ]
+ }
+}
