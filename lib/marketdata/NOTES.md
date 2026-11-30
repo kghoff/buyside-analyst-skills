@@ -50,3 +50,35 @@ user's K line on C12: GICS groupings change, so the data must be dated and refre
 - **Tests:** fixtures are trimmed pages from pinned revisions (`tests/fixtures/gics/revisions.json`, `trim.mjs`);
   `tests/gics-live.test.mjs` checks the live pages under `run-tests.sh --full`; `tests/gics-guard.test.mjs` fails if a
   skill script reads Wikipedia or `_gics` itself.
+
+## The universe (2026-11-29)
+Why it exists: the book's neighborhood (R-050 to R-056) measures a stock's group against the S&P 500 on three
+measures (12-1 and 3-month relative return, revision breadth with the 3-month change in aggregate NTM EPS). That needs
+prices and consensus estimates for every member of every group: roster D-e, and D-c across the group (model-consensus
+band 6 already has D-c for one ticker). Spec: `docs/superpowers/specs/2026-11-29-universe-and-model-momentum-design.md`.
+
+- **Universe:** today's S&P 500 members (official, from the GICS layer), the user's choice for now; `--index` widens
+  it later. Every answer carries the survivorship note: free data has no membership history, so past group returns
+  leave out the names that dropped out and are biased up.
+- **Contents (raw only):** 10 years of daily close (P/E) and adjusted close (returns) per ticker; Yahoo's earningsTrend
+  for the current and next fiscal year (consensus now and 7 / 30 / 60 / 90 days ago, up / down counts over 7 and 30
+  days, analyst count, the year's end date); price, shares, market cap, trailing and forward EPS and P/E. No NTM
+  blend, breadth, basket or quadrant here: those are model-momentum's.
+- **Benchmark:** `^SP500TR` (S&P 500 total return; checked live 2026-11-29); SPY's adjusted close when it has no bars.
+  No benchmark = no snapshot (relative returns would be meaningless).
+- **Why prices are refetched in full each month, not appended:** Yahoo's adjusted close is rebased on every dividend,
+  so an appended series would join two different bases. A full 10-year pull is about 0.2 s per ticker.
+- **Why snapshots are kept forever:** consensus estimates cannot be fetched for a past date. Each monthly snapshot is
+  also the start of the point-in-time NTM history (roster D-b) for the whole universe; the group's forward P/E history
+  builds from it.
+- **Dating, resume, gate:** New York dates; a read is stale over 35 days; the monthly job skips a snapshot under 25
+  days old. A run writes `.partial-<day>/` one ticker at a time and resumes it the same day (an earlier day's partial
+  is discarded: estimates from two days would mix). Gate: under 95% of members with prices or 85% with an EPS trend
+  is `<day>.rejected/`, never read, and not retried that day without `--force`.
+- **Extras:** tickers outside the universe (a thin group's S&P 1500 neighbours, for model-momentum) are fetched on
+  demand into `extras/<day>/`, not gated, labelled `extra` with their own date in every read.
+- **Who fetches:** `lib/` has no Yahoo client (each skill brings its own), so the refresh entry point is
+  `skills/model-momentum/scripts/refresh_universe.mjs`; the monthly launchd job (`schedule.mjs install`) runs it.
+  Reads go through `universe-cli.mjs` (Python) or `universe.mjs` (Node); `tests/universe-guard.test.mjs` fails if a
+  skill script names the store folder itself.
+- **Timing (2026-11-29):** about 0.5 s per ticker with the 0.2 s gap, so the S&P 500 takes 5 to 6 minutes.
