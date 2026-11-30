@@ -125,3 +125,19 @@ def test_the_pdf_puts_title_and_conclusion_on_a_cover_and_leaves_the_markdown_pl
     assert cover.startswith('<div class="cover"') and "**Conclusion:**" in cover and "## " not in cover
     assert open(p).read() == plain and sorted(x.name for x in tmp_path.iterdir()) == [
         "2027-01-05 DXCM review.md", "2027-01-05 DXCM review.pdf"]
+
+
+def test_a_declined_roll_says_the_user_declined_it(tmp_path):
+    """"Not run" would read as a skipped step; the user said no, and the note must say so."""
+    p = note.write(PLAN, "DXCM", "2027-01-05", str(tmp_path), before=BEFORE, after=AFTER, changes=None, roll="declined")
+    fc = open(p).read().split("## Forecast changes", 1)[1].split("\n## ", 1)[0]
+    assert "declined by the user" in fc and "not run" not in fc and "No forecast roll ran" not in fc
+
+
+def test_the_draft_is_a_prefix_of_the_full_note(tmp_path):
+    """Step 7 writes the draft at the note's final path (the thesis version links to it); Step 8 overwrites it. The
+    pitch analyst must have read the same review sections the final note keeps."""
+    d = note.write(PLAN, "DXCM", "2027-01-05", None, changes=CHANGES, draft=True, out=str(tmp_path / "d.md"))
+    f = note.write(PLAN, "DXCM", "2027-01-05", str(tmp_path), before=BEFORE, after=AFTER, changes=CHANGES)
+    body = lambda t: t.split("\n## What changed", 1)[1].split("\n## Valuation and the call", 1)[0]
+    assert body(open(f).read()).rstrip("\n") == body(open(d).read()).rstrip("\n")

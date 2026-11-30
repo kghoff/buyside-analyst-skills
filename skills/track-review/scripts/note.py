@@ -4,10 +4,10 @@ reviewer's review_plan.json (checked by review_check.py), the roll's changes.jso
 skill reads from the thesis versions and the Valuation tab; nothing is retyped.
 
 usage: python3 note.py --plan review_plan.json --ticker T --day D --out-dir "<research_dir>/<T>/Reviews"
-                       --before before.json --after after.json [--changes changes.json] [--calls calls.json]
-       python3 note.py --draft --plan review_plan.json --ticker T --day D --out review_draft.md [--changes changes.json]
+                       --before before.json --after after.json [--changes changes.json] [--calls calls.json] [--roll declined]
+       python3 note.py --draft --plan review_plan.json --ticker T --day D --out "<the note path>" [--changes changes.json] [--roll declined]
 before / after.json: {"call", "buy", "irr", "rr", "eps": {"<year>": value}}. --changes: the approved roll's
-changes.json (leave it out when no roll ran). --calls: a JSON list of the other steps' judgment calls.
+changes.json (leave it out when no roll ran); --roll declined when the user declined it. --calls: a JSON list of the other steps' judgment calls.
 The draft (before the pitch rerun) holds only the review's sections: the call is the pitch analyst's, not the
 reviewer's. Prints {"md", "pdf", "pdf_skipped"}."""
 import argparse
@@ -70,7 +70,7 @@ def conclusion(plan, before, after):
             f"intact, {c['weakened']} weakened, {c['broken']} broken; sell signals: {', '.join(f) if f else 'none'}")
 
 
-def review_sections(plan, changes):
+def review_sections(plan, changes, roll=None):
     L = ["", "## What changed", ""]
     L += [f"- {cell(w.get('text'))} [{cell(w.get('anchor'))}]" for w in plan.get("what_changed") or []] or \
         ["- Nothing material since the last thesis version."]
@@ -98,7 +98,9 @@ def review_sections(plan, changes):
           + (f" [{cell(e.get('anchor'))}]" if e.get("anchor") else "") + " |" for e in plan.get("exit_plan") or []]
     L += ["", "## Forecast changes", ""]
     props = plan.get("roll") or []
-    if changes is None:
+    if roll == "declined":
+        L.append("The user declined the forecast roll; the model's forecast was not changed.")
+    elif changes is None:
         L.append("No forecast roll ran." + (" The reviewer's proposals:" if props else " The reviewer proposed none."))
     elif changes:
         L += ["Approved and written to the model:", "", "| Line | Was | Now | Thesis | Why |", "|---|---|---|---|---|"]
@@ -111,7 +113,8 @@ def review_sections(plan, changes):
         L += ["", "The reviewer's proposals:", "", "| Assumption | Was | Proposed | Outcome | Why |",
               "|---|---|---|---|---|"]
         for r in props:
-            out = "taken" if r.get("assumption") in taken else ("not taken" if changes is not None else "not run")
+            out = ("declined by the user" if roll == "declined" else "taken" if r.get("assumption") in taken
+                   else "not taken" if changes is not None else "not run")
             L.append(f"| {cell(r.get('assumption'))} | {cell(r.get('was'))} | {cell(r.get('proposed'))} | {out} | "
                      f"{cell(r.get('reason'))} [{cell(r.get('anchor'))}] |")
     return L
@@ -129,16 +132,17 @@ def valuation_section(before, after):
     return L
 
 
-def write(plan, ticker, day, out_dir, before=None, after=None, changes=None, calls=None, draft=False, out=None):
+def write(plan, ticker, day, out_dir, before=None, after=None, changes=None, calls=None, draft=False, out=None,
+          roll=None):
     title = f"# {ticker} review, {day}"
     if draft:
         L = [title, "", "Draft for the pitch analyst: the thesis reviewer's findings, before the call."]
-        L += review_sections(plan, changes)
+        L += review_sections(plan, changes, roll)
         path = out
     else:
         before, after = before or {}, after or {}
         L = [title, conclusion(plan, before, after)]
-        L += review_sections(plan, changes)
+        L += review_sections(plan, changes, roll)
         L += valuation_section(before, after)
         L += ["", "## Judgment calls", ""]
         L += [f"- {cell(c)}" for c in list(plan.get("judgment_calls") or []) + list(calls or [])] or ["- None."]
@@ -201,18 +205,20 @@ def main(argv=None):
     ap.add_argument("--changes")
     ap.add_argument("--calls")
     ap.add_argument("--draft", action="store_true")
+    ap.add_argument("--roll", choices=["declined"], help="the user declined the forecast roll")
     a = ap.parse_args(argv)
     t = a.ticker.upper()
     plan, changes = _load(a.plan), _load(a.changes)
     if a.draft:
         if not a.out:
             ap.error("--draft needs --out")
-        md = write(plan, t, a.day, None, changes=changes, draft=True, out=a.out)
+        md = write(plan, t, a.day, None, changes=changes, draft=True, out=a.out, roll=a.roll)
         print(json.dumps({"md": md, "pdf": None, "pdf_skipped": "draft"}))
         return 0
     if not (a.out_dir and a.before and a.after):
         ap.error("the note needs --out-dir, --before and --after")
-    md = write(plan, t, a.day, a.out_dir, _load(a.before, {}), _load(a.after, {}), changes, _load(a.calls, []))
+    md = write(plan, t, a.day, a.out_dir, _load(a.before, {}), _load(a.after, {}), changes, _load(a.calls, []),
+               roll=a.roll)
     pdf, why = render(md, md[:-3] + ".pdf", f"{t} review · {a.day}")
     print(json.dumps({"md": md, "pdf": pdf, "pdf_skipped": why}, indent=1))
     return 0
