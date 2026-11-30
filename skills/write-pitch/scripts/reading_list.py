@@ -1,10 +1,13 @@
 """The analyst's reading list ({READING_LIST} in assignment.md), in the spec's reading order (section 6).
 
 usage: python3 reading_list.py --research <research root> --model-dir <model dir> --work <work> [--since YYYY-MM-DD]
+       [--plate <old plate>] [--review-note <review note>]
 Prints Markdown: a numbered list of the files that exist (absolute paths), then "Missing (optional)" naming the
-expected files not found. With --since (rerun mode) the old plate (<work>/plate.md) comes first and only files changed
-on or after that date are listed (the rest under "Unchanged since"); the digest and the tab index are always listed,
-since every run regenerates them. Read-only; nothing company-specific.
+expected files not found. With --since (rerun mode) the old plate (--plate: preflight's old_plate, Brain/plate.md or
+the old Pitch/_work/plate.md; <work>/plate.md when not given) comes first and only files changed on or after that date
+are listed (the rest under "Unchanged since"); the digest and the tab index are always listed, since every run
+regenerates them. --review-note (a /track-review note) is listed right after the plate, whatever its date.
+Read-only; nothing company-specific.
 """
 import argparse
 import datetime
@@ -63,15 +66,21 @@ def expected(research, model_dir, work):
 ALWAYS = {"Model digest (every tab's text, notes and numbers with their cells)", "Tab pictures index"}
 
 
-def build(research, model_dir, work, since=None):
+def build(research, model_dir, work, since=None, plate=None, review_note=None):
     research, model_dir, work = (os.path.abspath(p) for p in (research, model_dir, work))
     items, missing, unchanged = [], [], []
     if since:
-        plate = os.path.join(work, "plate.md")
+        plate = os.path.abspath(plate) if plate else os.path.join(work, "plate.md")
         if os.path.isfile(plate):
             items.append(("The old plate file (your last pitch's notebook): read it first", plate, ""))
         else:
             missing.append(("The old plate file", plate))
+    if review_note:
+        note = os.path.abspath(review_note)
+        if os.path.isfile(note):
+            items.append(("The review note (/track-review): read it right after the plate", note, ""))
+        else:
+            missing.append(("The review note (/track-review)", note))
     for what, path, looked in expected(research, model_dir, work):
         if not path:
             missing.append((what, looked))
@@ -99,8 +108,10 @@ def main(argv=None):
     ap.add_argument("--model-dir", required=True)
     ap.add_argument("--work", required=True)
     ap.add_argument("--since", type=datetime.date.fromisoformat)
+    ap.add_argument("--plate", help="the old plate (preflight's old_plate); <work>/plate.md when not given")
+    ap.add_argument("--review-note", help="the /track-review note this pitch answers")
     a = ap.parse_args(argv)
-    print(build(a.research, a.model_dir, a.work, a.since), end="")
+    print(build(a.research, a.model_dir, a.work, a.since, a.plate, a.review_note), end="")
 
 
 if __name__ == "__main__":

@@ -40,6 +40,27 @@ def test_plate_file_means_rerun(tmp_path):
     m = mk(tmp_path, ALL, REQ + ["Pitch/_work/plate.md"])
     assert run(m, tmp_path / "R")["mode"] == "rerun"
 
+
+# why: the plate is now the brain's front page (Brain/plate.md, track-upkeep spec section 6); a pitch must find the last
+# view there first, still find a plate kept at the old path (names not yet backfilled), and never take the brain's
+# empty seed for an earlier pitch (a rerun would then read nothing and lose the last view)
+def test_brain_plate_is_the_plate_and_the_old_path_is_a_fallback(tmp_path):
+    r = tmp_path / "R"
+    m = mk(tmp_path, ALL, REQ)
+    j = run(m, r)
+    assert j["mode"] == "first" and j["old_plate"] is None and j["plate"] == str(r / "Brain" / "plate.md")
+    (r / "Brain").mkdir()
+    (r / "Brain" / "plate.md").write_text("# XYZ plate\n\n## Current conclusions\n(none yet)\n\n## Links\n")
+    assert run(m, r)["mode"] == "first"                                  # the skeleton's seed is not a pitch
+    (r / "Pitch" / "_work").mkdir(parents=True)
+    (r / "Pitch" / "_work" / "plate.md").write_text("# XYZ plate (as of 2026-11-19)\n")
+    j = run(m, r)
+    assert j["mode"] == "rerun" and j["old_plate"] == str(r / "Pitch" / "_work" / "plate.md")
+    assert j["plate"] == str(r / "Brain" / "plate.md")
+    (r / "Brain" / "plate.md").write_text("# XYZ plate\n\n## Current conclusions\n- Call: Watch\n\n## Links\n")
+    j = run(m, r)
+    assert j["mode"] == "rerun" and j["old_plate"] == str(r / "Brain" / "plate.md")
+
 def test_long_version_report_alone_is_not_present(tmp_path):
     long_only = ["Filings Research/2026-11-09 XYZ Filings Research Report (long version).md", REQ[1]]
     j = run(mk(tmp_path, ALL, long_only), tmp_path / "R")

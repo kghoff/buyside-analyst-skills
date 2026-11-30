@@ -14,8 +14,8 @@ tests/fixtures/plan_example.json). Read the brief first.
 2. The transcript (context.json `docs.transcript`), all of it, every line.
 3. The release (`docs.release`) and the preview note (`docs.preview`), if listed.
 4. The previous Call Notes columns (context.md "Call Notes history"), to judge tone and guidance against them.
-5. The thesis documents (context.md "Thesis documents": the newest pitch, its plate file Pitch/_work/plate.md, the
-   latest valuation note), all of them, before you judge the checkpoint.
+5. The thesis documents (context.md "Thesis documents": the newest pitch, its plate file (Brain/plate.md, or the
+   old Pitch/_work/plate.md before the brain), the latest valuation note), all of them, before you judge the checkpoint.
 Paths are relative to R. Note the line numbers of everything you will cite.
 
 ## Decide

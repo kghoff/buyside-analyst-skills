@@ -7,12 +7,15 @@ call, and write the pitch plan. A separate PM will then attack your draft, and y
 
 - Mode: {MODE} (`first` = no earlier pitch; `rerun` = an earlier plate file exists, read it first and then only what
   is newer).
+- Plate file (write here): `{PLATE}`, the brain's front page (section 3).
 - Skill folder: `{SKILL}`
 - Work folder W: `{WORK}`
 - Research root R: `{RESEARCH}` (every `file:line` anchor and quote path is relative to it)
 - Model digest: `{DIGEST}`
 - Tab pictures index: `{TAB_INDEX}`
-- Old plate file: {OLD_PLATE_OR_NONE}
+- Old plate file (read it first): {OLD_PLATE_OR_NONE}
+- Review note (/track-review): {REVIEW_NOTE_OR_NONE}. When there is one, this pitch is the end of a re-underwrite: read
+  it right after the plate (it is second on the list).
 - Optional inputs that are missing (work without them; say so in `notes`): {OPTIONAL_MISSING}
 
 The user's notes for this pitch (cite anything you use as `user note`, anchored to `Pitch/_work/user_notes.md:<line>`):
@@ -37,10 +40,19 @@ How to read:
 - On `rerun`: the old plate comes first on the list; the rest are only the files newer than its date.
 
 ## 3. Keep the plate file as you go
-Write `{WORK}/plate.md` in the shape `pitch_brief.md` section 11 gives, starting after the first source, and update it
-after every source: add cited bullets to the topic sections and rewrite "Current conclusions" whenever your view
-moves. On `rerun`, start from the old plate (copy it into `{WORK}/plate.md` if it is not already there) and add a dated
-change-log entry. The plate is how the PM sees your reasoning, so keep it honest: open questions stay open.
+The plate is the brain's front page, `{PLATE}`: the page any agent on the team reads first about {TICKER}. Read
+`{MANUAL}/brain.md` (the brain's schema) before you write it. Write `{PLATE}` in the shape `pitch_brief.md` section 11
+gives (`## Current conclusions` first), starting after the first source, and update it after every source: add cited
+bullets to the topic sections and rewrite "Current conclusions" whenever your view moves. On `rerun`, start from the
+old plate: if it is not `{PLATE}` itself, copy its text into `{PLATE}` first; then add a dated change-log entry. The
+plate is how the PM sees your reasoning, so keep it honest: open questions stay open.
+
+You own the plate's Current conclusions and the notes under them; the rest of the brain is the librarian's: read it,
+never edit it. Keep the plate's `## Links` section as you find it (the librarian keeps it current), and never touch any
+other file under `Brain/`, `thesis.md` included: code adds this pitch's thesis version from your plan after the run,
+and checks that nothing in the brain but the plate changed. Code does not check the plate entry by entry (its numbers
+are checked through your plan), but cite in it as `brain.md` describes all the same: `file:line` relative to R,
+`Tab!Cell`, or `(calc: ...)` beside the anchors of the numbers it uses.
 
 ## 4. Look at the tab pictures
 `{TAB_INDEX}` lists PNG tiles of each tab, chart tabs first, tiles named `<tab>_p<page>_r<row>c<col>.png`. View every

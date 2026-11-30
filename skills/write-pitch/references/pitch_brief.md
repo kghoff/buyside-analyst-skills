@@ -322,8 +322,8 @@ review with the response; the street `synthesis.md`, PM review and `new_views.md
 and after-print notes; the model digest; the tab pictures. Open any source to check or quote it, and cite
 `file:line`.
 
-**The plate file** (`plate.md`, in the work folder) is your running notebook, written while you read, not after.
-Thesis writing is then mostly lifting the summaries out of it and cutting them down further. Its shape:
+**The plate file** (`Brain/plate.md`) is your running notebook, written while you read, not after. Thesis writing
+is then mostly lifting the summaries out of it and cutting them down further. Its shape:
 
 ```
 # <TICKER> plate (as of <date>)
@@ -335,7 +335,7 @@ Thesis writing is then mostly lifting the summaries out of it and cutting them d
 - Risks: 1 ... (prob, cost, mitigant) 2 ...
 - Where we differ from the Street, and why: ...
 - Path to getting paid: ...
-- Buy price ... no-brainer price ... (from the 3-year target)
+- Buy price ... no-brainer price ... (from the 3-year target), trim price ...
 
 ## Business
 ## Set-up
@@ -350,6 +350,8 @@ Thesis writing is then mostly lifting the summaries out of it and cutting them d
 ## Open questions
 
 ## Change log                       (dated, newest last)
+
+## Links                            (the librarian's)
 ```
 
 Every bullet under a topic ends with its citation (`file:line`, `Tab!Cell`, or `user note`). On a rerun, read the old

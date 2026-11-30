@@ -113,9 +113,15 @@ Why things are the way they are. Read before changing scripts.
   `<dimension>` is reset.
 
 ## Working folder
-- The research-side working files (plate, plan, PM review, digest, tab pictures, build output) live in
-  `<research>/<T>/Pitch/_work/`, per the spec: the plate file is a research artefact the next rerun reads. This is an
-  exception to the general rule in CLAUDE.md.
+- The research-side working files (plan, PM review, digest, tab pictures, build output) live in
+  `<research>/<T>/Pitch/_work/`, per the spec: research artefacts the next rerun reads. This is an exception to the
+  general rule in CLAUDE.md.
+- The plate lives in the brain, `<research>/<T>/Brain/plate.md` (2026-11-30, track-upkeep): it is the brain's front
+  page, the first page any agent reads on the name. The old `Pitch/_work/plate.md` is still read when the brain has no
+  plate yet (a name the brain's backfill has not reached); preflight never takes the skeleton's `(none yet)` seed for
+  an earlier pitch. The analyst may change only `plate.md` in the brain: Step 10b runs `lib/brain/check.py --writer
+  pitch` against a snapshot taken before the analyst ran. The plate is not checked entry by entry (decided with the
+  brain's schema): its numbers are checked through the plan by anchors.py, and its prose cannot all carry anchors.
 - Copies of the model (the recalculated `values/` and the SUM-box `out.xlsx`) and the SUM record follow the house
   rule: `<model dir>/_model_work/write-pitch/`. The copies are always deleted.
 - Step 10 waits for Excel to close before it retakes the checksum, then copies straight away: a save made while

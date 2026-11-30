@@ -13,7 +13,10 @@ nothing here is specific to one stock. Explain everything in plain English, and 
 SK="<this skill's base directory>/scripts"      # the base directory is shown when the skill loads
 SKILL="<this skill's base directory>"           # absolute: it fills {SKILL} in the assignments
 MANUAL="$(cd "<this skill's base directory>" && pwd -P)/../../manual"   # the house manual: core.md, rules.md (resolves a symlinked install)
+LIBB="$(cd "<this skill's base directory>" && pwd -P)/../../lib/brain"  # the brain's code (shared: manual/brain.md)
 ```
+Usage: `/write-pitch TICKER [--review-note PATH]`. `RN` = the `--review-note` path, or empty. /track-review passes
+its review note this way, so the pitch that ends a re-underwrite is made with the review in hand.
 Skills and agents are named here without a prefix. Installed as a plugin, Claude Code lists them as `buyside:<name>`.
 
 There is **no approval pause**: the analyst decides, a PM agent attacks it, code checks every number, and the report
@@ -37,7 +40,9 @@ verify problem, a changed checksum, the user calling it off, a look-step fault y
 `python3 -I "$SK/preflight.py" --ticker <T>` (add `--model <path>` if the user names a model, `--research <dir>` if
 the research folder is not `research_dir/<T>` from the settings file). It prints JSON. Set
 `M` = `model`, `MD` = the model's folder, `R` = `research`, `P` = `pitch_dir`, `W` = `work`, `MODE` = `mode`
-(`first`, or `rerun` when `$W/plate.md` exists) and keep `optional_missing` and `warnings`.
+(`first`, or `rerun` when an earlier plate exists), `PLATE` = `plate` (always `$R/Brain/plate.md`: the plate is the
+brain's front page), `OLD_PLATE` = `old_plate` (`$R/Brain/plate.md` once a pitch wrote it, else the old
+`$W/plate.md`, else null) and keep `optional_missing` and `warnings`.
 `MW="$MD/_model_work/write-pitch"` (the model copies and the SUM record go here, per the house rule; the research
 artefacts stay in `$W`). `mkdir -p "$W" "$MW"`.
 - `status` = `stop`: tell the user, in plain English, each `missing` item and its `fix` (the skill to run, or the
@@ -69,9 +74,14 @@ python3 -I "$SK/render_tabs.py" --values "$V" --out "$W/tabs"
 and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it is deleted.
 
 ## Step 5: The analyst
+0. The brain: `python3 "$LIBB/pages.py" ensure --ticker-dir "$R" --ticker <T>` (creates `$R/Brain/` and its
+   skeleton the first time; never touches a page that exists), then
+   `python3 "$LIBB/pages.py" snapshot --brain "$R/Brain" --out "$W/brain_snap"` (the brain as it was before the
+   analyst ran; Step 10b checks against it).
 1. Reading list: `python3 -I "$SK/reading_list.py" --research "$R" --model-dir "$MD" --work "$W"`; on `rerun` add
-   `--since $(date -r "$W/plate.md" +%F)` (the old plate is listed first, then only what changed since it). It prints
-   the numbered list in the spec's reading order and a "Missing (optional)" section. Tell the user what is missing.
+   `--since $(date -r "$OLD_PLATE" +%F) --plate "$OLD_PLATE"` (the old plate is listed first, then only what changed
+   since it); with a review note add `--review-note "$RN"` (listed right after the plate). It prints the numbered
+   list in the spec's reading order and a "Missing (optional)" section. Tell the user what is missing.
 2. Fill `$SKILL/references/assignment.md` into `$W/analyst.assignment.md`. Replace every `{KEY}`:
 
    | Key | Value |
@@ -86,7 +96,9 @@ and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it i
    | `{DIGEST}`, `{TAB_INDEX}` | `$W/digest.md`, `$W/tabs/index.md` |
    | `{READING_LIST}` | reading_list.py's whole output |
    | `{OPTIONAL_MISSING}` | preflight's `optional_missing`, comma-separated, or `none` |
-   | `{OLD_PLATE_OR_NONE}` | `` `$W/plate.md` `` on `rerun`, else `none` (the plate stays in place; the analyst updates it) |
+   | `{PLATE}` | `$PLATE`, the plate the analyst writes (the brain's front page) |
+   | `{OLD_PLATE_OR_NONE}` | `` `$OLD_PLATE` `` on `rerun`, else `none` (the analyst starts from it; when it is the old `$W/plate.md`, it copies the text into `{PLATE}`) |
+   | `{REVIEW_NOTE_OR_NONE}` | `` `$RN` `` (the /track-review note), else `none` |
    | `{USER_NOTES_OR_NONE}` | the text of `$W/user_notes.md`, or `none` |
 
    Then `grep -o '{[A-Z_]*}' "$W/analyst.assignment.md"` must print nothing.
@@ -97,7 +109,7 @@ and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it i
 
 ## Step 6: The PM
 1. Fill `$SKILL/references/pm_assignment.md` the same way into `$W/pm.assignment.md` (it uses `{TICKER}`, `{WORK}`,
-   `{RESEARCH}`, `{DIGEST}`, `{SKILL}`, `{MANUAL}`); the grep must print nothing.
+   `{RESEARCH}`, `{DIGEST}`, `{SKILL}`, `{MANUAL}`, `{PLATE}`); the grep must print nothing.
 2. Dispatch a second, separate `pitch-analyst` agent (model opus) with: "Read `$W/pm.assignment.md` and follow it
    exactly." Wait for `REVIEW WRITTEN`; tell the user the verdict line.
 3. SendMessage the analyst (by its id): "The PM review is in `$W/pm_review.md`; follow 'When you get the PM review'
@@ -189,7 +201,16 @@ every other part of the workbook is byte-identical. Any problem: stop, do not co
 4. `mv "$MW/sum_written.next.json" "$MW/sum_written.json"` (the record of what this run wrote, so the next run can
    tell the user's changes from its own).
 5. Delete every copy of the model the run made (keep none): `rm -rf "$MW/values" "$MW/out.xlsx" "$W/look" "$W/build"`.
-   Keep the plate, the plan, the PM review, the digest, the tab pictures, `unverified.json` and `sum_boxes.json`.
+   Keep the plan, the PM review, the digest, the tab pictures, `unverified.json` and `sum_boxes.json`.
+
+## Step 10b: The brain
+1. The permission check: `python3 "$LIBB/check.py" --ticker-dir "$R" --before "$W/brain_snap" --writer pitch`. It
+   must print `brain OK`: the analyst changed only `plate.md` in the brain, no earlier thesis version was edited and
+   the position block (the user's) is as it was. Problems go back to the analyst like check problems: SendMessage
+   it every line and "Restore each file named from `$W/brain_snap/` (the brain before you ran) and change only
+   `{PLATE}`; then reply `PLAN REVISED`"; check again. Still failing after that round: tell the user every line (the
+   decks and SUM boxes stand; the brain needs the fix by hand).
+2. `rm -rf "$W/brain_snap"`.
 
 ## Step 11: Report
 Tell the user, in plain English:
@@ -204,7 +225,8 @@ Tell the user, in plain English:
   analyst's estimates, not reported numbers.
 - The PM's verdict (pass to IC / not good enough yet / kill), what the analyst conceded, and every challenge left
   standing (they are on the "PM challenges" slide and the hard questions).
-- The file paths in `$P`: long deck, core deck, pitch sheet, Markdown copy and their PDFs.
+- The file paths in `$P`: long deck, core deck, pitch sheet, Markdown copy and their PDFs; the plate at `$PLATE` (the
+  brain's front page) and the brain check's result.
 - The anchors result, and **every UNVERIFIED item** (`unverified.json`: the number, quote, calendar date or
   ways-to-win evidence, and why it failed). The
   run is not done until the user has seen them.

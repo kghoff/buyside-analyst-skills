@@ -3,7 +3,7 @@ import re, pathlib
 import common
 R = pathlib.Path(__file__).resolve().parents[1] / "references"
 KNOWN = {"TICKER","COMPANY","AS_OF","MODE","WORK","RESEARCH","USER_NOTES_OR_NONE","DIGEST","TAB_INDEX",
-         "READING_LIST","OPTIONAL_MISSING","OLD_PLATE_OR_NONE","SKILL","MANUAL"}
+         "READING_LIST","OPTIONAL_MISSING","OLD_PLATE_OR_NONE","SKILL","MANUAL","PLATE","REVIEW_NOTE_OR_NONE"}
 
 
 def test_assignment_fills_known():

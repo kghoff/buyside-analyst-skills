@@ -474,6 +474,22 @@ def test_thesis_documents_reach_the_checkpoint(model, fixture_research, work, tm
     assert "Pitch/2026-11-20 TEST pitch.md" in sec and "Pitch/_work/plate.md" in sec and "tripwire" in sec
 
 
+def test_the_plate_is_read_from_the_brain_first(tmp_path):
+    """The plate is now the brain's front page (Brain/plate.md, written by /write-pitch); the old Pitch/_work/plate.md
+    is read only when the brain has none, and the brain's empty seed is no plate (it would hand the checkpoint a page
+    that says nothing while the real last view sits at the old path)."""
+    r = str(tmp_path / "research")
+    os.makedirs(os.path.join(r, "Pitch", "_work"))
+    os.makedirs(os.path.join(r, "Brain"))
+    open(os.path.join(r, "Pitch", "_work", "plate.md"), "w").write("# plate\n")
+    seed = os.path.join(r, "Brain", "plate.md")
+    open(seed, "w").write("# TEST plate\n\n## Current conclusions\n(none yet)\n\n## Links\n")
+    w = []
+    assert context.thesis_docs(r, "TEST", w)["plate"] == "Pitch/_work/plate.md"
+    open(seed, "w").write("# TEST plate\n\n## Current conclusions\n- Call: Watch\n\n## Links\n")
+    assert context.thesis_docs(r, "TEST", w)["plate"] == "Brain/plate.md"
+
+
 def test_orientation_read_from_the_preview_tab(model, fixture_research, work):
     """The wrap is written for the seat the preview was (R-262): the orientation is read from the Earnings tab's
     band 8 cell, the house default (neither) when the preview predates it or holds another word, with a warning."""

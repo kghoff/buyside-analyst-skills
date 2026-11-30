@@ -2,7 +2,8 @@
 
 usage: python3 preflight.py --ticker XYZ [--model PATH] [--research DIR]
 Prints JSON {"status": "ok"|"stop", "model", "research", "pitch_dir", "work", "mode": "first"|"rerun",
-"optional_missing", "missing": [{"what", "fix"}], "stale": null|{...}, "warnings"} and exits 0. Read-only.
+"plate" (always <research>/Brain/plate.md: the analyst writes it), "old_plate" (Brain/plate.md once a pitch wrote it,
+else the old Pitch/_work/plate.md, else null; "rerun" when set), "optional_missing", "missing": [{"what", "fix"}], "stale": null|{...}, "warnings"} and exits 0. Read-only.
 `stale` is set when Px Events shows full results already released for a quarter MOD still forecasts (fix: run
 /model-update, then /model-valuation and /model-summary), or when MOD's newest quarter was released after the newest
 Valuation note or the last finished /model-summary (its inputs_written.json, promoted only on copy-over).
@@ -150,12 +151,34 @@ def note_date(path):
     return datetime.date.fromisoformat(m.group(1)) if m else None
 
 
+SEED = "(none yet)"      # lib/brain/pages.py's skeleton: a brain plate no pitch has written yet
+
+
+def _written(plate):
+    """True when the brain's plate holds a pitch's conclusions, not the skeleton's seed."""
+    if not os.path.isfile(plate):
+        return False
+    with open(plate, encoding="utf-8") as f:
+        text = f.read()
+    body = text.split("## Current conclusions", 1)[1].split("\n## ", 1)[0] if "## Current conclusions" in text else text
+    return body.strip() != SEED
+
+
+def plates(research):
+    """(plate, old_plate): the plate the analyst writes is always the brain's front page, <research>/Brain/plate.md;
+    the one it reads first is that page when a pitch has written it, else the old Pitch/_work/plate.md, else None."""
+    plate = os.path.join(research, "Brain", "plate.md")
+    old = os.path.join(research, "Pitch", "_work", "plate.md")
+    return plate, plate if _written(plate) else (old if os.path.isfile(old) else None)
+
+
 def check(ticker, model, research, importer=importlib.import_module):
     pitch = os.path.join(research, "Pitch")
     out = {"status": "ok", "model": model, "research": research, "pitch_dir": pitch,
            "work": os.path.join(pitch, "_work"), "mode": "first", "optional_missing": [], "missing": [],
            "stale": None, "warnings": []}
-    if os.path.exists(os.path.join(pitch, "_work", "plate.md")):
+    out["plate"], out["old_plate"] = plates(research)
+    if out["old_plate"]:
         out["mode"] = "rerun"
     out["missing"] = deps(importer)
     if out["missing"]:
