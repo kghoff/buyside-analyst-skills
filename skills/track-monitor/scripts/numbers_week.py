@@ -80,7 +80,7 @@ def revisions(trend):
         now = e.get("current")
 
         def ch(k):
-            return (now / e[k] - 1) if now is not None and e.get(k) not in (None, 0) else None
+            return mm.revision(now, e.get(k))[1]     # model-momentum's: (now - ago) / |ago| on a negative base
 
         out[t["period"]] = {"end": t.get("end"), "now": now, "chg_7d": ch("7daysAgo"), "chg_30d": ch("30daysAgo"),
                             "chg_90d": ch("90daysAgo"), "up_30d": r.get("upLast30days"),

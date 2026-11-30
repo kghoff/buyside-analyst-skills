@@ -158,3 +158,12 @@ def test_cli_reads_the_levels_from_the_brain_and_appends_the_row(tmp_path):
     r = json.loads((tmp_path / "row.json").read_text())
     assert r["levels"]["buy"] == 90 and math.isclose(r["to_buy"], 90 / 100 - 1)
     assert nw.previous(str(tmp_path / "Monitor" / "monitor.csv"))["as_of"] == r["as_of"]
+
+
+def test_revisions_keep_the_sign_on_a_negative_base():
+    """A loss narrowing from -1.00 to -0.50 is an upward revision; now / ago - 1 would print it as -50%. The house
+    measure is model-momentum's revision(): (now - ago) / |ago| on a negative base."""
+    t = [{"period": "0y", "eps": {"current": -0.5, "30daysAgo": -1.0, "90daysAgo": 0.0}, "revisions": {}}]
+    rv = nw.revisions(t)["0y"]
+    assert math.isclose(rv["chg_30d"], 0.5)
+    assert rv["chg_90d"] is None                     # no meaningful % change from zero
