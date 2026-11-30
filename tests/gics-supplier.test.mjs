@@ -18,6 +18,9 @@ test('the first lookup fetches a dated snapshot and answers officially, with cod
   assert.equal(a.as_of, '2026-11-29');
   assert.equal(a.stale, false);
   assert.equal(a.source_note, `Wikipedia List of S&P 500 companies, rev ${REVS['List of S&P 500 companies']}`);
+  // model-momentum folds share classes (GOOG / GOOGL) by the issuer in this name, as members already carry it
+  assert.equal(typeof a.security, 'string');
+  assert.ok(a.security.length > 0);
   assert.deepEqual(fs.readdirSync(dir).sort(), ['2026-11-29']);
   assert.deepEqual(fs.readdirSync(path.join(dir, '2026-11-29')).sort(), ['constituents.json', 'hierarchy.json', 'source.json']);
 });
