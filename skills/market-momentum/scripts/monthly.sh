@@ -35,7 +35,8 @@ mkdir -p "$W" "$WM"
 field() { python3 -c 'import json,sys; v=json.load(open(sys.argv[1])).get(sys.argv[2]); print("" if v is None else v)' "$1" "$2"; }
 
 # half <name> <scripts dir> <work dir> <first step number> [extra copy-over args...]
-# returns 0 landed, 1 failed (named in PROBLEMS), 2 skipped (Excel had the workbook open)
+# returns 0 landed (a reading copied but not published is named in PROBLEMS and fails the exit code), 1 failed
+# (named in PROBLEMS), 2 skipped (Excel had the workbook open). Neither half landed: the note is dated today.
 half() {
   name=$1; dir=$2; wd=$3; n=$4; shift 4
   log "$n/8 $name build"
@@ -54,6 +55,10 @@ half() {
   log "$((n + 2))/8 $name copy over"
   python3 "$dir/copyover.py" --workbook "$WB" --built "$wd/out.xlsx" --sha "$sha" "$@"
   rc=$?
+  if [ $rc -eq 3 ]; then   # copyover's PUBLISH_FAILED: the tabs landed, the published reading did not
+    fail $rc "$name: its tabs were updated, but the reading was not published (exit 3); copy its market_now.json by hand"
+    return 0
+  fi
   if [ $rc -ne 0 ]; then fail $rc "$name: not copied (exit $rc); its tabs were not touched"; return 1; fi
   return 0
 }
@@ -68,9 +73,9 @@ log "8/8 note"
 set -- --work "$W" --out-dir "$RD/_market/notes"
 [ $mrc -eq 0 ] && set -- "$@" --market "$WM/market.json"
 [ $src -ne 0 ] && set -- "$@" --no-screen
-OLDIFS=$IFS; IFS='|'
+OLDIFS=$IFS; IFS='|'; set -f     # split on | only, and never expand a * or ? in a message
 for p in $PROBLEMS; do [ -n "$p" ] && set -- "$@" --problem "$p"; done
-IFS=$OLDIFS
+set +f; IFS=$OLDIFS
 python3 "$HERE/note.py" "$@"
 rc=$?
 if [ $rc -ne 0 ]; then fail $rc "the note failed (exit $rc); the workbook is updated"; fi

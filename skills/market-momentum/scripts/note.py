@@ -9,6 +9,7 @@ itself (house rule), so the PDF is rendered with --no-toc and the Markdown stand
 usage: python3 note.py --work W --out-dir "<research_dir>/_market/notes" [--date YYYY-MM-DD; default: the snapshot's date]
        [--market <research_dir>/_market/work/market-model/market.json] [--no-screen] [--problem TEXT ...]"""
 import argparse
+import datetime as dt
 import json
 import os
 import subprocess
@@ -142,12 +143,14 @@ def write_md(work, out_dir, date, market=None, problems=(), screen=True):
 
 def snapshot_date(work, market=None, screen=True):
     """The universe snapshot's date from W/screen.json (or market-model's W/market.json when the screen was not
-    built). The note was named by the run date, which can differ (the
+    built; today when neither is, so a month where both halves failed never overwrites an older note). The note was named by the run date, which can differ (the
     first run, at 00:30 New York time on 2026-11-30, was named 11-29 by the Mac's own date)."""
     sp = os.path.join(work, "screen.json")
-    if (screen and os.path.exists(sp)) or not market:
+    if screen and os.path.exists(sp):
         return json.load(open(sp))["snapshot"]["as_of"]
-    return json.load(open(market))["as_of"]
+    if market:
+        return json.load(open(market))["as_of"]
+    return dt.date.today().isoformat()      # neither half landed: never reuse (and overwrite) an older note's date
 
 
 def render(md, pdf, footer):

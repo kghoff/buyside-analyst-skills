@@ -1,6 +1,7 @@
 # Copied from skills/market-momentum/scripts/copyover.py (shared helper; keep in sync).
 """(Changes: market-model messages; --publish / --to copy the run's reading (W/market_now.json) to
-<research_dir>/_market/market_now.json, which model-valuation's context reads, only after the workbook was copied.)
+<research_dir>/_market/market_now.json, which model-valuation's context reads, only after the workbook was copied; a
+failed publish after the copy exits 3 (PUBLISH_FAILED) and says the workbook was copied.)
 Copy the verified build over the workbook only if it is unchanged since the build started (its shasum) and Excel does
 not have it open. No backup copy is kept.
 
@@ -10,6 +11,13 @@ import argparse
 import hashlib
 import os
 import shutil
+import sys
+
+PUBLISH_FAILED = 3     # the workbook was copied (its tabs are updated) but the reading was not published
+
+
+class PublishFailed(Exception):
+    pass
 
 
 def sha256(path):
@@ -27,9 +35,14 @@ def run(workbook, built, sha, publish=None, to=None):
                          "copied; rerun /market-model.")
     shutil.copyfile(built, workbook)
     if publish:                                     # the reading the valuation agent reads (spec 7)
-        os.makedirs(os.path.dirname(to), exist_ok=True)
-        shutil.copyfile(publish, to + ".tmp")
-        os.replace(to + ".tmp", to)
+        try:
+            os.makedirs(os.path.dirname(to), exist_ok=True)
+            shutil.copyfile(publish, to + ".tmp")
+            os.replace(to + ".tmp", to)
+        except OSError as e:
+            raise PublishFailed(f"market-model: the workbook was copied, but the reading was not published to {to}: "
+                                f"{e}; rerun the publish: copy {publish} to {to} (a rerun of copyover would refuse: the "
+                                "workbook has changed since the build)")
 
 
 def main():
@@ -39,7 +52,11 @@ def main():
     ap.add_argument("--publish")
     ap.add_argument("--to")
     a = ap.parse_args()
-    run(a.workbook, a.built, a.sha, a.publish, a.to)
+    try:
+        run(a.workbook, a.built, a.sha, a.publish, a.to)
+    except PublishFailed as e:
+        print(e, file=sys.stderr)
+        raise SystemExit(PUBLISH_FAILED)
     print("copied" + (f"; published {a.to}" if a.to else ""))
 
 

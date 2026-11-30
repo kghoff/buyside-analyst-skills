@@ -116,3 +116,22 @@ def test_refused_copy_over_is_not_described_as_landed(repo):
 def test_the_note_failing_is_the_exit_code(repo):
     p, steps, _ = run(repo, RC_note="3")
     assert p.returncode == 3 and steps[-1] == "note" and "the note failed" in p.stdout
+
+
+def test_both_halves_failed_still_writes_a_note_of_today(repo):
+    # neither half landed: the note carries only the problems, with no screen and no market (note.py dates it today,
+    # so last month's note is never overwritten)
+    p, steps, raw = run(repo, RC_verify="1", **{"RC_mm-build": "1"})
+    assert p.returncode == 1 and steps[-1] == "note"
+    note = raw.splitlines()[-1]
+    assert "--no-screen" in note and "--market" not in note
+    assert "market-momentum: verify failed" in note and "market-model: the build failed" in note
+
+
+def test_an_unpublished_reading_is_said_but_the_tabs_landed(repo):
+    # copyover exit 3: the workbook was copied, the reading was not published; the market section is still this
+    # month's (the tabs were updated), and the problem is named
+    p, steps, raw = run(repo, **{"RC_mm-copyover": "3"})
+    assert p.returncode == 3 and steps[-1] == "note"
+    note = raw.splitlines()[-1]
+    assert "--market" in note and "the reading was not published" in note and "tabs were updated" in note

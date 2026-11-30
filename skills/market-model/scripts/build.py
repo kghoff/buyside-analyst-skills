@@ -32,7 +32,7 @@ UNIV = os.path.join(HERE, "..", "..", "..", "lib", "marketdata", "universe-cli.m
 FETCH = os.path.join(HERE, "fetch_market.mjs")
 STALE_LEVEL_DAYS = 7
 MIN_COVERAGE = 0.95
-FIELD_NAMES = {"price": "price", "ntm": "NTM EPS", "trailing": "trailing GAAP EPS", "tnx": "10-year yield"}
+FIELD_NAMES = {"date": "year-end date", "price": "price", "ntm": "NTM EPS", "trailing": "trailing GAAP EPS", "tnx": "10-year yield"}
 
 
 def sha256(path):
@@ -55,14 +55,21 @@ def node(script, *args, timeout=900):
 
 
 def check_years(years, where, tnx=True):
-    """Every year-end row needs its price, NTM EPS, trailing EPS and 10-year yield before any tab is laid out (a hole
+    """Every year-end row needs its date, price, NTM EPS, trailing EPS and 10-year yield before any tab is laid out (a hole
     would surface as an error deep in a tab, or a gap in a chart). Stops naming the year, the field and the source."""
     for y in years:
         for k, label in FIELD_NAMES.items():
             if k == "tnx" and not tnx:
                 continue
             v = y.get(k)
-            if not isinstance(v, (int, float)) or isinstance(v, bool):
+            if k == "date":
+                try:
+                    ok = bool(dt.date.fromisoformat(str(v)))
+                except ValueError:
+                    ok = False
+            else:
+                ok = isinstance(v, (int, float)) and not isinstance(v, bool)
+            if not ok:
                 raise SystemExit(f"market-model: the {y['year']} year-end row has no {label} (from {where}; row "
                                  f"source: {y.get('source') or 'not given'}). Fill it in there, then rerun.")
 

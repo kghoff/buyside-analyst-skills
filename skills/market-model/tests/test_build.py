@@ -102,7 +102,7 @@ def test_out_must_be_a_copy(tmp_path, fake_run, seed_file):
                     seed=seed_file)
 
 
-@pytest.mark.parametrize("field", ["price", "ntm", "trailing"])
+@pytest.mark.parametrize("field", ["date", "price", "ntm", "trailing"])
 def test_a_year_end_missing_an_input_stops_naming_it(tmp_path, fake_run, field):
     # a hole in the history would otherwise surface as a #DIV/0! deep in a tab, or a chart with a gap
     ys = copy.deepcopy(seed_years())
@@ -157,3 +157,21 @@ def test_copyover_refuses_open_or_changed_workbook(tmp_path, fake_run, seed_file
         copyover.run(rep["workbook"], rep["out"], "0" * 64, publish=os.path.join(w, "market_now.json"), to=to)
     assert book.sheet_names(rep["workbook"]) == ["README"] and not os.path.exists(to), \
         "nothing copied and nothing published when the copy is refused"
+
+
+def test_a_failed_publish_after_the_copy_says_so_with_its_own_code(tmp_path, fake_run, seed_file):
+    # the workbook was copied (its tabs are updated) but the reading was not: the monthly job must say exactly that
+    import subprocess
+    import sys
+    rep, w = first(tmp_path, fake_run, seed_file)
+    blocker = tmp_path / "blocker"
+    blocker.write_text("a file where the folder should be")
+    to = str(blocker / "market_now.json")
+    with pytest.raises(copyover.PublishFailed, match="the workbook was copied, but the reading was not published"):
+        copyover.run(rep["workbook"], rep["out"], rep["sha"], publish=os.path.join(w, "market_now.json"), to=to)
+    assert book.sheet_names(rep["workbook"])[1:] == list(book.TABS)
+    rep, w = first(tmp_path / "b", fake_run, write_seed(tmp_path / "s2.json"))
+    p = subprocess.run([sys.executable, copyover.__file__, "--workbook", rep["workbook"], "--built", rep["out"],
+                        "--sha", rep["sha"], "--publish", os.path.join(w, "market_now.json"), "--to", to],
+                       capture_output=True, text=True)
+    assert p.returncode == copyover.PUBLISH_FAILED == 3 and "rerun the publish" in p.stderr

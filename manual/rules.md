@@ -15,7 +15,7 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 
 | ID | Rule | Book section | Skills | Kind |
 |---|---|---|---|---|
-| R-001 | Price is a capital-weighted FCF forecast; valuation is a point of view, not a hidden true number | Philosophy › Price Is a Forecast | all, mkt | J |
+| R-001 | Price is a capital-weighted FCF forecast; valuation is a point of view, not a hidden true number | Philosophy › Price Is a Forecast | all | J |
 | R-002 | Multiple ≈ 1 ÷ (r − g); a multiple is shorthand for a DCF | Philosophy › Everything Is a DCF | dcf, val, mul, mkt | N |
 | R-003 | A 20x stock holds about 14% of value in years 0–5, 26% in 5–15, 60% beyond 15 | Philosophy › Equity Duration | dcf, val | N |
 | R-004 | Before every position ask who is on the other side and why; test a variant view with "who doesn't know that?" | Philosophy › Four Kinds of Inefficiency; The Analyst's Creed | str, val, eb, pit | J |

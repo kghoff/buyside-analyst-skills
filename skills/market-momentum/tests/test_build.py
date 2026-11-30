@@ -368,3 +368,21 @@ def test_no_screen_ignores_an_older_screen_json(tmp_path, node_for):
                        capture_output=True, text=True)
     assert p.returncode == 0, p.stderr
     assert os.path.basename(json.loads(p.stdout)["md"]) == "2026-12-01 market pulse.md"
+
+
+def test_both_halves_failed_dates_the_note_today_not_last_month(tmp_path, node_for):
+    # last month's screen.json is still in the work folder: with --no-screen and no --market the note is dated today,
+    # so last month's note is not overwritten
+    rep, work = run_build(str(tmp_path), node_for())
+    out = tmp_path / "notes"
+    p = subprocess.run([sys.executable, os.path.join(SCRIPTS, "note.py"), "--work", work, "--out-dir", str(out),
+                        "--no-screen", "--problem", "both failed"], capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    md = json.loads(p.stdout)["md"]
+    assert os.path.basename(md) == f"{dt.date.today().isoformat()} market pulse.md"
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    p = subprocess.run([sys.executable, os.path.join(SCRIPTS, "note.py"), "--work", str(empty), "--out-dir",
+                        str(out / "2"), "--problem", "both failed"], capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr   # no screen.json and no market: no crash, dated today
+    assert os.path.basename(json.loads(p.stdout)["md"]) == f"{dt.date.today().isoformat()} market pulse.md"

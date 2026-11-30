@@ -45,12 +45,19 @@ parts identical). Look at the PNG of the Market tab (`png`).
 
 ## Step 6: Copy over and publish
 `python3 "$SK/copyover.py" --workbook "$P" --built "$W/out.xlsx" --sha "$SHA" --publish "$W/market_now.json" --to "$RD/_market/market_now.json"`.
+Exit 3: the workbook was copied (the tabs are updated) but the reading was not published; say so, and once the cause is fixed
+copy `$W/market_now.json` to `$RD/_market/market_now.json` (rerunning copyover would refuse: the workbook changed).
 
 ## Step 7: Report (plain English)
+Read `$W/market.json`: the build report's keys plus `now`, the reading itself (`level`, `ntm_eps`, `pe_ntm`,
+`percentile`, `tnx`, `implied_wacc`, `erp`, `pe_read`, `erp_read`, `regime`, `chg30`, `chg90`, `breadth`,
+`ntm_growth`, `div_yield`, `proxy_return`, `coverage`, `splice_gap`, and `calibration`: `pe_at_8pct` and
+`wacc_at_16_5x` for the median company as the inputs stand). Take every number below from it; never retype one.
 - The reading: the date, S&P 500 level, NTM P/E and its percentile, the 10-year, the implied WACC, the ERP, both reads
   and the regime ("mixed" says which read says what), revisions and breadth, NTM EPS growth and the proxy return.
-- Judgment calls to name every time: the median company's calibration (14.9x at 8% on the book's inputs, where the
-  book's own run gave about 16.5x; so a 16.5x market reads about 7.5%; decided 2026-11-30, nothing tuned); the ERP
+- Judgment calls to name every time: the median company's calibration (`now.calibration`: 14.9x at 8% on the book's
+  inputs, where the book's own run gave about 16.5x, so a 16.5x market reads about 7.5%; decided 2026-11-30, nothing
+  tuned; say so if the user's yellow inputs moved it); the ERP
   band edges are house lines; our series is a Yahoo bottom-up, not FactSet: the splice gap; `left_out` members (no
   valuation, EPS in another currency, no NTM, no trailing) and the coverage; `years_added` (a finished year added
   from our own snapshot nearest Dec 31: its date); every `warnings` line; whether Market DCF was written (first run or
