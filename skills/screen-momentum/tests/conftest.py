@@ -56,3 +56,18 @@ def fake_run(universe):
     snap, codes = universe
     return mm.fake_node((snap, None, None, {t: {"sub_industry": v["sub_industry"]} for t, v in codes.items()}),
                         security=SECURITY)
+
+
+UNIVERSE_OK = {"as_of": AS_OF, "stale": False, "universe": "S&P 1500"}
+
+
+@pytest.fixture
+def node_for(universe):
+    """A factory of model-momentum's fake node answering with the full codes (both industry groups), so the build's
+    whole path (status, refresh, read, GICS lookup) runs without Node or the network. calls records every call."""
+    snap, codes = universe
+
+    def make(calls=None, status=None, refresh=None):
+        return mm.fake_node((snap, None, None, codes), calls=calls, status=status or UNIVERSE_OK, refresh=refresh,
+                            security=SECURITY)
+    return make

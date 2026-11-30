@@ -55,7 +55,7 @@ def lay_screen(w, rows, thin, state, snap, level_name="sub-industry"):
     """Screen (or Industry Groups): quadrant blocks in the book's order, composite descending within; thin groups at
     the bottom, unranked. Returns {code: row number}."""
     note = src(snap)
-    _header(w, f"Momentum screen: GICS {level_name}s", snap)
+    _header(w, f"Momentum screen: GICS {level_name}s".replace("industrys", "industries"), snap)
     for k, h in enumerate(COLS):
         w.text(f"{_col(k)}{HEAD_ROW}", h, b=True)
     at, r = {}, FIRST
