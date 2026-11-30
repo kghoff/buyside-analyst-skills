@@ -19,7 +19,7 @@ import shutil
 PAGES = ["plate.md", "thesis.md", "debate.md", "guidance.md", "management.md", "catalysts.md", "index.md", "log.md"]
 DIRS = ["drivers", "sources"]
 STATUSES = ("long", "short", "watch")
-LOG_KINDS = ("ingest", "backfill", "review", "lint")
+LOG_KINDS = ("ingest", "backfill", "review", "lint", "monitor")
 VERSION = re.compile(r"^## v(\d+) (\d{4}-\d{2}-\d{2}) \((pitch|review)\)\s*$", re.M)
 LOG = re.compile(r"^## \[(\d{4}-\d{2}-\d{2})\] (\w+) \| (.*)$", re.M)
 POS_HEAD = "## Position (yours)"

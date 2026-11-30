@@ -20,8 +20,9 @@ import statistics
 import sys
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "..", "model-momentum", "scripts"))
-sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "lib", "brain"))
+# appended, not prepended: model-momentum has its own note.py, which must not shadow this skill's
+sys.path.append(os.path.join(HERE, "..", "..", "model-momentum", "scripts"))
+sys.path.append(os.path.join(HERE, "..", "..", "..", "lib", "brain"))
 import momentum as mm  # noqa: E402
 
 DAILY_DIVISOR = 15.87      # R-274: daily sigma = annual sigma / 15.87 (the square root of 252 trading days)

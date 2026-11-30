@@ -34,7 +34,7 @@ folder as its vault resolves the links into the raw sources too. Nothing needs i
 | `catalysts.md` | The dated calendar of events that can move the stock |
 | `sources/` | One short summary per ingested document or article |
 | `index.md` | The catalog: one line per page with its link, a one-line summary and the date |
-| `log.md` | Append-only: `## [YYYY-MM-DD] <kind> \| <title>` with kind `ingest`, `backfill`, `review` or `lint` |
+| `log.md` | Append-only: `## [YYYY-MM-DD] <kind> \| <title>` with kind `ingest`, `backfill`, `review`, `lint` or `monitor` (a /track-monitor run) |
 
 Two files belong to code, not to any agent: `log.md` (written by `lib/brain/pages.py`) and `_ingested.json` (the
 ledger of what the sweep has offered, written by `lib/brain/sweep.py`).

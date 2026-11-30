@@ -98,3 +98,38 @@ def test_every_trip_names_a_rule_or_says_it_is_a_house_line():
     trips = tw.check(r, None, {"status": "watch", "today": "2026-12-07", "last_version_date": "2026-01-01",
                                "prints_since": 2, "flags": [{"kind": "driver_turning", "driver": "d", "what": "w"}]})
     assert trips and all(t["rule"].startswith("R-") or t["rule"].startswith("house") for t in trips)
+
+
+def test_r299_prints_since_counts_releases_dated_after_the_version(tmp_path):
+    pr = tmp_path / "Press Releases"
+    pr.mkdir()
+    for f in ("2027 Q4 DXCM release 2027-02-11.pdf", "2026 Q3 DXCM release 2026-10-29.pdf", "undated release.pdf",
+              "2027 Q4 DXCM release 2027-02-11.md"):
+        (pr / f).write_text("x")
+    assert tw.prints_since(str(tmp_path), "2026-11-19") == 1
+    assert tw.prints_since(str(tmp_path / "nowhere"), "2026-11-19") == 0
+
+
+def test_cli_compares_with_the_newest_row_before_this_run(tmp_path):
+    """Step 5 appends this run's row before the tripwires run, so 'previous' must be the newest row dated before this
+    one: compared with itself, a flip could never fire."""
+    import json
+    import subprocess
+    import sys
+    import numbers_week as nw
+    csvp = tmp_path / "monitor.csv"
+    with open(csvp, "w", newline="") as f:
+        import csv
+        w = csv.DictWriter(f, fieldnames=nw.CSV_COLS)
+        w.writeheader()
+        w.writerow({"as_of": "2026-11-30", "group_rel_3m": "0.02"})
+        w.writerow({"as_of": "2026-12-07", "group_rel_3m": "-0.01"})
+    assert nw.previous(str(csvp), before="2026-12-07")["as_of"] == "2026-11-30"
+    row = {**BASE, "group_rel_3m": -0.01}
+    (tmp_path / "row.json").write_text(json.dumps(row))
+    out = subprocess.run([sys.executable, tw.__file__, "--row", str(tmp_path / "row.json"), "--previous", str(csvp),
+                          "--status", "long", "--last-version-date", "2026-11-19", "--ticker-dir", str(tmp_path),
+                          "--today", "2026-12-07", "--out", str(tmp_path / "trips.json")],
+                         capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    assert [t["id"] for t in json.loads((tmp_path / "trips.json").read_text())] == ["long_group_flip"]

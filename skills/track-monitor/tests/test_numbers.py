@@ -108,3 +108,53 @@ def test_missing_street_and_thesis_date_are_said_not_invented():
     assert any("quote down" in x for x in r["data_notes"]) and any("BAD" in x for x in r["data_notes"])
     c = nw.csv_row(r)
     assert c["eps_fy1"] is None and "eps_fy1" in c["missing"] and "ret_thesis" in c["missing"]
+
+
+def test_csv_appends_one_header_and_reads_back_the_last_row(tmp_path):
+    n = 560
+    s = series([100.0] * n)
+    r = nw.row(week(s, [s] * 3, s, s["dates"][-5]), NO_LEVELS, s["dates"][-60])
+    p = str(tmp_path / "Monitor" / "monitor.csv")
+    nw.append_csv(p, r)
+    nw.append_csv(p, {**r, "as_of": "2099-01-01"})
+    lines = open(p).read().splitlines()
+    assert lines[0].split(",") == nw.CSV_COLS and len(lines) == 3
+    assert nw.previous(p)["as_of"] == "2099-01-01"
+    assert nw.previous(p, before="2099-01-01")["as_of"] == r["as_of"]
+    assert nw.previous(str(tmp_path / "none.csv")) is None
+
+
+def test_csv_with_other_columns_is_not_mixed(tmp_path):
+    import pytest
+    p = tmp_path / "monitor.csv"
+    p.write_text("as_of,price\n2026-11-30,80\n")
+    n = 560
+    s = series([100.0] * n)
+    with pytest.raises(SystemExit, match="other columns"):
+        nw.append_csv(str(p), nw.row(week(s, [s] * 3, s, s["dates"][-5]), NO_LEVELS, None))
+
+
+def test_cli_reads_the_levels_from_the_brain_and_appends_the_row(tmp_path):
+    import json
+    import os
+    import subprocess
+    import sys
+    lib = os.path.join(os.path.dirname(__file__), "..", "..", "..", "lib", "brain")
+    sys.path.insert(0, lib)
+    import pages
+    pages.ensure(str(tmp_path), "X")
+    br = str(tmp_path / "Brain")
+    pages.add_version(br, "## v1 2026-01-02 (pitch)\n### Call\nCall: Watch\n### Levels\nbuy: 90\nno-brainer:\ntrim:\n")
+    n = 560
+    s = series([100.0] * n)
+    w = week(s, [s] * 3, s, s["dates"][-5])
+    (tmp_path / "week.json").write_text(json.dumps(w))
+    (tmp_path / "members.json").write_text(json.dumps({"revisions": {"up": 3, "down": 0, "agg_ntm_change": 0.02}}))
+    out = subprocess.run([sys.executable, nw.__file__, "--week", str(tmp_path / "week.json"), "--brain", br,
+                          "--thesis-date", s["dates"][-60], "--members", str(tmp_path / "members.json"), "--out",
+                          str(tmp_path / "row.json"), "--append-csv", str(tmp_path / "Monitor" / "monitor.csv")],
+                         capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    r = json.loads((tmp_path / "row.json").read_text())
+    assert r["levels"]["buy"] == 90 and math.isclose(r["to_buy"], 90 / 100 - 1)
+    assert nw.previous(str(tmp_path / "Monitor" / "monitor.csv"))["as_of"] == r["as_of"]

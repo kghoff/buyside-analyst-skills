@@ -59,6 +59,15 @@ def test_log_appends_greppable_entries(tmp_path):
     assert pages.last_log(b, kinds=("ingest", "backfill")) == "2026-12-07"
 
 
+def test_monitor_runs_are_logged_and_date_the_next_weeks_period(tmp_path):
+    """/track-monitor's period starts at its last run: a monitor entry must be accepted and found by kind, and an
+    ingest that track-review ran in between must not move the monitor's period."""
+    b = brain(tmp_path)
+    pages.log(b, "monitor", "2026-11-30 note", day="2026-11-30")
+    pages.log(b, "ingest", "3 sources (batch 1)", day="2026-12-03")
+    assert pages.last_log(b, kinds=("monitor",)) == "2026-11-30"
+
+
 def test_key_driver_names_come_from_the_filings_research(tmp_path):
     """R-904: the brain files evidence under the filings research's own driver names, whatever punctuation the driver
     analyst used in its headings; without that file, the driver pages already in the brain; else none."""
