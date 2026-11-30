@@ -30,6 +30,17 @@
 - Peer-relative quality (R-070) is the street research's job: this skill reads only company documents. Framework lines
   added for occupancy (R-079), leverage (R-083) and dividend payout (R-114).
 
+## N4 folded in instead of a research-management skill, 2026-11-30
+- The roster's N4 (management, the new CEO, meetings) was mostly here already, so the user dropped it as a skill. The
+  outline now requires, in §04, "The six dimensions and the right manager for the seat" (R-101-R-103, R-105) and
+  "Tone over the last twelve calls" (R-106); "What management is paid to hit" names option strikes (R-108, R-109).
+  §03's "Cash and capital" must answer R-117 and show buyback prices paid beside the stock's range (R-113); whether
+  they were below value is model-valuation's and the pitch's call. A new CEO's previous-company playbook goes to §08 part A
+  (other group) with a /collect-documents suggestion. Readers write one dated, quoted tone line per call. §04 target
+  2,000 → 2,500 words (total still inside repeat_check's 17,000-23,000).
+- Not built: meeting prep (R-118) and Form 4 insider trades (only what the proxies print). `test_framework_lines.py`
+  pins the required headings; no script enforces them yet (the checker and the outline carry them).
+
 ## SEC correspondence and FCF after SBC, 2026-11-28
 - "SEC Correspondence" (the SEC's comment letters, UPLOAD, and the company's responses, CORRESP, that /collect-documents
   now files) is in common.COMPANY, so inventory lists it instead of skipping it as an unknown category, and it gets
