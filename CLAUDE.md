@@ -31,7 +31,7 @@ Type: **judgment** skills dispatch an agent that makes calls the user must hear 
 code (any helper agent only transcribes or converts). See "The house doctrine" below.
 
 Naming: `collect-` gathers raw material, `model-` adds to the Excel model, `research-` writes a report, `write-`
-produces a deliverable (write-pitch: the pitch deck). A new skill takes the prefix of what it produces.
+produces a deliverable (write-pitch: the pitch deck), `screen-` ranks the market rather than one company (screen-momentum). A new skill takes the prefix of what it produces.
 
 ## Rules every skill follows
 - Works for any listed company. Nothing company-specific in scripts, prompts or lists; DXCM appears only as an example.

@@ -63,6 +63,7 @@ report.
 | `model-` | Additions to the Excel model |
 | `research-` | A written research report (PDF) |
 | `write-` | A deliverable such as a pitch deck |
+| `screen-` | A ranking of the market rather than one company (e.g. screen-momentum) |
 
 ## Design principles
 
