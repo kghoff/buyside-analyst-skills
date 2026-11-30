@@ -1,0 +1,86 @@
+"""The sweep decides what the librarian reads. Two failures matter: missing a new source (the brain goes stale and the
+review judges old news) and flooding the librarian with ten years of filings or with work files (cost, and
+intermediate reasoning passing as evidence)."""
+import json
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "lib", "brain"))
+import pages  # noqa: E402
+import sweep  # noqa: E402
+
+
+def touch(root, rel, text="x\n", age_days=0):
+    p = os.path.join(root, rel)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    open(p, "w").write(text)
+    t = time.time() - age_days * 86400
+    os.utime(p, (t, t))
+    return rel
+
+
+def setup(tmp_path):
+    root = str(tmp_path / "DXCM")
+    pages.ensure(root, "DXCM")
+    return root
+
+
+def test_only_markdown_sources_outside_work_folders(tmp_path):
+    root = setup(tmp_path)
+    keep = [touch(root, "Earnings Calls/_md/2026 Q3 DXCM call.md"), touch(root, "Monitor/_web/2026-12-07/a.md"),
+            touch(root, "Analyst Notes/ir call.md"), touch(root, "Valuation/2026-11-19 DXCM Valuation Note.md")]
+    for rel in ("Filings Research/_work/drivers.md", "Pitch/_work/plate.md", "_manifest.md", "Brain/plate.md",
+                "Earnings Calls/2026 Q3 DXCM call.pdf", "_model_work/x.md", "Filings Research/fig/a.md"):
+        touch(root, rel)
+    assert sorted(s["path"] for s in sweep.new_sources(root)) == sorted(keep)
+
+
+def test_ingested_files_are_not_offered_again_unless_changed(tmp_path):
+    root = setup(tmp_path)
+    rel = touch(root, "Analyst Notes/a.md")
+    sweep.mark(root, [rel])
+    assert sweep.new_sources(root) == []
+    time.sleep(0.01)
+    open(os.path.join(root, rel), "a").write("more\n")
+    assert [s["path"] for s in sweep.new_sources(root)] == [rel]
+
+
+def test_backfill_takes_the_recent_stack_and_parks_the_rest(tmp_path):
+    root = setup(tmp_path)
+    calls = [f"Earnings Calls/_md/{y} Q{q} DXCM call.md" for y in (2024, 2025) for q in (1, 2, 3, 4)]
+    for i, rel in enumerate(calls):          # oldest first: 360, 320, ... 80 days old
+        touch(root, rel, age_days=360 - i * 40)
+    touch(root, "10-Ks/_md/DXCM 2024 10-K.md", age_days=500)
+    touch(root, "10-Ks/_md/DXCM 2025 10-K.md", age_days=100)
+    touch(root, "Filings Research/2026-11-09 DXCM Filings Research Report.md")
+    touch(root, "Filings Research/2026-11-08 DXCM Filings Research Report (long version).md")
+    picked, parked = sweep.backfill(root, today="2026-11-30")
+    paths = [s["path"] for s in picked]
+    assert sum("Earnings Calls" in p for p in paths) == 4
+    assert "10-Ks/_md/DXCM 2025 10-K.md" in paths and "10-Ks/_md/DXCM 2024 10-K.md" in parked
+    assert "Filings Research/2026-11-09 DXCM Filings Research Report.md" in paths
+    assert not any("long version" in p for p in paths)
+    sweep.mark(root, paths + parked, parked=parked)
+    assert sweep.new_sources(root) == []
+    led = json.load(open(os.path.join(root, "Brain", "_ingested.json")))
+    assert led["10-Ks/_md/DXCM 2024 10-K.md"]["parked"] is True
+
+
+def test_batches_are_at_most_twelve(tmp_path):
+    root = setup(tmp_path)
+    for i in range(30):
+        touch(root, f"Analyst Notes/n{i:02d}.md")
+    b = sweep.batches(sweep.new_sources(root))
+    assert [len(x) for x in b] == [12, 12, 6]
+
+
+def test_backfill_ranks_same_minute_conversions_by_their_name(tmp_path):
+    """collect-documents converts a decade of calls in one go, so file times say nothing about which call is newest;
+    the backfill must still read the last four calls, not four arbitrary ones."""
+    root = setup(tmp_path)
+    calls = [f"Earnings Calls/_md/{y} Q{q} DXCM call.md" for y in (2024, 2025) for q in (1, 2, 3, 4)]
+    for rel in reversed(calls):              # newest written first: file times run against the calendar
+        touch(root, rel, age_days=10)
+    picked, _ = sweep.backfill(root, today="2026-11-30")
+    assert sorted(s["path"] for s in picked) == sorted(calls[-4:])
