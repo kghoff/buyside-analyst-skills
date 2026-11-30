@@ -17,7 +17,8 @@ SECTIONS = ("Turned since the last snapshot", "Top five of each block", "Industr
             "Members left out", "Share-class folds", "Warnings", "Survivorship", "House extensions")
 LEVEL = {"sub_industry": "sub-industry", "industry_group": "industry group"}
 EXTENSIONS = ("The composite (the mean percentile rank of 12-1, 3-month and revision breadth) orders the groups "
-              "within each quadrant block; the 1% revision band; 3+ priced members to rank a group; equal-weighted "
+              "within each quadrant block; the 1% revision band; breadth over the names with a usable revision (not every "
+              "member); 3+ priced members to rank a group; equal-weighted "
               "baskets; the tape is the 3-month sign, the 12-1 labels it; leaders and laggards ranked on 3-month "
               "relative return minus the group's. These are house extensions the user approved, not the book's "
               "numbers.")

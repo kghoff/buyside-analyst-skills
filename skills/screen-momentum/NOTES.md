@@ -84,9 +84,14 @@ Within each quadrant block the groups are sorted by a composite: the mean of the
 higher = stronger; PERCENTRANK.INC, above) on 12-1, 3-month and revision breadth, over the measures present, x 100.
 Each measure's own rank is shown beside it. The book ranks on the three measures without saying how to combine them;
 equal weights are the simplest reading. Ties share the better rank.
+With the move to Excel formulas (2026-11-30) the composite's tie rule changed from the average position to
+PERCENTRANK.INC's lower position, and a lone value now scores 1 (composite 100), not 50: tied breadth values pull a
+composite down slightly, which can reorder groups within a block.
 
 ## House extensions (the user approved them; they are not the book's numbers)
 - The composite (above).
+- Revision breadth over the names with a usable revision (up / up + down + unchanged), not over every constituent
+  as the book's formula reads: a member with no usable estimate is left out of the denominator.
 - The 1% revision band, 3+ priced members to rank a group, equal-weighted baskets, the tape = the 3-month sign with
   the 12-1 as its label: model-momentum's, by import (its NOTES.md).
 - Leaders and laggards ranked on 3-month relative return minus the group's (longs strongest first, shorts weakest),

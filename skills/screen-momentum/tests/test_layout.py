@@ -165,6 +165,13 @@ def test_every_header_has_a_note_that_says_what_it_means(tmp_path, universe):
     assert "RANK.EQ" in n["F6"] and "12-1" in n["F6"] and "3-month" in n["H6"] and "breadth" in n["J6"]
     assert "sub-industries" in n["F6"] and "industry groups" in T["Industry Groups"].notes["F6"]
     assert "R-052" in n[col["Quadrant"]] and "R-051" in n[col["Breadth"]]
+    # reviewer fixes: a priced member can still miss a window; the NTM sum needs a share count; breadth's denominator
+    # is a house extension (said on the tab and in the note); the P/E range is not the peak-on-peak quadrant
+    assert "do not cover a window is left out of that return" in n[col["Members (priced / total)"]]
+    assert "with a usable revision and a share count" in n[col["Group NTM chg"]]
+    assert "n/a = no usable sum" in n[col["Group NTM chg"]]
+    assert "is a house extension" in n[col["Breadth"]] and "breadth over names with a usable revision" in cell(S, "A4")
+    assert "SPY" in n[col["12-1"]] and "SPY" in n[col["3-month"]] and "1 when only one" in n["U6"]
     titles = {v.split(" (")[0]: ref for ref, v in S.col_a.items() if re.match(r"^[A-Z ]+ \(", v)}
     assert "Ride it" in n[titles["CONFIRMED"]] and "catalyst and a date" in n[titles["EARLY"]]
     assert "shorts" in n[titles["PEAK ON PEAK"]] and "bottoming" in n[titles["OFF MENU"]] and titles["TOO THIN"] in n
@@ -173,6 +180,7 @@ def test_every_header_has_a_note_that_says_what_it_means(tmp_path, universe):
     assert "LONGS" in L.notes[next(r for r, v in L.col_a.items() if v.startswith("LONGS"))]
     pe = next(ref for ref in header_cells(Tr, 3) if cell(Tr, ref) == "Fwd P/E 2026-10-30")
     assert "12+ months" in Tr.notes[pe] and "universe snapshot 2026-10-30" in Tr.notes[pe]
+    assert "absolute P/E, not relative to the market" in Tr.notes[pe] and "Not the same as the quadrant" in Tr.notes[pe]
 
 
 def test_header_notes_are_explanations_not_source_notes(tmp_path, universe):

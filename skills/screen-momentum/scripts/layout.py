@@ -26,7 +26,7 @@ FILL = {"confirmed": "FFC6EFCE", "early": "FFDDEBF7", "peak on peak": "FFFFEB9C"
         "unknown": "FFEDEDED", "too thin": "FFEDEDED"}
 HEAD_FILL = "FFD9D9D9"
 EXTENSIONS = ("House extensions: composite = mean percentile rank of 12-1, 3-month, breadth; 1% revision band; "
-              "3+ priced members; equal weights; the tape = 3-month sign.")
+              "breadth over names with a usable revision; 3+ priced members; equal weights; the tape = 3-month sign.")
 # (key, header) for Screen / Industry Groups, columns A onwards. The formula helpers (U:Y) sit right of Notes,
 # visible, narrow and labelled, so a composite or quadrant can be traced without unhiding anything.
 SCREEN_COLS = (("code", "Code"), ("name", "Name"), ("parent", "Industry group"),
@@ -51,7 +51,8 @@ _RANK = ("Rank of this {level}'s {measure} among the ranked {levels} on this tab
          "Thin groups (bottom) are outside the range. n/a = no {measure}.")
 _PCT = ("Percentile rank of this {level}'s {measure} among the ranked {levels}, 0 to 1 (1 = the "
         "strongest). PERCENTRANK.INC(the {measure} column over every ranked row, this row's {measure}, 10) = the "
-        "number strictly below / (count - 1), cut to 10 decimals; ties share the lower value. n/a when the "
+        "number strictly below / (count - 1), cut to 10 decimals; ties share the lower value; 1 when only one "
+        "ranked value. n/a when the "
         "{measure} is n/a, so it drops out of the Composite.")
 
 # Every header note, in one place (reviewable; tests read them). {level} / {levels} are filled per tab; {date} and
@@ -64,30 +65,35 @@ HEADER_NOTES = {
         "name": "The GICS name of the {level}. Source: the same GICS lookup as the code.",
         "parent": "The industry group this sub-industry belongs to: the trade wind (R-050; the sub-industry is the "
                   "ranking unit). Empty on Industry Groups, where each row is an industry group.",
-        "members": "Members priced / total: members with a full daily price history (they make the returns) / every "
-                   "member in the universe snapshot (all count in the revisions). Share classes of one company count "
-                   "once. Under 3 priced = too thin: listed unranked at the bottom (3+ priced members is a house "
-                   "extension).",
+        "members": "Members priced / total: members with daily prices in the universe snapshot / every member in it. "
+                   "A priced member whose prices do not cover a window is left out of that return. Every member is "
+                   "read for the revisions; those with a usable estimate are counted. Share classes of one company "
+                   "count once. Under 3 priced = too thin: listed unranked at the bottom (3+ priced members is a "
+                   "house extension).",
         "m12_1": "12-1 relative return (R-051): the year to one month ago, trading days t-252 to t-21 on the S&P 500 "
                  "total return's calendar. Group = equal-weighted mean of the members with a full window (adjusted "
-                 "close); relative = (1 + group) / (1 + S&P 500 total return) - 1. Positive = the group beat the "
-                 "market. It labels the tape (Label column). " + _SRC_PX,
+                 "close); relative = (1 + group) / (1 + S&P 500 total return) - 1 (SPY's adjusted close if Yahoo "
+                 "lacks ^SP500TR; row 2 names the benchmark). Positive = the group beat the market. It labels the "
+                 "tape (Label column). " + _SRC_PX,
         "rank_m12_1": _RANK,
         "m3": "3-month relative return (R-051): trading days t-63 to t. Group = equal-weighted mean of the members with "
-              "a full window; relative = (1 + group) / (1 + S&P 500 total return) - 1. Its sign is the tape: positive "
-              "= Confirmed or Peak on peak, negative = Early or Off menu. " + _SRC_PX,
+              "a full window; relative = (1 + group) / (1 + S&P 500 total return) - 1 (SPY's adjusted close if Yahoo "
+              "lacks ^SP500TR; row 2 names the benchmark). Its sign is the tape: positive = Confirmed or Peak on "
+              "peak, negative = Early or Off menu. " + _SRC_PX,
         "rank_m3": _RANK,
         "breadth": "Revision breadth (R-051): names whose NTM EPS rose more than 1% over 90 days / names with a usable "
                    "revision. NTM EPS = days-weighted blend of FY1 and FY2 (weight = days left in FY1 / 365), today's "
                    "weights for both dates so the roll into next year is not a revision. Higher = more names revised "
-                   "up. " + _SRC_EST,
+                   "up. The denominator (names with a usable revision, not every member) is a house extension. "
+                   + _SRC_EST,
         "rank_breadth": _RANK,
         "udu": "Members revised up / down / unchanged: NTM EPS now vs 90 days ago above +1% / below -1% / within 1% "
                "(the 1% band is a house extension). Members with no usable estimate are not counted. Up and Down "
                "also sit as numbers in the Up / Down columns at the right, for the Quadrant formula.",
-        "agg": "Group NTM earnings change (R-051): the sum of members' NTM EPS x shares now / the same sum with NTM EPS "
-               "90 days ago (today's shares) - 1. The earnings-weighted read of revisions: big earners count more. "
-               "Its sign places a group whose up / down counts are mixed. " + _SRC_EST,
+        "agg": "Group NTM earnings change (R-051): sum of NTM EPS now x shares / the same sum with NTM EPS 90 days ago "
+               "(today's shares) - 1, over members with a usable revision and a share count (a company's share "
+               "classes' shares summed into one). The earnings-weighted read: big earners count more. Its sign is "
+               "part of improving / deteriorating and places a mixed group; n/a = no usable sum. " + _SRC_EST,
         "pe": "Forward P/E: the median of the members' price / NTM EPS, positive NTM EPS only, on the plain close (the "
               "P/E basis). The group's own multiple; the Tracker keeps its history, one column per snapshot. "
               "Source: Yahoo valuation and earningsTrend in the universe snapshot.",
@@ -98,19 +104,20 @@ HEADER_NOTES = {
                      "x 100 over the measures present (an n/a drops out). Each pct is PERCENTRANK.INC of the measure "
                      "across every ranked {level} here (columns {pct_cols}: trace them). It orders the groups within "
                      "each quadrant block; it never moves a group between blocks.",
-        "quadrant": "Quadrant (R-052), a formula of this row: tape = 3-month sign; revisions improving = more names up "
+        "quadrant": "Quadrant (R-052), a formula of this row: tape = 3-month sign (house mapping; the 12-1 only labels it); revisions improving = more names up "
                     "than down AND group NTM up, deteriorating = more down than up AND group NTM not up, else mixed "
                     "(placed by the group NTM sign). Price up + good = confirmed, up + bad = peak on peak, down + good "
                     "= early, down + bad = off menu; no 3-month or no group NTM = unknown. The Momentum tab's formula.",
         "label": "Label: the tape from the 3-month and 12-1 signs (3m up and 12-1 up = in favor; 3m up, 12-1 down = "
                  "turning; 3m down, 12-1 up = rolling over; both down = out of favor) and the revisions reading "
-                 "(improving / deteriorating / mixed). A formula of this row, as on a stock's Momentum tab.",
+                 "(improving / deteriorating / mixed). A formula of this row, as on a stock's Momentum tab. No 12-1 = "
+                 "tape n/a; an unknown quadrant labels unknown.",
         "last": "Last quadrant: the group's quadrant on the newest earlier snapshot in the Tracker where it had one of "
                 "the four, with that snapshot's date. Thin, unknown and missing snapshots are skipped, so the date can "
                 "be older than last month.",
         "turned": "Turned: the quadrant now differs from Last quadrant (both one of the four); the row is bold. A "
-                  "prompt to re-underwrite any position in the group (R-055: a flip is a trigger to re-check, not a "
-                  "sell).",
+                  "prompt to re-check any position in the group. R-055's trigger is the 3-month turning against the "
+                  "side; a quadrant turn from revisions alone is a house prompt, not a sell.",
         "notes": "Notes: yours (yellow). Type here; kept by GICS code across runs (a group that leaves the list keeps "
                  "its note on the Tracker). Everything else on this tab is rebuilt every run.",
         "pct_m12_1": _PCT, "pct_m3": _PCT, "pct_breadth": _PCT,
@@ -139,8 +146,8 @@ HEADER_NOTES = {
     },
     "leaders": {
         "Ticker": "A member of the group named in the row above (sub-industries only: the ranking unit, R-050). "
-                  "Sorted on 3-month vs group: longs strongest first, shorts weakest first; members without prices "
-                  "last.",
+                  "Sorted on 3-month vs group: longs strongest first, shorts weakest first; members with no 3-month "
+                  "value (no prices, or not the full window) last.",
         "Index": "The member's index in the universe: S&P 500, S&P 400 (mid caps) or S&P 600 (small caps). Source: "
                  "the universe snapshot.",
         "3-month vs S&P": "The member's 3-month return relative to the S&P 500 total return: (1 + stock) / (1 + S&P) "
@@ -148,7 +155,8 @@ HEADER_NOTES = {
         "3-month vs group": "The member's 3-month vs S&P minus its group's (the group row's 3-month). Positive = "
                             "leading its group. The sort key (a house extension). {src}",
         "NTM revision": "The member's NTM EPS now / 90 days ago - 1 (days-weighted FY1 / FY2 blend, today's weights for "
-                        "both dates). Above +1% counts as up in the group's breadth, below -1% as down. {src}",
+                        "both dates; over the absolute 90-day-ago value when it is negative; n/a when it is about zero). "
+                        "Above +1% counts as up in the group's breadth, below -1% as down. {src}",
         "Fwd P/E": "Price / NTM EPS now, positive NTM EPS only (else n/a), on the plain close. {src}",
         "P/E vs group median": "The member's forward P/E / its group's median forward P/E - 1. Negative = cheaper than "
                                "its group: check why before calling it cheap. {src}",
@@ -166,8 +174,9 @@ HEADER_NOTES = {
                     "for the path: early to confirmed = the long set-up working; confirmed to peak on peak = the turn.",
         "pe": "The group's median forward P/E (price / NTM EPS, positive EPS only) on the {date} snapshot: its own P/E "
               "history, one column a month. Once 12+ months exist, read today's against the row's range: near the "
-              "top with revisions turning down = peak on peak; near the bottom with revisions bottoming = trough on "
-              "trough. Source: universe snapshot {date}; screen-momentum.",
+              "top = the neighborhood's multiple at a peak, near the bottom = at a trough (R-053; this is the "
+              "absolute P/E, not relative to the market). Not the same as the quadrant named peak on peak. Source: "
+              "universe snapshot {date}; screen-momentum.",
     },
 }
 NOTE_INPUT = "Your note on this group, kept by GICS code across runs (screen-momentum)"
@@ -293,7 +302,7 @@ def lay_screen(w, rows, thin, state, snap, level_name="sub-industry"):
         w.text(f"B{r}", x["name"])
         w.text(f"C{r}", x.get("parent_name") or "")
         w.text(f"D{r}", f"{x['n_priced']} / {x['n']}")
-        w.text(f"P{r}", "too thin")
+        w.text(f"{COL['quadrant']}{r}", "too thin")
         _notes(w, r, x["code"], state)
         r += 1
     w.sh.widths.update({1: 11, 2: 34, 3: 28, 4: 12, 11: 14, 16: 13, 17: 30, 18: 13, 19: 8, 20: 40,

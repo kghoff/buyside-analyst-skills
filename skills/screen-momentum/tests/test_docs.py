@@ -7,7 +7,7 @@ import build
 
 ROOT = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..")
 EXTENSIONS = ("composite", "1% revision band", "3+ priced members", "equal-weighted baskets", "3-month sign",
-              "Leaders and laggards", "Survivorship")
+              "Leaders and laggards", "Survivorship", "Revision breadth over the names with a usable revision")
 
 
 def test_skill_md_names_every_report_key(tmp_path, node_for):
@@ -48,3 +48,9 @@ def test_skill_md_tells_the_user_what_is_kept_and_what_is_rebuilt():
     assert "type only in the yellow Notes cells" in text and "rebuilt every run" in text
     assert "put your own work in your own tabs" in text
     assert "renamed or deleted" in text                    # the missing-tab warning, a call the user must hear
+
+
+def test_the_note_lists_breadths_denominator_as_a_house_extension():
+    # the book's breadth reads over every constituent; ours is over names with a usable revision: the user must hear it
+    import note
+    assert "breadth over the names with a usable revision" in note.EXTENSIONS
