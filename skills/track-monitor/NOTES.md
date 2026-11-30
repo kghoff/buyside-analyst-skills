@@ -26,8 +26,12 @@ The Group Overlay, Signal or Noise?
   this skill's.
 
 ## The numbers (`numbers_week.py`)
-- **The period** ("since the last look") starts at the close on or before the `as_of` of the newest earlier row in
-  `monitor.csv`: last week's run already saw that close, so no day is counted in two weeks and none is missed. With no
+- **The period** ("since the last look") starts at the close on or before the `as_of` of the last completed run's row
+  in `monitor.csv` (dated on or before SINCE): last week's run already saw that close, so no day is counted in two
+  weeks and none is missed. The row is written in Step 9 with the brain's monitor log entry, never in Step 5: a run
+  that stops after the numbers but before the note would otherwise start next week's period at a row nobody read.
+- **Run after the close or at the weekend.** During the session the last bar is partial (Yahoo's intraday bar); the
+  next week's period starts after that day, so its idio reading is never redone with the full close. With no
   earlier row (a first run) it starts at the last close before SINCE (the last monitor log entry, else the thesis
   date). The since-thesis and year-to-date returns run from the last close before their start dates.
 - **A first run flags idio days only in the last 7 calendar days** (house line): its period may run back months to the
@@ -62,7 +66,9 @@ line)"; added in the chunk review).
   once in 30 weeks). The line is one constant, `FLAG_SIGMAS` in numbers_week.py (tripwires.py reads it).
 - The long group flip uses model-momentum's boundary (`momentum.flip`: previous > 0 >= now). The short side reads the
   quadrant turning confirmed (R-056), not a 3-month flip, so it has no mirror.
-- The "previous" row is the newest one dated before this run, because step 5 appends this run's row first.
+- The "previous" row is the last completed run's: the newest dated on or before SINCE (that run's log day) and before
+  this run's last bar. The row is appended only in Step 9, beside the monitor log entry, so the CSV and the log agree;
+  the date cap is a second guard against a row from a run that never logged.
 - R-056 on the first monitor row (no earlier row at all): a short already sitting in a confirmed group is flagged
   once.
 - "Days to cover rising" compares Yahoo's `shortRatio` with the previous row's.
@@ -73,6 +79,9 @@ line)"; added in the chunk review).
 - Without numbers (the fetch failed) only the print, driver and review-age tripwires run.
 
 ## The note (`note.py`)
+`note.py` imports `numbers_week` (for the R-274 divisor and the benchmark names), so it needs model-momentum's scripts
+beside this skill, like the numbers do.
+
 Conclusion first: `**Review suggested:** ...` when any trip suggests `/track-review`, else
 `**Nothing to do this week.**`; other suggestions (`/model-earnings-before`) on the next line. One chart since the
 thesis date: the stock's price, the equal-weighted group and the S&P 500 (total return), rebased to 100, with buy and

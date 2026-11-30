@@ -121,7 +121,10 @@ def main():
     ctx = {"status": a.status, "today": today,
            "last_version_date": a.last_version_date or None, "flags": flags,
            "prints_since": prints_since(a.ticker_dir, a.last_version_date)}
-    trips = check(r, nw.previous(a.previous, before=r["as_of"]), ctx)
+    before = r["as_of"]
+    if r.get("since"):            # the last completed run's row is dated on or before SINCE (its log day)
+        before = min(before, (dt.date.fromisoformat(r["since"]) + dt.timedelta(days=1)).isoformat())
+    trips = check(r, nw.previous(a.previous, before=before), ctx)
     with open(a.out, "w") as f:
         json.dump(trips, f, indent=1)
     print(json.dumps(trips))

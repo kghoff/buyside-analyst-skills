@@ -174,3 +174,23 @@ def test_r299_without_numbers_the_document_and_age_tripwires_still_run(tmp_path)
                           "--out", str(tmp_path / "trips.json")], capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
     assert {t["id"] for t in json.loads((tmp_path / "trips.json").read_text())} == {"print_since", "review_due"}
+
+
+def test_tripwires_compare_with_the_last_completed_run_not_a_stopped_row(tmp_path):
+    """A row dated after SINCE belongs to a run that never logged; last week's comparison is the logged run's row."""
+    import csv
+    import json
+    import subprocess
+    import sys
+    import numbers_week as nw
+    csvp = tmp_path / "monitor.csv"
+    with open(csvp, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=nw.CSV_COLS)
+        w.writeheader()
+        w.writerow({"as_of": "2026-11-30", "group_rel_3m": "0.02"})
+        w.writerow({"as_of": "2026-12-03", "group_rel_3m": "-0.03"})       # stopped run
+    (tmp_path / "row.json").write_text(json.dumps({**BASE, "since": "2026-11-30", "group_rel_3m": -0.01}))
+    subprocess.run([sys.executable, tw.__file__, "--row", str(tmp_path / "row.json"), "--previous", str(csvp),
+                    "--status", "long", "--ticker-dir", str(tmp_path), "--today", "2026-12-07", "--out",
+                    str(tmp_path / "trips.json")], check=True, capture_output=True)
+    assert [t["id"] for t in json.loads((tmp_path / "trips.json").read_text())] == ["long_group_flip"]

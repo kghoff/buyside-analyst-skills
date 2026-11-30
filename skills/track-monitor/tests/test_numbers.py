@@ -183,41 +183,78 @@ def test_csv_with_other_columns_is_not_mixed(tmp_path):
         nw.append_csv(str(p), nw.row(week(s, [s] * 3, s, s["dates"][-5]), NO_LEVELS, None))
 
 
-def test_cli_reads_the_levels_from_the_brain_and_appends_the_row(tmp_path):
-    import json
-    import os
+def _cli(*args):
     import subprocess
     import sys
-    lib = os.path.join(os.path.dirname(__file__), "..", "..", "..", "lib", "brain")
-    sys.path.insert(0, lib)
+    out = subprocess.run([sys.executable, nw.__file__, *map(str, args)], capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    return out
+
+
+def _brain(tmp_path, buy="90"):
+    import os
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "..", "lib", "brain"))
     import pages
     pages.ensure(str(tmp_path), "X")
     br = str(tmp_path / "Brain")
-    pages.add_version(br, "## v1 2026-01-02 (pitch)\n### Call\nCall: Watch\n### Levels\nbuy: 90\nno-brainer:\ntrim:\n")
+    pages.add_version(br, f"## v1 2026-01-02 (pitch)\n### Call\nCall: Watch\n### Levels\nbuy: {buy}\nno-brainer:\ntrim:\n")
+    return br
+
+
+def test_cli_reads_the_levels_and_appends_only_when_asked(tmp_path):
+    """Step 5 computes the row; Step 9 appends it together with the brain's monitor log entry, so a run that stops in
+    between leaves no CSV row the next run would start from."""
+    import json
+    br = _brain(tmp_path)
+    csvp = tmp_path / "Monitor" / "monitor.csv"
     n = 560
     s = series([100.0] * n)
-    w = week(s, [s] * 3, s, s["dates"][-5])
-    (tmp_path / "week.json").write_text(json.dumps(w))
+    (tmp_path / "week.json").write_text(json.dumps(week(s, [s] * 3, s, s["dates"][-5])))
     (tmp_path / "members.json").write_text(json.dumps({"revisions": {"up": 3, "down": 0, "agg_ntm_change": 0.02}}))
-    out = subprocess.run([sys.executable, nw.__file__, "--week", str(tmp_path / "week.json"), "--brain", br,
-                          "--thesis-date", s["dates"][-60], "--members", str(tmp_path / "members.json"), "--out",
-                          str(tmp_path / "row.json"), "--append-csv", str(tmp_path / "Monitor" / "monitor.csv")],
-                         capture_output=True, text=True)
-    assert out.returncode == 0, out.stderr
+    _cli("--week", tmp_path / "week.json", "--brain", br, "--thesis-date", s["dates"][-60], "--members",
+         tmp_path / "members.json", "--csv", csvp, "--out", tmp_path / "row.json")
     r = json.loads((tmp_path / "row.json").read_text())
     assert r["levels"]["buy"] == 90 and math.isclose(r["to_buy"], 90 / 100 - 1)
-    assert nw.previous(str(tmp_path / "Monitor" / "monitor.csv"))["as_of"] == r["as_of"]
     assert any("first monitor run" in x for x in r["data_notes"])
-    # a later run reads the earlier row and starts its period at that row's close
+    assert not csvp.exists()                                    # Step 5 never appends
+    _cli("--append-only", tmp_path / "row.json", "--append-csv", csvp)
+    assert nw.previous(str(csvp))["as_of"] == r["as_of"]
+    # the next week: SINCE is the logged day of that run; the period starts at that row's close
     s2 = series([100.0] * n + [101.0])
-    w2 = week(s2, [s2] * 3, s2, s["dates"][-5])
-    (tmp_path / "week.json").write_text(json.dumps(w2))
-    out = subprocess.run([sys.executable, nw.__file__, "--week", str(tmp_path / "week.json"), "--brain", br,
-                          "--out", str(tmp_path / "row2.json"), "--append-csv",
-                          str(tmp_path / "Monitor" / "monitor.csv")], capture_output=True, text=True)
-    assert out.returncode == 0, out.stderr
+    (tmp_path / "week.json").write_text(json.dumps(week(s2, [s2] * 3, s2, r["as_of"])))
+    _cli("--week", tmp_path / "week.json", "--brain", br, "--csv", csvp, "--out", tmp_path / "row2.json")
     r2 = json.loads((tmp_path / "row2.json").read_text())
     assert r2["since_base"] == r["as_of"] and math.isclose(r2["ret_since"], 0.01)
+
+
+def test_a_stopped_runs_row_does_not_start_the_period(tmp_path):
+    """Belt and braces: a row written by a run that never logged (an older version, a hand edit) is dated after SINCE.
+    The period must still start at the last logged run's close, so a 2-sigma drop between the two is flagged."""
+    import csv
+    import json
+    br = _brain(tmp_path, buy="")
+    s, g, b = drop_series(drop_at=-8)
+    s0, x = s["dates"][-12], s["dates"][-4]
+    csvp = tmp_path / "monitor.csv"
+    with open(csvp, "w", newline="") as f:
+        wr = csv.DictWriter(f, fieldnames=nw.CSV_COLS)
+        wr.writeheader()
+        wr.writerow({"as_of": s0})
+        wr.writerow({"as_of": x})                               # the stopped run: no note, no log entry
+    (tmp_path / "week.json").write_text(json.dumps(week(s, g, b, s0)))
+    _cli("--week", tmp_path / "week.json", "--brain", br, "--csv", csvp, "--out", tmp_path / "row.json")
+    r = json.loads((tmp_path / "row.json").read_text())
+    assert r["since_base"] == s0
+    assert s["dates"][-8] in [d["date"] for d in r["idio_days"]]
+
+
+def test_normal_mode_refuses_to_append(tmp_path):
+    import subprocess
+    import sys
+    out = subprocess.run([sys.executable, nw.__file__, "--week", "w.json", "--brain", "b", "--out", "r.json",
+                          "--append-csv", "m.csv"], capture_output=True, text=True, cwd=tmp_path)
+    assert out.returncode != 0 and "--append-only" in out.stderr
 
 
 def test_revisions_keep_the_sign_on_a_negative_base():

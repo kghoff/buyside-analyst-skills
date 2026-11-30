@@ -75,8 +75,12 @@ in `week.json` and said in the note; it does not stop the run.
 
 ## Step 5: Numbers
 `python3 "$SK/numbers_week.py" --week "$W/week.json" --brain "$BR" --thesis-date "$VDATE" --members
-"$W/members.json" --out "$W/row.json" --append-csv "$TD/Monitor/monitor.csv"`. A second run on the same day appends
-a second row with the same `as_of`; that is fine (the tripwires compare with the newest earlier date).
+"$W/members.json" --csv "$TD/Monitor/monitor.csv" --out "$W/row.json"`. It only reads the CSV (for the last completed
+run's row, where this week's period starts); the row is appended in Step 9, beside the brain's log entry, so a run
+that stops before the note leaves neither and the next run covers its days.
+
+Run the monitor after the close or at the weekend: during the session the last bar is partial, and its idio reading
+is not redone the next week (the next period starts after that day).
 
 ## Step 6: Web researcher (all tickers at once)
 For each ticker, write the headlines (an empty list when the fetch failed):
@@ -129,8 +133,15 @@ Numbers missing (step 4 failed): `python3 "$SK/note.py" --ticker $T --day $DAY -
 "$W/trips.json" --flags "$W/brain/flags.json" --debate "$W/debate_new.md" --status $STATUS --out-dir "$TD/Monitor"`.
 It prints the note's path (`<as_of> <T> monitor.md`, Markdown only) and the chart's.
 
-Then, only when the numbers came through, `python3 "$LIBB/pages.py" log --brain "$BR" --kind monitor --title "$DAY
-note"`: the next run's period starts here. (When they did not, the next run measures from the last complete one.)
+Then, only when the numbers came through, append the row and log the run, together (the CSV and the log never
+disagree):
+```bash
+python3 "$SK/numbers_week.py" --append-only "$W/row.json" --append-csv "$TD/Monitor/monitor.csv"
+python3 "$LIBB/pages.py" log --brain "$BR" --kind monitor --title "$DAY note"
+```
+The next run's period starts here. (When the numbers did not come through, neither is written, and the next run
+measures from the last complete one.) A second run on the same day appends a second row with the same `as_of`; the
+next week compares with the newest of them.
 
 ## Step 10: Report
 One paragraph per name, in plain English: the note's conclusion line; the moves (since the last look, since the thesis,

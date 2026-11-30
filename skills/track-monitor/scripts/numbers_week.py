@@ -3,15 +3,20 @@ model-momentum's (live import, so the two never disagree; P-4: members from the 
 fresh this week). Named numbers_week, not numbers: `numbers` is a standard-library module.
 
 Conventions (NOTES.md):
-- A period's return runs from the last close before its start date to the latest close, so no day is ever missed.
+- The since-period starts at the close on or before the last completed run's CSV row (dated on or before SINCE);
+  with no such row (a first run, or no --csv) at the last close before SINCE, and idio days are then flagged only
+  for the last 7 calendar days. The since-thesis and year-to-date returns run from the last close before their dates.
 - Idio days (R-274): the stock's daily return minus beta x the group basket's, in daily idio sigmas. Beta is on the 104
   weeks before the period (model-momentum's ols on the equal-weighted basket); the sigma is the idio series' daily
   standard deviation over the 252 trading days before the period (the period's own moves would dilute it, as
   model-earnings-after measures the print against the days before it). Days beyond 2 sigma are flagged and dated.
 - The quadrant (R-052) uses this week's prices and the snapshot's revisions (members.py): R-056 reads it for shorts.
 
+Step 5 (compute; never writes the CSV; without --csv a run behaves as a first run: the 7-day idio window):
   python3 numbers_week.py --week WORK/week.json --brain BRAIN [--thesis-date D] [--members WORK/members.json]
-                          --out WORK/row.json [--append-csv Monitor/monitor.csv]"""
+                          [--csv Monitor/monitor.csv] --out WORK/row.json
+Step 9 (append, beside the brain's monitor log entry, so the CSV and the log never disagree):
+  python3 numbers_week.py --append-only WORK/row.json --append-csv Monitor/monitor.csv"""
 import argparse
 import csv
 import datetime as dt
@@ -233,15 +238,28 @@ def previous(path, before=None):
 
 
 def main():
-    import pages
     ap = argparse.ArgumentParser()
-    ap.add_argument("--week", required=True)
-    ap.add_argument("--brain", required=True)
+    ap.add_argument("--week")
+    ap.add_argument("--brain")
     ap.add_argument("--thesis-date")
     ap.add_argument("--members")
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--csv", help="monitor.csv, read for the previous row (never written in this mode)")
+    ap.add_argument("--out")
+    ap.add_argument("--append-only", metavar="ROW", help="append this row.json to --append-csv and stop")
     ap.add_argument("--append-csv")
     a = ap.parse_args()
+    if a.append_only:
+        if not a.append_csv:
+            ap.error("--append-only needs --append-csv")
+        with open(a.append_only) as f:
+            append_csv(a.append_csv, json.load(f))
+        print(json.dumps({"appended": a.append_csv}))
+        return
+    if a.append_csv:
+        ap.error("the row is appended in Step 9 with --append-only ROW --append-csv PATH, beside the monitor log entry")
+    if not (a.week and a.brain and a.out):
+        ap.error("--week, --brain and --out are required")
+    import pages
     with open(a.week) as f:
         w = json.load(f)
     if w.get("error"):
@@ -254,13 +272,14 @@ def main():
         except json.JSONDecodeError:
             grp = {"error": "the members file is not JSON (members.py crashed)", "members": []}
     end = w["prices"][w["ticker"]]["dates"][-1]
-    prev = previous(a.append_csv, before=end) if a.append_csv else None
+    # The previous row is the last completed run's: dated on or before SINCE (its log day), never after it, so a row
+    # left by a run that stopped before logging cannot start the period.
+    cap = (dt.date.fromisoformat(w["since"]) + dt.timedelta(days=1)).isoformat()
+    prev = previous(a.csv, before=min(end, cap)) if a.csv else None
     r = row(w, pages.latest_levels(a.brain), a.thesis_date or None, group=grp,
             prev_as_of=prev["as_of"] if prev else None)
     with open(a.out, "w") as f:
         json.dump(r, f, indent=1)
-    if a.append_csv:
-        append_csv(a.append_csv, r)
     print(json.dumps({k: r[k] for k in ("as_of", "price", "ret_since", "rel_group_since", "rel_spx_since", "quadrant")}))
 
 
