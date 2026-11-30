@@ -79,7 +79,7 @@ def lay_screen(w, rows, thin, state, snap, level_name="sub-industry"):
             w.text(f"P{r}", x["quadrant"])
             w.restyle(f"P{r}", fill=FILL[x["quadrant"]])
             w.text(f"Q{r}", x.get("label") or "")
-            w.text(f"R{r}", x.get("last") or "")
+            w.text(f"R{r}", f"{x['last']} ({x['last_date']})" if x.get("last") else "")
             w.text(f"S{r}", "turned" if x.get("turned") else "")
             _notes(w, r, x["code"], state)
             if x.get("turned"):

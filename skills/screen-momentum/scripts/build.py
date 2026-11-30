@@ -40,7 +40,7 @@ def ensure_universe(run):
     days old), plus a refresh when the snapshot is of another universe (the older S&P 500 shape)."""
     s, r = g.ensure_universe(run=run)
     if r is None and s.get("universe") != UNIVERSE:
-        rc, r, err = run(g.REFRESH)
+        rc, r, err = run(g.REFRESH, timeout=3600)          # about 25 minutes for the S&P 1500
         if rc != 0:
             raise SystemExit(f"screen-momentum: the universe refresh failed: {err or 'no output'}")
         rc, s, err = run(g.UNIV, "status")
@@ -102,10 +102,32 @@ def warnings_for(status, refresh, snap):
     return out
 
 
+LOST = {"Screen": "the yellow Notes of the sub-industries listed there",
+        "Industry Groups": "the yellow Notes of the industry groups listed there",
+        "Tracker": "its history (every earlier snapshot's quadrant and forward P/E column, so no group can be "
+                   "flagged as turned) and the Notes of the groups no longer listed",
+        "Leaders & Laggards": None}
+
+
+def missing_tabs(order):
+    """A warning for each of our tabs the workbook no longer has (renamed or deleted): the build finds them by name,
+    so what it reads from them is lost and a new tab is built. A renamed one stays in the workbook as the user's."""
+    out = []
+    for n in book.TABS:
+        if n in order:
+            continue
+        lost = LOST[n]
+        out.append(f"The {n} tab is missing from the workbook (renamed or deleted): a new one is built"
+                   + (f", and {lost} could not be read and are lost from it. If you renamed it, rename it back "
+                      f"(deleting the new {n} tab first if it was already copied over) and rerun to recover them."
+                      if lost else "; nothing is read from it, so nothing is lost."))
+    return out
+
+
 def _brief(x):
     return {k: x.get(k) for k in ("code", "name", "parent_name", "quadrant", "label", "composite", "m12_1", "m3",
                                   "breadth", "agg_ntm_change", "pe_now", "pe_change", "n_priced", "n", "last",
-                                  "turned")}
+                                  "last_date", "turned")}
 
 
 def build(work, out, research_dir, run=None, scheduled=False, today=None):
@@ -124,6 +146,9 @@ def build(work, out, research_dir, run=None, scheduled=False, today=None):
     status, refresh = ensure_universe(run)
     since = (dt.date.fromisoformat(status["as_of"]) - dt.timedelta(days=RANK_DAYS)).isoformat()
     snap = g.read([], run=run, since=since)            # every member, 13 months
+    if snap["as_of"] != status["as_of"]:
+        raise SystemExit(f"screen-momentum: the universe snapshot changed during the run ({status['as_of']} to "
+                         f"{snap['as_of']}); run again")
     universe = sorted(t for t, r in snap["rows"].items() if r and not r.get("extra"))
     codes, folded, fold_notes, names = codes_and_names(universe, run)
 
@@ -145,7 +170,8 @@ def build(work, out, research_dir, run=None, scheduled=False, today=None):
     layout.lay_groups(T["Industry Groups"], *levels["industry_group"], state, snap)
     ranked = levels["sub_industry"][0] + levels["industry_group"][0]
     thin = levels["sub_industry"][1] + levels["industry_group"][1]
-    layout.lay_leaders(T["Leaders & Laggards"], screen.leaders(snap, ranked, folded), snap)
+    # leaders per sub-industry only, the ranking unit (R-050); an industry group would list every member again
+    layout.lay_leaders(T["Leaders & Laggards"], screen.leaders(snap, levels["sub_industry"][0], folded), snap)
     tracker = layout.lay_tracker(T["Tracker"], state, ranked + thin, snap["as_of"])
     book.write(P, out, T)
 
@@ -156,13 +182,13 @@ def build(work, out, research_dir, run=None, scheduled=False, today=None):
     rep = {"workbook": P, "out": out, "created": created, "sha": sha, "snapshot": snap_rep,
            "groups": {lv: {"ranked": len(r), "thin": len(t)} for lv, (r, t) in levels.items()},
            "turned": [{"code": x["code"], "name": x["name"], "level": x["level"], "from": x["last"],
-                       "to": x["quadrant"]} for x in turned],
+                       "from_date": x["last_date"], "to": x["quadrant"]} for x in turned],
            "top": {lv: {q: [{"code": x["code"], "name": x["name"], "composite": x["composite"]} for x in rs[:TOP]]
                         for q, rs in screen.blocks(r)} for lv, (r, _) in levels.items()},
            "folds": fold_notes, "left_out": left_out(snap, codes, folded, [*levels["sub_industry"][0],
                                                                           *levels["sub_industry"][1]]),
            "notes_kept": sorted(c for c in state["notes"] if c in listed),
-           "tracker_columns": tracker["dates"], "warnings": warnings_for(status, refresh, snap),
+           "tracker_columns": tracker["dates"], "warnings": warnings_for(status, refresh, snap) + ([] if created else missing_tabs(state["order"])),
            "run_date": (today or dt.date.today()).isoformat()}
     full = {**rep, "levels": {lv: {"blocks": {q: [_brief(x) for x in rs] for q, rs in screen.blocks(r)},
                                    "thin": [_brief(x) for x in t]} for lv, (r, t) in levels.items()}}

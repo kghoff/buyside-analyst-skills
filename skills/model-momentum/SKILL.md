@@ -19,8 +19,9 @@ agent: the "what decouples it" question is a yellow box for the user or the late
 ## Requirements
 Node.js (the data layers in `lib/marketdata`) and `npm install` once in this skill's folder (its Yahoo client).
 The first run on a Mac with no universe snapshot, or one over 35 days old, refreshes it first: about 25 minutes for
-the S&P 1500. Say so before Step 2. The monthly job (`node "$SK/schedule.mjs" install`) keeps it fresh; offer it once
-if `node "$REPO/lib/marketdata/universe-cli.mjs" status` shows no recent snapshot.
+the S&P 1500. Say so before Step 2. The monthly job (`node "$SK/schedule.mjs" install`) keeps it fresh and then
+builds screen-momentum's screen; offer it once if `node "$REPO/lib/marketdata/universe-cli.mjs" status` shows no
+recent snapshot.
 
 Before Step 2, run `node "$REPO/lib/marketdata/universe-cli.mjs" status`. If it fails, is stale (over 35 days), or its
 universe is not "S&P 1500" and the user wants the 1500 now, tell them the refresh takes about 25 minutes, run

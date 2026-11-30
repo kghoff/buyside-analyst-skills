@@ -1,5 +1,8 @@
-"""The screen math. Every measure and every quadrant must be model-momentum's (one implementation), so a group's
-quadrant on the screen is the one a stock's Momentum tab shows for that group."""
+"""The screen math. Every measure and every quadrant must be model-momentum's (one implementation, imported): the
+screen measures each group with all its members. A stock's Momentum tab measures its group without the stock (plus
+extras, stepping up a level when thin), so the two quadrants can differ in small groups; the math cannot."""
+import datetime as dt
+import importlib.util
 import os
 
 import pytest
@@ -47,17 +50,55 @@ def test_table_quadrants_and_thin(universe):
     assert s1["label"].startswith("in favor") and s1["up"] == 3 and s1["breadth"] == 1.0
 
 
+def _mm(name):
+    """A fresh copy of one of model-momentum's modules, loaded by path under another name: the reference the
+    screen's numbers are checked against is not the module object the screen holds."""
+    spec = importlib.util.spec_from_file_location(f"ref_{name}", os.path.join(MM, f"{name}.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def test_measure_is_model_momentums(universe):
-    # the same rows through compute.measures give the same numbers: nothing re-derived here
+    # model-momentum's own compute.measures and forward_pe, called here on the same rows (share-class fold included),
+    # give the screen's numbers to 1e-12: anything re-derived or re-weighted in screen.py fails this
     snap, _ = universe
-    ts = ["S2A", "S2B", "S2C"]
-    x = screen.measure(snap, ts)
-    W = screen.m.windows(snap["benchmark_prices"]["dates"])
-    ref = screen.compute.measures({t: snap["rows"][t] for t in ts}, snap["benchmark_prices"], W, AS_OF)
-    assert x["m12_1"] == ref["m12_1"] and x["m3"] == ref["m3"]
-    assert x["revisions"]["agg_ntm_change"] == ref["revisions"]["agg_ntm_change"]
-    assert x["pe_now"] == pytest.approx(snap["rows"]["S2B"]["valuation"]["price"] / x["revisions"]["per"]["S2B"]["ntm"],
-                                        rel=0.5)      # a median of three of these
+    compute, momentum = _mm("compute"), _mm("momentum")
+    bench, folded = snap["benchmark_prices"], {"ALPA": ["ALPC"]}
+    for ts in (["S2A", "S2B", "S2C"], ["ALPA", "S1B", "S1C"]):
+        x = screen.measure(snap, ts, folded)
+        rows = compute._sub(snap, ts, folded)
+        ref = compute.measures(rows, bench, momentum.windows(bench["dates"]), AS_OF)
+        rv = ref["revisions"]
+        pe = momentum.forward_pe(rows, rv["per"], screen._day90(AS_OF))
+        exact = lambda v: pytest.approx(v, rel=1e-12, abs=1e-12)   # noqa: E731
+        assert x["m12_1"] == exact(ref["m12_1"]) and x["m3"] == exact(ref["m3"])
+        for k in ("breadth", "agg_ntm_change"):
+            assert x[k] == exact(rv[k]), k
+        assert (x["up"], x["down"], x["unchanged"]) == (rv["up"], rv["down"], rv["unchanged"])
+        assert (x["pe_now"], x["pe_90d"], x["pe_change"]) == tuple(exact(v) for v in pe)
+        assert x["n_priced"] == len(compute._px(rows)) and x["n"] == len(rows) == 3
+
+
+def test_13_month_read_gives_the_full_reads_measures(universe, fake_run):
+    # the build reads every member from RANK_DAYS before the snapshot (a 10-year read of 1,500 names is ~100 MB);
+    # that must not move a single measure, quadrant or P/E against a full 10-year read
+    import build
+    snap, _ = universe
+    codes, folded = folded_codes(universe)
+    since = (dt.date.fromisoformat(AS_OF) - dt.timedelta(days=build.RANK_DAYS)).isoformat()
+    full = fake_run("universe-cli.mjs", "read")[1]
+    short = fake_run("universe-cli.mjs", "read", "--since", since)[1]
+    assert len(short["benchmark_prices"]["dates"]) < len(full["benchmark_prices"]["dates"]) / 2, "the read is trimmed"
+    keys = ("m12_1", "m3", "breadth", "agg_ntm_change", "pe_now", "pe_90d", "pe_change", "n_priced", "n", "quadrant")
+    for lv in screen.LEVELS:
+        a = {r["code"]: r for r in screen.table(full, codes, lv, folded=folded)[0]}
+        b = {r["code"]: r for r in screen.table(short, codes, lv, folded=folded)[0]}
+        assert set(a) == set(b) and a
+        for c in a:
+            for k in keys:
+                assert b[c][k] == (a[c][k] if a[c][k] is None or isinstance(a[c][k], (str, int))
+                                   else pytest.approx(a[c][k], rel=1e-12, abs=1e-12)), (lv, c, k)
 
 
 def test_composite_ranks_on_a_constructed_case():
@@ -112,6 +153,18 @@ def test_turned_against_the_last_snapshot():
     assert [(r["code"], r["last"], r["turned"]) for r in rows] == [("A", "off menu", True), ("B", "confirmed", False),
                                                                    ("C", None, False)]
     assert out == [rows[0]]
+    # A and B both last had one of the four on 2026-10-30: the date says which snapshot "last" is
+    assert [r["last_date"] for r in rows] == ["2026-10-30", "2026-10-30", None]
+
+
+def test_last_quadrant_skips_thin_and_unknown_snapshots_and_dates_them():
+    # "last quadrant" is the newest earlier snapshot where the group had one of the four; thin / unknown / absent
+    # snapshots in between are skipped, so the date it came from is shown (else "last" reads as last month's)
+    rows = [{"code": "A", "quadrant": "early"}]
+    tracker = {"dates": ["2026-09-01", "2026-10-01", "2026-11-01"],
+               "quadrant": {"A": {"2026-09-01": "confirmed", "2026-10-01": "too thin", "2026-11-01": "unknown"}}}
+    screen.turned(rows, tracker, "2026-12-01")
+    assert (rows[0]["last"], rows[0]["last_date"], rows[0]["turned"]) == ("confirmed", "2026-09-01", True)
 
 
 def test_model_momentums_build_does_not_shadow_this_skills_modules():

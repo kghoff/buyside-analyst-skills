@@ -1,6 +1,6 @@
 ---
 name: screen-momentum
-description: The monthly neighborhood screen - every GICS sub-industry and industry group in the S&P 1500 ranked on the book's three measures (12-1 and 3-month return relative to the S&P 500, revision breadth with the group's NTM earnings change), grouped by quadrant (confirmed / early / peak on peak / off menu) and sorted by a composite within each block; leaders and laggards per group (members of the long groups strongest first, of the short groups weakest first, with NTM revision, forward P/E vs the group median and index); a tracker of each group's quadrant and median forward P/E per universe snapshot. Writes the dedicated workbook <research_dir>/_momentum.xlsx, updated in place (the four tabs replaced, the user's Notes and own tabs kept), never a company model, plus a monthly note (Markdown + PDF). Uses model-momentum's math by import, so a group's quadrant here is the one a stock's Momentum tab shows. Code only, no agent. Runs monthly from the launchd job after the universe snapshot; run it by hand any time. Use when the user runs /screen-momentum or asks for the momentum screen, the neighborhood screen, which groups are in favor, or group leaders and laggards.
+description: The monthly neighborhood screen - every GICS sub-industry and industry group in the S&P 1500 ranked on the book's three measures (12-1 and 3-month return relative to the S&P 500, revision breadth with the group's NTM earnings change), grouped by quadrant (confirmed / early / peak on peak / off menu) and sorted by a composite within each block; leaders and laggards per sub-industry (members of the long groups strongest first, of the short groups weakest first, with NTM revision, forward P/E vs the group median and index); a tracker of each group's quadrant and median forward P/E per universe snapshot. Writes the dedicated workbook <research_dir>/_momentum.xlsx, updated in place (the four tabs replaced, the user's Notes and own tabs kept), never a company model, plus a monthly note (Markdown + PDF). Uses model-momentum's math by import (the same math; the screen measures each group with all its members, a stock's Momentum tab its group without the stock, so in small groups the two quadrants can differ). Code only, no agent. Runs monthly from the launchd job after the universe snapshot; run it by hand any time. Use when the user runs /screen-momentum or asks for the momentum screen, the neighborhood screen, which groups are in favor, or group leaders and laggards.
 ---
 
 # /screen-momentum
@@ -16,6 +16,10 @@ W="$RD/_model_work/screen-momentum"
 Ranks the market's neighborhoods (book: Finding Ideas › The Neighborhood Screen; R-050 to R-052). The screen does not
 pick stocks: it says where to run the stock screens (the top neighborhoods for longs, the bottom for shorts). Code only,
 no agent. No ticker.
+
+The workbook is yours once it exists: type only in the yellow Notes cells; the four tabs (Screen, Industry Groups,
+Leaders & Laggards, Tracker) are rebuilt every run (rows, columns or text you add there are dropped); put your own work
+in your own tabs, which the screen never touches.
 
 ## Requirements
 Node.js and model-momentum's `npm install` (the universe refresh runs from its folder); LibreOffice for verify.
@@ -34,7 +38,7 @@ Node.js and model-momentum's `npm install` (the universe refresh runs from its f
 
 ## Step 3: Build
 `python3 "$SK/build.py" --work "$W" --out "$W/out.xlsx"`. It prints the report as JSON (also in `$W/screen.json`).
-If it stops, tell the user exactly what it says and stop. When `$P` existed, its `sha` must equal `$SHA`; if not, the
+If it stops, tell the user exactly what it says and stop (a snapshot that changed during the run: rerun from Step 1). When `$P` existed, its `sha` must equal `$SHA`; if not, the
 workbook was saved in between: rerun from Step 2. Otherwise set `SHA` to the report's `sha`.
 
 ## Step 4: Verify
@@ -54,8 +58,9 @@ cover. If the PDF cannot be made (`pdf_skipped`), the Markdown stands: say why.
 - What was written: the `workbook` (`created` on the first run), `out` (the verified build) and its `sha`; the
   `run_date`; the note.
 - The picture: `groups` (ranked and thin per level), the `top` five of each quadrant block at both levels, and the
-  groups that `turned` (each `from` / `to` quadrant since the last snapshot in the Tracker; a re-underwrite prompt for
-  any position in them).
+  groups that `turned` (each `from` / `to` quadrant, `from` being the newest earlier snapshot in the Tracker where the
+  group had one of the four, dated by `from_date`: thin or unknown snapshots in between are skipped; a re-underwrite
+  prompt for any position in them). The Screen's Last quadrant column shows the same, with its snapshot's date.
 - Judgment calls to name every time:
   - the snapshot (`snapshot`: `as_of`, `universe`, `stale`, `stale_reason`, `refreshed`): say `stale_reason` whenever
     it is set, and that a refresh ran but did not replace it when `refreshed` is false after one; and its
@@ -66,10 +71,16 @@ cover. If the PDF cannot be made (`pdf_skipped`), the Markdown stands: say why.
     kept in the revisions) or without usable estimates (`no_estimates`: out of the revisions);
   - `notes_kept`: the groups whose yellow Notes were carried over (a group that left the list keeps its note on the
     Tracker); `tracker_columns`: the snapshots the Tracker now holds (a rerun on the same snapshot replaces its column);
-  - every line in `warnings`;
+  - every line in `warnings` (the note has them in their own section), among them any of the four tabs found
+    renamed or deleted: a new one is built, and what was read from it (the Notes on Screen / Industry Groups, the
+    Tracker's history and with it the turned flags) is lost unless the user renames it back and reruns;
+  - the screen's quadrant vs a stock's Momentum tab: the same math (model-momentum's, imported), but the screen
+    measures each group with all its members, while the Momentum tab measures the stock's group without the stock
+    (plus extras, needing 3 besides the stock, stepping up a level when thinner); in small groups, or where the stock
+    dominates the group's earnings, the two quadrants can differ: say so whenever the user compares them;
   - the house extensions (NOTES.md; the user approved them, they are not the book's numbers): the composite, the 1%
-    revision band, 3+ priced members, equal-weighted baskets, the quadrant mapping, leaders ranked on 3-month vs the
-    group.
+    revision band, 3+ priced members, equal-weighted baskets, the quadrant mapping, leaders (per sub-industry, the
+    ranking unit) ranked on 3-month vs the group.
 - The build report's keys: `workbook`, `out`, `created`, `sha`, `snapshot`, `groups`, `turned`, `top`, `folds`,
   `left_out`, `notes_kept`, `tracker_columns`, `warnings`, `run_date`. With `--scheduled` (the monthly job) and Excel
   open it prints only `skipped` (why) and `workbook`, writes nothing and exits 0.

@@ -13,7 +13,7 @@ import zipfile
 
 import openpyxl
 import pytest
-from conftest import AS_OF
+from conftest import AS_OF, SECURITY, UNIVERSE_OK, mm
 
 import book
 import build
@@ -107,12 +107,95 @@ def test_scheduled_cli_skip_exits_0(tmp_path):
 
 
 def test_another_universe_is_refreshed_first(tmp_path, node_for):
-    # the old S&P 500 snapshot is young but is not the screen's universe: refresh before screening
-    calls = []
+    # the old S&P 500 snapshot is young but is not the screen's universe: refresh before screening, with the hour the
+    # S&P 1500 refresh needs (about 25 minutes; group.node's default 30 would kill a slow one)
+    calls, timeouts = [], {}
     status = {"as_of": AS_OF, "stale": False, "universe": "S&P 500"}
-    rep, _ = run_build(str(tmp_path), node_for(calls, status=status))
+    node = node_for(calls, status=status)
+
+    def timed(script, *args, timeout=None):
+        timeouts.setdefault(os.path.basename(script), timeout)
+        return node(script, *args, timeout=timeout)
+    rep, _ = run_build(str(tmp_path), timed)
     assert ("refresh_universe.mjs",) in calls
     assert rep["snapshot"]["refreshed"] is True
+    assert timeouts["refresh_universe.mjs"] == 3600
+
+
+def test_snapshot_changed_during_the_run_stops(tmp_path, node_for):
+    # the status said one snapshot, the read served another (the monthly refresh landed in between): the measures
+    # and the Tracker column would carry the wrong date, so stop and rerun (model-momentum's gather does the same)
+    status = {**UNIVERSE_OK, "as_of": "2026-10-30"}
+    with pytest.raises(SystemExit, match="changed during the run"):
+        run_build(str(tmp_path), node_for(status=status))
+    assert not os.path.exists(os.path.join(str(tmp_path), "_momentum.xlsx")), "nothing created before the check"
+
+
+def _first_build(rd, node):
+    rep, _ = run_build(rd, node)
+    shutil.copyfile(rep["out"], rep["workbook"])
+    return rep["workbook"]
+
+
+def test_renamed_or_deleted_tab_is_a_warning(tmp_path, node_for):
+    # the build finds its tabs by name: a Tracker the user renamed is kept as their own tab and a new, empty one is
+    # built, so the history (and the turned flags) would vanish without a word; the user must hear it
+    rd = str(tmp_path)
+    P = _first_build(rd, node_for())
+    wb = openpyxl.load_workbook(P)
+    wb["Tracker"].title = "Old tracker"
+    del wb["Screen"]
+    wb.save(P)
+    rep, _ = run_build(rd, node_for())
+    w = "\n".join(rep["warnings"])
+    assert "Tracker" in w and "history" in w and "turned" in w
+    assert "Screen" in w and "Notes" in w and "rename it back" in w
+    assert "Industry Groups" not in w and "Leaders" not in w
+    first, _ = run_build(str(tmp_path / "new"), node_for())
+    assert not any("missing" in x for x in first["warnings"]), "a new workbook has none of the tabs yet: no warning"
+
+
+def test_leaders_are_sub_industries_only(tmp_path, node_for):
+    # the sub-industry is the ranking unit (R-050): leaders and laggards are listed per sub-industry, never per
+    # industry group (which would repeat every member a second time)
+    rd = str(tmp_path)
+    rep, _ = run_build(rd, node_for())
+    ws = openpyxl.load_workbook(rep["out"])["Leaders & Laggards"]
+    heads = [c.value for c in ws["A"] if isinstance(c.value, str) and " · " in c.value and "(" in c.value]
+    assert heads and all("(sub-industry)" in h for h in heads), heads
+    tickers = [c.value for c in ws["A"] if c.value in mm_tickers()]
+    assert len(tickers) == len(set(tickers)), "each member listed once"
+
+
+def mm_tickers():
+    from conftest import PLAN
+    return {t for _, ts, *_ in PLAN.values() for t in ts}
+
+
+def test_note_survives_its_group_leaving_and_coming_back(tmp_path, universe):
+    # a group that drops out of the universe keeps its note on the Tracker; when it returns, the note is back on
+    # its Screen row (not lost, not duplicated)
+    snap, codes = universe
+    gone = {"S4A", "S4B", "S4C"}
+    snap2 = {**snap, "rows": {t: r for t, r in snap["rows"].items() if t not in gone}}
+    codes2 = {t: c for t, c in codes.items() if t not in gone}
+    full = lambda: mm.fake_node((snap, None, None, codes), status=UNIVERSE_OK, security=SECURITY)   # noqa: E731
+    less = lambda: mm.fake_node((snap2, None, None, codes2), status=UNIVERSE_OK, security=SECURITY)   # noqa: E731
+    rd = str(tmp_path)
+    P = _first_build(rd, full())
+    wb = openpyxl.load_workbook(P)
+    ws = wb["Screen"]
+    row = next(r for r in range(1, ws.max_row + 1) if ws.cell(r, 1).value == "20101020")
+    ws.cell(row, 20).value = "short ideas here"
+    wb.save(P)
+    for node, listed in ((less, False), (full, True)):
+        rep, _ = run_build(rd, node())
+        shutil.copyfile(rep["out"], P)
+        assert book.read_state(P)["notes"] == {"20101020": "short ideas here"}
+        on_screen = [r for r in openpyxl.load_workbook(P)["Screen"].iter_rows(values_only=True) if r[0] == "20101020"]
+        assert bool(on_screen) is listed and (not listed or on_screen[0][19] == "short ideas here")
+        tracker = [r for r in openpyxl.load_workbook(P)["Tracker"].iter_rows(values_only=True) if r[0] == "20101020"]
+        assert tracker[0][3] == (None if listed else "short ideas here"), "the Tracker carries it only while unlisted"
 
 
 def test_copyover_refuses_open_or_changed_workbook(tmp_path, node_for):
@@ -141,6 +224,21 @@ def test_note_has_contents_after_cover_and_every_section(tmp_path, node_for):
     for s in note.SECTIONS:
         assert f"## {s}" in text
     assert "Sub 10101010" in text and "ALPC" in text and "today's members" in text   # names, folds, survivorship
+
+
+def test_note_warnings_have_their_own_section_before_survivorship(tmp_path, node_for):
+    # a warning is a call the user must hear: it gets its own section (in the contents), not a tail on Survivorship
+    status = {**UNIVERSE_OK, "stale": True}
+    rep, work = run_build(str(tmp_path), node_for(status=status, refresh={"refreshed": False, "reason": "rate limit"}))
+    assert rep["warnings"]
+    text = open(note.write_md(work, str(tmp_path / "_momentum"), "2026-11-29")).read()
+    assert "Warnings" in note.SECTIONS
+    w, s = text.index("## Warnings"), text.index("## Survivorship")
+    assert w < s and all(x in text[w:s] for x in rep["warnings"])
+    assert not any(x in text[s:] for x in rep["warnings"])
+    rep, work = run_build(str(tmp_path / "ok"), node_for())
+    text = open(note.write_md(work, str(tmp_path / "ok" / "_momentum"), "2026-11-29")).read()
+    assert "None." in text[text.index("## Warnings"):text.index("## Survivorship")]
 
 
 @pytest.mark.slow

@@ -3,9 +3,11 @@
 GICS lookup callable passed to all_codes.
 
 One implementation of the math (spec 3.4): the measures, the quadrant, the label and the share-class fold are
-model-momentum's own code, imported from its scripts folder, so a group's quadrant here is the one a stock's Momentum
-tab shows. model-momentum's folder goes at the END of sys.path: this skill has its own layout.py, build.py and
-verify.py, and those names must resolve to this skill's files.
+model-momentum's own code, imported from its scripts folder. The same math, not always the same answer: the screen
+measures each group with all its members, while a stock's Momentum tab measures the stock's group without the stock
+(plus extras, needing 3 besides the stock, stepping up a level when thinner), so in small groups, or where the stock
+dominates the group's earnings, the two quadrants can differ. model-momentum's folder goes at the END of sys.path:
+this skill has its own layout.py, build.py and verify.py, and those names must resolve to this skill's files.
 
 House extensions (screen-momentum's; NOTES.md): the composite (the mean percentile rank of 12-1, 3-month and
 breadth), and leaders / laggards ranked on 3-month relative return minus the group's."""
@@ -138,15 +140,16 @@ def blocks(rows):
 
 
 def turned(rows, tracker, as_of):
-    """Sets each row's last (its quadrant on the newest earlier snapshot in the Tracker where it had one of the four)
-    and turned (last known, now one of the four, and different). A group that was too thin or unknown has not
-    turned. Returns the turned rows."""
+    """Sets each row's last (its quadrant on the newest earlier snapshot in the Tracker where it had one of the four;
+    thin, unknown and absent snapshots are skipped), last_date (that snapshot) and turned (last known, now one of the
+    four, and different). A group that was too thin or unknown has not turned. Returns the turned rows."""
     earlier = sorted(d for d in tracker.get("dates", []) if d < as_of)
     out = []
     for r in rows:
         hist = tracker.get("quadrant", {}).get(r["code"], {})
-        last = next((hist[d] for d in reversed(earlier) if hist.get(d) in LONG + SHORT), None)
-        r["last"] = last
+        when = next((d for d in reversed(earlier) if hist.get(d) in LONG + SHORT), None)
+        last = hist[when] if when else None
+        r["last"], r["last_date"] = last, when
         r["turned"] = last is not None and r["quadrant"] in LONG + SHORT and last != r["quadrant"]
         if r["turned"]:
             out.append(r)

@@ -32,3 +32,19 @@ def test_skill_md_refreshes_in_the_background_before_the_build():
 def test_notes_md_lists_the_house_extensions():
     text = open(os.path.join(ROOT, "NOTES.md")).read()
     assert [e for e in EXTENSIONS if e not in text] == []
+
+
+def test_no_claim_that_the_screens_quadrant_is_the_momentum_tabs():
+    # same math, not the same answer: the Momentum tab measures the stock's group without the stock (plus extras,
+    # a level up when thin), so a small group's quadrant can differ; claiming otherwise misleads the user
+    for f in ("SKILL.md", "NOTES.md", os.path.join("scripts", "screen.py"), os.path.join("tests", "test_screen.py")):
+        text = " ".join(open(os.path.join(ROOT, f)).read().split())
+        assert "is the one a stock's Momentum tab shows" not in text, f
+        assert "can differ" in text, f
+
+
+def test_skill_md_tells_the_user_what_is_kept_and_what_is_rebuilt():
+    text = " ".join(open(os.path.join(ROOT, "SKILL.md")).read().split())
+    assert "type only in the yellow Notes cells" in text and "rebuilt every run" in text
+    assert "put your own work in your own tabs" in text
+    assert "renamed or deleted" in text                    # the missing-tab warning, a call the user must hear

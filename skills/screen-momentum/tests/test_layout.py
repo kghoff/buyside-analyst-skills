@@ -46,7 +46,7 @@ def tabs(path, universe, state, as_of=None):
     layout.lay_screen(T["Screen"], *out["sub_industry"], state, snap)
     layout.lay_groups(T["Industry Groups"], *out["industry_group"], state, snap)
     rows = out["sub_industry"][0] + out["industry_group"][0]
-    layout.lay_leaders(T["Leaders & Laggards"], screen.leaders(snap, rows, folded), snap)
+    layout.lay_leaders(T["Leaders & Laggards"], screen.leaders(snap, out["sub_industry"][0], folded), snap)
     thin = out["sub_industry"][1] + out["industry_group"][1]
     tracker = layout.lay_tracker(T["Tracker"], state, rows + thin, snap["as_of"])
     return T, tracker
@@ -77,7 +77,7 @@ def test_turned_group_flagged_and_notes_on_its_row(tmp_path, universe):
     w = W(book.styles(P))
     at = layout.lay_screen(w, *out["sub_industry"], {"notes": {"20101020": "short ideas here"}}, snap)
     r = at["20101010"]
-    assert cell(w, f"S{r}") == "turned" and cell(w, f"R{r}") == "off menu"
+    assert cell(w, f"S{r}") == "turned" and cell(w, f"R{r}") == "off menu (2026-10-30)"   # the snapshot it came from
     st = w.sh.cells[(r, 2)][2]
     assert w.key[st][2] is True                                       # bold
     assert cell(w, f"S{at['10101010']}") == ""

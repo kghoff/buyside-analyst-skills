@@ -15,7 +15,7 @@ import sys
 RENDER = os.path.abspath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "research-filings",
                                       "scripts", "render.py"))
 SECTIONS = ("Turned since the last snapshot", "Top five of each block", "Industry groups", "Too thin to rank",
-            "Members left out", "Share-class folds", "Survivorship", "House extensions")
+            "Members left out", "Share-class folds", "Warnings", "Survivorship", "House extensions")
 LEVEL = {"sub_industry": "sub-industry", "industry_group": "industry group"}
 EXTENSIONS = ("The composite (the mean percentile rank of 12-1, 3-month and revision breadth) orders the groups "
               "within each quadrant block; the 1% revision band; 3+ priced members to rank a group; equal-weighted "
@@ -54,7 +54,8 @@ def write_md(work, out_dir, date):
          h2(SECTIONS[0]), ""]
     if R["turned"]:
         L += ["| Code | Group | Level | From | To |", "|---|---|---|---|---|"]
-        L += [f"| {t['code']} | {t['name']} | {LEVEL.get(t['level'], t['level'])} | {t['from']} | {t['to']} |"
+        L += [f"| {t['code']} | {t['name']} | {LEVEL.get(t['level'], t['level'])} | {t['from']} "
+              f"({t['from_date']}) | {t['to']} |"
               for t in R["turned"]]
     else:
         L.append("None: no group changed quadrant since the last snapshot in the Tracker (or this is the first).")
@@ -76,9 +77,10 @@ def write_md(work, out_dir, date):
           f"- No usable estimates (out of the revisions): {', '.join(lo['no_estimates']) or 'none'}", "",
           h2(SECTIONS[5]), ""]
     L += [f"- {f}" for f in R["folds"]] or ["None."]
-    L += ["", h2(SECTIONS[6]), "", S.get("survivorship") or "", ""]
-    L += [f"- {w}" for w in R["warnings"]]
-    L += ["", h2(SECTIONS[7]), "", EXTENSIONS, ""]
+    L += ["", h2(SECTIONS[6]), ""]
+    L += [f"- {w}" for w in R["warnings"]] or ["None."]
+    L += ["", h2(SECTIONS[7]), "", S.get("survivorship") or "", ""]
+    L += [h2(SECTIONS[8]), "", EXTENSIONS, ""]
     os.makedirs(out_dir, exist_ok=True)
     p = os.path.join(out_dir, f"{date} momentum screen.md")
     open(p, "w").write("\n".join(L) + "\n")

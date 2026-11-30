@@ -55,7 +55,7 @@ report.
 | – | model-industry | Builds the industry view (optional) | the model; research-filings | Industry P&L and Industry Comparison tabs from public peers |
 | – | model-consensus | Tracks the Street (optional) | the model; research-street | Broker ratings, targets, estimates, rating history, consensus snapshots, EPS revisions (7 / 30 / 60 / 90 days, up / down counts, revision-history chart); filed Google Finance / Koyfin pages fill brokers Yahoo misses |
 | – | model-momentum | Checks the stock's neighborhood (optional, any time) | Nothing (a note only without a model) | Momentum tab: the GICS group vs the S&P 500 on 12-1, 3-month and estimate revisions, quadrant, overlay size long and short, beta and R² to the group, neighbors' revisions and multiples, three charts, yellow decoupling boxes, run history; a note at every stage; feeds Short Check's R-056 |
-| – | screen-momentum | Ranks every neighborhood in the market (optional, monthly) | Nothing (model-momentum's npm install) | One dedicated workbook, `<research_dir>/_momentum.xlsx`, updated in place: every GICS sub-industry and industry group in the S&P 1500 on 12-1, 3-month and revision breadth, grouped by quadrant and sorted by a composite; leaders and laggards per group; a tracker of quadrants and forward P/E per snapshot; your Notes and your own tabs kept; a monthly note. The monthly job runs it after the universe snapshot |
+| – | screen-momentum | Ranks every neighborhood in the market (optional, monthly) | Nothing (model-momentum's npm install) | One dedicated workbook, `<research_dir>/_momentum.xlsx`, updated in place: every GICS sub-industry and industry group in the S&P 1500 on 12-1, 3-month and revision breadth, grouped by quadrant and sorted by a composite; leaders and laggards per sub-industry; a tracker of quadrants and forward P/E per snapshot; your Notes and your own tabs kept; a monthly note. The monthly job runs it after the universe snapshot |
 
 ## Naming convention
 
@@ -144,8 +144,8 @@ One ticker through the chain. Each skill tells you what it decided when it finis
 | 17 | `/buyside:write-pitch TICKER` | Your notes or primary research for the pitch; at the end, the list of unverified items to review |
 | opt | `/buyside:model-industry TICKER` | Which peers to include |
 | opt | `/buyside:model-consensus TICKER` | Nothing; rerun after each earnings print |
-| opt | `/buyside:model-momentum TICKER` | Nothing; the first run may take about 6 minutes to refresh the universe snapshot |
-| opt | `/buyside:screen-momentum` | Nothing; a refresh of the universe snapshot first takes about 25 minutes. The yellow Notes and any tab you add are yours; a rerun keeps them |
+| opt | `/buyside:model-momentum TICKER` | Nothing; the first run may take about 25 minutes to refresh the universe snapshot |
+| opt | `/buyside:screen-momentum` | Nothing; a refresh of the universe snapshot first takes about 25 minutes. Type only in the yellow Notes cells; the four tabs are rebuilt every run (rows, columns or text you add there are dropped); put your own work in your own tabs, which a rerun keeps |
 
 Every skill asks you to close the model in Excel if it is open.
 
