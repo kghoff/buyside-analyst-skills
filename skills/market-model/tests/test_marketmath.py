@@ -41,10 +41,48 @@ def test_aggregate_index_points_and_left_out():
     assert a["pe_ntm"] == pytest.approx(pe) and a["ntm_eps"] == pytest.approx(5000 / pe)
     pe_tr = (2000 + 1000 + 1000) / (8 * 10 + 4 * 20 + 8 * 10)          # D has trailing EPS
     assert a["pe_trailing"] == pytest.approx(pe_tr)
-    assert a["coverage"] == pytest.approx(3000 / 4000)                 # A, B of A, B, D
+    assert a["coverage"] == pytest.approx(3000 / 5000)                 # A, B of A, B, D, E: E's cap counts, its NTM not
     assert a["div_yield"] == pytest.approx((2000 * 0.01 + 0 + 1000 * 0.02) / 4000)
     assert a["left_out"] == {"no_valuation": [], "not_usd": ["E"], "no_ntm": ["D"], "no_trailing": []}
     assert a["members"] == 4                                          # A, B, D, E: not C (S&P 400), not X (an extra)
+
+
+def test_months_left_clamps():
+    assert mm.months_left("2026-01-31", AS_OF) == 0.0                 # FY1 already ended: all FY2
+    assert mm.months_left("2027-12-31", AS_OF) == 12.0                # more than a year away: all FY1
+    assert mm.ntm(est(10, 12, end="2026-01-31"), AS_OF) == pytest.approx(12)
+
+
+def test_twin_share_classes_count_the_company_once():
+    """Yahoo's market_cap is the whole company on every share class, while shares are per class: the index must use
+    price x shares per class, or a twin-class company's cap is counted twice against its earnings counted once."""
+    def twin(shares):
+        r = row("S&P 500", est(10, 10), mcap=2000, shares=10, trailing=8)
+        r["valuation"].update(price=200.0, shares=shares, market_cap=2000.0)   # the whole company's cap on each class
+        return r
+    one = mm.aggregate({"as_of": AS_OF, "rows": {"G": row("S&P 500", est(10, 10), mcap=2000, shares=10, trailing=8)}},
+                       1000.0)
+    two = mm.aggregate({"as_of": AS_OF, "rows": {"GOOG": twin(5.0), "GOOGL": twin(5.0)}}, 1000.0)
+    assert two["pe_ntm"] == pytest.approx(one["pe_ntm"]) == pytest.approx(20.0)
+    assert two["pe_trailing"] == pytest.approx(one["pe_trailing"])
+
+
+def test_no_price_or_shares_is_no_valuation():
+    a = row("S&P 500", est(10, 10))
+    b = row("S&P 500", est(10, 10))
+    b["valuation"]["price"] = None
+    out = mm.aggregate({"as_of": AS_OF, "rows": {"A": a, "B": b}}, 1000.0)
+    assert out["left_out"]["no_valuation"] == ["B"] and out["coverage"] == pytest.approx(1.0)
+
+
+def test_dividend_yield_weights_only_names_that_have_one():
+    a = row("S&P 500", est(10, 10), mcap=1000, dy=0.03)
+    b = row("S&P 500", est(10, 10), mcap=3000, dy=0.0)                # a real zero stays zero
+    c = row("S&P 500", est(10, 10), mcap=4000, dy=None)               # unknown: out of the weights
+    out = mm.aggregate({"as_of": AS_OF, "rows": {"A": a, "B": b, "C": c}}, 1000.0)
+    assert out["div_yield"] == pytest.approx((1000 * 0.03) / 4000)
+    c2 = row("S&P 500", est(10, 10), dy=None)
+    assert mm.aggregate({"as_of": AS_OF, "rows": {"C": c2}}, 1000.0)["div_yield"] is None
 
 
 def test_revisions_on_the_same_names():

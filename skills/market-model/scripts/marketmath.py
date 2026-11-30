@@ -1,8 +1,13 @@
 """The S&P 500, bottom-up, from one universe snapshot (spec 5.1). Pure functions: universe-cli's read answer in,
 index-level numbers out. A member's NTM EPS blends its FY1 and FY2 consensus by the months left in FY1; the index's
-earnings are Σ EPS × shares over the members that have it, and its P/E is Σ market cap ÷ Σ earnings over the same
-members. Index points (the way an index aggregate EPS is quoted) = S&P 500 level ÷ that P/E. Members whose EPS is in
-another currency are left out (their earnings would be added in the wrong unit); every member left out is listed."""
+earnings are Σ EPS × shares over the members that have it, and its P/E is Σ cap ÷ Σ earnings over the same members.
+A member's cap is its own price × its own shares, never Yahoo's market_cap: that field is the whole company on every
+share class while shares are per class, so twin classes (GOOG / GOOGL, FOX / FOXA, NWS / NWSA) would count the
+company's cap twice against earnings counted once. Index points (the way an index aggregate EPS is quoted) = S&P 500
+level ÷ that P/E. Members whose EPS is in another currency are left out of the sums (their earnings would be added in
+the wrong unit) but stay in coverage's denominator (coverage = the share of the index's cap whose NTM EPS was used);
+every member left out is listed. Dividend yield is cap-weighted over the members that report one (a zero stays a
+zero; an unknown is left out of the weights); None when none does."""
 import datetime as dt
 
 INDEX = "S&P 500"
@@ -45,24 +50,24 @@ def aggregate(snap, level):
     as_of = snap["as_of"]
     rows = {t: r for t, r in snap["rows"].items() if r and not r.get("extra") and r.get("index") == INDEX}
     left = {"no_valuation": [], "not_usd": [], "no_ntm": [], "no_trailing": []}
-    mcap_all = mcap_ntm = e_now = mcap_tr = e_tr = dy_w = 0.0
-    dy_seen = False
+    mcap_all = mcap_ntm = e_now = mcap_tr = e_tr = dy_w = dy_cap = 0.0
     pair = {"d30": [0.0, 0.0], "d90": [0.0, 0.0]}    # [Σ now × shares, Σ then × shares] over names with both
     up = down = counted = 0
     for t in sorted(rows):
         r = rows[t]
         v = r.get("valuation") or {}
-        mcap, sh = v.get("market_cap"), v.get("shares")
-        if not mcap or not sh:
+        px, sh = v.get("price"), v.get("shares")
+        if not px or not sh:
             left["no_valuation"].append(t)
             continue
+        mcap = px * sh                     # this class's own cap (Yahoo's market_cap is the whole company)
+        mcap_all += mcap
         if not _usd(r):
             left["not_usd"].append(t)
             continue
-        mcap_all += mcap
-        if "dividend_yield" in v:
-            dy_seen = dy_seen or v["dividend_yield"] is not None
-            dy_w += mcap * (v["dividend_yield"] or 0.0)
+        if v.get("dividend_yield") is not None:
+            dy_cap += mcap
+            dy_w += mcap * v["dividend_yield"]
         est = r.get("estimates") or {}
         n0 = ntm(est, as_of)
         if n0 is None:
@@ -91,6 +96,6 @@ def aggregate(snap, level):
     chg = {k: (a / b - 1 if b else None) for k, (a, b) in pair.items()}
     return {"as_of": as_of, "basis": BASIS, "level": level, "members": len(rows), "pe_ntm": pe, "pe_trailing": pe_tr,
             "ntm_eps": level / pe, "trailing_eps": level / pe_tr, "coverage": mcap_ntm / mcap_all,
-            "div_yield": dy_w / mcap_all if dy_seen else None, "chg30": chg["d30"], "chg90": chg["d90"],
+            "div_yield": dy_w / dy_cap if dy_cap else None, "chg30": chg["d30"], "chg90": chg["d90"],
             "breadth": (up - down) / counted if counted else None, "up": up, "down": down, "counted": counted,
             "left_out": left}

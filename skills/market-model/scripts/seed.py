@@ -1,8 +1,11 @@
 """First run only: the typed inputs of the course's (FE's) S&P 500 decomposition, read from the user's own copy
 of the FE workbook into W/seed.json. FE's numbers are FactSet- and I/B/E/S-derived: they go into the user's workbook
-only, never into the repo. Columns are found by their header text in row 33; a different layout stops.
+only, never into the repo. Columns are found by their header text in row 33; a different layout stops, and so does
+a year row whose price, NTM or trailing EPS is not a number (a file saved without cached values reads blank) or whose
+Year-end is not a date; the message names the cell.
 usage: python3 seed.py --fe <FE workbook.xlsx> --out W/seed.json"""
 import argparse
+import datetime as dt
 import json
 import os
 
@@ -28,24 +31,37 @@ def read_fe(path):
     c = {h: hdr[h] for h in NEED}
     name = os.path.basename(path)
     where = lambda col, r: f"{name}, {SHEET}!{col}{r}"   # noqa: E731
+
+    def num(h, r):
+        v = ws[f"{c[h]}{r}"].value
+        if not isinstance(v, (int, float)) or isinstance(v, bool):
+            raise SystemExit(f"market-model: {where(c[h], r)} ({h}) is not a number ({v!r}); if the file was saved "
+                             "without cached values, open it in Excel, save it and run again")
+        return v
+
+    def day(r):
+        v = ws[f"{c['Year-end']}{r}"].value
+        if not isinstance(v, dt.date):
+            raise SystemExit(f"market-model: {where(c['Year-end'], r)} (Year-end) is not a date ({v!r})")
+        return (v.date() if isinstance(v, dt.datetime) else v).isoformat()
+
     years, point = [], None
     for r in range(34, ws.max_row + 1):
         y = ws[f"{c['Year']}{r}"].value
         if y is None:
             break
-        day = ws[f"{c['Year-end']}{r}"].value.date().isoformat()
         if isinstance(y, (int, float)):
             src = str(ws[f"{c['EPS source']}{r}"].value or "FactSet")
-            years.append({"year": int(y), "date": day, "price": ws[f"{c['Price']}{r}"].value,
-                          "ntm": ws[f"{c['EPS']}{r}"].value, "trailing": ws[f"{c['Trailing GAAP EPS (typed)']}{r}"].value,
+            years.append({"year": int(y), "date": day(r), "price": num("Price", r), "ntm": num("EPS", r),
+                          "trailing": num("Trailing GAAP EPS (typed)", r),
                           "source": f"FE: {src}",
                           "notes": {"price": f"{where(c['Price'], r)}: the S&P 500 year-end close as FE typed it",
                                     "ntm": f"{where(c['EPS'], r)}: {EPS_WHAT.get(src, src)}",
                                     "trailing": f"{where(c['Trailing GAAP EPS (typed)'], r)}: S&P / Shiller "
                                                 "as-reported (GAAP) EPS as FE typed it"}})
         elif str(y).strip().endswith("YTD"):
-            point = {"date": day, "price": ws[f"{c['Price (FactSet)']}{r}"].value,
-                     "ntm": ws[f"{c['Fwd NTM EPS (FactSet)']}{r}"].value, "source": "FE: FactSet",
+            point = {"date": day(r), "price": num("Price (FactSet)", r), "ntm": num("Fwd NTM EPS (FactSet)", r),
+                     "source": "FE: FactSet",
                      "note": f"{where(c['Fwd NTM EPS (FactSet)'], r)}: FactSet's NTM index aggregate, FE's last point"}
     if not years:
         raise SystemExit("market-model: no year rows under the FE workbook's row 33")
@@ -53,7 +69,7 @@ def read_fe(path):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[1])
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--fe", required=True)
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
