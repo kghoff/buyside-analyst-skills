@@ -22,7 +22,7 @@ only reads sources and writes brain pages. Run it from the calling skill's SKILL
 1. **Skeleton.** `python3 "$LIBB/pages.py" ensure --ticker-dir "$TD" --ticker $T` and `mkdir -p "$TD/Analyst Notes"`
    (the user's own notes; the sweep files them like any source). `mkdir -p "$W"`.
    - **Backfill only:** if `$TD/Pitch/_work/plate.md` exists and `$BR/plate.md` still says `(none yet)`,
-     `cp "$TD/Pitch/_work/plate.md" "$BR/plate.md"`: write-pitch's plate becomes the brain's front page.
+     `cp -p "$TD/Pitch/_work/plate.md" "$BR/plate.md"` (`-p` keeps its date): write-pitch's plate becomes the brain's front page.
 2. **Sweep.** `python3 "$LIBB/sweep.py" new --ticker-dir "$TD" > "$W/sweep.json"` when `MODE=ingest`;
    `python3 "$LIBB/sweep.py" backfill --ticker-dir "$TD" > "$W/sweep.json"` when `MODE=backfill`.
    - **Backfill only:** write the `parked` list to `$W/parked.json` and mark it now, before any batch, so an

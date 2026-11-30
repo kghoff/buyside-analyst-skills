@@ -103,10 +103,10 @@ writer ran, and checks the entry rules above on the bullets the writer added or 
 | Writer | May change |
 |---|---|
 | Librarian (judgment) | `sources/`, `drivers/`, `debate.md`, `guidance.md`, `management.md`, `catalysts.md`, `index.md`, and `plate.md`'s `## Links` section only (it keeps the links current). **Never** the rest of `plate.md`, **never** `thesis.md`. Never deletes a page or an entry (section 4) |
-| Pitch analyst (the one caller) | `plate.md` (its conclusions and the notes under them); adds a thesis version through `lib/brain/pages.py` (rendered by `lib/brain/thesis.py`). Never edits an earlier version or the position block |
+| Pitch analyst (the one caller) | `plate.md` (its conclusions and the notes under them), never its `## Links` section. Never writes `thesis.md`: write-pitch's code adds the version from the analyst's plan (`lib/brain/thesis.py`) after the brain check, and a failed check is repaired by code (`pages.py restore`) |
 | Thesis reviewer | Nothing in the brain. Its review note goes to `<TICKER>/Reviews/` (the raw layer), where the librarian ingests it; its per-point statuses reach the thesis version through the pitch analyst |
 | The user | The position block in `thesis.md`; `Analyst Notes/` (raw) |
-| Code | `log.md`, `_ingested.json`, the skeleton |
+| Code | `log.md`, `_ingested.json`, the skeleton, thesis versions (rendered from the pitch plan) |
 
 ## 6. thesis.md
 
@@ -137,8 +137,11 @@ buy: <price, blank when none>
 no-brainer: <price, blank when none>
 trim: <price, blank when none>
 ### Thesis points
-1. <head> — <status> (reviewer: <status>): <reason, when the two differ>
+1. <head>
+### Since the last version          (after a review: every point of the previous version once)
+- v<n-1> point 1, <head as it was> — <intact | weakened | broken | dropped | replaced by <k>> (reviewer: <status>): <reason, when they differ or the point is dropped or replaced>
 ### Key drivers
+- <name> — base view holds: <yes | no>; turning: <yes | no>   (after a review, from the reviewer's plan)
 ### Risks and tripwires
 ### Pre-mortem
 ### Catalysts

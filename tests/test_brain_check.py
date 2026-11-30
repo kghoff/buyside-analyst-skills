@@ -77,15 +77,32 @@ def test_librarian_may_not_touch_conclusions_or_thesis(tmp_path):
     assert any("thesis.md" in p for p in check.permissions(snap, b, "librarian"))
 
 
-def test_pitch_may_add_a_version_but_not_edit_one(tmp_path):
+def test_the_pitch_analyst_leaves_thesis_md_alone(tmp_path):
+    """write-pitch checks the analyst's work before code adds this run's thesis version (Step 9 to 10), so at check
+    time thesis.md must be as it was: a version the analyst wrote by hand, or an edit to an earlier one, is reported
+    (the version is code's, rendered from the plan; earlier versions are the post-mortem's record)."""
     root, b = world(tmp_path)
     pages.add_version(b, "## v1 2026-11-19 (pitch)\n### Levels\nbuy: 62.84\n")
     snap = pages.snapshot(b, str(tmp_path / "snap"))
-    pages.add_version(b, "## v2 2027-01-05 (review)\n### Levels\nbuy: 60\n")
     assert check.permissions(snap, b, "pitch") == []
+    pages.add_version(b, "## v2 2027-01-05 (review)\n### Levels\nbuy: 60\n")
+    assert any("by hand" in p for p in check.permissions(snap, b, "pitch"))
+    shutil.copy(os.path.join(snap, "thesis.md"), os.path.join(b, "thesis.md"))
     t = open(os.path.join(b, "thesis.md")).read().replace("buy: 62.84", "buy: 70")
     open(os.path.join(b, "thesis.md"), "w").write(t)
     assert any("v1" in p for p in check.permissions(snap, b, "pitch"))
+
+
+def test_the_pitch_analyst_keeps_the_plates_links(tmp_path):
+    """The plate's ## Links section is the librarian's (it keeps the links current); the analyst owns the rest."""
+    root, b = world(tmp_path)
+    plate = os.path.join(b, "plate.md")
+    snap = pages.snapshot(b, str(tmp_path / "snap"))
+    text = open(plate).read().replace("(none yet)", "- Call: Long")
+    open(plate, "w").write(text)
+    assert check.permissions(snap, b, "pitch") == []
+    open(plate, "a").write("- [Mine](x.md)\n")
+    assert any("Links" in p for p in check.permissions(snap, b, "pitch"))
 
 
 def test_a_batch_is_judged_on_what_it_wrote(tmp_path):

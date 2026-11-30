@@ -338,11 +338,19 @@ def permissions(before, after, writer):
                 probs.append(f"librarian changed {rel}, which is not its page")
         probs += _lost_entries(before, after)
     elif writer == "pitch":
+        # the analyst, checked before code adds this run's version (write-pitch Step 9 to 10): thesis.md is untouched
         olds = {v["n"]: v["text"].strip() for v in pages.versions(before)}
         news = {v["n"]: v["text"].strip() for v in pages.versions(after)}
         for n, t in olds.items():
             if news.get(n) != t:
                 probs.append(f"thesis version v{n} was edited or removed")
+        for n in sorted(set(news) - set(olds)):
+            probs.append(f"thesis version v{n} was written by hand (code adds the version from the plan after the "
+                         f"check)")
+        pb, pa = os.path.join(before, "plate.md"), os.path.join(after, "plate.md")
+        if os.path.isfile(pa) and _nonblank(_section(_read(pb), "## Links"))[1:] != \
+                _nonblank(_section(_read(pa), "## Links"))[1:]:
+            probs.append("pitch changed plate.md's ## Links section (the librarian keeps it)")
         if pages.read_position(before) != pages.read_position(after):
             probs.append("the position block is the user's: the pitch may not change it")
         for rel in changed:

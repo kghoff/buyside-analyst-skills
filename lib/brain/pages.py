@@ -7,6 +7,9 @@
   python3 lib/brain/pages.py log --brain B --kind K --title TEXT [--day D]
   python3 lib/brain/pages.py last-log --brain B --kinds ingest,backfill
   python3 lib/brain/pages.py snapshot --brain B --out DIR
+  python3 lib/brain/pages.py restore --brain B --snapshot DIR
+  python3 lib/brain/pages.py plate-written --file PLATE
+  python3 lib/brain/pages.py points --brain B
   python3 lib/brain/pages.py drivers --ticker-dir DIR
 Prints JSON. Shared exception (CLAUDE.md): one copy, used by every skill."""
 import argparse
@@ -23,6 +26,8 @@ LOG_KINDS = ("ingest", "backfill", "review", "lint", "monitor")
 VERSION = re.compile(r"^## v(\d+) (\d{4}-\d{2}-\d{2}) \((pitch|review)\)\s*$", re.M)
 LOG = re.compile(r"^## \[(\d{4}-\d{2}-\d{2})\] (\w+) \| (.*)$", re.M)
 POS_HEAD = "## Position (yours)"
+SEED = "(none yet)"           # the skeleton plate's Current conclusions
+POINT = re.compile(r"^(\d+)\. (.+?)\s*$")
 DRIVER_HEAD = re.compile(r"^### Driver \d+\s*[:.\u2014\u2013-]?\s*(.+?)\s*$", re.M)
 
 
@@ -170,6 +175,74 @@ def snapshot(b, out):
     return out
 
 
+def plate_written(path):
+    """True when a plate holds a pitch's conclusions, not the skeleton's '(none yet)' seed (False when missing)."""
+    if not os.path.isfile(path):
+        return False
+    t = _read(path)
+    body = t.split("## Current conclusions", 1)[1].split("\n## ", 1)[0] if "## Current conclusions" in t else t
+    return body.strip() != SEED
+
+
+def version_points(b):
+    """The newest version's numbered thesis points as printed: [{"point": n, "head": text}], [] before the first."""
+    v = versions(b)
+    if not v:
+        return []
+    sec = v[0]["text"].split("\n### Thesis points\n", 1)
+    body = sec[1].split("\n### ", 1)[0] if len(sec) > 1 else ""
+    return [{"point": int(m.group(1)), "head": m.group(2)} for ln in body.splitlines() if (m := POINT.match(ln))]
+
+
+def _split_links(text):
+    """(before, the '## Links' section with its heading, after); the section is '' when the page has none."""
+    lines = text.splitlines(keepends=True)
+    start = next((i for i, ln in enumerate(lines) if ln.strip() == "## Links"), None)
+    if start is None:
+        return text, "", ""
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    return "".join(lines[:start]), "".join(lines[start:end]), "".join(lines[end:])
+
+
+def _files_under(d):
+    return {os.path.relpath(os.path.join(r, f), d).replace(os.sep, "/")
+            for r, _, fs in os.walk(d) for f in fs}
+
+
+def restore(b, snap):
+    """Put the brain back as the snapshot holds it, except the plate's text outside '## Links' (the pitch analyst's):
+    every other file changed, added or removed since the snapshot is restored, and the plate's Links section is the
+    snapshot's again. Returns the restored paths (relative, sorted)."""
+    done = []
+    old, new = _files_under(snap), _files_under(b)
+    for rel in sorted(new - old):
+        os.remove(os.path.join(b, rel))
+        done.append(rel)
+    for rel in sorted(old):
+        src, dst = os.path.join(snap, rel), os.path.join(b, rel)
+        if rel == "plate.md" and os.path.isfile(dst):
+            head, links, tail = _split_links(_read(dst))
+            want = _split_links(_read(src))[1]
+            if links != want:
+                if links:
+                    text = head + want + tail
+                else:
+                    text = head.rstrip("\n") + "\n\n" + want if want else head
+                _write(dst, text)
+                done.append(rel)
+            continue
+        if not os.path.isfile(dst) or _read_bytes(src) != _read_bytes(dst):
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(src, dst)
+            done.append(rel)
+    return sorted(done)
+
+
+def _read_bytes(p):
+    with open(p, "rb") as f:
+        return f.read()
+
+
 def _driver_name(n):
     """Drop the driver analyst's process notes from a heading (', added after the PM review' or '(added ...)'); a
     parenthetical that is part of the name, like '(volume)', stays."""
@@ -199,9 +272,9 @@ def driver_page(name):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["ensure", "position", "add-version", "levels", "versions", "log", "last-log",
-                                    "snapshot", "drivers"])
+                                    "snapshot", "drivers", "restore", "plate-written", "points"])
     for a in ("ticker-dir", "ticker", "brain", "set-status", "since", "entry-price", "file", "kind", "kinds", "title",
-              "day", "out"):
+              "day", "out", "snapshot"):
         ap.add_argument(f"--{a}")
     a = ap.parse_args()
     if a.cmd == "ensure":
@@ -223,6 +296,12 @@ def main():
     elif a.cmd == "log":
         log(a.brain, a.kind, a.title, a.day)
         r = {"ok": True}
+    elif a.cmd == "restore":
+        r = {"restored": restore(a.brain, a.snapshot)}
+    elif a.cmd == "plate-written":
+        r = {"written": plate_written(a.file)}
+    elif a.cmd == "points":
+        r = version_points(a.brain)
     else:
         r = {"snapshot": snapshot(a.brain, a.out)}
     print(json.dumps(r))

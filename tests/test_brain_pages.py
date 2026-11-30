@@ -125,3 +125,46 @@ def test_driver_names_drop_the_analysts_process_notes(tmp_path):
                                   "### Driver 5: Pricing (added after the PM review)\n")
     assert pages.key_drivers(str(td)) == ["Unit growth (volume)", "Store operating cost (labor and occupancy)",
                                           "Pricing"]
+
+
+# why: the skeleton's seed plate says "(none yet)"; preflight and model-earnings-after must not take it for a pitch's
+# plate, or a rerun reads an empty page while the real last view sits at the old Pitch/_work/plate.md
+def test_plate_written_tells_a_pitch_plate_from_the_seed(tmp_path):
+    b = brain(tmp_path)
+    plate = os.path.join(b, "plate.md")
+    assert not pages.plate_written(plate)
+    assert not pages.plate_written(os.path.join(b, "nope.md"))
+    open(plate, "w").write("# DXCM plate\n\n## Current conclusions\n- Call: Watch\n\n## Links\n")
+    assert pages.plate_written(plate)
+
+
+# why: a pitch after a review keys its thesis_status to the previous version's numbered points (number and head as
+# printed), so the points must read back exactly as thesis.py wrote them
+def test_version_points_read_the_numbered_heads(tmp_path):
+    b = brain(tmp_path)
+    assert pages.version_points(b) == []
+    pages.add_version(b, "## v1 2026-11-19 (pitch)\n### Call\nCall: Watch\n### Thesis points\n1. Volume runway\n"
+                         "2. Set-up — the 2027 guide is low\n### Key drivers\n- 1. not a point\n")
+    assert pages.version_points(b) == [{"point": 1, "head": "Volume runway"},
+                                       {"point": 2, "head": "Set-up — the 2027 guide is low"}]
+
+
+# why: write-pitch's analyst may change only the plate's conclusions; when the brain check finds it touched anything
+# else, code puts the brain back as it was (the librarian's pages, thesis.md, the plate's Links) and keeps the plate
+def test_restore_puts_back_all_but_the_plates_conclusions(tmp_path):
+    b = brain(tmp_path)
+    plate = os.path.join(b, "plate.md")
+    open(plate, "w").write("# DXCM plate\n\n## Current conclusions\n(none yet)\n\n## Links\n- [Debate](debate.md)\n")
+    snap = pages.snapshot(b, str(tmp_path / "snap"))
+    open(plate, "w").write("# DXCM plate\n\n## Current conclusions\n- Call: Long\n\n## Links\n- [Gone](x.md)\n")
+    open(os.path.join(b, "debate.md"), "a").write("- edited\n")
+    os.remove(os.path.join(b, "guidance.md"))
+    open(os.path.join(b, "sources", "stray.md"), "w").write("x\n")
+    pages.add_version(b, "## v1 2026-11-19 (pitch)\n### Call\nCall: Long\n")
+    done = pages.restore(b, snap)
+    assert sorted(done) == ["debate.md", "guidance.md", "plate.md", "sources/stray.md", "thesis.md"]
+    for f in ("debate.md", "guidance.md", "thesis.md"):
+        assert open(os.path.join(b, f)).read() == open(os.path.join(snap, f)).read(), f
+    assert not os.path.exists(os.path.join(b, "sources", "stray.md"))
+    assert open(plate).read() == "# DXCM plate\n\n## Current conclusions\n- Call: Long\n\n## Links\n- [Debate](debate.md)\n"
+    assert pages.restore(b, snap) == []
