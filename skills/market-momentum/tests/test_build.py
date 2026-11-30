@@ -31,7 +31,7 @@ def sha(p):
 
 
 def run_build(rd, node, scheduled=False):
-    work = os.path.join(rd, "_model_work", "screen-momentum")
+    work = os.path.join(rd, "_model_work", "market-momentum")
     return build.build(work, os.path.join(work, "out.xlsx"), rd, run=node, scheduled=scheduled), work
 
 

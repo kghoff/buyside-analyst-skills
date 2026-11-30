@@ -1,4 +1,4 @@
-# skills/screen-momentum/scripts/screen.py
+# skills/market-momentum/scripts/screen.py
 """The screen math (spec 3.1-3.2; book: Finding Ideas > The Neighborhood Screen; R-050 to R-052). Pure apart from the
 GICS lookup callable passed to all_codes.
 
@@ -9,7 +9,7 @@ measures each group with all its members, while a stock's Momentum tab measures 
 dominates the group's earnings, the two quadrants can differ. model-momentum's folder goes at the END of sys.path:
 this skill has its own layout.py, build.py and verify.py, and those names must resolve to this skill's files.
 
-House extensions (screen-momentum's; NOTES.md): the composite (the mean percentile rank of 12-1, 3-month and
+House extensions (market-momentum's; NOTES.md): the composite (the mean percentile rank of 12-1, 3-month and
 breadth), and leaders / laggards ranked on 3-month relative return minus the group's."""
 import datetime as dt
 import importlib.util

@@ -237,7 +237,7 @@ def test_long_header_note_box_fits_its_text():
     # mid-sentence; a short source note keeps the old box exactly (no change to the cells' notes)
     from xlsx import comments_parts
     long = layout.HEADER_NOTES["screen"]["m12_1"]
-    _, vml = comments_parts({"E6": long, "E8": "universe snapshot 2026-11-27 (S&P 1500); screen-momentum"}, 1)
+    _, vml = comments_parts({"E6": long, "E8": "universe snapshot 2026-11-27 (S&P 1500); market-momentum"}, 1)
     anchors = re.findall(r"<x:Anchor>([^<]+)</x:Anchor>", vml)
     top, bottom = (int(x) for x in anchors[0].split(", ")[2::4][:1] + anchors[0].split(", ")[6:7])
     assert bottom - top >= len(long) // 45 and "height:80pt" not in vml.split("<v:shape")[2]

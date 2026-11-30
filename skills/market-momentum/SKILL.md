@@ -1,16 +1,16 @@
 ---
-name: screen-momentum
-description: The monthly neighborhood screen - every GICS sub-industry and industry group in the S&P 1500 ranked on the book's three measures (12-1 and 3-month return relative to the S&P 500, revision breadth with the group's NTM earnings change), grouped by quadrant (confirmed / early / peak on peak / off menu) and sorted by a composite within each block; leaders and laggards per sub-industry (members of the long groups strongest first, of the short groups weakest first, with NTM revision, forward P/E vs the group median and index); a tracker of each group's quadrant and median forward P/E per universe snapshot. Writes the dedicated workbook <research_dir>/_momentum.xlsx, updated in place (the four tabs replaced, the user's Notes and own tabs kept), never a company model, plus a monthly note (Markdown + PDF). Uses model-momentum's math by import (the same math; the screen measures each group with all its members, a stock's Momentum tab its group without the stock, so in small groups the two quadrants can differ). Code only, no agent. Runs monthly from the launchd job after the universe snapshot; run it by hand any time. Use when the user runs /screen-momentum or asks for the momentum screen, the neighborhood screen, which groups are in favor, or group leaders and laggards.
+name: market-momentum
+description: The monthly neighborhood screen - every GICS sub-industry and industry group in the S&P 1500 ranked on the book's three measures (12-1 and 3-month return relative to the S&P 500, revision breadth with the group's NTM earnings change), grouped by quadrant (confirmed / early / peak on peak / off menu) and sorted by a composite within each block; leaders and laggards per sub-industry (members of the long groups strongest first, of the short groups weakest first, with NTM revision, forward P/E vs the group median and index); a tracker of each group's quadrant and median forward P/E per universe snapshot. Writes the dedicated workbook <research_dir>/_momentum.xlsx, updated in place (the four tabs replaced, the user's Notes and own tabs kept), never a company model, plus a monthly note (Markdown + PDF). Uses model-momentum's math by import (the same math; the screen measures each group with all its members, a stock's Momentum tab its group without the stock, so in small groups the two quadrants can differ). Code only, no agent. Runs monthly from the launchd job after the universe snapshot; run it by hand any time. Use when the user runs /market-momentum or asks for the momentum screen, the neighborhood screen, which groups are in favor, or group leaders and laggards.
 ---
 
-# /screen-momentum
+# /market-momentum
 
 ```bash
 SK="<this skill's base directory>/scripts"      # the base directory is shown when the skill loads
 REPO="$(cd "<this skill's base directory>" && pwd -P)/../.."   # a symlinked install still finds lib/
 RD=$(python3 "$REPO/lib/settings.py" research_dir)
 P="$RD/_momentum.xlsx"
-W="$RD/_model_work/screen-momentum"
+W="$RD/_model_work/market-momentum"
 ```
 
 Ranks the market's neighborhoods (book: Finding Ideas › The Neighborhood Screen; R-050 to R-052). The screen does not

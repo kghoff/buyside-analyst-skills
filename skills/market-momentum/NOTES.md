@@ -1,4 +1,4 @@
-# screen-momentum: why things are the way they are
+# market-momentum: why things are the way they are
 
 Read this before changing the scripts. Spec: `docs/superpowers/specs/2026-11-30-screen-momentum-design.md` (local).
 
@@ -32,7 +32,7 @@ lives in that workbook, so the workbook is rebuilt in place rather than replaced
 Notes and Tracker (`book.read_state`, columns found by header text), replaces only its four tabs by XML-part edits
 (each put back at its old position), and checks every other part is byte-identical. Once it exists the workbook is
 treated as the user's: shasum before the build and before copying over, the `~$` check, no backups, work files in
-`<research_dir>/_model_work/screen-momentum/`. openpyxl only makes the first, empty workbook (README only), a new file
+`<research_dir>/_model_work/market-momentum/`. openpyxl only makes the first, empty workbook (README only), a new file
 of our own.
 
 Our tabs are found by name. Type only in the yellow Notes cells: the four tabs are rebuilt every run (rows, columns

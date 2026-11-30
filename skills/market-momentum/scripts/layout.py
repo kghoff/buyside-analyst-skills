@@ -1,4 +1,4 @@
-# skills/screen-momentum/scripts/layout.py
+# skills/market-momentum/scripts/layout.py
 """The four tabs (spec 3.2), written with tabkit's W. The measures are typed values (blue) with the universe snapshot
 as their source: on Screen and Industry Groups each number carries the note itself; on Leaders & Laggards and the
 Tracker (thousands of cells) the source sits on the column header's note. On Screen and Industry Groups the
@@ -176,14 +176,14 @@ HEADER_NOTES = {
               "history, one column a month. Once 12+ months exist, read today's against the row's range: near the "
               "top = the neighborhood's multiple at a peak, near the bottom = at a trough (R-053; this is the "
               "absolute P/E, not relative to the market). Not the same as the quadrant named peak on peak. Source: "
-              "universe snapshot {date}; screen-momentum.",
+              "universe snapshot {date}; market-momentum.",
     },
 }
-NOTE_INPUT = "Your note on this group, kept by GICS code across runs (screen-momentum)"
+NOTE_INPUT = "Your note on this group, kept by GICS code across runs (market-momentum)"
 
 
 def src(snap):
-    return f"universe snapshot {snap['as_of']} ({snap['universe']}); screen-momentum"
+    return f"universe snapshot {snap['as_of']} ({snap['universe']}); market-momentum"
 
 
 def _col(k):

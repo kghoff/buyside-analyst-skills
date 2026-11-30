@@ -24,7 +24,7 @@ process.exit(Number(process.env.RC_refresh ?? 0));
 @pytest.fixture
 def repo(tmp_path):
     root = tmp_path / "repo"
-    sc = root / "skills" / "screen-momentum" / "scripts"
+    sc = root / "skills" / "market-momentum" / "scripts"
     mm = root / "skills" / "model-momentum" / "scripts"
     for d in (sc, mm, root / "lib"):
         d.mkdir(parents=True)
@@ -39,7 +39,7 @@ def repo(tmp_path):
 def run(tmp, **env):
     log = tmp / "calls.log"
     log.write_text("")
-    p = subprocess.run(["/bin/sh", str(tmp / "repo" / "skills" / "screen-momentum" / "scripts" / "monthly.sh")],
+    p = subprocess.run(["/bin/sh", str(tmp / "repo" / "skills" / "market-momentum" / "scripts" / "monthly.sh")],
                        capture_output=True, text=True, env={**os.environ, "FAKE_LOG": str(log), **env})
     return p, [line.split(" ")[0] for line in log.read_text().splitlines()], log.read_text()
 
@@ -49,7 +49,7 @@ def test_all_steps_in_order(repo):
     assert p.returncode == 0, p.stdout + p.stderr
     assert steps == ["refresh", "build", "verify", "copyover", "note"]
     rd = str(repo / "rd")
-    assert "refresh --scheduled" in raw and f"build --scheduled --work {rd}/_model_work/screen-momentum" in raw
+    assert "refresh --scheduled" in raw and f"build --scheduled --work {rd}/_model_work/market-momentum" in raw
     assert f"--workbook {rd}/_momentum.xlsx" in raw and "--sha abc123" in raw, "copyover gets the build's sha"
     assert "5/5 note" in p.stdout and "done" in p.stdout
 

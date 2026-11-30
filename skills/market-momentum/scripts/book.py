@@ -1,4 +1,4 @@
-# skills/screen-momentum/scripts/book.py
+# skills/market-momentum/scripts/book.py
 """The dedicated workbook, <research_dir>/_momentum.xlsx (spec 3.2), updated in place.
 
 Once it exists the workbook is the user's: only this skill's four tabs (TABS) are replaced, by XML-part edits with
@@ -21,7 +21,7 @@ Q_HEAD, PE_HEAD = "Quadrant {}", "Fwd P/E {}"            # the Tracker's dated c
 _Q_RE, _PE_RE = re.compile(r"^Quadrant (\d{4}-\d\d-\d\d)$"), re.compile(r"^Fwd P/E (\d{4}-\d\d-\d\d)$")
 CODE_RE = re.compile(r"^\d{2,8}$")
 README = (
-    "Momentum screen (screen-momentum)",
+    "Momentum screen (market-momentum)",
     "",
     "Every GICS sub-industry and industry group of the universe ranked on the book's three measures (12-1 and "
     "3-month return relative to the S&P 500, revision breadth with the group's NTM earnings change), grouped by "
@@ -41,7 +41,7 @@ def create(path):
     """A new workbook with only the README tab. Only when the file does not exist (openpyxl makes a new file of our
     own here, never the user's)."""
     if os.path.exists(path):
-        raise SystemExit(f"screen-momentum: {path} exists; create() makes a new workbook only")
+        raise SystemExit(f"market-momentum: {path} exists; create() makes a new workbook only")
     import openpyxl
     wb = openpyxl.Workbook()
     ws = wb.active
@@ -217,7 +217,7 @@ def write(src, dst, tabs):
     """tabs = {name: W} for each of TABS, all sharing one Styles (book.styles(src)). Replaces our tabs in a copy of
     src saved to dst; every other part must be byte-identical, else dst is deleted and the run stops."""
     if os.path.abspath(src) == os.path.abspath(dst):
-        raise SystemExit("screen-momentum: the output must be a copy, not the workbook itself")
+        raise SystemExit("market-momentum: the output must be a copy, not the workbook itself")
     assert set(tabs) == set(TABS), f"write() takes exactly the four tabs, got {sorted(tabs)}"
     st = {id(w.st): w.st for w in tabs.values()}
     assert len(st) == 1, "every tab must be written with the one Styles of the workbook"
@@ -237,5 +237,5 @@ def write(src, dst, tabs):
     bad = changed_parts(src, dst, tab_parts(src) | tab_parts(dst))
     if bad:
         os.remove(dst)
-        raise SystemExit("screen-momentum: the build changed parts it must not touch: " + ", ".join(bad))
+        raise SystemExit("market-momentum: the build changed parts it must not touch: " + ", ".join(bad))
     return dst

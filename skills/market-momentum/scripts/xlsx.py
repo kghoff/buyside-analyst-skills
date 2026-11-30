@@ -1,7 +1,7 @@
 # Copied from skills/model-momentum/scripts/xlsx.py (shared helper; keep in sync).
 """(Copied from model-multiples, Nov 2026; keep in sync. Adds merged cells. Changes: Styles.dxf adds a fill;
 Styles.border and xf(border=) add cell borders; remove_sheet shifts
-activeTab / firstSheet down when an earlier sheet goes, so a remove-then-add rerun does not drift. screen-momentum:
+activeTab / firstSheet down when an earlier sheet goes, so a remove-then-add rerun does not drift. market-momentum:
 comments_parts sizes a long note's box to its text (note_box), so the header notes are not clipped.) Raw-XML workbook editing: add / remove whole tabs (with their drawings, charts and comments) without loading the
 workbook in openpyxl, which would drop the user's text boxes, shapes, images and equations and re-serialize their charts.
 

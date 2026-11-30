@@ -1,4 +1,4 @@
-# skills/screen-momentum/scripts/build.py
+# skills/market-momentum/scripts/build.py
 """Build the four screen tabs into a copy of the dedicated workbook, <research_dir>/_momentum.xlsx (spec 3.1).
 Universe -> one GICS lookup -> every member read from 13 months back -> both levels' tables -> the tabs. Every fetch
 goes through lib/marketdata's CLIs (model-momentum's group.py wrappers); the workbook is edited as raw XML parts
@@ -43,10 +43,10 @@ def ensure_universe(run):
     if r is None and s.get("universe") != UNIVERSE:
         rc, r, err = run(g.REFRESH, timeout=3600)          # about 25 minutes for the S&P 1500
         if rc != 0:
-            raise SystemExit(f"screen-momentum: the universe refresh failed: {err or 'no output'}")
+            raise SystemExit(f"market-momentum: the universe refresh failed: {err or 'no output'}")
         rc, s, err = run(g.UNIV, "status")
         if rc != 0 or not s:
-            raise SystemExit(f"screen-momentum: no universe snapshot after the refresh: {err}")
+            raise SystemExit(f"market-momentum: no universe snapshot after the refresh: {err}")
         r = r or {}
     return s, r
 
@@ -135,12 +135,12 @@ def build(work, out, research_dir, run=None, scheduled=False, today=None):
     run = run or g.node
     P = os.path.join(research_dir, WORKBOOK)
     if os.path.abspath(out) == os.path.abspath(P):
-        raise SystemExit("screen-momentum: --out must be a copy, not the workbook itself.")
+        raise SystemExit("market-momentum: --out must be a copy, not the workbook itself.")
     if os.path.exists(os.path.join(research_dir, LOCK)):
         why = f"Excel has {P} open ({LOCK} exists); nothing was built or written"
         if scheduled:
             return {"skipped": why, "workbook": P}
-        raise SystemExit(f"screen-momentum: {why}. Close Excel, then rerun.")
+        raise SystemExit(f"market-momentum: {why}. Close Excel, then rerun.")
     created = not os.path.exists(P)
     sha = None if created else sha256(P)               # before anything is read (house rule)
 
@@ -148,7 +148,7 @@ def build(work, out, research_dir, run=None, scheduled=False, today=None):
     since = (dt.date.fromisoformat(status["as_of"]) - dt.timedelta(days=RANK_DAYS)).isoformat()
     snap = g.read([], run=run, since=since)            # every member, 13 months
     if snap["as_of"] != status["as_of"]:
-        raise SystemExit(f"screen-momentum: the universe snapshot changed during the run ({status['as_of']} to "
+        raise SystemExit(f"market-momentum: the universe snapshot changed during the run ({status['as_of']} to "
                          f"{snap['as_of']}); run again")
     universe = sorted(t for t, r in snap["rows"].items() if r and not r.get("extra"))
     codes, folded, fold_notes, names = codes_and_names(universe, run)

@@ -1,5 +1,5 @@
 #!/bin/sh
-# skills/screen-momentum/scripts/monthly.sh
+# skills/market-momentum/scripts/monthly.sh
 # The monthly launchd job (model-momentum's schedule.mjs installs it): the universe snapshot, then the screen.
 #   1. refresh_universe.mjs --scheduled          (skips when the snapshot is under 25 days old)
 #   2. build.py --scheduled                      (only when 1 exits 0; Excel open -> "skipped", nothing written)
@@ -12,7 +12,7 @@
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd -P)
 REPO=$(cd "$HERE/../../.." && pwd -P)
-log() { echo "$(date '+%Y-%m-%d %H:%M:%S') screen-momentum monthly: $*"; }
+log() { echo "$(date '+%Y-%m-%d %H:%M:%S') market-momentum monthly: $*"; }
 
 log "1/5 universe refresh"
 node "$REPO/skills/model-momentum/scripts/refresh_universe.mjs" --scheduled
@@ -20,7 +20,7 @@ rc=$?
 if [ $rc -ne 0 ]; then log "the refresh failed (exit $rc); no screen this month"; exit $rc; fi
 
 RD=$(python3 "$REPO/lib/settings.py" research_dir) || { log "no research folder from lib/settings.py"; exit 1; }
-W="$RD/_model_work/screen-momentum"
+W="$RD/_model_work/market-momentum"
 WB="$RD/_momentum.xlsx"
 mkdir -p "$W"
 

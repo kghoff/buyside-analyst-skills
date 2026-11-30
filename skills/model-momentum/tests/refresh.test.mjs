@@ -123,8 +123,8 @@ test('schedule: the first python3 on the job\'s PATH is this Mac\'s, with openpy
   }
 });
 
-test('schedule: the job script is monthly.sh in screen-momentum', () => {
-  assert.match(plist({ node: 'n', log: 'l', settings: null }), /skills\/screen-momentum\/scripts\/monthly\.sh<\/string><\/array>/);
+test('schedule: the job script is monthly.sh in market-momentum', () => {
+  assert.match(plist({ node: 'n', log: 'l', settings: null }), /skills\/market-momentum\/scripts\/monthly\.sh<\/string><\/array>/);
 });
 
 test('schedule: install refuses from a git worktree (the job would run a folder that is deleted after the merge)', () => {

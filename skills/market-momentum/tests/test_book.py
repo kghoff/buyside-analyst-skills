@@ -27,7 +27,7 @@ def tabs(path, notes=None, tracker_cols=()):
     s.text("A4", "CONFIRMED (2)", b=True)
     for r, code in ((5, "10101010"), (6, "20101010")):
         s.text(f"A{r}", code)
-        s.typed(f"B{r}", 1.5, "0.0", "universe snapshot; screen-momentum")
+        s.typed(f"B{r}", 1.5, "0.0", "universe snapshot; market-momentum")
         s.input_(f"C{r}", f"notes:{code}", (notes or {}).get(code, ""), "General", "your note")
     t = out["Tracker"]
     for j, h in enumerate(("Code", "Name", "Level", "Notes")):

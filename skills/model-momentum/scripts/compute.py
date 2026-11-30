@@ -106,7 +106,7 @@ def result(ticker, snap, cls, grp, all_codes, history=(), stage=None, folded=Non
          "beta": beta, "r2": r2, "beta_tw": beta_tw, "r2_tw": r2_tw, "ntm_rev": ntm_rev,
          "pe": price / n_now if price and n_now and n_now > 0 else None}
 
-    # ranks among every universe group at the same level (no composite: screen-momentum's decision). The own group
+    # ranks among every universe group at the same level (no composite: market-momentum's decision). The own group
     # is ranked on the numbers the tab shows (ex-stock, extras in); every other group with all its members.
     lv = grp["level"]
     by = {}

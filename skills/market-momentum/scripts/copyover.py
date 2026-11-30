@@ -1,5 +1,5 @@
 # Copied from skills/model-momentum/scripts/copyover.py (shared helper; keep in sync).
-"""(Changes: screen-momentum messages; the dedicated workbook, not a model; no run files to promote.) Copy the
+"""(Changes: market-momentum messages; the dedicated workbook, not a model; no run files to promote.) Copy the
 verified build over the workbook only if it is unchanged since the build started (its shasum) and Excel does not
 have it open. No backup copy is kept.
 
@@ -17,10 +17,10 @@ def sha256(path):
 def run(workbook, built, sha):
     lock = os.path.join(os.path.dirname(workbook), "~$" + os.path.basename(workbook))
     if os.path.exists(lock):
-        raise SystemExit("screen-momentum: Excel has the workbook open. Close it, then rerun this step.")
+        raise SystemExit("market-momentum: Excel has the workbook open. Close it, then rerun this step.")
     if sha256(workbook) != sha:
-        raise SystemExit("screen-momentum: the workbook changed since the build started (it was saved). Nothing was "
-                         "copied; rerun /screen-momentum.")
+        raise SystemExit("market-momentum: the workbook changed since the build started (it was saved). Nothing was "
+                         "copied; rerun /market-momentum.")
     shutil.copyfile(built, workbook)
 
 

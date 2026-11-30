@@ -1,4 +1,4 @@
-# skills/screen-momentum/scripts/note.py
+# skills/market-momentum/scripts/note.py
 """The monthly screen note (spec 3.3): Markdown, then a PDF through research-filings' render.py (model-momentum's
 note.py pattern). Every number comes from W/screen.json (build.py's result); nothing is retyped. The contents table
 follows the cover in the Markdown itself (house rule), so the PDF is rendered with --no-toc and the Markdown stands
