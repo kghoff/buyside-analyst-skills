@@ -52,15 +52,23 @@ fact:
   filing it is the filing's date.
 - **Anchors**, one or more on every entry:
   - a document line: `[<path relative to the ticker folder>:<line>]` or a range `[<path>:<first>-<last>]`, Markdown
-    only (read Markdown before PDF, R-902);
-  - a model cell: `[<Tab>!<Cell>]`, for example `[Multiples!F7]`;
-  - a calculation: `(calc: <expression over anchored numbers>)`, for example `(calc: (62+63.8)/2)`, written beside
-    the anchors of the numbers it uses.
+    only (read Markdown before PDF, R-902). It must point at a raw source: never into `Brain/`, never into a work
+    file (a folder starting with `_` other than `_md` and `_web`, or a file starting with `_`);
+  - a model cell: `[<Tab>!<Cell>]`, for example `[Multiples!F7]`. The plate's style from write-pitch is accepted
+    too: a parenthesised list of cells, the first with its tab, for example `(Valuation!B3, DCF!C18)` or
+    `(Short Check!B6-B8, B47)`;
+  - a calculation: `(calc: <expression>)`, for example `(calc: (62+63.8)/2)`. A calc is not an anchor on its own: it
+    sits beside the document or cell anchors of the numbers it uses. It holds numbers and `+ - * / ( )` only; each
+    of its numbers is on a cited line (the constants 1, 2, 3, 4, 12, 100, 1000 and 1000000 excepted: halves,
+    quarters, months, three years, percent and units), and the number the entry states is its result at the
+    precision shown.
 - **Quotes** are in straight double quotes and must appear verbatim at their anchor. A paraphrase is never put in
   quotation marks.
-- **Numbers.** Every number in an entry appears on its cited line, or the entry carries a calc anchor. The check
-  compares numbers as printed without `$`, `,`, `%` or sign (filings print a negative as `(5%)`); dates, rule ids
-  (`R-165`) and a bare year used as a period label (`2027 guide`) are not figures. An entry that cites a model cell is
+- **Numbers.** Every number in an entry appears on its cited line, or is the result of the entry's calc. The check
+  compares values as printed without `$`, `,`, `%` or sign (filings print a negative as `(5%)`; `$5.2` is `$5.20`).
+  Not figures: dates, rule ids (`R-165`), form names (`10-K`, `10-Q`, `8-K`), index names (`S&P 500`), labels (`thesis point
+  2`, `driver 3`, `v1`), ordinals (`1st`), quarter labels (`3Q26`) and a bare year used as a period label (`2027
+  guide`, `by early 2028.`). An entry that cites a model cell is
   not checked number by number (the brain does not recalculate workbooks; write-pitch's own anchor check reads the
   model), so write a cell-anchored number exactly as the cell shows it.
 - **One line per entry.** Code reads a bullet as one line; a continuation line is not checked and not read.
@@ -73,12 +81,14 @@ date of their own (the summary's header carries the source's date; the plate is 
 
 - `plate.md` starts `# <TICKER> plate` and its first section is `## Current conclusions`.
 - Every timeline page has a `## Timeline` section, newest entries last, and may have an `## Earlier` section: older
-  entries condensed at lint into dated summary paragraphs that keep their anchors. Nothing is deleted.
+  entries condensed at lint into dated summary paragraphs that keep their anchors. Nothing is deleted: an entry
+  leaves its place only by moving into `## Earlier` with every anchor it carried, and is changed only by appending
+  `(superseded <YYYY-MM-DD> by [<anchor>])`. Code rejects any other removal or rewrite.
 - A `debate.md` entry carries its tags right after the date:
   `{bull|bear} · {new|returning} · {rising|fading|resolved} · stage: {formation|validation|violation|reversal}`, then
   the point, who holds it and the anchors. "Returning" means the point was seen before (search `debate.md` first).
-- A `sources/` page is named `<YYYY-MM-DD> <short name>.md` and opens with what the source is, its date and its path;
-  then at most 15 anchored bullets.
+- A `sources/` page is named `<YYYY-MM-DD> <short name>.md` and opens with a prose header (what the source is, its
+  date, its path; not bullets), then at most 15 anchored bullets.
 
 ## 5. Who may write what
 
@@ -87,7 +97,7 @@ writer ran, and checks the entry rules above on the bullets the writer added or 
 
 | Writer | May change |
 |---|---|
-| Librarian (judgment) | `sources/`, `drivers/`, `debate.md`, `guidance.md`, `management.md`, `catalysts.md`, `index.md`, and `plate.md` outside its `## Current conclusions` (links only). **Never** `plate.md`'s conclusions, **never** `thesis.md`. Never deletes a page |
+| Librarian (judgment) | `sources/`, `drivers/`, `debate.md`, `guidance.md`, `management.md`, `catalysts.md`, `index.md`, and `plate.md`'s `## Links` section only (it keeps the links current). **Never** the rest of `plate.md`, **never** `thesis.md`. Never deletes a page or an entry (section 4) |
 | Pitch analyst (the one caller) | `plate.md` (its conclusions and the notes under them); adds a thesis version through `lib/brain/pages.py` (rendered by `lib/brain/thesis.py`). Never edits an earlier version or the position block |
 | Thesis reviewer | Nothing in the brain. Its review note goes to `<TICKER>/Reviews/` (the raw layer), where the librarian ingests it; its per-point statuses reach the thesis version through the pitch analyst |
 | The user | The position block in `thesis.md`; `Analyst Notes/` (raw) |

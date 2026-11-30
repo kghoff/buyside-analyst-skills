@@ -70,3 +70,7 @@ Same variables. `pages.py snapshot --out "$W/snap_lint"`; fill `$LIBB/references
 exactly as in step 4.4 with `--before "$W/snap_lint"`; then
 `python3 "$LIBB/pages.py" log --brain "$BR" --kind lint --title "<the reply's counts>"` and fold `$W/lint/flags.json`
 into `$W/flags.json`.
+
+Then a **full check**, without `--before`: `python3 "$LIBB/check.py" --ticker-dir "$TD" [--model "$MODEL"]`. It reads
+every entry, so it catches anchors that went stale since they were written (a source re-converted, its lines moved).
+Report its problems to the user in the review's judgment calls; they do not block the review.

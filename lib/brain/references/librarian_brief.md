@@ -1,7 +1,7 @@
 # Librarian brief
 
-Read `core.md` (in full) and `rules.md` first, then the brain's schema `brain.md`; this brief applies them to keeping
-a ticker's brain. Your assignment gives the paths, the mode and the sources.
+Read `core.md` in full and `rules.md` in full first, then the brain's schema `brain.md`; this brief applies them to
+keeping a ticker's brain. Your assignment gives the paths, the mode and the sources.
 
 ## 1. Your job: file, tag, flag; never conclude
 The book's answer to a reading stack that can run to a thousand pages, where nobody knows at the start which data

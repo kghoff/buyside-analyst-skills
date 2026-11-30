@@ -15,8 +15,9 @@ filling of an empty brain from the latest research). You file evidence; you neve
 {SOURCES}
 
 ## For each source
-1. Write `{BRAIN}/sources/<YYYY-MM-DD> <short name>.md`: what it is, its date, and at most 15 bullets of what matters
-   for the key drivers, the thesis points and the debate, each anchored (`[path:line]`).
+1. Write `{BRAIN}/sources/<YYYY-MM-DD> <short name>.md`: a short prose header (what it is, its date, its path; not
+   bullets), then at most 15 bullets of what matters for the key drivers, the thesis points and the debate, each
+   anchored (`[path:line]`).
 2. Add dated, anchored entries to the pages it bears on: a driver's `## Timeline`, `debate.md` (bull / bear, new or
    returning, rising / fading / resolved, the narrative stage), `guidance.md`, `management.md`, `catalysts.md`.
 3. Update `{BRAIN}/index.md` (one line per new page: link, one-line summary, date). Never edit `log.md`: code writes it.
