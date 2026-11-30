@@ -133,3 +133,18 @@ def test_cli_compares_with_the_newest_row_before_this_run(tmp_path):
                          capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
     assert [t["id"] for t in json.loads((tmp_path / "trips.json").read_text())] == ["long_group_flip"]
+
+
+def test_r299_without_numbers_the_document_and_age_tripwires_still_run(tmp_path):
+    """Spec 8: Yahoo down must not hide a print since the last version or a stale thesis."""
+    import json
+    import subprocess
+    import sys
+    pr = tmp_path / "Press Releases"
+    pr.mkdir()
+    (pr / "2027 Q4 X release 2027-02-11.pdf").write_text("x")
+    out = subprocess.run([sys.executable, tw.__file__, "--previous", str(tmp_path / "none.csv"), "--status", "long",
+                          "--last-version-date", "2026-11-19", "--ticker-dir", str(tmp_path), "--today", "2027-02-20",
+                          "--out", str(tmp_path / "trips.json")], capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    assert {t["id"] for t in json.loads((tmp_path / "trips.json").read_text())} == {"print_since", "review_due"}

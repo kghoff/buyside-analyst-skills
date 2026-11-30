@@ -2,8 +2,10 @@
 House lines (not the book's numbers; NOTES.md): the 90-day review age, the 2-sigma idio line, the 14-day earnings
 window around the book's "about fourteen days" (R-269). R-320's 10% of float is the book's.
 
-  python3 tripwires.py --row row.json --previous Monitor/monitor.csv --status S [--last-version-date D]
-                       --ticker-dir TD [--flags flags.json] --out trips.json"""
+  python3 tripwires.py [--row row.json] --previous Monitor/monitor.csv --status S [--last-version-date D]
+                       --ticker-dir TD [--flags flags.json] --out trips.json
+Without --row (the fetch failed) only the tripwires that need no market numbers run: a print since the version, a
+driver turning, the review age."""
 import argparse
 import datetime as dt
 import json
@@ -91,7 +93,7 @@ def prints_since(td, since):
 def main():
     import numbers_week as nw
     ap = argparse.ArgumentParser()
-    ap.add_argument("--row", required=True)
+    ap.add_argument("--row")
     ap.add_argument("--previous", required=True)
     ap.add_argument("--status", required=True, choices=["long", "short", "watch"])
     ap.add_argument("--last-version-date")
@@ -100,13 +102,16 @@ def main():
     ap.add_argument("--today")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
-    with open(a.row) as f:
-        r = json.load(f)
+    today = a.today or dt.date.today().isoformat()
+    r = {"as_of": today, "price": None}
+    if a.row:
+        with open(a.row) as f:
+            r = json.load(f)
     flags = []
     if a.flags and os.path.exists(a.flags):
         with open(a.flags) as f:
             flags = json.load(f)
-    ctx = {"status": a.status, "today": a.today or dt.date.today().isoformat(),
+    ctx = {"status": a.status, "today": today,
            "last_version_date": a.last_version_date or None, "flags": flags,
            "prints_since": prints_since(a.ticker_dir, a.last_version_date)}
     trips = check(r, nw.previous(a.previous, before=r["as_of"]), ctx)

@@ -1,4 +1,4 @@
-# Web researcher for the weekly monitor (fill the {BRACES}; dispatch with subagent_type street-researcher, model sonnet)
+# Web researcher for the weekly monitor (the skill fills the placeholders; dispatch with subagent_type street-researcher, model sonnet)
 
 **Before anything else**, read the one-page summary at the top of the house manual `{MANUAL}/core.md` (stop at "End of the one-page summary").
 

@@ -1,0 +1,141 @@
+---
+name: track-monitor
+description: The weekly upkeep for one or more tickers, run on demand - what happened since we last looked. Catches up the company's documents (new filings, releases, calls) and the sell-side PDFs the user dropped in; measures the week through lib/marketdata (the price against the S&P 500 and the GICS sub-industry basket, model-momentum's equal-weighted members ex-stock; idiosyncratic days in daily sigmas; the group's quadrant); the Street (consensus EPS revisions, rating and target changes, short interest and days to cover, the next earnings date); the distance to the thesis's buy, no-brainer and trim levels; a web read of the period (headlines, analyst and investor views, short reports, trade press); the librarian files it all into the ticker's brain; tripwires that only suggest a next step (/track-review, /model-earnings-before); a Markdown note and a CSV row in Monitor/. Never writes the model and never trades. Use when the user runs /track-monitor TICKER [TICKER ...] or asks what happened on a name since we last looked.
+---
+
+# /track-monitor
+
+```bash
+SK="<this skill's base directory>/scripts"      # the base directory is shown when the skill loads
+SKILLS="<this skill's base directory>/.."
+MANUAL="$(cd "<this skill's base directory>" && pwd -P)/../../manual"   # resolves a symlinked install
+REPO="$MANUAL/.."; LIBB="$REPO/lib/brain"
+RD=$(python3 "$REPO/lib/settings.py" research_dir)
+```
+
+The weekly expectations upkeep the book budgets 30-60 minutes per name for: what changed, in the price, the Street,
+the documents and the debate, since the last look, and whether that calls for a re-underwrite.
+**This skill never writes the model** (the weekly series lives in `Monitor/`, outside it; the model changes only in a
+review) and never trades: every tripwire only suggests a step, and running it is the user's call. Judgment skill: the
+librarian (a judgment agent) files the week into the brain. Plain English throughout; tell the user every judgment
+call. Read `NOTES.md` before changing scripts.
+
+## Requirements
+Node.js and `npm install` once in this skill's folder (its Yahoo client). The group comes from the universe snapshot
+that `/model-momentum` takes (monthly); this skill never refreshes it.
+
+## Usage
+`/track-monitor DXCM` or `/track-monitor DXCM SFM NKE`. Run steps 1-5 for each ticker in turn, then step 6 for all of
+them at once (their web researchers run in parallel), then steps 7-10 for each ticker in turn.
+
+For each ticker `T`:
+```bash
+TD="$RD/$T"; BR="$TD/Brain"; DAY=$(date +%F); W="$TD/Monitor/_work/$DAY"; mkdir -p "$W"
+```
+
+## Step 1: Preflight
+1. No `$TD` folder: skip this ticker and tell the user to run `/collect-documents $T` first.
+2. No `$BR/_ingested.json` (a brain never filled): follow `$LIBB/ingest.md` (that is, `lib/brain/ingest.md`) now with
+   `MODE=backfill`, its `W` = `$W/backfill` and `MODEL` as in step 7. It seeds thesis version 1 from the pitch plan
+   and asks the user for the position block.
+3. `python3 "$LIBB/pages.py" position --brain "$BR"`: when `status` is empty, ask the user once (AskUserQuestion:
+   long, short or watch; the default from the pitch's call; the entry price only for long or short) and write the
+   answer with `pages.py position --brain "$BR" --set-status <s> --since <date> [--entry-price <p>]`. Never write it
+   without the user's answer. `STATUS` = the status.
+4. `python3 "$LIBB/pages.py" versions --brain "$BR"`: `VDATE` = the newest version's `date` (empty when there is none:
+   say so; the since-thesis measures and the levels are then empty, and no review-age tripwire runs).
+5. `SINCE` = the `date` from `python3 "$LIBB/pages.py" last-log --brain "$BR" --kinds monitor` (the last run), else
+   `VDATE`, else seven days before `DAY` (say which).
+
+## Step 2: Raw catch-up
+1. `node "$SKILLS/collect-documents/scripts/gather.mjs" $T --only calls,10-Q,10-K,releases --quarters last2`
+   (timeout 600000 ms; on a timeout rerun the same command: it resumes).
+2. If `node "$SKILLS/collect-documents/scripts/inbox.mjs" pending "$TD" sellside` lists PDFs, follow
+   collect-documents' SKILL.md "Step 4: File sell-side research" (and its conversion step) for them.
+
+## Step 3: The group
+`python3 "$SK/members.py" --ticker $T > "$W/members.json"`. It is model-momentum's group (the sub-industry's members
+besides the stock, share classes folded; a thin group steps up a level and says why), read from the snapshot as it
+is. Exit 1 (`error` in the file): tell the user what it says (a ticker GICS cannot classify comes with the override
+command: ask the user for the sub-industry, never guess) and carry on with no members: the group measures are then
+empty and the note says so. `stale: true`: say the membership may be out of date (the prices are still this week's).
+
+## Step 4: Fetch
+```bash
+FROM=$(python3 -c "import datetime as d,sys;print(min(d.date.fromisoformat(x) for x in sys.argv[1:] if x)-d.timedelta(760))" "$SINCE" "$VDATE")
+MEM=$(python3 -c "import json,sys;print(','.join(json.load(open(sys.argv[1])).get('members',[])))" "$W/members.json")
+node "$SK/fetch_week.mjs" "$W" $T --members "$MEM" --from $FROM --since $SINCE
+```
+Market data only through this script (lib/marketdata). Exit 1 (`error` in `week.json`): tell the user why, skip
+step 5 (no CSV row), run step 8 without `--row` (only the tripwires that need no market numbers run) and write the
+note with the numbers missing (step 9's second form). A member that failed, or a Street or news failure, is recorded
+in `week.json` and said in the note; it does not stop the run.
+
+## Step 5: Numbers
+`python3 "$SK/numbers_week.py" --week "$W/week.json" --brain "$BR" --thesis-date "$VDATE" --members
+"$W/members.json" --out "$W/row.json" --append-csv "$TD/Monitor/monitor.csv"`. A second run on the same day appends
+a second row with the same `as_of`; that is fine (the tripwires compare with the newest earlier date).
+
+## Step 6: Web researcher (all tickers at once)
+For each ticker: write `week.json`'s `news` list to `$W/headlines.json` (`[]` when the fetch failed). Fill
+`references/web_prompt.md` into `$W/web.assignment.md`:
+
+| Placeholder | Value |
+|---|---|
+| `{MANUAL}` | `$MANUAL` |
+| `{COMPANY}` | `company` in `$TD/_manifest.json`, else the ticker |
+| `{TICKER}` | `$T` |
+| `{SINCE}` | `$SINCE` |
+| `{AS_OF}` | `$DAY` |
+| `{DRIVERS}` | one line per driver from `python3 "$LIBB/pages.py" drivers --ticker-dir "$TD"` (`- <name>`), else `none recorded` |
+| `{DEBATE_POINTS}` | the `rising` bullets in `$BR/debate.md`, one per line, else `none recorded` |
+| `{HEADLINES}` | `$W/headlines.json` |
+| `{OUT}` | `$TD/Monitor/_web/$DAY` |
+
+`mkdir -p "$TD/Monitor/_web/$DAY"`; `grep -o '{[A-Z_]*}' "$W/web.assignment.md"` must print nothing. Dispatch the
+`street-researcher` agent (model sonnet): "Read `$W/web.assignment.md` and follow it exactly." With several tickers,
+dispatch every name's researcher in one message and wait for every `WEB DONE`. Nothing saved is a finding ("no outside
+source this period"), not a failure.
+
+## Step 7: Librarian
+1. `cp "$BR/debate.md" "$W/debate_before.md"`.
+2. Follow `lib/brain/ingest.md` (`$LIBB/ingest.md`) step by step with `MODE=ingest`, its `W` = `$W/brain`, and
+   `MODEL` = the `model` that
+   `python3 "$SKILLS/model-ratios/scripts/locate_model.py" --ticker $T` prints (empty when it prints `build`). The
+   sweep picks up everything new since the last ingest: the documents from step 2, the sell-side, the web excerpts
+   from step 6 and last week's note. The librarian's flags end up in `$W/brain/flags.json`; when step 1 ran the
+   backfill, add the entries of `$W/backfill/flags.json` to that list.
+3. The debate this week (new or updated bullets):
+   `grep -Fxv -f "$W/debate_before.md" "$BR/debate.md" | grep '^- \[' > "$W/debate_new.md" || true`.
+
+## Step 8: Tripwires
+`python3 "$SK/tripwires.py" --row "$W/row.json" --previous "$TD/Monitor/monitor.csv" --status $STATUS
+--last-version-date "$VDATE" --ticker-dir "$TD" --flags "$W/brain/flags.json" --out "$W/trips.json"`.
+Each trip only suggests a step: `/track-review` (a print since the last thesis version, a key driver turning, a
+version 90+ days old; watch at the buy or no-brainer price; long at the trim level, an idio drop beyond 2 sigma, a
+group flip; short in a group turning confirmed, days to cover rising, short interest past 10% of float) or
+`/model-earnings-before` (a print within 14 days).
+
+## Step 9: Note
+`python3 "$SK/note.py" --row "$W/row.json" --trips "$W/trips.json" --flags "$W/brain/flags.json" --debate
+"$W/debate_new.md" --week "$W/week.json" --members "$W/members.json" --status $STATUS --out-dir "$TD/Monitor"`.
+Numbers missing (step 4 failed): `python3 "$SK/note.py" --ticker $T --day $DAY --problem "<the fetch error>" --trips
+"$W/trips.json" --flags "$W/brain/flags.json" --debate "$W/debate_new.md" --status $STATUS --out-dir "$TD/Monitor"`.
+It prints the note's path (`<as_of> <T> monitor.md`, Markdown only) and the chart's.
+
+Then, only when the numbers came through, `python3 "$LIBB/pages.py" log --brain "$BR" --kind monitor --title "$DAY
+note"`: the next run's period starts here. (When they did not, the next run measures from the last complete one.)
+
+## Step 10: Report
+One paragraph per name, in plain English: the note's conclusion line; the moves (since the last look, since the thesis,
+against the S&P 500 and the group); what entered the debate; every flag and tripwire with its rule id, and when one
+suggests `/track-review`, that running it is the user's call; every judgment call (the librarian's flags and anything
+it could not anchor; members left out and why; a stale universe snapshot; missing fields; how `SINCE` was set); the
+note's path.
+
+## Failures (spec 8)
+- Yahoo down: the CSV row leaves the missing fields empty and names them in its `missing` column; the note says so;
+  the librarian still runs.
+- The checker fails twice for the same librarian batch: stop that ticker and show the user the problems (ingest.md
+  step 4.4); go on to the next ticker.
+- A step this skill cannot finish is reported as not done, never skipped silently.

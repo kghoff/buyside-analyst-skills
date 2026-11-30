@@ -1,3 +1,69 @@
 # track-monitor: notes
 
-(Filled in with SKILL.md.)
+Spec: `docs/superpowers/specs/2026-11-30-track-upkeep-design.md` section 4 (approved 2026-11-30). Book: Understanding ›
+Building and Keeping Expertise ("getting in the flow"); Expectations › Numbers and Narrative; Owning › When to Sell,
+The Group Overlay, Signal or Noise?
+
+## Why it is built this way
+- **It never writes the model (U-9).** The weekly series lives in `Monitor/monitor.csv` and the weekly notes; the model
+  changes only in a review (`/track-review`). No step may call a workbook writer (`tests/test_docs.py`).
+- **Judgment skill, one judgment agent: the librarian (U-14).** Its tags (driver, thesis point, bull / bear, new or
+  returning, the narrative stage) are where pattern recognition starts. It runs through `lib/brain/ingest.md`, the one
+  procedure both track skills follow; `lib/brain/check.py` gates every batch.
+- **The web researcher reuses the street-researcher persona** (a mechanical role: it fetches and quotes) with its own
+  assignment, `references/web_prompt.md`; it reads only core.md's one-page summary.
+- **Code computes, the agents only judge.** The numbers, the tripwires and the note are code; nothing in them is typed
+  by an agent.
+
+## The group (P-4)
+- `members.py` imports model-momentum's `group.py` (and `compute._sub`, `momentum.group_revisions`) live, so the
+  monitor's basket is model-momentum's: the sub-industry's members besides the stock, share classes folded, a thin
+  group stepping up a level. Run both suites after changing either.
+- Membership comes from the monthly universe snapshot, which the monitor never refreshes (about 25 minutes); the
+  prices are fetched fresh each week by `fetch_week.mjs`. A stale snapshot only changes who is in the basket, and the
+  note says so.
+- The model-momentum folder is appended to `sys.path`, not prepended: it has its own `note.py`, which must not shadow
+  this skill's.
+
+## The numbers (`numbers_week.py`)
+- A period's return runs from the last close before its start date to the latest close. "Since" is the last monitor
+  run's date (the brain's log, kind `monitor`), so a day can be counted in two weeks (when the last run was after the
+  close) but never missed.
+- Relative moves are R-051's (1 + stock) / (1 + benchmark) - 1, against the S&P 500 total return (`^SP500TR`, SPY when
+  Yahoo has none) and the equal-weighted group basket.
+- **Idio days (R-274, R-175):** the stock's daily return minus beta x the basket's, in daily idio sigmas. Beta is on the
+  104 weeks before the period; the sigma is the idio series' daily standard deviation over the 252 trading days before
+  the period, so the week's own moves do not dilute it (model-earnings-after also measures a print against the days
+  before it). The annual idio vol in the note is the daily sigma x 15.87.
+- **The quadrant (R-052)** is model-momentum's: this week's 3-month and 12-1 group moves against the S&P 500 and the
+  snapshot's group revisions (the snapshot is the only source of the neighbours' estimates). The short tripwire R-056
+  reads it.
+- **Missing data (spec 8):** a member, Street or news failure leaves its fields empty, names them in the CSV's
+  `missing` column and says so in the note. When the stock or the benchmark cannot be fetched there is no CSV row: a
+  row of blanks would hide next week's group flip (the tripwires compare with the newest earlier row).
+- `monitor.csv` refuses to mix column sets: when the columns change, move the old file aside.
+
+## The tripwires (`tripwires.py`)
+Each only suggests a step; none acts. The book's lines: R-214 / R-215 (buy and no-brainer), R-301 (trim, a key driver
+turning), R-055 (group flip, longs), R-056 (a short's group turning confirmed), R-320 (10% of float short; days to
+cover). **House lines** (the user approved them in the spec review, 2026-11-30): the 90-day review age, the 2-sigma
+idio line, the 14-day earnings window (around the book's "about fourteen days", R-269).
+- The "previous" row is the newest one dated before this run, because step 5 appends this run's row first.
+- R-056 on the first monitor row (no earlier quadrant): a short already sitting in a confirmed group is flagged once.
+- "Days to cover rising" compares Yahoo's `shortRatio` with the previous row's.
+- Prints since the version are the dated release PDFs in `Press Releases/` named after the version's date.
+- Without numbers (the fetch failed) only the print, driver and review-age tripwires run.
+
+## The note (`note.py`)
+Conclusion first: `**Review suggested:** ...` when any trip suggests `/track-review`, else
+`**Nothing to do this week.**`; other suggestions (`/model-earnings-before`) on the next line. One chart since the
+thesis date: the stock's price, the equal-weighted group and the S&P 500 (total return), rebased to 100, with buy and
+trim drawn where the stock's price would reach them. matplotlib with the Agg backend.
+
+This week's note is ingested by the librarian on the next run (it is written after the librarian, because it reports
+what the librarian filed).
+
+## Not yet
+- No recorded replay case for `fetch_week.mjs` in `tests/marketdata-replay.test.mjs`: recording one needs a live Yahoo
+  call, which waits for the user's OK. `tests/fetch.test.mjs` pins the shapes with a fake front desk.
+- The backfill's thesis version 1 comes from `lib/brain/thesis.py` (write-pitch's chunk of this build).
