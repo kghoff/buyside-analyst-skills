@@ -298,3 +298,59 @@ def test_verify_formulas_with_a_missing_measure(tmp_path, universe):
     assert "unknown" in exp.values() and "n/a" in exp.values()
     r = verify.run(rep["workbook"], rep["out"], work)
     assert r["ok"] and r["failed"] == [], r
+
+
+MARKET_NOW = {"date": "2026-12-01", "level": 6900.0, "ntm_eps": 310.0, "pe_ntm": 22.26, "percentile": 0.93,
+              "tnx": 0.042, "implied_wacc": 0.061, "erp": 0.019, "pe_read": "euphoria", "erp_read": "euphoria",
+              "regime": "euphoria", "div_yield": 0.012, "ntm_growth": 0.14, "proxy_return": 0.152, "chg30": 0.01,
+              "chg90": 0.03, "breadth": 0.1, "coverage": 0.99, "splice_gap": -0.02}
+
+
+def market_json(tmp_path, warnings=()):
+    p = tmp_path / "market.json"
+    p.write_text(json.dumps({"as_of": "2026-12-01", "warnings": list(warnings), "now": MARKET_NOW}))
+    return str(p)
+
+
+def test_note_leads_with_the_market_when_it_landed(tmp_path, node_for):
+    # the monthly note is the market pulse: the market's reading first, then the screen; a failed half is said
+    rep, work = run_build(str(tmp_path), node_for())
+    md = note.write_md(work, str(tmp_path / "notes"), "2026-12-01",
+                       market=market_json(tmp_path, ["Coverage under 95%."]),
+                       problems=["market-momentum: verify failed"])
+    text = open(md).read()
+    assert text.index("**Contents**") < text.index("## Problems this month") < text.index("## The market") \
+        < text.index("## The momentum screen")
+    assert "Regime: euphoria" in text and "22.3x" in text and "verify failed" in text
+    assert "Warning: Coverage under 95%." in text and "-2.0%" in text
+    contents = text[text.index("**Contents**"):text.index("## ")]
+    assert contents.index("The market") < contents.index("The momentum screen")
+
+
+def test_note_without_the_market_has_no_market_section(tmp_path, node_for):
+    rep, work = run_build(str(tmp_path), node_for())
+    text = open(note.write_md(work, str(tmp_path / "notes"), "2026-12-01")).read()
+    assert "## The market\n" not in text and "Problems this month" not in text and "## The momentum screen" in text
+
+
+def test_note_with_the_momentum_half_failed_still_says_the_market(tmp_path):
+    # no screen.json (the momentum build failed): the note still carries the market and names the problem
+    work = tmp_path / "w"
+    work.mkdir()
+    text = open(note.write_md(str(work), str(tmp_path / "notes"), "2026-12-01", market=market_json(tmp_path),
+                              problems=["market-momentum: the build failed (exit 1)"])).read()
+    assert "Regime: euphoria" in text and "the build failed" in text
+    assert "not built this month" in text[text.index("## The momentum screen"):]
+
+
+def test_note_cli_takes_the_market_and_problems(tmp_path):
+    work = tmp_path / "w"
+    work.mkdir()
+    p = subprocess.run([sys.executable, os.path.join(SCRIPTS, "note.py"), "--work", str(work), "--out-dir",
+                        str(tmp_path / "notes"), "--market", market_json(tmp_path), "--problem", "a: x failed",
+                        "--problem", "b: y failed"], capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    md = json.loads(p.stdout)["md"]
+    assert os.path.basename(md) == "2026-12-01 market pulse.md", "dated by the market's snapshot without screen.json"
+    text = open(md).read()
+    assert "x failed" in text and "y failed" in text
