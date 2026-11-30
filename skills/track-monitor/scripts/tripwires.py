@@ -1,6 +1,8 @@
 """The monitor's tripwires (spec 4 step 6). Each returns {id, rule, says, suggests}; none acts: the user decides.
 House lines (not the book's numbers; NOTES.md): the 90-day review age, the 2-sigma idio line, the 14-day earnings
-window around the book's "about fourteen days" (R-269). R-320's 10% of float is the book's.
+window around the book's "about fourteen days" (R-269), days to cover rising week on week. R-320's 10% of float is the
+book's. The long group flip uses model-momentum's boundary (momentum.flip: previous > 0 >= now); the short side reads
+the quadrant (R-056), not a 3-month flip, so it has no mirror here.
 
   python3 tripwires.py [--row row.json] --previous Monitor/monitor.csv --status S [--last-version-date D]
                        --ticker-dir TD [--flags flags.json] --out trips.json
@@ -12,9 +14,11 @@ import json
 import os
 import re
 
+import numbers_week as nw
+
 REVIEW_AGE_DAYS = 90
 EARNINGS_DAYS = 14
-IDIO_SIGMAS = 2.0
+IDIO_SIGMAS = nw.FLAG_SIGMAS   # one line for the flag and the tripwire
 CROWDED = 0.10   # R-320: about 10% of float short is the Mendoza line
 NAME_DATE = re.compile(r"(\d{4}-\d{2}-\d{2})")
 
@@ -33,6 +37,7 @@ def check(r, prev, ctx):
         out.append({"id": i, "rule": rule, "says": says, "suggests": sug})
 
     st, today = ctx["status"], dt.date.fromisoformat(ctx["today"])
+    first_row = not prev
     prev = prev or {}
     if ctx.get("prints_since"):
         add("print_since", "R-299", f"{ctx['prints_since']} earnings release date(s) since the last thesis version: "
@@ -60,21 +65,21 @@ def check(r, prev, ctx):
             add("long_idio_drop", "R-274", f"{len(drops)} idiosyncratic drop(s) beyond {IDIO_SIGMAS:g} daily sigmas, "
                 f"latest {drops[-1]['date']} ({drops[-1]['sigmas']:.1f} sigma): ask why (R-302)")
         g_now, g_prev = _f(r.get("group_rel_3m")), _f(prev.get("group_rel_3m"))
-        if g_prev is not None and g_now is not None and g_prev >= 0 > g_now:
+        if g_prev is not None and g_now is not None and g_prev > 0 >= g_now:     # momentum.flip's boundary
             add("long_group_flip", "R-055", "the group's 3-month move relative to the S&P 500 turned negative")
     if st == "short":
         q_now, q_prev = r.get("quadrant"), prev.get("quadrant")
         if q_now == "confirmed" and q_prev != "confirmed":
             add("short_group_confirmed", "R-056", "the group is now confirmed (rising tape, rising numbers): never "
                 "short a confirmed neighborhood on valuation alone"
-                + ("" if q_prev else " (first monitor row: no earlier quadrant to compare)"))
+                + (" (first monitor row: no earlier quadrant to compare)" if first_row else ""))
         sh = r.get("short") or {}
         pf = _f(sh.get("pct_float"))
         if pf is not None and pf >= CROWDED:
             add("short_crowded", "R-320", f"short interest is {pf:.0%} of float (crowded at about 10%)")
         d_now, d_prev = _f(sh.get("days_to_cover")), _f(prev.get("days_to_cover"))
         if d_now is not None and d_prev is not None and d_now > d_prev:
-            add("short_dtc_rising", "R-320", f"days to cover rose from {d_prev:g} to {d_now:g}")
+            add("short_dtc_rising", "R-320 (rising: house line)", f"days to cover rose from {d_prev:g} to {d_now:g}")
     return out
 
 
@@ -94,7 +99,6 @@ def prints_since(td, since):
 
 
 def main():
-    import numbers_week as nw
     ap = argparse.ArgumentParser()
     ap.add_argument("--row")
     ap.add_argument("--previous", required=True)

@@ -10,6 +10,8 @@ import argparse
 import json
 import os
 
+from numbers_week import BENCHMARKS, DAILY_DIVISOR
+
 REVIEW = "/track-review"
 PERIODS = (("0q", "this quarter"), ("+1q", "next quarter"), ("0y", "this fiscal year"), ("+1y", "next fiscal year"))
 
@@ -46,7 +48,7 @@ def _price(r):
           f"The group against the S&P 500: 3-month {pct(r.get('group_rel_3m'))}, 12-1 {pct(r.get('group_rel_12_1'))}; "
           f"quadrant **{r.get('quadrant', 'unknown')}** (R-052).", "",
           f"Beta to the group {num(r.get('beta'))}; daily idio sigma {pct(r.get('idio_sigma_daily'), False)} "
-          f"(annual {pct((r.get('idio_sigma_daily') or 0) * 15.87, False) if r.get('idio_sigma_daily') else 'n/a'}, "
+          f"(annual {pct((r.get('idio_sigma_daily') or 0) * DAILY_DIVISOR, False) if r.get('idio_sigma_daily') else 'n/a'}, "
           "R-274).", ""]
     days = r.get("idio_days") or []
     if days:
@@ -156,7 +158,7 @@ def chart(out_png, week, row, thesis_date):
     to_d = lambda ds: [dt.date.fromisoformat(x) for x in ds]  # noqa: E731
     fig, ax = plt.subplots(figsize=(9, 4.5), dpi=120)
     ax.plot(to_d(stock[0]), stock[1], color="#1f4e79", lw=1.8, label=f"{t} (price)")
-    members = [k for k in week["prices"] if k not in (t, b, "SPY", "^SP500TR")]
+    members = [k for k in week["prices"] if k not in (t, b, *BENCHMARKS)]
     reb = [x for x in (_rebase(week["prices"][m], base, "adjclose") for m in members) if x]
     if reb:
         idx = {d: [] for d in stock[0]}

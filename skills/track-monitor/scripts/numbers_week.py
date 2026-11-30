@@ -94,7 +94,8 @@ AFTER_ALL = "9999-12-31"   # a start after every close: nothing in the period
 
 
 def row(w, levels, thesis_date, group=None, prev_as_of=None):
-    """group = members.py's answer (members.json; None, empty or with an error = no group measures). prev_as_of = the as_of of the newest earlier monitor.csv row (None on a first run). The since-period starts
+    """group = members.py's answer (members.json; None, empty or with an error = no group measures).
+    prev_as_of = the as_of of the newest earlier monitor.csv row (None on a first run). The since-period starts
     at that row's close, so no day is counted in two weeks; with no row, at the last close before SINCE."""
     t = w["ticker"]
     s, b = w["prices"][t], w["prices"][w["benchmark"]]

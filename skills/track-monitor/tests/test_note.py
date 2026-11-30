@@ -105,3 +105,9 @@ def test_numbers_missing_note_carries_the_group_error(tmp_path):
     t = open(note.write(str(tmp_path), None, [], [], [], None, "watch", ticker="DXCM", day="2026-12-07",
                         problem="fetch failed", members={"error": "no universe snapshot", "members": []})).read()
     assert "no group measures: no universe snapshot" in t
+
+
+def test_annual_idio_vol_uses_the_r274_divisor(tmp_path):
+    import numbers_week as nw
+    t = open(note.write(str(tmp_path), {**ROW, "idio_sigma_daily": 0.01}, [], [], [], None, "watch")).read()
+    assert f"annual {0.01 * nw.DAILY_DIVISOR:.1%}" in t

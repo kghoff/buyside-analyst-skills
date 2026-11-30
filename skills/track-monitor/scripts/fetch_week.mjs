@@ -20,7 +20,7 @@ const series = (chart) => {
   return { dates: q.map((x) => day(x.date)), close: q.map((x) => x.close), adjclose: q.map((x) => x.adjclose ?? x.close) };
 };
 const PERIODS = ['0q', '+1q', '0y', '+1y'];
-const MODULES = ['earningsTrend', 'upgradeDowngradeHistory', 'defaultKeyStatistics', 'calendarEvents', 'financialData', 'price'];
+const MODULES = ['earningsTrend', 'upgradeDowngradeHistory', 'defaultKeyStatistics', 'calendarEvents', 'financialData'];
 
 function street(q, since) {
   const k = q.defaultKeyStatistics || {};
@@ -33,12 +33,11 @@ function street(q, since) {
       pct_float: k.shortPercentOfFloat ?? null, days_to_cover: k.shortRatio ?? null, date: day(k.dateShortInterest) },
     next_earnings: day(q.calendarEvents?.earnings?.earningsDate?.[0]),
     target_mean: q.financialData?.targetMeanPrice ?? null, analysts: q.financialData?.numberOfAnalystOpinions ?? null,
-    price: q.price?.regularMarketPrice ?? null,
   };
 }
 
 export async function gather(desk, { ticker, members, from, since }) {
-  const out = { ticker, as_of: new Date().toLocaleDateString('en-CA'), since, prices: {}, member_problems: {} };
+  const out = { ticker, since, prices: {}, member_problems: {} };
   out.prices[ticker] = series((await desk.bars(ticker, from)).data);
   for (const b of ['^SP500TR', 'SPY']) {
     try { out.prices[b] = series((await desk.bars(b, from)).data); out.benchmark = b; break; } catch { /* next */ }

@@ -39,6 +39,9 @@ The Group Overlay, Signal or Noise?
   104 weeks before the period; the sigma is the idio series' daily standard deviation over the 252 trading days before
   the period, so the week's own moves do not dilute it (model-earnings-after also measures a print against the days
   before it). The annual idio vol in the note is the daily sigma x 15.87.
+- **Beta here differs slightly from the Momentum tab's.** model-momentum measures beta on the 104 weeks to its snapshot
+  date; the monitor measures it on the 104 weeks before the period, so the period's moves do not feed the beta they
+  are judged against.
 - **The quadrant (R-052)** is model-momentum's: this week's 3-month and 12-1 group moves against the S&P 500 and the
   snapshot's group revisions (the snapshot is the only source of the neighbours' estimates). The short tripwire R-056
   reads it.
@@ -50,10 +53,18 @@ The Group Overlay, Signal or Noise?
 ## The tripwires (`tripwires.py`)
 Each only suggests a step; none acts. The book's lines: R-214 / R-215 (buy and no-brainer), R-301 (trim, a key driver
 turning), R-055 (group flip, longs), R-056 (a short's group turning confirmed), R-320 (10% of float short; days to
-cover). **House lines** (the user approved them in the spec review, 2026-11-30): the 90-day review age, the 2-sigma
-idio line, the 14-day earnings window (around the book's "about fourteen days", R-269).
+cover). **House lines** (the user approved them in the spec review, 2026-11-30, except where marked): the 90-day
+review age, the 2-sigma idio line, the 14-day earnings window (around the book's "about fourteen days", R-269), the
+7-day window for idio days on a first run, and days to cover rising week on week (labelled "R-320 (rising: house
+line)"; added in the chunk review).
+- **How often the 2-sigma line fires:** a one-sided 2-sigma drop has about a 2.3% chance a day, so with normal returns
+  a long sees one about once in 8-9 weeks from noise alone. That is a house line; the user may prefer 2.5 sigma (about
+  once in 30 weeks). The line is one constant, `FLAG_SIGMAS` in numbers_week.py (tripwires.py reads it).
+- The long group flip uses model-momentum's boundary (`momentum.flip`: previous > 0 >= now). The short side reads the
+  quadrant turning confirmed (R-056), not a 3-month flip, so it has no mirror.
 - The "previous" row is the newest one dated before this run, because step 5 appends this run's row first.
-- R-056 on the first monitor row (no earlier quadrant): a short already sitting in a confirmed group is flagged once.
+- R-056 on the first monitor row (no earlier row at all): a short already sitting in a confirmed group is flagged
+  once.
 - "Days to cover rising" compares Yahoo's `shortRatio` with the previous row's.
 - Prints since the version are the distinct dates of the release PDFs in `Press Releases/` after the version's date
   (collect-documents saves one file per 8-K exhibit, so `... release 2026-01-12.pdf` and `... 2026-01-12 EX-99.2.pdf`

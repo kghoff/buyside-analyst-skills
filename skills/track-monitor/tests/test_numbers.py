@@ -34,16 +34,20 @@ def week(stock, group_members, bench, since):
 
 
 def test_relative_moves_since_and_week():
+    """The relative moves decide the group-flip tripwire and lead the note, so they must be R-051's ratio, (1 + stock)
+    / (1 + benchmark) - 1, not a difference, and each against its own benchmark. A rising S&P keeps the two apart: with
+    a flat one, a wrong formula or the wrong benchmark would still pass."""
     n = 560
     s = series([100 * 1.001 ** i for i in range(n)])
     g = [series([100.0] * n) for _ in range(3)]
-    b = series([100.0] * n)
-    since = s["dates"][-5]        # measured from the last close before `since` (dates[-6]): five daily steps
+    b = series([100 * 1.0005 ** i for i in range(n)])
+    since = s["dates"][-5]        # first run: from the last close before `since` (dates[-6]), five daily steps
     r = nw.row(week(s, g, b, since), levels=NO_LEVELS, thesis_date=s["dates"][-60])
     assert math.isclose(r["ret_since"], 1.001 ** 5 - 1, rel_tol=1e-6)
-    assert math.isclose(r["rel_spx_since"], r["ret_since"], rel_tol=1e-9)
+    assert math.isclose(r["rel_spx_since"], 1.001 ** 5 / 1.0005 ** 5 - 1, rel_tol=1e-6)
     assert math.isclose(r["rel_group_since"], r["ret_since"], rel_tol=1e-9)
     assert math.isclose(r["ret_thesis"], 1.001 ** 60 - 1, rel_tol=1e-6)
+    assert math.isclose(r["rel_spx_thesis"], 1.001 ** 60 / 1.0005 ** 60 - 1, rel_tol=1e-6)
 
 
 def drop_series(n=560, drop_at=-1):

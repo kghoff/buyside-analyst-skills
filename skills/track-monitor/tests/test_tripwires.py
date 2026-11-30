@@ -46,6 +46,9 @@ def test_r055_long_group_flip_against():
     assert "long_group_flip" not in fire("long", {"group_rel_3m": -0.01}, prev=None)
     assert "long_group_flip" not in fire("long", {"group_rel_3m": -0.01}, prev={"group_rel_3m": "-0.02"})
     assert "long_group_flip" not in fire("short", {"group_rel_3m": -0.01}, prev={"group_rel_3m": "0.02"})
+    # model-momentum's boundary (momentum.flip): prev > 0 >= now. From exactly flat is no flip; down to flat is one.
+    assert "long_group_flip" not in fire("long", {"group_rel_3m": -0.01}, prev={"group_rel_3m": "0"})
+    assert "long_group_flip" in fire("long", {"group_rel_3m": 0.0}, prev={"group_rel_3m": "0.02"})
 
 
 def test_r056_short_group_turns_confirmed():
@@ -58,8 +61,14 @@ def test_r056_short_group_turns_confirmed():
 
 
 def test_r056_first_run_in_a_confirmed_group_still_warns_the_short():
-    """No earlier row: a short already sitting in a confirmed neighborhood is the case R-056 warns about."""
-    assert "short_group_confirmed" in fire("short", {"quadrant": "confirmed"}, prev=None)
+    """No earlier row: a short already sitting in a confirmed neighborhood is the case R-056 warns about. The "first
+    row" wording depends on there being no earlier row, not on last week's quadrant being blank."""
+    def says(prev):
+        return next(t["says"] for t in tw.check({**BASE, "quadrant": "confirmed"}, prev,
+                                               {"status": "short", "today": "2026-12-07", "last_version_date": None,
+                                                "prints_since": 0, "flags": []}) if t["id"] == "short_group_confirmed")
+    assert "first monitor row" in says(None)
+    assert "first monitor row" not in says({"as_of": "2026-11-30", "quadrant": ""})
 
 
 def test_r320_short_crowding():
@@ -69,6 +78,10 @@ def test_r320_short_crowding():
 
 
 def test_r320_short_days_to_cover_rising():
+    """'Rising' is a house line beside the book's 10% (R-320); its label says so."""
+    t = tw.check({**BASE, "short": {"days_to_cover": 4.5}}, {"days_to_cover": "3.2"},
+                 {"status": "short", "today": "2026-12-07", "last_version_date": None, "prints_since": 0, "flags": []})
+    assert t[0]["rule"] == "R-320 (rising: house line)"
     assert "short_dtc_rising" in fire("short", {"short": {"days_to_cover": 4.5}}, prev={"days_to_cover": "3.2"})
     assert "short_dtc_rising" not in fire("short", {"short": {"days_to_cover": 3.0}}, prev={"days_to_cover": "3.2"})
     assert "short_dtc_rising" not in fire("short", {"short": {"days_to_cover": 4.5}}, prev=None)

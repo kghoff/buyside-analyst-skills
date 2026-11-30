@@ -7,9 +7,8 @@ description: The weekly upkeep for one or more tickers, run on demand - what hap
 
 ```bash
 SK="<this skill's base directory>/scripts"      # the base directory is shown when the skill loads
-SKILLS="<this skill's base directory>/.."
 MANUAL="$(cd "<this skill's base directory>" && pwd -P)/../../manual"   # resolves a symlinked install
-REPO="$MANUAL/.."; LIBB="$REPO/lib/brain"
+REPO="$MANUAL/.."; LIBB="$REPO/lib/brain"; SKILLS="$REPO/skills"
 RD=$(python3 "$REPO/lib/settings.py" research_dir)
 ```
 
@@ -80,7 +79,11 @@ in `week.json` and said in the note; it does not stop the run.
 a second row with the same `as_of`; that is fine (the tripwires compare with the newest earlier date).
 
 ## Step 6: Web researcher (all tickers at once)
-For each ticker: write `week.json`'s `news` list to `$W/headlines.json` (`[]` when the fetch failed). Fill
+For each ticker, write the headlines (an empty list when the fetch failed):
+```bash
+python3 -c "import json,sys;json.dump(json.load(open(sys.argv[1])).get('news',[]),open(sys.argv[2],'w'),indent=1)" "$W/week.json" "$W/headlines.json"
+```
+Fill
 `references/web_prompt.md` into `$W/web.assignment.md`:
 
 | Placeholder | Value |
@@ -91,7 +94,7 @@ For each ticker: write `week.json`'s `news` list to `$W/headlines.json` (`[]` wh
 | `{SINCE}` | `$SINCE` |
 | `{AS_OF}` | `$DAY` |
 | `{DRIVERS}` | one line per driver from `python3 "$LIBB/pages.py" drivers --ticker-dir "$TD"` (`- <name>`), else `none recorded` |
-| `{DEBATE_POINTS}` | the `rising` bullets in `$BR/debate.md`, one per line, else `none recorded` |
+| `{DEBATE_POINTS}` | each bull / bear point in `$BR/debate.md` once: its newest entry (the point's status is the newest entry's), kept when that entry says `rising`, one per line, verbatim; else `none recorded` |
 | `{HEADLINES}` | `$W/headlines.json` |
 | `{OUT}` | `$TD/Monitor/_web/$DAY` |
 
