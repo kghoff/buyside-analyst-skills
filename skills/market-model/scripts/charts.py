@@ -98,7 +98,7 @@ def _valax(axid, cross, y, right):
             '<c:crossBetween val="between"/></c:valAx>')
 
 
-def _catax(axid, cross, deleted):
+def _catax(axid, cross, deleted, fmt="0"):
     if deleted:
         return (f'<c:catAx><c:axId val="{axid}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="1"/>'
                 '<c:axPos val="b"/><c:numFmt formatCode="0" sourceLinked="1"/><c:majorTickMark val="none"/>'
@@ -106,18 +106,21 @@ def _catax(axid, cross, deleted):
                 '<c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/>'
                 '<c:noMultiLvlLbl val="0"/></c:catAx>')
     return (f'<c:catAx><c:axId val="{axid}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/>'
-            '<c:axPos val="b"/><c:numFmt formatCode="0" sourceLinked="0"/><c:majorTickMark val="none"/>'
+            f'<c:axPos val="b"/><c:numFmt formatCode="{esc(fmt)}" sourceLinked="0"/><c:majorTickMark val="none"/>'
             '<c:minorTickMark val="none"/><c:tickLblPos val="low"/><c:spPr><a:ln w="9525"><a:solidFill>'
             f'<a:srgbClr val="BFBFBF"/></a:solidFill></a:ln></c:spPr>{_txt(1000)}<c:crossAx val="{cross}"/>'
-            '<c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/>'
+            # auto 0 with a date format: LibreOffice would otherwise turn the dates into a yearly date axis
+            f'<c:crosses val="autoZero"/><c:auto val="{1 if fmt == "0" else 0}"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/>'
             '<c:noMultiLvlLbl val="0"/></c:catAx>')
 
 
-def _dateax(axid, cross, unit=(5, "years")):
-    """A date axis: labels every unit[0] unit[1] ("years": yyyy, "months": mmm yyyy)."""
+def _dateax(axid, cross, unit=(5, "years"), deleted=False):
+    """A date axis: labels every unit[0] unit[1] ("years": yyyy, "months": mmm yyyy). deleted: the hidden twin
+    under a secondary value axis, so the right-hand series is spaced by date too."""
     n, tu = unit
     lab = "yyyy" if tu == "years" else "mmm yyyy"
-    return (f'<c:dateAx><c:axId val="{axid}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/>'
+    return (f'<c:dateAx><c:axId val="{axid}"/><c:scaling><c:orientation val="minMax"/></c:scaling>'
+            f'<c:delete val="{1 if deleted else 0}"/>'
             f'<c:axPos val="b"/><c:numFmt formatCode="{lab}" sourceLinked="0"/><c:majorTickMark val="out"/>'
             '<c:minorTickMark val="none"/><c:tickLblPos val="low"/><c:spPr><a:ln w="9525"><a:solidFill>'
             f'<a:srgbClr val="BFBFBF"/></a:solidFill></a:ln></c:spPr>{_txt(900)}<c:crossAx val="{cross}"/>'
@@ -126,16 +129,20 @@ def _dateax(axid, cross, unit=(5, "years")):
             f'<c:majorUnit val="{n}"/><c:majorTimeUnit val="{tu}"/></c:dateAx>')
 
 
-def chart(title, cat, groups, y1, y2=None, date_axis=False, cat_text=False, date_unit=(5, "years")):
+def chart(title, cat, groups, y1, y2=None, date_axis=False, cat_text=False, date_unit=(5, "years"), cat_fmt="0"):
+    """cat_fmt: the category axis's number format when it is not a date axis (dates on a category axis: one point
+    still shows, where a date axis draws an empty plot)."""
     body, i = "", 0
-    cat_fmt = "yyyy-mm-dd" if date_axis else "0"
+    axis_fmt, cat_fmt = cat_fmt, ("yyyy-mm-dd" if date_axis else cat_fmt)
     for g in groups:
         fmt = (y2 if g.get("axis", 1) == 2 else y1)["fmt"]
         body += _group(g, cat, i, fmt, cat_text, cat_fmt)
         i += len(g["series"])
-    axes = (_dateax(301, 302, date_unit) if date_axis else _catax(301, 302, False)) + _valax(302, 301, y1, False)
+    axes = ((_dateax(301, 302, date_unit) if date_axis else _catax(301, 302, False, axis_fmt))
+            + _valax(302, 301, y1, False))
     if y2:
-        axes += _catax(303, 304, True) + _valax(304, 303, y2, True)
+        axes += ((_dateax(303, 304, date_unit, deleted=True) if date_axis else _catax(303, 304, True))
+                 + _valax(304, 303, y2, True))
     return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
             f'<c:chartSpace {NS}><c:date1904 val="0"/><c:lang val="en-US"/><c:roundedCorners val="0"/>'
             f'<c:style val="2"/><c:chart>{_rich(title, 1400, 1)}<c:autoTitleDeleted val="0"/><c:plotArea><c:layout/>'

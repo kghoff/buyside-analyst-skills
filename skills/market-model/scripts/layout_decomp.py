@@ -66,11 +66,13 @@ def _rng(col, a, b):
 
 
 def _check_period(r, start, end, full):
-    """A period must sit inside the history: its base year (start - 1) and its end are both full years here."""
-    ok = isinstance(start, int) and isinstance(end, int) and start <= end and start - 1 in full and end in full
+    """A period must sit inside the history: its base year (start - 1) and its end are both full years here, and it
+    spans at least two years (one year leaves the variance share dividing by zero)."""
+    ok = isinstance(start, int) and isinstance(end, int) and start < end and start - 1 in full and end in full
     if not ok:
         raise SystemExit(f"market-model: '{TAB}'!C{r}:D{r} (Period {r - 7}: {start} to {end}) is outside the history "
-                         f"({min(full) + 1} to {max(full)}); type a start and end inside it, then rerun")
+                         f"({min(full) + 1} to {max(full)}) or shorter than two years; type a start before the end, "
+                         "both inside the history, then rerun")
 
 
 def lay(w, rows, inputs):
@@ -93,6 +95,8 @@ def lay(w, rows, inputs):
     header_row(w, 7, ["Period", "Label", "Start", "End"])
     periods = []
     for r, (label, start, end) in zip(R_PER, inputs["periods"]):
+        label = "" if label is None else (str(int(label)) if isinstance(label, float) and label == int(label)
+                                          else str(label))           # a blank label stays blank
         e = last_full if end == "latest" else end
         start, e = (int(v) if isinstance(v, float) and v == int(v) else v for v in (start, e))
         _check_period(r, start, e, full)
@@ -101,7 +105,7 @@ def lay(w, rows, inputs):
         w.input_(f"C{r}", f"start{r}", start, INT, "First calendar year of the period")
         w.input_(f"D{r}", f"end{r}", f"=MAX({_rng('A', A1, AL)})" if end == "latest" else e, INT,
                  "Last calendar year; the default follows the last full year")
-        periods.append((r, start, e))
+        periods.append((r, start, e, label))
 
     # ANNUAL DECOMPOSITION
     head(w, f"A{R_HEAD - 1}", "ANNUAL DECOMPOSITION")
@@ -160,8 +164,8 @@ def lay(w, rows, inputs):
     head(w, f"A{R_SUM_HEAD - 1}", "SUMMARY BY PERIOD")
     w.text(f"A{R_SUM_HEAD}", "Measure", b=True)
     sums = []
-    for col, (pr, start, end) in zip("BCD", periods):
-        w.link(f"{col}{R_SUM_HEAD}", f"$B${pr}", "General", None, check=False)
+    for col, (pr, start, end, label) in zip("BCD", periods):
+        w.formula(f"{col}{R_SUM_HEAD}", f'$B${pr}&""', "General", label, b=True)   # &"": a blank shows blank, not 0
         s, e = f"$C${pr}", f"$D${pr}"
         v = decomp.summary(rows, der, start, end)
         sums.append(v)
@@ -193,10 +197,10 @@ def lay(w, rows, inputs):
     head(w, f"A{a0}", "ATTRIBUTION: SHARES THAT SUM TO 100%")
     checks = []
 
-    def period_row(r, pr, start, end):
-        w.link(f"A{r}", f"$B${pr}", "General", None, check=False)
-        w.link(f"B{r}", f"$C${pr}", INT, start)
-        w.link(f"C{r}", f"$D${pr}", INT, end)
+    def period_row(r, pr, start, end, label):
+        w.formula(f"A{r}", f'$B${pr}&""', "General", label)
+        w.formula(f"B{r}", f"$C${pr}", INT, start)
+        w.formula(f"C{r}", f"$D${pr}", INT, end)
         return f'{_rng("A", A1, AL)},">="&B{r},{_rng("A", A1, AL)},"<="&C{r}'
 
     def shares(r, e, m, tot):
@@ -210,9 +214,9 @@ def lay(w, rows, inputs):
     w.text(f"A{a0 + 1}", "1. By period: share of the yearly moves (size only, direction ignored)", b=True)
     header_row(w, a0 + 2, ["Period", "Start", "End", "Earnings moves", "Multiple moves", "Total moves",
                            "Earnings %", "Multiple %", "Total %", "Check"])
-    for j, (pr, start, end) in enumerate(periods):
+    for j, (pr, start, end, label) in enumerate(periods):
         r, v = a0 + 3 + j, sums[j]
-        crit = period_row(r, pr, start, end)
+        crit = period_row(r, pr, start, end, label)
         w.formula(f"D{r}", f"SUMIFS({_rng('V', A1, AL)},{crit})", LOGF, v["moves_e"])
         w.formula(f"E{r}", f"SUMIFS({_rng('W', A1, AL)},{crit})", LOGF, v["moves_m"])
         w.formula(f"F{r}", f"D{r}+E{r}", LOGF, v["moves_e"] + v["moves_m"])
@@ -220,9 +224,9 @@ def lay(w, rows, inputs):
     w.text(f"A{a0 + 7}", "2. By period: share of the net price change (direction kept)", b=True)
     header_row(w, a0 + 8, ["Period", "Start", "End", "From earnings", "From multiple", "Price change",
                            "Earnings %", "Multiple %", "Total %", "Check"])
-    for j, (pr, start, end) in enumerate(periods):
+    for j, (pr, start, end, label) in enumerate(periods):
         r, v = a0 + 9 + j, sums[j]
-        crit = period_row(r, pr, start, end)
+        crit = period_row(r, pr, start, end, label)
         w.formula(f"D{r}", f"SUMIFS({_rng('N', A1, AL)},{crit})", LOGF, v["cum_e"])
         w.formula(f"E{r}", f"SUMIFS({_rng('O', A1, AL)},{crit})", LOGF, v["cum_m"])
         w.formula(f"F{r}", f"SUMIFS({_rng('M', A1, AL)},{crit})", LOGF, v["cum_p"])

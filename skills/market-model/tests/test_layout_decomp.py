@@ -51,3 +51,19 @@ def test_a_period_outside_the_history_stops_with_its_cell():
     w = W(fresh_styles())
     with pytest.raises(SystemExit, match="C8"):
         LD.lay(w, rows(), LD.resolve_inputs({"periods": [("Too early", 1980, 2000)]}))
+
+
+def test_a_one_year_period_stops():
+    w = W(fresh_styles())
+    with pytest.raises(SystemExit, match="C8"):
+        LD.lay(w, rows(), LD.resolve_inputs({"periods": [("One", 2000, 2000)]}))
+
+
+def test_blank_label_stays_blank_and_same_tab_refs_are_formulas():
+    w = W(fresh_styles())
+    LD.lay(w, rows(), LD.resolve_inputs({"periods": [(None, 1992, 2010)]}))
+    assert w.sh.cells[(8, 2)][1] == ""
+    assert w.kinds["B13"] == "formula" and w.expected["B13"] == ""
+    assert w.kinds["C13"] == "formula" and w.expected["C13"] == "2011-latest"
+    a0 = 68 + 3
+    assert w.kinds[f"A{a0 + 3}"] == "formula" and w.kinds[f"B{a0 + 3}"] == "formula" and w.expected[f"B{a0 + 3}"] == 1992

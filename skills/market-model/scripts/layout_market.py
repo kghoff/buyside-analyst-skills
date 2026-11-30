@@ -3,7 +3,7 @@ and the regime, revisions), the algorithm against the book, the splice of FE's F
 inputs, the fixed median company and its WACC grid (the implied WACC reads off it), and the history since 1991.
 Every formula's value is also worked out here in Python (dcfmath) for verify.
 
-The map (constants below; formulas use them, never literal row numbers): 1-2 title; NOW 4, rows 5-26; ALGORITHM 28-35;
+The map (constants below; formulas use them, never literal row numbers): 1-2 title; NOW 4, rows 5-27 (27: the grid check); ALGORITHM 28-35;
 SPLICE 37-41; INPUTS 43-56 and the Q7 calibration note 57; MEDIAN COMPANY 59-68 (years in C:AF); WACC GRID 70-112;
 HISTORY 115, heads 116, rows from 117 (year-ends linked to Earnings vs Multiple, then the typed monthly rows);
 charts 1-7 at F:X, rows 3-54."""
@@ -61,7 +61,13 @@ NOW = [  # row label, history column (a link to the last row) or None for a form
     ("NTM EPS growth (NTM ÷ trailing − 1, the Street's)", None, PCT), ("Market proxy return (growth + dividend)", None, PCT),
     ("NTM EPS change, 30 days", "NTM EPS 30-day change", PCT), ("NTM EPS change, 90 days", "NTM EPS 90-day change", PCT),
     ("Revision breadth (names up − down, share)", "Revision breadth", PCT), ("Coverage (share of S&P 500 market cap)", "Coverage", PCT),
+    ("Grid check", None, "General"),
 ]
+NOW_KEY = {"Date": "date", "S&P 500": "level", "NTM EPS": "ntm", "Trailing EPS": "trailing", "NTM P/E": "pe",
+           "Trailing P/E": "pe_tr", "10-year": "tnx", "Earnings yield": "ey", "Implied WACC": "wacc",
+           "WACC on the grid": "flag", "ERP": "erp", "P/E read": "pr", "ERP read": "er", "Regime": "regime",
+           "Dividend yield": "dy", "NTM EPS 30-day change": "chg30", "NTM EPS 90-day change": "chg90",
+           "Revision breadth": "breadth", "Coverage": "coverage"}
 NOW_ROW = {label: R_NOW0 + i for i, (label, *_r) in enumerate(NOW)}
 
 
@@ -111,6 +117,14 @@ def lay(w, monthly, dec, inp, fe_point):
     result."""
     p, bands = _params(inp), _bands(inp)
     rw, g = D.rows(p), D.grid(p)
+    gp = [x[2] for x in g]
+    if any(x <= 0 for x in gp) or any(b >= a for a, b in zip(gp, gp[1:])):
+        mine = "; ".join(f"{label} = {inp[k]:g}" for k, label, *_r in INPUTS if k in D.MEDIAN)
+        raise SystemExit("market-model: with the Market tab's yellow median-company inputs (" + mine + ") the WACC "
+                         "grid's P/E is not positive and falling as the WACC rises, so no implied WACC can be read "
+                         "from it. Move those inputs back toward the book's (growth 4.5%, margin 15%, ROIC 15%, "
+                         "10x terminal) and rerun.")
+    book = all(p[k] == D.MEDIAN[k] for k in D.MEDIAN)
     w.sh.widths.update({1: 46, 2: 14, 3: 30, 4: 16})
     title(w, "A1", "The market: S&P 500 valuation, implied WACC and ERP, regime",
           "NTM = next twelve months, the Street's consensus. Our own bottom-up series (Yahoo) since 2026-11; FE's "
@@ -125,8 +139,11 @@ def lay(w, monthly, dec, inp, fe_point):
     pe8, w165 = D.pe_at(p, 0.08, rw), D.implied(16.5, g)[0]
     w.text(f"A{R_NOTE}", f"Calibration (decided 2026-11-30): with these inputs the company is worth {pe8:.1f}x at an "
                          f"8% WACC; the book's own run of its median company gave about 16.5x, so a 16.5x market reads "
-                         f"about {w165:.1%} here. The book's inputs are kept as they are; every year is read on the same "
-                         "company, so the history's swings are unaffected.", i=True, wrap=True)
+                         f"about {w165:.1%} here. "
+                         + ("The book's inputs are kept as they are" if book else
+                            "These are your inputs (changed from the book's)")
+                         + "; every year is read on the same company, so the history's swings are unaffected.",
+           i=True, wrap=True)
 
     # MEDIAN COMPANY
     head(w, f"A{R_MED}", "MEDIAN COMPANY (the book's median S&P company on the course DCF's mechanics; scale-free)")
@@ -166,6 +183,11 @@ def lay(w, monthly, dec, inp, fe_point):
         w.formula(f"C{r}", f"(B{r}-{ref('nd')}*B{r})/(($C${R['ebit']}-{ref('rate')}*{ref('nd')}*B{r})*(1-{ref('tax')}))",
                   MULT, pe)
     GW, GP = f"$A${R_GRID0}:$A${R_GRID1}", f"$C${R_GRID0}:$C${R_GRID1}"
+    # live: the user can change the inputs in Excel without a rerun; the interpolation needs a falling, positive P/E
+    w.text(f"D{R_GRID0}", "Grid check", b=True)
+    w.formula(f"E{R_GRID0}", f"IF(SUMPRODUCT(($C${R_GRID0 + 1}:$C${R_GRID1}>=$C${R_GRID0}:$C${R_GRID1 - 1})*1)"
+                             f'+COUNTIF({GP},"<=0")>0,"CHECK: grid P/E not falling; implied WACC invalid","OK")',
+              "General", "OK")
 
     def implied_f(x):
         k = f"MATCH({x},{GP},-1)"
@@ -181,6 +203,9 @@ def lay(w, monthly, dec, inp, fe_point):
         if not isinstance(x["year"], int):
             continue
         er = dec["year_row"][x["year"]]
+        if x.get("tnx") is None:
+            raise SystemExit(f"market-model: the {x['year']} row of Earnings vs Multiple has no 10-year yield "
+                             f"('Earnings vs Multiple'!F{er}); the ERP needs it")
         w.link(f"A{r}", f"{E}!B{er}", DATE, None, check=False)
         w.link(f"B{r}", f"{E}!G{er}", "General", x["source"], check=False)
         w.link(f"C{r}", f"{E}!C{er}", NUM, x["price"], check=False)
@@ -193,6 +218,8 @@ def lay(w, monthly, dec, inp, fe_point):
         r += 1
     m0 = r
     for m in monthly:
+        if m.get("tnx") is None:
+            raise SystemExit(f"market-model: the {m['date']} monthly row has no 10-year yield; the ERP needs it")
         note = f"The {m['date']} universe snapshot, S&P 500 members bottom-up ({m['basis']})"
         w.typed(f"A{r}", serial(m["date"]), DATE, "The universe snapshot's date")
         w.typed_text(f"B{r}", m["basis"], "Our own series: the members' consensus, summed on index weights")
@@ -212,6 +239,8 @@ def lay(w, monthly, dec, inp, fe_point):
         w.formula(f"F{row}", f"C{row}/D{row}", MULT, x["pe"])
         if v.get("trailing") is not None:
             w.formula(f"G{row}", f"C{row}/E{row}", MULT, x["pe_tr"])
+        else:
+            w.text(f"G{row}", "n/a", i=True)
         w.formula(f"I{row}", f"1/F{row}", PCT2, x["ey"])
         w.formula(f"J{row}", implied_f(f"F{row}"), PCT2, x["wacc"])
         w.formula(f"K{row}", f'IF(F{row}>=$C${R_GRID0},"below grid",IF(F{row}<=$C${R_GRID1},"above grid","in grid"))',
@@ -232,23 +261,35 @@ def lay(w, monthly, dec, inp, fe_point):
     lv = hist[-1][1]
     pes = [v["pe"] for _, v in hist]
     pct_below = sum(1 for x in pes if x < lv["pe"]) / (len(pes) - 1)
-    growth = lv["ntm"] / lv["trailing"] - 1
+    growth = lv["ntm"] / lv["trailing"] - 1 if lv.get("trailing") else None
+    proxy = growth + lv["dy"] if growth is not None and lv.get("dy") is not None else None
     for label, col, fmt in NOW:
         rr = NOW_ROW[label]
         w.text(f"A{rr}", label)
         if col:
-            w.link(f"B{rr}", f"{HC[col]}{last}", fmt, None, check=False)
+            v = lv.get(NOW_KEY[col])
+            if v is None:
+                w.text(f"B{rr}", "n/a", i=True)
+            else:
+                w.formula(f"B{rr}", f"{HC[col]}{last}", fmt, v, check=col != "Date")
     hr = lambda c: f"${HC[c]}${R_H0}:${HC[c]}${last}"   # noqa: E731
     # SUMPRODUCT compares the numbers themselves; COUNTIF's "<"&B9 would round today's P/E to 15 digits as text
     w.formula(f"B{NOW_ROW['NTM P/E: share of history below today']}",
               f'SUMPRODUCT(({hr("NTM P/E")}<B{NOW_ROW["NTM P/E"]})*1)/(COUNT({hr("NTM P/E")})-1)', PCT, pct_below)
     gr = NOW_ROW["NTM EPS growth (NTM ÷ trailing − 1, the Street's)"]
-    w.formula(f"B{gr}", f"B{NOW_ROW['NTM EPS (index points)']}/B{NOW_ROW['Trailing EPS (index points)']}-1", PCT, growth)
+    if growth is not None:
+        w.formula(f"B{gr}", f"B{NOW_ROW['NTM EPS (index points)']}/B{NOW_ROW['Trailing EPS (index points)']}-1",
+                  PCT, growth)
+    else:
+        w.text(f"B{gr}", "n/a", i=True)
     pr_ = NOW_ROW["Market proxy return (growth + dividend)"]
-    if lv.get("dy") is not None:
-        w.formula(f"B{pr_}", f"B{gr}+B{NOW_ROW['Dividend yield']}", PCT, growth + lv["dy"])
+    if proxy is not None:
+        w.formula(f"B{pr_}", f"B{gr}+B{NOW_ROW['Dividend yield']}", PCT, proxy)
     else:
         w.text(f"B{pr_}", "n/a", i=True)
+    w.formula(f"B{NOW_ROW['Grid check']}", f"$E${R_GRID0}", "General", "OK")
+    w.text(f"C{NOW_ROW['Grid check']}", "The WACC grid's P/E must be positive and falling for the implied WACC",
+           i=True)
     w.text(f"C{NOW_ROW['NTM P/E: share of history below today']}", "Every history row, year-ends and months", i=True)
     w.text(f"C{NOW_ROW['Implied WACC (median company)']}", "Reads off the WACC grid below", i=True)
     w.text(f"C{NOW_ROW['Regime']}", "Both reads agree, or 'mixed' with what each says", i=True)
@@ -270,8 +311,11 @@ def lay(w, monthly, dec, inp, fe_point):
         for col, src, k in (("B", "E", "trailing"), ("C", "D", "ntm")):
             at = lambda y: (f"INDEX({E}!${src}${DEC_R0}:${src}${dec['last']},"   # noqa: E731
                             f"MATCH({y},{E}!$A${DEC_R0}:$A${dec['last']},0))")
-            w.formula(f"{col}{rr}", f"({at(yr)}/{at(back)})^{power}-1", PCT,
-                      (by[lf][k] / by[lf - n][k]) ** (1 / n) - 1)
+            a, b = by[lf].get(k), (by.get(lf - n) or {}).get(k)
+            if a and b:
+                w.formula(f"{col}{rr}", f"({at(yr)}/{at(back)})^{power}-1", PCT, (a / b) ** (1 / n) - 1)
+            else:
+                w.text(f"{col}{rr}", "n/a", i=True)
         w.text(f"D{rr}", "6-8% EPS a year; about 5% revenue")
     w.text(f"A{R_ALGO + 6}", "Market proxy return (the book: EPS growth + dividend yield)")
     w.typed(f"B{R_ALGO + 6}", BOOK_PROXY, PCT, "The book: about 8% (Expectations › Where Market Returns Come From)")
@@ -283,8 +327,8 @@ def lay(w, monthly, dec, inp, fe_point):
     header_row(w, R_SPLICE + 1, ["", "Date", "NTM EPS", "Basis"])
     own = monthly[0]
     w.text(f"A{R_SPLICE + 3}", "Own, bottom-up (Yahoo)")
-    w.link(f"B{R_SPLICE + 3}", f"A{m0}", DATE, None, check=False)
-    w.link(f"C{R_SPLICE + 3}", f"D{m0}", EPS, own["ntm"], check=False)
+    w.formula(f"B{R_SPLICE + 3}", f"A{m0}", DATE, None, check=False)
+    w.formula(f"C{R_SPLICE + 3}", f"D{m0}", EPS, own["ntm"])
     w.text(f"D{R_SPLICE + 3}", "Members' consensus summed on index weights")
     if fe_point:
         w.text(f"A{R_SPLICE + 2}", "FE (FactSet)")
@@ -338,14 +382,14 @@ def lay(w, monthly, dec, inp, fe_point):
                                                          mcol("NTM EPS 90-day change", "chg90", "90-day change", C.INDUSTRY)]},
                   {"type": "line", "axis": 2,   # a line: bars on the second axis bunch up beside a date axis
                    "series": [mcol("Revision breadth", "breadth", "Breadth (right)", C.BAR)]}],
-                 {"fmt": "0.0%"}, {"fmt": "0%"}, date_axis=True, date_unit=(1, "months"))
+                 {"fmt": "0.0%"}, {"fmt": "0%"}, date_axis=len(mrows) > 1, date_unit=(1, "months"),
+                 cat_fmt="mmm yyyy")   # one month: a category axis, where a date axis draws an empty plot
     place = [(5 + (k % 2) * 10, 3 + (k // 2) * 13, 9, 12) for k in range(7)]
     now = {"date": lv["date"], "basis": lv.get("basis"), "level": lv["level"], "ntm_eps": lv["ntm"],
            "trailing_eps": lv["trailing"], "pe_ntm": lv["pe"], "pe_trailing": lv["pe_tr"], "percentile": pct_below,
            "tnx": lv["tnx"], "earnings_yield": lv["ey"], "implied_wacc": lv["wacc"], "wacc_flag": lv["flag"],
            "erp": lv["erp"], "pe_read": lv["pr"], "erp_read": lv["er"], "regime": lv["regime"],
-           "div_yield": lv.get("dy"), "ntm_growth": growth,
-           "proxy_return": growth + lv["dy"] if lv.get("dy") is not None else None, "chg30": lv.get("chg30"),
+           "div_yield": lv.get("dy"), "ntm_growth": growth, "proxy_return": proxy, "chg30": lv.get("chg30"),
            "chg90": lv.get("chg90"), "breadth": lv.get("breadth"), "coverage": lv.get("coverage"),
            "bands": bands, "median_company": p, "calibration": {"pe_at_8pct": pe8, "wacc_at_16_5x": w165},
            "splice_gap": own["ntm"] / fe_point["ntm"] - 1 if fe_point else None}

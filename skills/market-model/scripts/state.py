@@ -1,7 +1,8 @@
 """What a rerun keeps, read from _market.xlsx itself (spec 5.2-5.4, 8): the Earnings vs Multiple tab's typed year
 rows (with their source notes), the Market tab's own monthly rows, the FE splice point, and every yellow input. Read
-with openpyxl in normal mode (formulas as text, comments kept); never saved. Rows and inputs are found by header and
-label text, never by fixed position, so a moved block is still found."""
+with openpyxl in normal mode (formulas as text, comments kept); never saved. History rows are found by their header row's
+text, wherever it sits; inputs by their label in column A within their own block (Earnings vs Multiple rows 1-12,
+the Market tab's INPUTS block), so a moved history block is still found but a moved input is not."""
 import datetime as dt
 
 import openpyxl
