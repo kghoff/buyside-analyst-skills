@@ -212,13 +212,14 @@ test('the market_data_provider setting: free by default; an unknown name stops w
 });
 
 // A fetch that skips lib/marketdata also skips the provider slot: that skill would quietly stay on Yahoo after a
-// provider is set up. Only the 9 known scripts may load yahoo-finance2, and they may only construct the client.
+// provider is set up. Only the 10 known scripts may load yahoo-finance2, and they may only construct the client.
 test('skill scripts reach Yahoo and Nasdaq only through lib/marketdata', () => {
   const root = new URL('..', import.meta.url);
   const ALLOWED = new Set(['model-price-history/scripts/fetch_prices.mjs', 'model-multiples/scripts/fetch_prices.mjs',
     'model-summary/scripts/fetch_prices.mjs', 'model-multiples/scripts/fetch_comps.mjs', 'model-short/scripts/fetch_short.mjs',
     'model-earnings-before/scripts/fetch_earnings.mjs', 'model-earnings-after/scripts/fetch_after.mjs',
-    'model-consensus/scripts/fetch.mjs', 'model-valuation/scripts/fetch_treasury.mjs']);
+    'model-consensus/scripts/fetch.mjs', 'model-valuation/scripts/fetch_treasury.mjs',
+    'model-momentum/scripts/refresh_universe.mjs']);
   const files = fs.globSync('skills/*/scripts/*.mjs', { cwd: root.pathname });
   assert.ok(files.length > 20, `found only ${files.length} scripts: wrong folder?`);
   const bad = [];
