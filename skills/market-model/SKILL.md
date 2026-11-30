@@ -1,6 +1,6 @@
 ---
 name: market-model
-description: The market's own model in <research_dir>/_market.xlsx (shared with market-momentum; never a company model) - three tabs. Market: where the S&P 500's valuation stands (bottom-up NTM and trailing EPS and P/E from the monthly universe snapshot, the 10-year yield, the implied WACC on a fixed median company and the equity risk premium, a P/E read and an ERP read with a combined regime, dividend yield and the market proxy return, NTM EPS revisions and breadth, the algorithm against the book, the splice with FE's FactSet series, the history since 1991, seven charts). Market DCF: the user's 30-year market DCF sandbox (the course DCF, inputs yellow; written once). Earnings vs Multiple: the S&P 500's yearly move split into earnings and multiple since 1991, as live formulas, with the summary by period, attribution and four charts. Code only, no agent. Monthly from the launchd job after the momentum screen; run it by hand any time. Feeds the valuation agent's context (_market/market_now.json). Use when the user runs /market-model or asks where the market trades, the market P/E, the implied ERP or WACC, the market regime, the earnings-vs-multiple decomposition or the market DCF.
+description: The market's own model in <research_dir>/_market.xlsx (shared with market-momentum; never a company model) - three tabs. Market: where the S&P 500's valuation stands (bottom-up NTM and trailing EPS and P/E from the monthly universe snapshot, the 10-year yield, the implied WACC on a fixed median company and the equity risk premium, a P/E read and an ERP read with a combined regime, dividend yield and the market proxy return, NTM EPS revisions and breadth, the algorithm against the book, the splice with FE's FactSet series, the history since 1991, seven charts). Market DCF: the user's 30-year market DCF sandbox (FE's market DCF rebuilt, inputs yellow; written once). Earnings vs Multiple: the S&P 500's yearly move split into earnings and multiple since 1991, as live formulas, with the summary by period, attribution and four charts. Code only, no agent. Monthly from the launchd job after the momentum screen; run it by hand any time. Feeds the valuation agent's context (_market/market_now.json). Use when the user runs /market-model or asks where the market trades, the market P/E, the implied ERP or WACC, the market regime, the earnings-vs-multiple decomposition or the market DCF.
 ---
 
 # /market-model
@@ -25,7 +25,7 @@ Node.js and this skill's `npm install`; LibreOffice for verify.
 takes about 25 minutes; run it in the background).
 
 ## Step 2: First run only: the seed
-If `$P` has no Earnings vs Multiple tab, ask the user for the path to the course's (FE's) earnings-vs-multiple
+If `$P` has no Earnings vs Multiple tab, ask the user for the path to their FE earnings-vs-multiple
 workbook and run `python3 "$SK/seed.py" --fe "<path>" --out "$W/seed.json"`. Say what it read (years, the FE point).
 FE's numbers go only into the user's workbook; never copy them anywhere else (not into the repo, a test or a note).
 
