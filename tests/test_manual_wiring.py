@@ -45,6 +45,7 @@ PROMPTS = {
     "model-earnings-after/references/after_assignment.md": ("full", "after_brief.md"),
     "write-pitch/references/assignment.md": ("full", "pitch_brief.md"),
     "write-pitch/references/pm_assignment.md": ("full", "pm_brief.md"),
+    "track-monitor/references/web_prompt.md": ("summary", None),
 }
 # Reference files that are not agent prompts: briefs, outlines, schemas.
 NOT_PROMPTS = {
