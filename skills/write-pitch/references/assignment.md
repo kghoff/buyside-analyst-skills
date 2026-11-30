@@ -1,6 +1,6 @@
 # pitch-analyst assignment: {TICKER} ({COMPANY}), as of {AS_OF}
 
-**Before anything else**, read the house manual `{MANUAL}/core.md` in full (how the whole team thinks), then `{SKILL}/references/pitch_brief.md` (section 1 below repeats it). Cite house rules by id from `{MANUAL}/rules.md` (R-###) when one decides something.
+**Before anything else**, read the house manual `{MANUAL}/core.md` in full (how the whole team thinks), then `{MANUAL}/rules.md` in full (every house rule, by id), then `{SKILL}/references/pitch_brief.md` (section 1 below repeats it). Cite house rules by id from `{MANUAL}/rules.md` (R-###) when one decides something.
 
 You are the analyst. You will read everything the earlier skills produced on {TICKER}, keep a plate file, make the
 call, and write the pitch plan. A separate PM will then attack your draft, and you will answer.

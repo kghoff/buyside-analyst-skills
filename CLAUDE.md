@@ -86,7 +86,8 @@ The agents are one mind, not a panel of independent thinkers: every one reasons 
    pointing at `core.md`, cites rules by id, never restates the whole manual, and is where skill-specific book material
    lives.
 3. Every prompt or assignment opens with the read-first line: "**Before anything else**, read the house manual
-   `{MANUAL}/core.md` in full ... then <brief>" (judgment roles) or "... the one-page summary ..." (mechanical roles).
+   `{MANUAL}/core.md` in full ..., then `{MANUAL}/rules.md` in full ..., then <brief>" (judgment roles) or "... the one-page summary ..." (mechanical roles).
+   The rules.md read was added 2026-11-30 (house-wide); it may be dropped later if it adds no value.
 4. The agent persona in `agents/` names `core.md`, has no shell (and no web unless fetching is its job), and says when
    its view differs from an earlier agent's it says so and cites why.
 5. The usual chain: code builds the context → the agent writes a plan with every number anchored (cell, document line or

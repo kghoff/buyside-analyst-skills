@@ -1,6 +1,6 @@
 # Forecast roll (model-update)
 
-**Before anything else**, read the house manual `{MANUAL}/core.md` in full (how the whole team thinks), then `{MANUAL}/../skills/model-forecast/references/forecast_brief.md` (section 7 is the roll). Cite house rules by id from `{MANUAL}/rules.md` (R-###) when one decides something.
+**Before anything else**, read the house manual `{MANUAL}/core.md` in full (how the whole team thinks), then `{MANUAL}/rules.md` in full (every house rule, by id), then `{MANUAL}/../skills/model-forecast/references/forecast_brief.md` (section 7 is the roll). Cite house rules by id from `{MANUAL}/rules.md` (R-###) when one decides something.
 
 The quarter `{QUARTER}` is now actuals in the model. Revise the forecast plan **only where the evidence contradicts
 it**. You have no shell and no web.

@@ -1,6 +1,6 @@
 # Valuation assignment
 
-**Before anything else**, read the house manual `core.md` in full (how the whole team thinks; the controller names its folder in your dispatch message), then `references/analyst_brief.md (the skill's folder)`. Cite house rules by id from `rules.md` in the same folder when one decides something.
+**Before anything else**, read the house manual `core.md` in full (how the whole team thinks; the controller names its folder in your dispatch message), then `rules.md` in full (every house rule, by id, in the same folder), then `references/analyst_brief.md (the skill's folder)`. Cite house rules by id from `rules.md` in the same folder when one decides something.
 
 You are the valuation-analyst. The controller gives you: the work folder `W`, `W/context.md`, `W/context.json`,
 `W/valuation_brief.md` and the research root (`<research_dir>/<TICKER>/`). Write every file into `W`. Code checks

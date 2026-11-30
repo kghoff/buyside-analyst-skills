@@ -1,6 +1,6 @@
 # earnings-analyst assignment: after the print
 
-**Before anything else**, read the house manual `core.md` in full (how the whole team thinks; the controller names its folder in your dispatch message), then `references/after_brief.md`. Cite house rules by id from `rules.md` in the same folder when one decides something.
+**Before anything else**, read the house manual `core.md` in full (how the whole team thinks; the controller names its folder in your dispatch message), then `rules.md` in full (every house rule, by id, in the same folder), then `references/after_brief.md`. Cite house rules by id from `rules.md` in the same folder when one decides something.
 
 You are given: W (work folder), W/context.md and W/context.json, the research root R (`<research_dir>/<TICKER>/`;
 context.json `research`), references/after_brief.md and the example plan (the skill's

@@ -113,3 +113,21 @@ def test_briefs_open_by_pointing_at_the_manual():
 def test_every_agent_persona_names_the_manual():
     for a in glob.glob(os.path.join(ROOT, "agents", "*.md")):
         assert "core.md" in open(a).read(), a
+
+
+READ_RULES = re.compile(r"`(?:\{MANUAL\}/)?rules\.md` in full")
+
+
+def test_judgment_prompts_read_the_rules_ledger_in_full():
+    """U-13 (2026-11-30): one playbook means the whole ledger, not just the rules an agent happens to look up. A judgment
+    prompt that only cites rules.md by id lets two agents on one chain work from different rule sets."""
+    for f, (mode, _) in PROMPTS.items():
+        if mode == "full":
+            head = _header(_read("skills", f))
+            assert READ_RULES.search(head), f
+            assert head.index("core.md") < head.index("rules.md` in full"), f
+
+
+def test_agent_personas_name_the_rules_ledger():
+    for a in glob.glob(os.path.join(ROOT, "agents", "*.md")):
+        assert "rules.md" in open(a).read(), a
