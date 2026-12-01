@@ -334,7 +334,7 @@ def _manifest_path(model):
     beside = os.path.join(folder, MANIFEST)
     if os.path.exists(beside):
         return folder, beside
-    m = re.match(r"(.+?)_model(?:_|\b)", os.path.basename(model))     # TICKER_model.xlsx or e.g. dxcm_model_kyle.xlsx
+    m = re.match(r"(.+?)_model(?:_|\b)", os.path.basename(model))     # TICKER_model.xlsx or e.g. dxcm_model_mine.xlsx
     if m:
         try:
             rfolder = os.path.join(_research_dir(), m.group(1).upper())
