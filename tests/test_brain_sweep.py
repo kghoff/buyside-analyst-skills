@@ -165,3 +165,15 @@ def test_backfill_reads_the_newest_forecast_write_up_and_model_update_note(tmp_p
     picked, parked = sweep.backfill(root, today="2026-11-30")
     assert sorted(s["path"] for s in picked) == sorted(keep)
     assert parked == ["Forecast/2026-06-01 X Forecast Write-up.md"]
+
+
+# why: iCloud drops "<name> 2.md" copies beside the original; filed again, the same call or report would count as a
+# second source (a repeated claim looks like confirmation). A name ending in a number with no original beside it is a
+# real document ("... HEDIS 2027.md", "Part 2.md") and is still read.
+def test_icloud_copies_beside_their_original_are_not_offered(tmp_path):
+    root = setup(tmp_path)
+    keep = [touch(root, "Earnings Calls/_md/2025 Q3 DXCM call.md"), touch(root, "Analyst Notes/part 2.md"),
+            touch(root, "Sellside Research/_md/2026-08-03 BofA HEDIS 2027.md")]
+    touch(root, "Earnings Calls/_md/2025 Q3 DXCM call 2.md")
+    touch(root, "Earnings Calls/_md/2025 Q3 DXCM call 3.md")
+    assert sorted(s["path"] for s in sweep.new_sources(root)) == sorted(keep)
