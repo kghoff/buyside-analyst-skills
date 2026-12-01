@@ -419,11 +419,13 @@ def map_cf(rows, ov):
             chk["CFO"] = x; sect = "INV"; continue
         if x is None:
             continue
-        if l.startswith("cash") and ("beginning of" in l or "end of" in l): sect = "POST"   # the roll-forward closes the statement
+        if l.startswith("cash") and ("beginning of" in l or "beginning balance" in l):   # Apple opens the statement with it
+            chk.setdefault("BEG", x); continue
+        if l.startswith("cash") and ("end of" in l or "ending balance" in l): sect = "POST"   # the roll-forward closes the statement
         if sect == "POST":
             if l.startswith("effect of exchange") or "exchange rate" in l: chk["FX"] = x
             elif "beginning of" in l: chk.setdefault("BEG", x)
-            elif "end of" in l or "ending of" in l: chk.setdefault("END", x); chk.setdefault("END_LABEL", lab)
+            elif "end of" in l or "ending of" in l or "ending balance" in l: chk.setdefault("END", x); chk.setdefault("END_LABEL", lab)
             elif l == "restricted cash" or l.startswith("restricted cash"): chk.setdefault("RC", x)
             continue
         r = apply_overrides("CF", lab, ov)

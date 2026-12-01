@@ -42,10 +42,13 @@ def parse_row(line):
 
 def _scales(head):
     """(dollar scale, share scale) to $ millions / millions of shares. ABT 10-Qs say 'dollars in millions ...; shares in
-    thousands', so the dollar unit is read with the shares phrase removed, and share rows get their own unit."""
-    dollars = re.sub(r"shares in (thousands|millions)", "", head)
+    thousands', so the dollar unit is read with the shares phrase removed, and share rows get their own unit. Apple says
+    'in millions, except number of shares, which are reflected in thousands'."""
+    SH = r"shares(,? which are reflected)? in (thousands|millions)"
+    dollars = re.sub(SH, "", head)
     scale = 0.001 if "in thousands" in dollars else (1000.0 if "in billions" in dollars else 1.0)
-    shares = 0.001 if "shares in thousands" in head else (1.0 if "shares in millions" in head else scale)
+    m = re.search(SH, head)
+    shares = (0.001 if m.group(2) == "thousands" else 1.0) if m else scale
     return scale, shares
 
 
