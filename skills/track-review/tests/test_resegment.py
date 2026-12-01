@@ -170,3 +170,42 @@ def test_normalising_keeps_words_that_start_like_a_month():
     assert resegment.norm("Market access revenue") == "market access revenue"
     assert resegment.norm("Decrease in inventory") == "decrease in inventory"
     assert resegment.norm("Balance at Dec. 31, 2026") == "balance at"
+
+
+def handled(uw, recasts=(), quarters=()):
+    """What /model-resegment writes once it has carried a re-segment into the model."""
+    d = uw.parent / "resegment"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "handled.json").write_text(json.dumps([{"recasts": list(recasts), "quarters": list(quarters),
+                                                "effective": "Q1 27", "date": "2026-12-05"}]))
+
+
+def test_a_recast_already_carried_into_the_model_no_longer_stops(tmp_path):
+    """Once /model-resegment has layered the new segments, the same recast file must not end every later review."""
+    td = tmp_path / "DXCM"
+    (td / "Segment Recasts").mkdir(parents=True)
+    (td / "Segment Recasts" / "2026-12-10 DXCM segment recast.pdf").write_text("x")
+    uw = tmp_path / "model" / "_model_work" / "update"
+    uw.mkdir(parents=True)
+    handled(uw, recasts=["2026-12-10 DXCM segment recast.pdf"])
+    r = resegment.detect(str(td), since="2026-11-19", update_work=str(uw))
+    assert not r["stop"] and any("model-resegment" in w for w in r["warnings"])
+
+
+def test_a_quarter_already_handled_no_longer_stops(tmp_path):
+    uw = tmp_path / "model" / "_model_work" / "update"
+    match(uw, "Q3 26", GEO, when=BEFORE)
+    p = match(uw, "Q4 26", GEO + ["Segment A revenue"])
+    handled(uw, quarters=["Q4 26"])
+    assert not resegment.detect(str(tmp_path / "X"), since="2026-11-19", update_work=str(uw))["stop"]
+    assert not resegment.check_match(p, str(uw))["stop"]
+
+
+def test_an_unhandled_new_recast_still_stops(tmp_path):
+    td = tmp_path / "DXCM"
+    (td / "Segment Recasts").mkdir(parents=True)
+    (td / "Segment Recasts" / "2027-03-01 DXCM segment recast.pdf").write_text("x")
+    uw = tmp_path / "model" / "_model_work" / "update"
+    uw.mkdir(parents=True)
+    handled(uw, recasts=["2026-12-10 DXCM segment recast.pdf"])
+    assert resegment.detect(str(td), since="2026-11-19", update_work=str(uw))["stop"]
