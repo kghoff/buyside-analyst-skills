@@ -5,7 +5,7 @@ import datetime as dt
 import bookmath as bm
 from kit import DATE, MULT, NUM, PCT, head, header_row, serial, title
 from tabkit import GEN, W  # noqa: F401
-from xlsx import colname
+from xlsx import colname, colnum
 
 R0 = 5
 HEADERS = ["Ticker", "Status", "Call", "Thesis version", "Price", "Price date", "3-year target", "3-year IRR",
@@ -152,6 +152,9 @@ def name_table(w, tab, rows, prices, user, day):
           "today's price (type over a price to test it); yellow = yours.")
     header_row(w, 4, HEADERS)
     w.sh.freeze = "B5"
+    for h in ("Thesis version", "Price date", "Next earnings", "Valuation date"):      # wide enough to show a date
+        w.sh.widths[colnum(C[h])] = 11
+    w.sh.widths[colnum(C["Notes"])] = 40
     out = {}
     for i, n in enumerate(rows):
         out[n["ticker"]] = name_row(w, R0 + i, n, prices.get(n["ticker"]), user)
@@ -227,6 +230,7 @@ def calendar(w, rows, day):
     title(w, "A1", "Calendar: the next 90 days", "Catalysts from each newest thesis version; earnings dates from "
                                                  "the newest monitor row.")
     header_row(w, 4, ["Date", "Ticker", "Event", "Source"])
+    w.sh.widths[1], w.sh.widths[3] = 11, 40
     for i, (d, t, ev, src) in enumerate(calendar_rows(rows, day)):
         r = R0 + i
         _date(w, f"A{r}", d, src)
@@ -237,6 +241,8 @@ def coverage(w, rows):
     title(w, "A1", "Coverage: every pitched name", "Status, what is built and how fresh it is.")
     header_row(w, 4, ["Ticker", "Status", "Call", "Thesis version", "Model", "Valuation date", "Last monitor",
                       "Problems"])
+    for c in (4, 6, 7):
+        w.sh.widths[c] = 11
     for i, n in enumerate(rows):
         r = R0 + i
         w.text(f"A{r}", n["ticker"], b=True), w.text(f"B{r}", n["status"] or ""), w.text(f"C{r}", n["version"]["call"] or "")
