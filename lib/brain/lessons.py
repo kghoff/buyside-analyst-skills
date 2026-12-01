@@ -13,6 +13,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pages  # noqa: E402
 
 HEAD = "## Closed"
+CLOSED = re.compile(r"^## Closed$", re.M)
+H2 = re.compile(r"^## ", re.M)
+# A lesson line's tags up to its rules, then the rules segment (the book's words, written out) up to bucket:. The rule
+# text may hold parentheses, so each rule's text runs to the ')' that is followed by ', R-###' or ' · bucket:'.
+RULES_SEG = re.compile(r"^(\[\d{4}-\d{2}-\d{2}\] \w+ \u00b7 decision: [^\u00b7]*\u00b7 )"
+                       r"rules: (?:none|R-\d{3} \(.*?\)(?:, R-\d{3} \(.*?\))*) \u00b7 (?=bucket:)")
+DATE = re.compile(r"^\[\d{4}-\d{2}-\d{2}\] ")
 
 
 def _one(x):
@@ -26,14 +33,24 @@ def line(lesson, day, expand):
             f"stage: {_one(lesson.get('stage')) or 'unknown'} · {_one(lesson['text'])} [{_one(lesson['anchor'])}]")
 
 
+def key(bullet):
+    """A lesson's identity: its line without the day filed and without the rules written out (a rerun on another day,
+    or a reworded rules.md, is the same lesson)."""
+    return DATE.sub("", RULES_SEG.sub(r"\1", bullet.strip()))
+
+
 def append(brain, items, day, expand):
     p = os.path.join(brain, "lessons.md")
     if not os.path.exists(p):
         with open(p, "w", encoding="utf-8") as f:
             f.write(f"# {os.path.basename(os.path.dirname(os.path.abspath(brain)))} Lessons\n\n## Timeline\n")
     with open(p, encoding="utf-8") as f:
-        have = f.read()
-    new = [ln for ln in (line(x, day, expand) for x in items) if ln not in have]
+        have = {key(ln[2:]) for ln in f.read().splitlines() if ln.startswith("- ")}
+    new = []
+    for ln in (line(x, day, expand) for x in items):
+        if key(ln[2:]) not in have:
+            have.add(key(ln[2:]))
+            new.append(ln)
     if new:
         with open(p, "a", encoding="utf-8") as f:
             f.write("".join(ln + "\n" for ln in new))
@@ -41,18 +58,23 @@ def append(brain, items, day, expand):
 
 
 def closed_section(brain, day, verdict, links):
+    """Write (or replace, on a rerun) the plate's own '## Closed' section above the first other section. Only the
+    blank lines around the block are touched; the rest of the plate is left as it was."""
     p = os.path.join(brain, "plate.md")
     with open(p, encoding="utf-8") as f:
         t = f.read()
-    block = f"{HEAD}\nClosed {day}. {_one(verdict)}\n" + "".join(f"- {x}\n" for x in links) + "\n"
-    if HEAD + "\n" in t:                       # replace this skill's own section (a rerun of the same round trip)
-        start = t.index(HEAD + "\n")
-        end = t.find("\n## ", start + len(HEAD))
-        t = t[:start] + block + t[end + 1:]
+    core = f"{HEAD}\nClosed {day}. {_one(verdict)}\n" + "".join(f"- {x}\n" for x in links)
+    m = CLOSED.search(t)
+    if m:
+        nxt = H2.search(t, m.end())
+        end = nxt.start() if nxt else len(t)
+        t = t[:m.start()] + core + ("\n" + t[end:] if nxt else "")
     else:
-        first = t.find("\n## ")
-        t = t[:first + 1] + "\n" + block + t[first + 1:] if first >= 0 else t + "\n" + block
-        t = re.sub(r"\n{3,}", "\n\n", t)
+        first = H2.search(t)
+        if first:
+            t = t[:first.start()].rstrip("\n") + "\n\n" + core + "\n" + t[first.start():]
+        else:
+            t = t.rstrip("\n") + "\n\n" + core
     with open(p, "w", encoding="utf-8") as f:
         f.write(t)
 

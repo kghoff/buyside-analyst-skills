@@ -16,6 +16,7 @@ from collections import Counter
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lessons  # noqa: E402
 import pages  # noqa: E402
 import sweep  # noqa: E402
 
@@ -46,9 +47,6 @@ LIBRARIAN_PAGES = {"debate.md", "guidance.md", "management.md", "catalysts.md", 
 LIBRARIAN_DIRS = ("drivers" + os.sep, "sources" + os.sep)
 PITCH_PAGES = {"plate.md", "thesis.md"}
 POSTMORTEM_PAGES = {"lessons.md", "plate.md"}
-# A lesson writes its rules out (R-007: id and rule text, from manual/rules.md): the book's words, not a claim about the
-# anchored line, so that segment is not number- or quote-checked against it.
-LESSON_RULES = re.compile(r"\brules: .*? \u00b7 (?=bucket:)")
 CODE_FILES = {"_ingested.json"}
 
 
@@ -163,7 +161,7 @@ def _entry_problems(root, page, text, sheets, timeline):
     probs = []
     where = f"{page}: {text[:60]}"
     if page == "lessons.md":
-        text = LESSON_RULES.sub("", text)
+        text = lessons.RULES_SEG.sub(r"\1", text)      # the book's words, not a claim about the cited line
     if timeline and not DATED.match(text):
         probs.append(f"{where}: no [YYYY-MM-DD] date")
     files = FILE_ANCHOR.findall(text)
@@ -289,7 +287,7 @@ def _anchors(bullet):
     return [m.group(0) for m in FILE_ANCHOR.finditer(bullet)] + [m.group(0) for m in CELL_ANCHOR.finditer(bullet)]
 
 
-def _lost_entries(before, after):
+def _lost_entries(before, after, writer="librarian"):
     """Bullets the librarian removed or rewrote on its timeline and source pages. Allowed: appending
     '(superseded <date> by [anchor])' to an entry, and moving an entry into '## Earlier' as prose that keeps every one
     of its anchors (lint's condensing). Nothing else: the trail is what a post-mortem reads."""
@@ -309,7 +307,7 @@ def _lost_entries(before, after):
                 continue
             anchors = _anchors(r)
             if not (earlier and anchors and all(x in earlier for x in anchors)):
-                probs.append(f"librarian removed or rewrote an entry on {page} (only superseding or condensing into "
+                probs.append(f"{writer} removed or rewrote an entry on {page} (only superseding or condensing into "
                              f"## Earlier with its anchors is allowed): {r[:60]}")
     return probs
 
@@ -357,8 +355,11 @@ def permissions(before, after, writer):
         if os.path.isfile(pa) and _nonblank(_section(_read(pb), "## Links"))[1:] != \
                 _nonblank(_section(_read(pa), "## Links"))[1:]:
             probs.append("pitch changed plate.md's ## Links section (the librarian keeps it)")
-        if pages.read_position(before) != pages.read_position(after):
-            probs.append("the position block is the user's: the pitch may not change it")
+        try:
+            if pages.read_position(before) != pages.read_position(after):
+                probs.append("the position block is the user's: the pitch may not change it")
+        except ValueError as e:
+            probs.append(f"the position block could not be read: {e}")
         for rel in changed:
             if rel not in PITCH_PAGES:
                 probs.append(f"pitch changed {rel}, which is the librarian's or code's")
@@ -372,7 +373,15 @@ def permissions(before, after, writer):
         for rel in changed:
             if rel not in POSTMORTEM_PAGES:
                 probs.append(f"postmortem changed {rel}, which is not its page")
-        probs += _lost_entries(before, after)
+        probs += _lost_entries(before, after, "postmortem")
+        # lessons.md is strictly append-only for this writer: the old lessons stay first, in order, unchanged
+        ob, nb = _bullets(os.path.join(before, "lessons.md")), _bullets(os.path.join(after, "lessons.md"))
+        if nb[:len(ob)] != ob:
+            probs.append("postmortem changed an earlier lesson on lessons.md (lessons are only ever appended: no "
+                         "superseding, no condensing)")
+        lp = os.path.join(after, "lessons.md")
+        if os.path.isfile(lp) and "## Earlier" in _read(lp):
+            probs.append("lessons.md has no ## Earlier section (it is never condensed)")
     return probs
 
 

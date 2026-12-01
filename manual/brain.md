@@ -146,15 +146,15 @@ trades:
 - One line per fill, oldest first. The sides are `buy` / `sell` for a long and `short` / `cover` for a short; a long
   and a short do not overlap in one log, and a sale or cover never exceeds the shares held. The user adds a fill with
   `python3 lib/brain/pages.py trade --brain B --date D --side S --shares N --price P` or types the line by hand; code
-  rejects a malformed line and names it.
+  rejects a malformed line and names its line in `thesis.md`. The shares and price are kept exactly as typed.
 - Code works out shares held on any date, average cost and exit, the round trips (a round trip ends where the shares
   net to zero), realized profit per share and in dollars, and the money-weighted return
   (`pages.py summary --brain B`). Nobody types those.
 - `closed` means the position is over, or that a name was passed on: the trade log must net to zero, and an empty log
   is a pass. For `closed`, `since:` is the closing date (a pass's end; a position's last trade unless the user gives
   another).
-- The old `entry price:` line (DXCM and SFM were written with it) is read and ignored, never an error; code now
-  computes the average cost from the log.
+- The old `entry price:` line (DXCM and SFM were written with it) is read and ignored, never an error; a typed one is
+  kept as the user's own note. Code now computes the average cost from the log.
 
 The block defaults from the pitch's call (Long → long, Short → short, Watch → watch) and the user confirms it once.
 The first fill and every later one are the user's. No agent changes it.
@@ -209,4 +209,5 @@ trim: <price, blank when none>
 
 `plate.md` stays at about three pages: conclusions on top, links below, detail on the pages it links. A timeline page
 over 150 bullets is condensed at lint: the oldest entries move into `## Earlier` as dated summary paragraphs that keep
-their anchors. `sources/` summaries hold at most 15 bullets.
+their anchors. `lessons.md` is the exception: it is append-only and read whole by the portfolio-level review, so it is
+never condensed (no `## Earlier`, no superseding). `sources/` summaries hold at most 15 bullets.

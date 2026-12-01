@@ -51,3 +51,48 @@ def test_closed_section_sits_on_top_and_leaves_conclusions_alone(tmp_path):
     assert t.count("## Closed") == 1
     assert t.index("## Closed") < t.index("## Current conclusions")
     assert "- Call: LONG.\n" in t and t.endswith("## Links\n- x\n")
+
+
+def test_a_rerun_on_another_day_or_a_reworded_rule_adds_nothing(tmp_path):
+    """A lesson is the same lesson on a later day, and when rules.md is reworded: only a new lesson is new."""
+    b = pages.ensure(str(tmp_path / "T"), "T")
+    lessons.append(b, [LESSON], "2028-01-25", expand)
+    assert lessons.append(b, [LESSON], "2028-02-10", expand) == 0
+    assert lessons.append(b, [LESSON], "2028-02-10", lambda rid: "Reworded in a later edition (really)") == 0
+    assert lessons.append(b, [LESSON, LESSON, dict(LESSON, kind="keep")], "2028-02-10", expand) == 1
+    assert open(os.path.join(b, "lessons.md")).read().count("\n- [") == 2
+
+
+def test_a_rule_whose_text_has_parentheses_is_written_and_stripped_whole(tmp_path):
+    """R-002's real text holds '(r - g)'; the rules segment still ends at its own ' · bucket:'."""
+    text = "Multiple ~ 1 / (r - g); a multiple is shorthand for a DCF"
+    ln = lessons.line(dict(LESSON, rules=["R-002", "R-023"]), "2028-01-25",
+                      lambda rid: text if rid == "R-002" else "Plain")
+    assert lessons.key(ln[2:]) == ("stop \u00b7 decision: entry \u00b7 bucket: mispriced catalyst \u00b7 driver: gross "
+                                   "margin \u00b7 stage: validation \u00b7 We kept the call through two misses. "
+                                   "[Press Releases/_md/x.md:3]")
+
+
+def test_closed_section_on_a_plate_with_no_other_section_is_idempotent(tmp_path):
+    b = pages.ensure(str(tmp_path / "T"), "T")
+    p = os.path.join(b, "plate.md")
+    open(p, "w").write("# T plate\n")
+    lessons.closed_section(b, "2028-01-25", "V.", [])
+    once = open(p).read()
+    lessons.closed_section(b, "2028-01-25", "V.", [])
+    assert open(p).read() == once and once.count("# T plate") == 1
+
+
+def test_closed_section_leaves_a_deeper_closed_heading_and_other_blank_lines_alone(tmp_path):
+    """Only the plate's own '## Closed' is ours; a '### Closed' under another section, and the plate's own spacing,
+    are the pitch analyst's."""
+    b = pages.ensure(str(tmp_path / "T"), "T")
+    p = os.path.join(b, "plate.md")
+    body = "# T plate\n\n## Current conclusions\n### Closed\n- x\n\n\n\n- y\n\n## Links\n"
+    open(p, "w").write(body)
+    lessons.closed_section(b, "2028-01-25", "V.", [])
+    t = open(p).read()
+    assert "### Closed\n- x\n\n\n\n- y\n" in t and t.count("\n## Closed\n") == 1
+    lessons.closed_section(b, "2028-02-01", "V2.", [])
+    t2 = open(p).read()
+    assert "Closed 2028-02-01" in t2 and "Closed 2028-01-25" not in t2 and t2.endswith("## Links\n")

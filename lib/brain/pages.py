@@ -16,6 +16,7 @@
 Prints JSON. Shared exception (CLAUDE.md): one copy, used by every skill."""
 import argparse
 import datetime as dt
+from decimal import Decimal
 import json
 import os
 import re
@@ -26,8 +27,8 @@ PAGES = ["plate.md", "thesis.md", "debate.md", "guidance.md", "management.md", "
 DIRS = ["drivers", "sources"]
 STATUSES = ("long", "short", "watch", "closed")
 LOG_KINDS = ("ingest", "backfill", "review", "lint", "monitor", "postmortem")
-SIDES = {"buy": 1, "sell": -1, "short": -1, "cover": 1}     # signed share change
-TRADE = re.compile(r"^- (\d{4}-\d{2}-\d{2}) (\w+) ([0-9][0-9,]*(?:\.\d+)?) @ \$?([0-9][0-9,]*(?:\.\d+)?)\s*$")
+SIDES = {"buy": 1, "sell": -1, "short": -1, "cover": 1}     # signed share change (all share sums are Decimal)
+TRADE = re.compile(r"^- (\d{4}-\d{2}-\d{2}) (\w+) ([0-9][0-9,]*(?:\.\d+)?) @ (\$?[0-9][0-9,]*(?:\.\d+)?)\s*$")
 VERSION = re.compile(r"^## v(\d+) (\d{4}-\d{2}-\d{2}) \((pitch|review)\)\s*$", re.M)
 LOG = re.compile(r"^## \[(\d{4}-\d{2}-\d{2})\] (\w+) \| (.*)$", re.M)
 POS_HEAD = "## Position (yours)"
@@ -79,7 +80,7 @@ def _position_block(text):
     return text.split(POS_HEAD, 1)[1].split("\n## ", 1)[0]
 
 
-POS_KEYS = ("status", "since", "entry price", "trades")
+POS_KEYS = ("status", "since", "trades")
 
 
 def _leading_number(value, what):
@@ -92,100 +93,174 @@ def _leading_number(value, what):
     return float(m.group(1).replace(",", ""))
 
 
-def _trades(blk):
-    """The trade lines under 'trades:' (one '- YYYY-MM-DD side shares @ price' per fill), oldest first."""
+def _dec(text):
+    return Decimal(str(text).replace("$", "").replace(",", ""))
+
+
+def _num(d):
+    """A Decimal as the plain number readers use: an int when whole, else a float."""
+    return int(d) if d == d.to_integral_value() else float(d)
+
+
+def _text_of(x):
+    """What the user (or the CLI) gave, written back as given: strings untouched; a float with two decimals or fewer
+    is written to the cent (58.9 -> 58.90), any other number as itself."""
+    if isinstance(x, str):
+        return x.strip()
+    if isinstance(x, float):
+        return f"{x:.2f}" if round(x, 2) == x else repr(x)
+    return str(x)
+
+
+def _where(t):
+    return f"thesis.md line {t['line']}: '{t['raw']}': " if t.get("line") else ""
+
+
+def _trades(blk, first_line=0):
+    """The trade lines under 'trades:' (one '- YYYY-MM-DD side shares @ price' per fill), oldest first. The shares
+    and price keep the user's own text (shares_text, price_text). The log ends at the first blank line."""
     out, inside = [], False
-    for ln in blk.splitlines():
+    for i, ln in enumerate(blk.splitlines()):
         if ln.startswith("trades:"):
             inside = True
             continue
-        if not inside or not ln.strip():
+        if not inside:
             continue
         if not ln.startswith("- "):
-            break
+            break                        # a blank line or the user's own note ends the log
+        where = f"thesis.md line {first_line + i}: " if first_line else ""
         m = TRADE.match(ln.strip())
         if not m or m.group(2) not in SIDES:
-            raise ValueError(f"trade line '{ln.strip()}' is not '- YYYY-MM-DD buy|sell|short|cover <shares> @ <price>'")
-        dt.date.fromisoformat(m.group(1))
-        out.append({"date": m.group(1), "side": m.group(2), "shares": float(m.group(3).replace(",", "")),
-                    "price": float(m.group(4).replace(",", ""))})
-    for x in out:
-        if x["shares"] == int(x["shares"]):
-            x["shares"] = int(x["shares"])
+            raise ValueError(f"{where}trade line '{ln.strip()}' is not '- YYYY-MM-DD buy|sell|short|cover <shares> @ "
+                             f"<price>'")
+        try:
+            dt.date.fromisoformat(m.group(1))
+        except ValueError:
+            raise ValueError(f"{where}trade line '{ln.strip()}' has a date that is not a date")
+        sh, pr = _dec(m.group(3)), _dec(m.group(4))
+        out.append({"date": m.group(1), "side": m.group(2), "shares": _num(sh), "price": _num(pr),
+                    "shares_text": m.group(3), "price_text": m.group(4), "line": first_line + i if first_line else 0,
+                    "raw": ln.strip()})
     return sorted(out, key=lambda x: x["date"])
 
 
 def read_position(b):
-    """The user's block. 'entry price:' (the block before the trade log) is read and ignored."""
-    blk = _position_block(_read(_thesis(b)))
+    """The user's block, its ladder checked. An old 'entry price:' line is read and ignored."""
+    t = _read(_thesis(b))
+    blk = _position_block(t)
+    first = t[:t.index(POS_HEAD) + len(POS_HEAD)].count("\n") + 1
 
     def val(k):
         m = re.search(rf"^{k}:[ \t]*(.*)$", blk, re.M)
         return (m.group(1).strip() or None) if m else None
 
-    return {"status": val("status"), "since": val("since"), "trades": _trades(blk)}
+    trades = _trades(blk, first)
+    _check_ladder(trades)
+    return {"status": val("status"), "since": val("since"),
+            "trades": [{k: v for k, v in x.items() if k not in ("line", "raw")} for x in trades]}
+
+
+def _sh(t):
+    return _dec(t["shares_text"]) if "shares_text" in t else Decimal(str(t["shares"]))
 
 
 def shares_held(trades, day):
-    """Signed shares held at the close of `day` (long > 0, short < 0)."""
-    return sum(SIDES[t["side"]] * t["shares"] for t in trades if t["date"] <= day)
+    """Signed shares held at the close of `day` (long > 0, short < 0), exact (Decimal)."""
+    return sum((SIDES[t["side"]] * _sh(t) for t in trades if t["date"] <= day), Decimal(0))
 
 
 def _check_ladder(trades):
-    held = 0
+    held = Decimal(0)
     for t in trades:
-        new = held + SIDES[t["side"]] * t["shares"]
+        n = _sh(t)
+        new = held + SIDES[t["side"]] * n
+        w = _where(t)
         if held > 0 and t["side"] in ("short", "cover"):
-            raise ValueError(f"{t['date']} {t['side']}: a long and a short cannot overlap in one log")
+            raise ValueError(f"{w}{t['date']} {t['side']}: a long and a short cannot overlap in one log")
         if held < 0 and t["side"] in ("buy", "sell"):
-            raise ValueError(f"{t['date']} {t['side']}: a long and a short cannot overlap in one log")
+            raise ValueError(f"{w}{t['date']} {t['side']}: a long and a short cannot overlap in one log")
         if (t["side"] == "sell" and new < 0) or (t["side"] == "cover" and new > 0):
-            raise ValueError(f"{t['date']} {t['side']} {t['shares']:g}: more than the {abs(held):g} shares held")
+            raise ValueError(f"{w}{t['date']} {t['side']} {n:g}: more than the {abs(held):g} shares held")
         held = new
 
 
-def write_position(b, status, since, trades=None):
+def write_position(b, status, since=None, trades=None):
     """The user's block: only the skill's confirm step (the user's answer) or the user calls this, never an agent.
-    `closed` needs the trade log to net to zero (an empty log is a pass). The user's own extra lines survive."""
+    `closed` needs the trade log to net to zero (an empty log is a pass, which needs its date); its `since` defaults
+    to the last trade's date and may not be earlier. The user's own extra lines stay where they were, and the shares
+    and prices stay exactly as typed."""
     if status not in STATUSES:
         raise ValueError(f"status must be one of {STATUSES}, not {status!r}")
-    dt.date.fromisoformat(since)
     t = _read(_thesis(b))
     blk = _position_block(t)
-    trades = _trades(blk) if trades is None else sorted(trades, key=lambda x: x["date"])
+    first = t[:t.index(POS_HEAD) + len(POS_HEAD)].count("\n") + 1
+    trades = _trades(blk, first) if trades is None else sorted(trades, key=lambda x: x["date"])
     _check_ladder(trades)
-    if status == "closed" and trades and shares_held(trades, "9999-12-31") != 0:
-        raise ValueError(f"closed needs the trade log to net to zero; it nets to "
-                         f"{shares_held(trades, '9999-12-31'):g} shares")
+    if status == "closed":
+        if trades and shares_held(trades, "9999-12-31") != 0:
+            raise ValueError(f"closed needs the trade log to net to zero; it nets to "
+                             f"{shares_held(trades, '9999-12-31'):g} shares")
+        if since is None:
+            if not trades:
+                raise ValueError("a pass (closed with no trades) needs its date: give --since")
+            since = trades[-1]["date"]
+        if trades and since < trades[-1]["date"]:
+            raise ValueError(f"since {since} is earlier than the last trade ({trades[-1]['date']})")
+    if since is None:
+        raise ValueError("since (a date) is required")
+    dt.date.fromisoformat(since)
     head, rest = t.split(POS_HEAD, 1)
     after = rest.split("\n## ", 1)
     tail = ("\n## " + after[1]) if len(after) > 1 else "\n"
-    extra = [ln for ln in after[0].splitlines()
-             if ln.strip() and not ln.startswith(tuple(k + ":" for k in POS_KEYS)) and not TRADE.match(ln.strip())]
-    lines = [f"status: {status}", f"since: {since}", "trades:"]
-    lines += [f"- {x['date']} {x['side']} {x['shares']:g} @ {x['price']:.2f}" for x in trades]
-    _write(_thesis(b), head + POS_HEAD + "\n" + "\n".join(lines) + "\n" + "".join(ln + "\n" for ln in extra) + tail)
+    pre, post, seen = [], [], False
+    for ln in after[0].splitlines():
+        if not ln.strip():
+            continue
+        if ln.startswith("trades:"):
+            seen = True
+        elif TRADE.match(ln.strip()) or ln.startswith(("status:", "since:")):
+            pass
+        elif ln.startswith("entry price:") and not ln[len("entry price:"):].strip():
+            pass                                  # a blank retired field may go; a typed one is the user's, kept
+        else:
+            (post if seen else pre).append(ln)
+    lines = [f"status: {status}", f"since: {since}"] + pre + ["trades:"]
+    lines += [f"- {x['date']} {x['side']} {x.get('shares_text', _text_of(x['shares']))} @ "
+              f"{x.get('price_text', _text_of(x['price']))}" for x in trades] + post
+    _write(_thesis(b), head + POS_HEAD + "\n" + "\n".join(lines) + "\n" + tail)
 
 
 def add_trade(b, date, side, shares, price):
+    """Add one fill, its numbers written as given. A fill that opens from zero shares (a first buy, or a re-entry after
+    a close) sets the status to long / short by its side and `since` to its date; returns a note saying so, else None."""
     if side not in SIDES:
         raise ValueError(f"side must be one of {tuple(SIDES)}, not {side!r}")
     dt.date.fromisoformat(date)
-    if shares <= 0 or price <= 0:
+    st, pt = _text_of(shares), _text_of(price)
+    if _dec(st) <= 0 or _dec(pt) <= 0:
         raise ValueError("shares and price must be positive")
     p = read_position(b)
-    trades = p["trades"] + [{"date": date, "side": side, "shares": shares, "price": price}]
-    _check_ladder(sorted(trades, key=lambda x: x["date"]))
-    status = p["status"] or ("short" if side == "short" else "long")
-    write_position(b, status, p["since"] or date, trades)
+    new = {"date": date, "side": side, "shares": _num(_dec(st)), "price": _num(_dec(pt)),
+           "shares_text": st, "price_text": pt}
+    trades = sorted(p["trades"] + [new], key=lambda x: x["date"])
+    _check_ladder(trades)
+    status, since, note = p["status"], p["since"], None
+    if side in ("buy", "short") and shares_held(p["trades"], date) == 0:
+        want = "long" if side == "buy" else "short"
+        if (status, since) != (want, date):
+            note = f"opening from zero shares: status {status or 'blank'} -> {want}, since {since or 'blank'} -> {date}"
+        status, since = want, date
+    status = status or ("short" if side == "short" else "long")
+    write_position(b, status, since or date, trades)
+    return note
 
 
 def round_trips(trades):
     """Split the log where the shares net to zero: [{"trades": [...], "closed": bool}], oldest first."""
-    out, cur, held = [], [], 0
+    out, cur, held = [], [], Decimal(0)
     for t in trades:
         cur.append(t)
-        held += SIDES[t["side"]] * t["shares"]
+        held += SIDES[t["side"]] * _sh(t)
         if held == 0:
             out.append({"trades": cur, "closed": True})
             cur = []
@@ -201,10 +276,13 @@ def _xirr(flows):
     def npv(r):
         return sum(a / (1 + r) ** ((dt.date.fromisoformat(d) - d0).days / 365.0) for d, a in flows)
 
-    lo, hi = -0.99, 10.0
-    if npv(lo) * npv(hi) > 0:
+    lo, hi = -0.9999, 1e6
+    try:
+        if npv(lo) * npv(hi) > 0:
+            return None
+    except OverflowError:
         return None
-    for _ in range(200):
+    for _ in range(300):
         mid = (lo + hi) / 2
         if npv(lo) * npv(mid) <= 0:
             hi = mid
@@ -214,22 +292,36 @@ def _xirr(flows):
 
 
 def trip_summary(trip):
-    """Average cost and exit, P&L in dollars and per share, money-weighted return, first and last trade."""
+    """Average cost and exit, P&L in dollars and per share, money-weighted return, first and last trade. A long's
+    capital is what it paid; a short's is the proceeds it took in, so each short fill is -(shares x price) and each
+    cover returns shares x (2 x the average short price - the cover price). Money outputs are floats; share sums
+    are exact."""
     ts = trip["trades"]
     side = "short" if ts[0]["side"] == "short" else "long"
     opens = [t for t in ts if t["side"] in ("buy", "short")]
     closes = [t for t in ts if t["side"] in ("sell", "cover")]
-    n_open = sum(t["shares"] for t in opens)
-    n_close = sum(t["shares"] for t in closes)
-    cost = sum(t["shares"] * t["price"] for t in opens)
-    proceeds = sum(t["shares"] * t["price"] for t in closes)
+    n_open = sum((_sh(t) for t in opens), Decimal(0))
+    n_close = sum((_sh(t) for t in closes), Decimal(0))
+    cost = sum((_sh(t) * _dec(t.get("price_text", t["price"])) for t in opens), Decimal(0))
+    proceeds = sum((_sh(t) * _dec(t.get("price_text", t["price"])) for t in closes), Decimal(0))
     sign = 1 if side == "long" else -1
-    flows = [(t["date"], (-1 if t["side"] in ("buy", "cover") else 1) * t["shares"] * t["price"]) for t in ts]
-    return {"side": side, "shares": n_open, "first": ts[0]["date"], "last": ts[-1]["date"],
-            "avg_cost": cost / n_open, "avg_exit": proceeds / n_close if n_close else None,
-            "pnl": sign * (proceeds - cost) if trip["closed"] else None,
-            "pnl_per_share": sign * (proceeds / n_close - cost / n_open) if trip["closed"] else None,
-            "mwr": _xirr(flows) if trip["closed"] else None}
+    avg_open = cost / n_open
+    if side == "long":
+        flows = [(t["date"], float((-1 if t["side"] == "buy" else 1) * _sh(t) * _dec(t.get("price_text", t["price"]))))
+                 for t in ts]
+    else:
+        flows = [(t["date"], float(-_sh(t) * _dec(t.get("price_text", t["price"])) if t["side"] == "short"
+                                   else _sh(t) * (2 * avg_open - _dec(t.get("price_text", t["price"])))))
+                 for t in ts]
+    mwr = _xirr(flows) if trip["closed"] else None
+    out = {"side": side, "shares": _num(n_open), "first": ts[0]["date"], "last": ts[-1]["date"],
+           "avg_cost": float(avg_open), "avg_exit": float(proceeds / n_close) if n_close else None,
+           "pnl": float(sign * (proceeds - cost)) if trip["closed"] else None,
+           "pnl_per_share": float(sign * (proceeds / n_close - avg_open)) if trip["closed"] else None,
+           "mwr": mwr}
+    if trip["closed"] and mwr is None:
+        out["mwr_note"] = "no annual rate solves these cash flows (for example a same-day round trip)"
+    return out
 
 
 def versions(b):
@@ -413,8 +505,8 @@ def main():
             write_position(a.brain, a.set_status, a.since)
         r = read_position(a.brain)
     elif a.cmd == "trade":
-        add_trade(a.brain, a.date, a.side, float(a.shares), float(a.price))
-        r = read_position(a.brain)
+        note = add_trade(a.brain, a.date, a.side, a.shares, a.price)
+        r = dict(read_position(a.brain), **({"note": note} if note else {}))
     elif a.cmd == "summary":
         trips = round_trips(read_position(a.brain)["trades"])
         r = [dict(trip_summary(t), closed=t["closed"]) for t in trips]

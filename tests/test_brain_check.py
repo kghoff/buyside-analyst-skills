@@ -446,3 +446,34 @@ def test_lessons_are_never_removed(tmp_path):
     pages.snapshot(b, snap)
     open(os.path.join(b, "lessons.md"), "w").write("# DXCM Lessons\n\n## Timeline\n")
     assert any("lessons.md" in p for p in check.permissions(snap, b, "postmortem"))
+
+
+def test_postmortem_may_not_supersede_or_reorder_an_earlier_lesson(tmp_path):
+    """lessons.md is read whole by the portfolio review: for this writer it only grows at the end."""
+    root, b = world(tmp_path)
+    line = LESSON_LINE.format(rules="none")
+    write(b, "lessons.md", line)
+    snap = str(tmp_path / "snap")
+    pages.snapshot(b, snap)
+    t = open(os.path.join(b, "lessons.md")).read().replace(line, line + " (superseded 2029-01-01 by [x.md:1])")
+    open(os.path.join(b, "lessons.md"), "w").write(t)
+    probs = check.permissions(snap, b, "postmortem")
+    assert probs and any("postmortem" in p for p in probs)
+
+
+def test_the_rules_segment_is_only_skipped_where_a_lesson_puts_it(tmp_path):
+    """A 'rules:' typed into the lesson's own text is not a way past the number check."""
+    root, b = world(tmp_path)
+    write(b, "lessons.md", LESSON_LINE.format(rules="R-002 (Multiple ~ 1 / (r - g), always)").replace(
+        "Read the source first.", "Then rules: R-023 (we said 99%) \u00b7 bucket: x."))
+    assert any("99" in p for p in check.entries(root))
+
+
+def test_pitch_check_reports_an_unreadable_position_block_instead_of_a_traceback(tmp_path):
+    root, b = world(tmp_path)
+    snap = str(tmp_path / "snap")
+    pages.snapshot(b, snap)
+    tp = os.path.join(b, "thesis.md")
+    t = open(tp).read().replace("trades:", "trades:\n- 2027-01-10 purchase 5 @ 1")
+    open(tp, "w").write(t)
+    assert any("position block could not be read" in p and "purchase" in p for p in check.permissions(snap, b, "pitch"))

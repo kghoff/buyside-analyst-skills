@@ -1,7 +1,9 @@
 """The brain's files are the team's memory; these tests protect the two things that make it trustworthy: the user's
 position block is never overwritten by an agent, and thesis versions are only ever added (a post-mortem needs the
 version as it stood when the call was made)."""
+import json
 import os
+import subprocess
 import sys
 
 import pytest
@@ -28,7 +30,6 @@ def test_position_block_round_trips_and_defaults_empty(tmp_path):
     assert pages.read_position(b) == {"status": None, "since": None, "trades": []}
     pages.write_position(b, status="watch", since="2026-11-19")
     assert pages.read_position(b) == {"status": "watch", "since": "2026-11-19", "trades": []}
-
 
 
 def test_position_status_must_be_known(tmp_path):
@@ -300,3 +301,155 @@ def test_an_old_block_with_entry_price_still_reads(tmp_path):
     t = open(os.path.join(b, "thesis.md")).read().replace("trades:\n", "entry price: \n")
     open(os.path.join(b, "thesis.md"), "w").write(t)
     assert pages.read_position(b)["trades"] == []
+
+
+# --- review fixes (2026-12-01): the user's numbers are theirs, and a position can be re-entered and closed ---
+def thesis(b):
+    return open(os.path.join(b, "thesis.md")).read()
+
+
+def edit(b, old, new):
+    t = thesis(b).replace(old, new)
+    open(os.path.join(b, "thesis.md"), "w").write(t)
+
+
+def test_a_million_share_fill_survives_a_rewrite(tmp_path):
+    """1,234,567 shares must stay readable after the next fill rewrites the block (never '1.23457e+06')."""
+    b = brain(tmp_path)
+    pages.add_trade(b, "2027-01-10", "buy", "1,234,567", "64.20")
+    pages.add_trade(b, "2027-02-10", "buy", 10, 64.20)
+    assert "- 2027-01-10 buy 1,234,567 @ 64.20" in thesis(b)
+    assert pages.read_position(b)["trades"][0]["shares"] == 1234567
+
+
+def test_a_four_decimal_price_and_the_typed_text_are_never_reformatted(tmp_path):
+    """The log is the user's record: a price typed as $64.2075 is written back exactly, and the CLI's string stays as is."""
+    b = brain(tmp_path)
+    pages.add_trade(b, "2027-01-10", "buy", "100", "$64.2075")
+    pages.add_trade(b, "2027-01-11", "buy", "100.50", "64.2")
+    t = thesis(b)
+    assert "- 2027-01-10 buy 100 @ $64.2075" in t and "- 2027-01-11 buy 100.50 @ 64.2" in t
+    assert pages.read_position(b)["trades"][0]["price"] == 64.2075
+
+
+def test_fractional_shares_net_to_zero(tmp_path):
+    """0.3 - 0.1 - 0.2 is not zero in floats; share sums are exact, so the position closes."""
+    b = brain(tmp_path)
+    pages.add_trade(b, "2027-01-10", "buy", "0.3", 10.0)
+    pages.add_trade(b, "2027-01-11", "sell", "0.1", 10.0)
+    pages.add_trade(b, "2027-01-12", "sell", "0.2", 10.0)
+    assert pages.round_trips(pages.read_position(b)["trades"])[0]["closed"] is True
+    pages.write_position(b, "closed", None)
+
+
+def test_a_dash_note_above_the_trades_stays_above_them(tmp_path):
+    """The user's own extra lines keep their place; a note above trades: must not slide under it and read as a bad fill."""
+    b = brain(tmp_path)
+    edit(b, "trades:", "- half size until the CMS decision\ntrades:")
+    pages.add_trade(b, "2027-01-10", "buy", 100, 10.0)
+    t = thesis(b)
+    assert t.index("- half size") < t.index("trades:") < t.index("- 2027-01-10 buy")
+    assert len(pages.read_position(b)["trades"]) == 1
+
+
+def test_a_typed_entry_price_is_kept_and_a_blank_one_dropped(tmp_path):
+    b = brain(tmp_path)
+    edit(b, "trades:", "entry price: 82.06 (avg)\ntrades:")
+    pages.write_position(b, "long", "2027-01-01")
+    assert "entry price: 82.06 (avg)" in thesis(b)
+    edit(b, "entry price: 82.06 (avg)", "entry price:")
+    pages.write_position(b, "long", "2027-01-01")
+    assert "entry price" not in thesis(b)
+
+
+def test_a_hand_edited_overlap_is_refused_on_read_and_names_its_line(tmp_path):
+    """A hand edit that sells more than held (or flips to a short without closing) must fail loudly, with the line."""
+    b = brain(tmp_path)
+    edit(b, "trades:", "trades:\n- 2027-01-10 buy 100 @ 10\n"
+                                         "- 2027-02-10 sell 150 @ 12")
+    with pytest.raises(ValueError, match=r"thesis.md line \d+.*2027-02-10 sell 150.*more than"):
+        pages.read_position(b)
+
+
+def test_a_bad_trade_line_names_its_line_number_in_thesis_md(tmp_path):
+    b = brain(tmp_path)
+    edit(b, "trades:", "trades:\n- 2027-01-10 purchase 5 @ 1")
+    n = thesis(b).splitlines().index("- 2027-01-10 purchase 5 @ 1") + 1
+    with pytest.raises(ValueError, match=rf"thesis.md line {n}: .*purchase"):
+        pages.read_position(b)
+
+
+def test_a_profitable_short_has_a_positive_money_weighted_return(tmp_path):
+    """A short's capital is the proceeds it took in. Short 100 @ 50, cover 100 @ 40 a year later: flows -5000 then
+    +100 x (2 x 50 - 40) = +6000, so the return is +20% (not the -20% a long-style sign gives)."""
+    b = brain(tmp_path)
+    pages.add_trade(b, "2027-01-10", "short", 100, 50.0)
+    pages.add_trade(b, "2028-01-10", "cover", 100, 40.0)
+    s = pages.trip_summary(pages.round_trips(pages.read_position(b)["trades"])[-1])
+    assert s["pnl"] == 1000.0 and 0.195 < s["mwr"] < 0.205
+
+
+def test_a_same_day_round_trip_has_no_rate_and_says_why(tmp_path):
+    b = brain(tmp_path)
+    pages.add_trade(b, "2027-01-10", "buy", 100, 10.0)
+    pages.add_trade(b, "2027-01-10", "sell", 100, 11.0)
+    s = pages.trip_summary(pages.round_trips(pages.read_position(b)["trades"])[0])
+    assert s["mwr"] is None and "no annual rate" in s["mwr_note"] and s["pnl"] == 100.0
+
+
+def test_re_entry_after_a_close_sets_the_status_and_says_so(tmp_path):
+    """A name closed in May that is bought again must become a long again from the new fill, and the user is told."""
+    b = brain(tmp_path)
+    pages.add_trade(b, "2027-01-10", "buy", 100, 10.0)
+    pages.add_trade(b, "2027-05-01", "sell", 100, 12.0)
+    pages.write_position(b, "closed", "2027-05-01")
+    note = pages.add_trade(b, "2028-01-10", "buy", 50, 9.0)
+    assert pages.read_position(b)["status"] == "long" and pages.read_position(b)["since"] == "2028-01-10"
+    assert "closed" in note and "long" in note
+
+
+def test_a_first_fill_on_a_watch_name_makes_it_a_position(tmp_path):
+    b = brain(tmp_path)
+    pages.write_position(b, "watch", "2026-11-19")
+    pages.add_trade(b, "2027-01-10", "short", 10, 5.0)
+    assert (pages.read_position(b)["status"], pages.read_position(b)["since"]) == ("short", "2027-01-10")
+
+
+def test_closed_since_defaults_to_the_last_trade_and_cannot_precede_it(tmp_path):
+    b = brain(tmp_path)
+    pages.add_trade(b, "2027-01-10", "buy", 100, 10.0)
+    pages.add_trade(b, "2027-05-01", "sell", 100, 12.0)
+    with pytest.raises(ValueError, match="earlier than the last trade"):
+        pages.write_position(b, "closed", "2027-04-01")
+    pages.write_position(b, "closed", None)
+    assert pages.read_position(b)["since"] == "2027-05-01"
+
+
+def test_a_pass_needs_its_date(tmp_path):
+    with pytest.raises(ValueError, match="needs its date"):
+        pages.write_position(brain(tmp_path), "closed", None)
+
+
+PY = [sys.executable, os.path.join(os.path.dirname(__file__), "..", "lib", "brain", "pages.py")]
+
+
+def run_cli(*args):
+    r = subprocess.run(PY + list(args), capture_output=True, text=True)
+    return r.returncode, r.stdout, r.stderr
+
+
+def test_cli_trade_summary_and_closing(tmp_path):
+    """The user's path: record fills with the command, see the round trip, close it without typing a date."""
+    b = brain(tmp_path)
+    for d, side, n, pr in (("2027-01-10", "buy", "100", "10.00"), ("2027-05-01", "sell", "100", "12.50")):
+        rc, out, err = run_cli("trade", "--brain", b, "--date", d, "--side", side, "--shares", n, "--price", pr)
+        assert rc == 0, err
+    assert "- 2027-05-01 sell 100 @ 12.50" in thesis(b)
+    rc, out, err = run_cli("summary", "--brain", b)
+    s = json.loads(out)
+    assert rc == 0 and s[0]["closed"] is True and s[0]["pnl"] == 250.0
+    rc, out, err = run_cli("position", "--brain", b, "--set-status", "closed")
+    assert rc == 0 and json.loads(out)["status"] == "closed" and json.loads(out)["since"] == "2027-05-01"
+    rc, out, err = run_cli("trade", "--brain", b, "--date", "2028-01-10", "--side", "buy", "--shares", "5",
+                           "--price", "9")
+    assert rc == 0 and "note" in json.loads(out)
