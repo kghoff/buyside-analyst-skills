@@ -57,8 +57,9 @@ def plan_order(path, plan):
     """{section: (first, last, [new row contents])} where contents are ('line', old row), ('head', title) or
     ('blank', None); plus problems."""
     m = ModMap(path)
-    ws = openpyxl.load_workbook(path, read_only=True)[TAB]
-    rows = list(ws.iter_rows(min_row=1, max_col=3, values_only=True))
+    wb = openpyxl.load_workbook(path, read_only=True)   # read-only keeps the file open until closed (Windows locks it)
+    rows = list(wb[TAB].iter_rows(min_row=1, max_col=3, values_only=True))
+    wb.close()
     out, bad = {}, []
     for sec in plan.get("layout", []):
         t, last = _section_rows(rows, sec["section"])
@@ -177,6 +178,7 @@ def layout(model, plan, out):
     fc = {colnum_(m.col(p)) for p in m.order if p.endswith("E") and p != "2050E"}
     pc = {colnum_(m.col(p)) for p in m.order}
     vals = {i: r for i, r in enumerate(ws.iter_rows(min_row=1, values_only=True), start=1)}
+    wb.close()                                         # read-only keeps the file open (Windows locks it for the save)
     pkg = Package(out)
     part = next(p for name, _, _, p in pkg.sheets() if name == TAB)
     xml = pkg.text(part)

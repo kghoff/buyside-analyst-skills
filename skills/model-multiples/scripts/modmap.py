@@ -15,10 +15,12 @@ ANALYSIS = {"% yoy", "% 2 year", "% qoq", "% of sales", "% margin", "bps yoy", "
 
 class ModMap:
     def __init__(self, path, tab="MOD"):
-        ws = openpyxl.load_workbook(path, read_only=True)[tab]
+        wb = openpyxl.load_workbook(path, read_only=True)   # read-only keeps the file open until closed (Windows locks it)
+        ws = wb[tab]
         rows = list(ws.iter_rows(min_row=1, max_col=3, values_only=True))
         self.labels = {}                                   # period label -> column letter
         hdr = next(ws.iter_rows(min_row=2, max_row=2, values_only=True))
+        wb.close()
         for k, v in enumerate(hdr, start=1):
             if v is not None and k > 3:
                 self.labels[str(v).strip()] = L(k)

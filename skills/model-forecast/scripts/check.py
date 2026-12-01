@@ -636,6 +636,7 @@ def _formulas(path):
                 if isinstance(v, str) and v.startswith("=") and len(v) > 1:
                     g[(c.row, c.column)] = v
         out[ws.title] = g
+    wb.close()                                         # read-only keeps the file open (Windows locks it)
     return out
 
 
