@@ -3,7 +3,7 @@
 // Claude reads each slide image and writes it as Markdown; this script does
 // everything around that and checks every number Claude wrote against the
 // slide's own text layer + OCR.
-// CLI (used by SKILL.md step 4; requires poppler + tesseract from Homebrew):
+// CLI (used by SKILL.md step 4; requires poppler + tesseract, see the README's setup):
 //   node slides.mjs pending <dir>        JSON list of decks without a Markdown copy
 //   node slides.mjs prep <dir> <id>      render slides + text/OCR into <dir>/.slides/<id>/
 //   node slides.mjs finish <dir> <id>    check numbers, write <Category>/_md/<name>.md, register it
@@ -28,6 +28,19 @@ export const LEGAL_SKIPPED = '[Legal text not converted; see the PDF]';
 export const BLANK = '[Blank page]';
 const MIN_COVERAGE = 0.95;
 const OCR_WORKERS = 4;
+const TESSERACT_INSTALL = 'brew install tesseract (macOS) or winget install UB-Mannheim.TesseractOCR (Windows)';
+
+// tesseract: Windows' install folder when it is there (UB-Mannheim's installer does not add it to PATH), else PATH's.
+export function tesseractPath(platform = process.platform, env = process.env, exists = existsSync) {
+  if (platform === 'win32') {
+    const cands = ['ProgramFiles', 'ProgramFiles(x86)'].filter((v) => env[v]).map((v) => join(env[v], 'Tesseract-OCR', 'tesseract.exe'));
+    if (env.LOCALAPPDATA) cands.push(join(env.LOCALAPPDATA, 'Programs', 'Tesseract-OCR', 'tesseract.exe'));
+    const found = cands.find((c) => exists(c));
+    if (found) return found;
+  }
+  return 'tesseract';
+}
+const TESSERACT = tesseractPath();
 
 // Found deck/event PDFs with no Markdown copy yet (HTML-sourced items already have one).
 export function pendingDecks(dir, m) {
@@ -130,7 +143,7 @@ async function prepPage(pdf, work, n) {
   // Two OCR passes catch different chart labels: normal reading order, and
   // sparse text (scattered labels) on a sharper 300 dpi grayscale render;
   // grayscale is what lets OCR read numbers on coloured table-row shading.
-  const ocr = (args) => run('tesseract', args, { maxBuffer: 1 << 24 }).then((r) => r.stdout, () => '');
+  const ocr = (args) => run(TESSERACT, args, { maxBuffer: 1 << 24 }).then((r) => r.stdout, () => '');
   const pass1 = await ocr([`${base}.png`, '-']);
   await run('pdftoppm', ['-png', '-gray', '-singlefile', '-r', '300', '-f', String(n), '-l', String(n), pdf, `${base}-hi`]);
   const pass2 = await ocr([`${base}-hi.png`, '-', '--psm', '11']);
@@ -142,6 +155,8 @@ async function prepPage(pdf, work, n) {
 export async function prep(dir, id) {
   const deck = pendingDecks(dir, loadManifest(dir)).find((d) => d.id === id);
   if (!deck) throw new Error(`${id} is not a pending deck`);
+  // Without tesseract every OCR pass is empty, and a picture-only slide would be written off as a blank page.
+  await run(TESSERACT, ['--version']).catch(() => { throw new Error(`tesseract not found (OCR). Install it once: ${TESSERACT_INSTALL}`); });
   const pdf = join(dir, deck.pdf);
   const pages = await pageCount(pdf);
   if (!pages) throw new Error(`could not read page count: ${deck.pdf}`);

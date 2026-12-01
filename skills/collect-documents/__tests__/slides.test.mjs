@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadManifest, saveManifest, setItem } from '../scripts/manifest.mjs';
-import { pendingDecks, numberTokens, unconfirmed, assemble, finish, workDir, mdPath , missingWords, furnitureLines } from '../scripts/slides.mjs';
+import { pendingDecks, numberTokens, unconfirmed, assemble, finish, workDir, mdPath , missingWords, furnitureLines, tesseractPath } from '../scripts/slides.mjs';
 
 let dir;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'gather-slides-')); });
@@ -119,3 +119,18 @@ describe('assemble with blank pages', () => {
   });
 });
 
+// why: UB-Mannheim's Windows installer does not put tesseract on PATH; without OCR a picture-only slide would be
+// written off as a blank page, so the install folder must be found the way lo.py finds LibreOffice
+describe('tesseractPath', () => {
+  const env = { ProgramFiles: 'C:\\PF', LOCALAPPDATA: 'C:\\LA' };
+  const pf = join('C:\\PF', 'Tesseract-OCR', 'tesseract.exe');
+  const la = join('C:\\LA', 'Programs', 'Tesseract-OCR', 'tesseract.exe');
+  it('uses the Windows install folder that exists, else the PATH command', () => {
+    expect(tesseractPath('win32', env, (p) => p === pf)).toBe(pf);
+    expect(tesseractPath('win32', env, (p) => p === la)).toBe(la);
+    expect(tesseractPath('win32', env, () => false)).toBe('tesseract');
+  });
+  it('is the PATH command on macOS', () => {
+    expect(tesseractPath('darwin', env, () => true)).toBe('tesseract');
+  });
+});
