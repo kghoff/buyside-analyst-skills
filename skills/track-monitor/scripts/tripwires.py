@@ -45,6 +45,10 @@ def check(r, prev, ctx):
         out.append({"id": i, "rule": rule, "says": says, "suggests": sug})
 
     st, today = ctx["status"], dt.date.fromisoformat(ctx["today"])
+    if st == "closed":     # the closing run only records the closing row (P-5): nothing but the way on
+        add("postmortem_due", "R-256", "the position is closed: the closing row is recorded; run the post-mortem",
+            "/write-postmortem")
+        return out
     first_row = not prev
     prev = prev or {}
     if ctx.get("prints_since"):
@@ -129,7 +133,7 @@ def prints_since(td, since):
     return len(days)
 
 
-def monitor_plan(status, trades, last_row):
+def monitor_plan(status, trades, last_row, since=None):
     """Whether to run the weekly monitor on a name, and with which status for the tripwires (plan P-5).
     A log that nets to zero runs once more (the closing run) unless a monitor row is dated on or after the last
     trade; a closed name otherwise is skipped. With trades, the side follows the shares held (exact, pages.shares_held)."""
@@ -137,6 +141,11 @@ def monitor_plan(status, trades, last_row):
         held = pages.shares_held(trades, "9999-12-31")
         last = max(t["date"] for t in trades)
         if held == 0:
+            if status == "watch" and since and since >= last:
+                # the user went back to watching after the exit: one closing run if no row covers the exit
+                if last_row is None or last_row < last:
+                    return {"run": True, "status": "closed", "why": "closing run"}
+                return {"run": True, "status": "watch", "why": ""}
             if last_row and last_row >= last:
                 return {"run": False, "status": "closed", "why": f"closed: the closing row ({last_row}) is recorded"}
             return {"run": True, "status": "closed", "why": "closing run"}
@@ -151,13 +160,21 @@ def plan_main(argv):
     ap.add_argument("--brain", required=True)
     ap.add_argument("--csv", required=True)
     a = ap.parse_args(argv)
-    pos = pages.read_position(a.brain)
+    try:
+        pos = pages.read_position(a.brain)
+    except ValueError as e:
+        print(json.dumps({"run": False, "status": None, "why": f"position block unreadable: {e}"}))
+        return
+    if not pos["status"] and not pos["trades"]:
+        print(json.dumps({"run": False, "status": None,
+                          "why": "no position status: answer the position question first"}))
+        return
     last_row = None
     if os.path.exists(a.csv):
         with open(a.csv, newline="") as f:
             days = [x["as_of"] for x in csv.DictReader(f) if x.get("as_of")]
         last_row = max(days) if days else None
-    print(json.dumps(monitor_plan(pos["status"], pos["trades"], last_row)))
+    print(json.dumps(monitor_plan(pos["status"], pos["trades"], last_row, pos["since"])))
 
 
 def main():

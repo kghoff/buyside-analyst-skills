@@ -131,3 +131,5 @@ post-mortem reads the price path from those rows); the run fires no long / short
 buy suggestion on a position we no longer hold is noise. Once a row is dated on or after the last trade, or the status
 is `closed`, the name is skipped with a line in the report. This lets the user record the last sale, run
 `/track-monitor` and set `closed` in either order. `tripwires.py plan` decides this in code, so the skill never guesses.
+A closing run can repeat once when the row's `as_of` falls a day behind the sale (the group-posting rule); it is
+harmless, and the post-mortem's 7-day gap check covers it.

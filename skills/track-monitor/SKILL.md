@@ -44,7 +44,7 @@ TD="$RD/$T"; BR="$TD/Brain"; DAY=$(date +%F); W="$TD/Monitor/_work/$DAY"; mkdir 
    the user adds the same way. Never write it without the user's answer. Never ask when `status` is `closed` or the log
    already has trades (the log is the position). `STATUS` = the status.
    Then `python3 "$SK/tripwires.py" plan --brain "$BR" --csv "$TD/Monitor/monitor.csv"`: `run` false: skip this
-   ticker and say its `why` in the report; otherwise `STATUS` = its `status` (a closing run says so in the report:
+   ticker and tell the user its `why` (also in the report); otherwise `STATUS` = its `status` (a closing run says so in the report:
    "closing run: the last row before the post-mortem"; it fires no long / short / watch tripwire).
 4. `python3 "$LIBB/pages.py" versions --brain "$BR"`: `VDATE` = the newest version's `date` (empty when there is none:
    say so; the since-thesis measures and the levels are then empty, and no review-age tripwire runs).
