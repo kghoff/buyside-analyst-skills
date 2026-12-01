@@ -3,12 +3,23 @@
 A private LibreOffice profile set to "always recalculate on load" is created on first use, so the user's own
 LibreOffice settings (if they have any) are never touched."""
 import os
+import pathlib
 import shutil
 import subprocess
 import tempfile
 
-SOFFICE = next((p for p in ("/Applications/LibreOffice.app/Contents/MacOS/soffice", shutil.which("soffice") or "")
-                if p and os.path.exists(p)), None)
+
+def _find_soffice():
+    """LibreOffice's soffice: the Mac bundle, PATH, then Windows' Program Files (the installer does not add it to PATH)."""
+    cands = ["/Applications/LibreOffice.app/Contents/MacOS/soffice", shutil.which("soffice") or ""]
+    cands += [os.path.join(os.environ[v], "LibreOffice", "program", "soffice.exe")
+              for v in ("ProgramFiles", "ProgramFiles(x86)") if os.environ.get(v)]
+    return next((p for p in cands if p and os.path.exists(p)), None)
+
+
+SOFFICE = _find_soffice()
+LO_INSTALL = "brew install --cask libreoffice (macOS) or winget install TheDocumentFoundation.LibreOffice (Windows)"
+
 PROFILE = os.path.join(tempfile.gettempdir(), "model-short-lo-profile")
 XCU = """<?xml version="1.0" encoding="UTF-8"?>
 <oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
@@ -19,12 +30,12 @@ XCU = """<?xml version="1.0" encoding="UTF-8"?>
 
 def _run(args, outdir):
     if not SOFFICE:
-        raise SystemExit("LibreOffice not found. Install it once with: brew install --cask libreoffice")
+        raise SystemExit(f"LibreOffice not found. Install it once: {LO_INSTALL}")
     os.makedirs(os.path.join(PROFILE, "user"), exist_ok=True)
     with open(os.path.join(PROFILE, "user", "registrymodifications.xcu"), "w") as f:
         f.write(XCU)
     os.makedirs(outdir, exist_ok=True)
-    subprocess.run([SOFFICE, f"-env:UserInstallation=file://{PROFILE}", "--headless", "--calc"] + args + ["--outdir", outdir],
+    subprocess.run([SOFFICE, f"-env:UserInstallation={pathlib.Path(PROFILE).as_uri()}", "--headless", "--calc"] + args + ["--outdir", outdir],
                    check=True, capture_output=True, timeout=900)
 
 

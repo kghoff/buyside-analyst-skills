@@ -223,7 +223,7 @@ The note is written in the work folder and moves into `Post-mortems/` only after
    mv "$W/note/$MDN" "$W/note/$PDFN" "$W/note/$PNGN" "$PM/"      # only the files that exist
    python3 "$LIBB/pages.py" log --brain "$BR" --kind postmortem --title "$DAY $KIND $START to $END: <verdict.overall>" --day $DAY
    rm -rf "${W:?}/snap"
-   open "$PM/$PDFN"      # macOS; with no PDF, give the Markdown path instead
+   open "$PM/$PDFN" 2>/dev/null || start "" "$PM/$PDFN" 2>/dev/null || true   # macOS / Windows; with no PDF, give the Markdown path instead
    ```
    Skip the log line when `python3 "$LIBB/pages.py" last-log --brain "$BR" --kinds postmortem` already prints `$DAY`
    (a resumed render logged it already).

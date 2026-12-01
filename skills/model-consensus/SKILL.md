@@ -20,7 +20,7 @@ Skills and agents are named here without a prefix. Installed as a plugin, Claude
 ## Requirements
 - Node 18+, with the skill's packages installed once: `npm install --prefix "$SKILLS/model-consensus"`.
 - Python 3 with openpyxl, PyMuPDF (`fitz`) and Pillow; pytest to run the skill's tests.
-- LibreOffice for verify's recalculation and render (`brew install --cask libreoffice`).
+- LibreOffice (see the README's setup for your platform) for verify's recalculation and render.
 
 ## Step 1: Locate
 1. `python3 "$SKILLS/model-ratios/scripts/locate_model.py" --ticker <T>` (or the path the user names). Set `M`,

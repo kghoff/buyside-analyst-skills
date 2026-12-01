@@ -93,7 +93,7 @@ def run(rd, work, out, today, values=gather.model_values, gics=None, locate=name
     models = names.models(rd, tickers, locate)
     import lo
     if values is gather.model_values and lo.SOFFICE is None and any(m["model"] for m in models.values()):
-        raise SystemExit("LibreOffice not found. Install it once with: brew install --cask libreoffice")
+        raise SystemExit(f"LibreOffice not found. Install it once: {lo.LO_INSTALL}")
     if gics is None:
         found = gather.gics_many(tickers)
         gics = lambda t: found.get(t, {})                                          # noqa: E731

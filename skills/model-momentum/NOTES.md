@@ -61,9 +61,12 @@ model-short links to for R-056. Never move them without changing model-short's c
   the trade wind and their folded listings in full (104-week beta and R², 5-year rolling R², the 10-year charts, the
   group's P/E 90 days ago). The full rows and the full benchmark calendar (compute's windows) win the merge, so
   compute.result is unchanged; test_build proves the result equals one built from full reads.
-- **The monthly job** (`schedule.mjs install`, a launchd job on the 1st at 07:00) runs market-momentum's
+- **The monthly job** (`schedule.mjs install`: a launchd job on macOS, a Task Scheduler task on Windows, the 1st at 07:00) runs market-momentum's
   `scripts/monthly.sh`: the universe refresh, then (only when it succeeds) the screen's build, verify, copy over and
-  note (market-momentum's NOTES.md).
+  note (market-momentum's NOTES.md). On Windows the task runs Git Bash (`findBash`: `CLAUDE_CODE_GIT_BASH_PATH`, then a
+  bash.exe on PATH outside System32, which is WSL, then Git's folders) as a login shell so `~/bin/python3` is found; the
+  XML goes through `schtasks /Create /XML`. Written 2026-12-01 without a Windows machine: the XML and the Git Bash
+  command line are unit-tested, the registration itself is not yet proven live.
 - **Share classes** (review, 2026-11-29): two listings of one company (GOOG / GOOGL, FOX / FOXA, NWS / NWSA) count
   once. The company is Wikipedia's security name less its "(Class X)" / "(Series X)" (group.issuer; the GICS layer's
   classification and members both carry `security`). The stock's own other classes leave its basket; of a

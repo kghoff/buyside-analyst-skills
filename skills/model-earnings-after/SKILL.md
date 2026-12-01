@@ -25,7 +25,7 @@ Step 3): the agent decides, the code checks every quote and number, and the repo
 ## Requirements
 - Python 3 with openpyxl (PyMuPDF only to read a PDF transcript the user supplies); pytest to run the tests.
 - Node, with this skill's `npm install` done once (yahoo-finance2; Step 4 does it if `node_modules` is missing).
-- LibreOffice for the recalculations (`brew install --cask libreoffice`).
+- LibreOffice (see the README's setup for your platform) for the recalculations.
 - WeasyPrint for the note's PDF (research-filings' `render.py`). Without it the note is Markdown only; say so.
 - The model needs the Earnings tab from /model-earnings-before with band 7 frozen for the quarter just reported,
   MOD with that quarter's actuals (/model-update), and Px Data and Px Events through the reaction day. The Valuation

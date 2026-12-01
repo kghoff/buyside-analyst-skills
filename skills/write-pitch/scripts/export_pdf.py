@@ -4,6 +4,7 @@ usage: python3 export_pdf.py in.pptx|in.docx --out-dir DIR        (prints the PD
        python3 export_pdf.py --pngs in.pdf --out-dir DIR [--width 1600]   (prints each PNG path)"""
 import argparse
 import os
+import pathlib
 import shutil
 import subprocess
 import sys
@@ -19,11 +20,11 @@ def to_pdf(path, outdir):
     if not os.path.exists(path):
         raise SystemExit(f"Cannot export: {path} does not exist.")
     if not lo.SOFFICE:
-        raise SystemExit("LibreOffice not found. Install it once with: brew install --cask libreoffice")
+        raise SystemExit(f"LibreOffice not found. Install it once: {lo.LO_INSTALL}")
     os.makedirs(outdir, exist_ok=True)
     profile = tempfile.mkdtemp(prefix="write-pitch-lo-")
     try:
-        subprocess.run([lo.SOFFICE, f"-env:UserInstallation=file://{profile}", "--headless", "--convert-to", "pdf",
+        subprocess.run([lo.SOFFICE, f"-env:UserInstallation={pathlib.Path(profile).as_uri()}", "--headless", "--convert-to", "pdf",
                         "--outdir", outdir, path], check=True, capture_output=True, timeout=180)
     except subprocess.CalledProcessError as e:
         tail = (e.stderr or b"").decode("utf-8", "replace").strip()[-300:]

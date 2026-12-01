@@ -16,8 +16,8 @@ Skills and agents are named here without a prefix. Installed as a plugin, Claude
 `R="$SKILLS/research-filings"` (scripts in `$R/scripts`, prompts in `$R/references`). Agents:
 `subagent_type: filings-analyst` (no web, no shell). The agent ships in the repo's `agents/` folder.
 
-Setup: the PDF is printed by WeasyPrint (`pip install weasyprint`; on a Mac also `brew install pango`), plus poppler
-(`pdftotext`, `pdftoppm`, `pdfinfo`) for the checks and previews. render.py finds Homebrew's pango by itself.
+Setup: the PDF is printed by WeasyPrint (`pip install weasyprint`, plus pango: the README's setup names the install for each platform), plus poppler
+(`pdftotext`, `pdftoppm`, `pdfinfo`) for the checks and previews. render.py finds Homebrew's pango by itself; on Windows `WEASYPRINT_DLL_DIRECTORIES` points at MSYS2's `ucrt64\bin` when it is not on PATH.
 
 The scripts do everything code can answer; the agents do the judgment. Everything you tell the user is
 plain English.

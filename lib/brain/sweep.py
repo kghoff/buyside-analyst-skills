@@ -8,7 +8,7 @@ since, is offered again. A parked entry is a source the backfill saw and chose n
   python3 lib/brain/sweep.py backfill --ticker-dir DIR [--today D]
                                                           -> {"sources": [...], "parked": [...], "batches": [...]}
   python3 lib/brain/sweep.py mark --ticker-dir DIR --paths-file F [--parked-file F2]
-(F and F2 hold JSON lists of paths relative to the ticker folder.)"""
+(F and F2 hold JSON lists of paths relative to the ticker folder, with "/" on every platform: the brain's anchors use it.)"""
 import argparse
 import calendar
 import datetime as dt
@@ -46,7 +46,7 @@ def _ledger(root):
 
 
 def _ok(rel):
-    parts = rel.split(os.sep)
+    parts = rel.split("/")
     if not rel.endswith(".md") or "(long version)" in rel:
         return False
     for x in parts[:-1]:
@@ -76,7 +76,7 @@ def _all(root):
             m = COPY.match(f)
             if m and m.group(1) + ".md" in files:
                 continue
-            rel = os.path.relpath(os.path.join(d, f), root)
+            rel = os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/")   # "/" on every platform: anchors use it
             if _ok(rel) and not _draft(os.path.join(root, rel)):
                 mtime = os.path.getmtime(os.path.join(root, rel))
                 out.append({"path": rel, "mtime": mtime, "day": _date_of(rel, mtime, cal)})
@@ -149,11 +149,11 @@ def backfill(root, today=None):
     allx = new_sources(root)
 
     def under(s, pre):
-        return s["path"].startswith(pre + os.sep)
+        return s["path"].startswith(pre + "/")
 
     picked = []
     for pre in LATEST_ONE:
-        hits = sorted((s for s in allx if under(s, pre) and os.sep + "_" not in s["path"][len(pre):]), key=_order)
+        hits = sorted((s for s in allx if under(s, pre) and "/_" not in s["path"][len(pre):]), key=_order)
         picked += hits[-1:]
     for pre, n in LAST_N.items():
         picked += sorted((s for s in allx if under(s, pre)), key=_order)[-n:]

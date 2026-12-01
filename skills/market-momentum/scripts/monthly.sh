@@ -1,6 +1,7 @@
 #!/bin/sh
 # skills/market-momentum/scripts/monthly.sh
-# The monthly launchd job (model-momentum's schedule.mjs installs it): the universe snapshot, then the two halves of
+# The monthly job (model-momentum's schedule.mjs installs it: launchd on macOS, Task Scheduler + Git Bash on Windows):
+# the universe snapshot, then the two halves of
 # <research_dir>/_market.xlsx, then one note.
 #   1. refresh_universe.mjs --scheduled            (skips when the snapshot is under 25 days old; a failure stops all)
 #   2-4. market-momentum: build --scheduled, verify, copy over
@@ -10,7 +11,7 @@
 #      said
 # Each half stands alone: a failed half is named in the note and the other still lands. A half skipped because Excel
 # had the workbook open is not a failure (the note says so); when both are skipped no note is written. Every step is
-# logged to stdout / stderr, which launchd sends to <research_dir>/_market/refresh.log. Exit code: the first failing
+# logged to stdout / stderr, which the scheduler sends to <research_dir>/_market/refresh.log. Exit code: the first failing
 # step's (0 when every step ran or was skipped).
 # usage: /bin/sh monthly.sh
 set -u

@@ -21,8 +21,8 @@ Agents:
 
 The agent ships in the repo's `agents/` folder.
 
-Setup: the PDF is printed by the filings research's render.py with WeasyPrint (`pip install weasyprint`; on a Mac also
-`brew install pango`), plus poppler (`pdftotext`, `pdftoppm`, `pdfinfo`) for the checks, previews and sell-side
+Setup: the PDF is printed by the filings research's render.py with WeasyPrint (`pip install weasyprint`, plus pango: the
+README's setup names the install for each platform), plus poppler (`pdftotext`, `pdftoppm`, `pdfinfo`) for the checks, previews and sell-side
 contact sheets. render.py finds Homebrew's pango by itself.
 
 The scripts do everything code can answer, and the agents do the judgment. Explain everything to the user in plain English.

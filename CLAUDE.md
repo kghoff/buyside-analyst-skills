@@ -92,6 +92,14 @@ takes the prefix of what it produces.
 - Settings come only from `lib/settings.*`; never hardcode them. The six settings are `sec_contact`, `research_dir`, `alpha_vantage_keys`, `chrome_path`, `xbrl_cli` (the path to the separate edgar-xbrl-financials CLI, which model-industry and model-multiples use; model-multiples needs its schema 11 or later) and `market_data_provider` (`free` = Yahoo / Nasdaq; a paid provider once its adapter exists in `lib/marketdata`).
 - Market data (prices, quotes, estimates, ratings, options, short data, GICS classification) is fetched only through `lib/marketdata`, never by calling Yahoo, Nasdaq or Wikipedia from a skill script (tests enforce it). Shared helpers are copies, with four exceptions: `lib/settings`, `lib/marketdata`, `lib/brain` and the house manual in `manual/`.
 - Every agent thinks from the house doctrine in `manual/` (see the next section); `tests/test_manual_wiring.py` enforces it.
+- Runs on macOS and Windows (Claude Code's Git Bash); Linux is untested. Code finds external tools through `shutil.which`
+  plus each platform's install folder (`lo.py`'s `_find_soffice`, `lib/settings`' Chrome default) and names both installs
+  in its error, never a Homebrew-only hint; file URIs come from `Path.as_uri()`; text files are UTF-8 (`lib/settings.py`
+  refuses to run on Windows without `PYTHONUTF8=1`); paths handed to agents or the brain use `/`. SKILL.md bash uses only
+  what Git Bash ships (`shasum`, `mktemp`, `mkdir -p`, `rm -rf`, `cp`, `pwd -P`) and `python3 -I` (the README gives
+  Windows a `python3`); never `open`, `osascript` or `pbcopy` alone. The monthly job is launchd on macOS and Task
+  Scheduler on Windows (`model-momentum/scripts/schedule.mjs`). Platform-specific code takes the platform as a parameter
+  so a test can run the other platform's branch here.
 
 ## The house doctrine: judgment and mechanical skills
 The agents are one mind, not a panel of independent thinkers: every one reasons from the user's own investment process

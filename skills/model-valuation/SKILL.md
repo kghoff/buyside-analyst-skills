@@ -22,7 +22,7 @@ checks every number, and the report tells the user every call. A rerun keeps any
 
 ## Requirements
 - Python 3 with openpyxl, PyMuPDF (`fitz`) and Pillow; pytest to run the tests.
-- LibreOffice for the recalculation and picture (`brew install --cask libreoffice`).
+- LibreOffice (see the README's setup for your platform) for the recalculation and picture.
 - WeasyPrint for the note's PDF (research-filings' `render.py`). Without it the note is Markdown only, and you say so.
 - The model needs MOD with at least 8 forecast quarters, Px Data, a DCF tab and a Multiples tab.
 
