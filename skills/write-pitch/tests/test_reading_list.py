@@ -152,3 +152,22 @@ def test_names_never_overwrite(tmp_path):
     (tmp_path / "2026-02-20 XYZ Pitch (core) (2).pptx").write_text("x")
     assert names.names(tmp_path, "XYZ", "2026-02-20")["long"].endswith("Pitch (3).pptx")
     assert names.names(tmp_path, "XYZ", "2026-02-21")["long"].endswith("2026-02-21 XYZ Pitch.pptx")
+
+
+# why: R-909. The pitch analyst wrote "a measured CMS ramp is already in our base" while the forecast's base case
+# assumed no decision (DXCM, 2026-11-30): what our numbers assume is settled on the brain's assumptions page, so the
+# analyst reads it every run, right after the plate and the review note, whatever its date
+def test_the_brain_s_assumptions_page_is_read_every_run(tmp_path):
+    r, m, w = tree(tmp_path)
+    page = tmp_path / "R/Brain/assumptions.md"
+    page.parent.mkdir(parents=True)
+    page.write_text("# XYZ Assumptions\n\n## Timeline\n- [2026-11-11] no CMS decision in the base\n")
+    for f in FILES:
+        age(tmp_path / f, 30)
+    age(page, 30)
+    since = datetime.date.today() - datetime.timedelta(days=10)
+    out = reading_list.build(r, m, w, since)
+    assert os.path.relpath(numbered(out)[0], tmp_path) == "R/Brain/assumptions.md"
+    assert "what our numbers assume" in out
+    page.write_text("# XYZ Assumptions\n\n## Timeline\n")       # an empty page is not worth a read
+    assert "assumptions.md" not in reading_list.build(r, m, w, since)

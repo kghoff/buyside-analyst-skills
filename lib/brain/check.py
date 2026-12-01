@@ -41,8 +41,8 @@ NOT_NUMBERS = [re.compile(r"\d{4}-\d{2}-\d{2}"), re.compile(r"\bR-\d{3}\b"), re.
 # Constants a calc may use without an anchor: halves (a midpoint), quarters, months, three years, percent and units.
 CALC_CONSTANTS = {Decimal(x) for x in ("1", "2", "3", "4", "12", "100", "1000", "1000000")}
 SUPERSEDED = re.compile(r"^\s*\(superseded \d{4}-\d{2}-\d{2} by .*\)\s*$")
-TIMELINE = ["debate.md", "guidance.md", "management.md", "catalysts.md"]
-LIBRARIAN_PAGES = {"debate.md", "guidance.md", "management.md", "catalysts.md", "index.md", "plate.md"}
+TIMELINE = ["debate.md", "guidance.md", "management.md", "catalysts.md", "assumptions.md"]
+LIBRARIAN_PAGES = {"debate.md", "guidance.md", "management.md", "catalysts.md", "assumptions.md", "index.md", "plate.md"}
 LIBRARIAN_DIRS = ("drivers" + os.sep, "sources" + os.sep)
 PITCH_PAGES = {"plate.md", "thesis.md"}
 CODE_FILES = {"_ingested.json"}

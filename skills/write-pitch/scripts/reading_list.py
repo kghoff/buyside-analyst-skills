@@ -81,6 +81,10 @@ def build(research, model_dir, work, since=None, plate=None, review_note=None):
             items.append(("The review note (/track-review): read it right after the plate", note, ""))
         else:
             missing.append(("The review note (/track-review)", note))
+    page = os.path.join(research, "Brain", "assumptions.md")     # R-909: what our numbers assume, settled
+    if os.path.isfile(page) and any(ln.startswith("- [") for ln in open(page, encoding="utf-8")):
+        items.append(("The brain's assumptions page: what our numbers assume and the catalysts that test them (R-909);"
+                      " read it before any thesis point that says what is in our base", page, ""))
     for what, path, looked in expected(research, model_dir, work):
         if not path:
             missing.append((what, looked))

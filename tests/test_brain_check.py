@@ -376,3 +376,17 @@ def test_a_missing_sheet_is_reported_once_per_entry(tmp_path):
     root, b = world(tmp_path)
     write(b, "sources/2026-11-19 note.md", "- EPS [Earnings!B7] and again [Earnings!B7]")
     assert len(check.entries(root, sheets={"MOD"})) == 1
+
+
+def test_the_librarian_files_assumptions_and_each_entry_is_checked(tmp_path):
+    """R-909: assumptions.md is the librarian's timeline page (it files the forecast write-up's assumptions and the
+    news that tests them), and its entries are held to the same line rules as every timeline page: an assumption
+    whose number drifts from its source is worse than none."""
+    root, b = world(tmp_path)
+    snap = pages.snapshot(b, str(tmp_path / "snap"))
+    write(b, "assumptions.md", "- [2026-10-29] gross margin 62% to 63.8% · status: open · test: the Q4 print "
+          "[Earnings Calls/_md/call.md:2]")
+    assert check.permissions(snap, b, "librarian") == [] and check.entries(root) == []
+    write(b, "assumptions.md", "- [2026-10-29] gross margin 65% · status: open · test: Q4 [Earnings Calls/_md/call.md:2]")
+    assert any("assumptions.md" in p and "65" in p for p in check.entries(root))
+    assert any("assumptions.md" in p for p in check.permissions(snap, b, "pitch"))

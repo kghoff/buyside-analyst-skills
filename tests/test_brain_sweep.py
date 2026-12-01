@@ -152,3 +152,16 @@ def test_a_track_review_draft_is_not_offered(tmp_path):
     assert sweep.new_sources(root) == []
     touch(root, "Reviews/2027-01-05 DXCM review.md", "# DXCM review\n**Conclusion:** ...\n")
     assert [s["path"] for s in sweep.new_sources(root)] == ["Reviews/2027-01-05 DXCM review.md"]
+
+
+def test_backfill_reads_the_newest_forecast_write_up_and_model_update_note(tmp_path):
+    """R-909: every judgment agent's output reaches the brain. The forecast write-up (the assumptions behind the
+    model) and the latest model-update note (what the last roll changed and why) are the team's own reasoning; the
+    first filling of a brain reads the newest of each, like the valuation note and the pitch."""
+    root = setup(tmp_path)
+    touch(root, "Forecast/2026-06-01 X Forecast Write-up.md", age_days=200)
+    keep = [touch(root, "Forecast/2026-11-11 X Forecast Write-up.md"),
+            touch(root, "Model Updates/2026-10-30 X 2026 Q3 update.md")]
+    picked, parked = sweep.backfill(root, today="2026-11-30")
+    assert sorted(s["path"] for s in picked) == sorted(keep)
+    assert parked == ["Forecast/2026-06-01 X Forecast Write-up.md"]

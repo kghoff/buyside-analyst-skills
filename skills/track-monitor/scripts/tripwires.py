@@ -49,6 +49,13 @@ def check(r, prev, ctx):
             add("driver_turning", "R-301", f"the librarian flagged {f.get('driver')} turning"
                 + (" (undated: no entry date to compare with the thesis version, so it counts)" if undated else "")
                 + f": {f.get('what')}")
+        if f.get("kind") == "premise_wrong":          # counts whatever its dates: the settling file is usually older
+            add("premise_wrong", "R-909", f"the librarian found the thesis version resting on a misread assumption: "
+                f"{f.get('what')}", "/write-pitch")
+        if f.get("kind") == "assumption_tested" and new:
+            add("assumption_tested", "R-909", "the librarian flagged a forecast assumption tested"
+                + (" (undated: no entry date to compare with the thesis version, so it counts)" if undated else "")
+                + f": {f.get('what')}")
     lv = ctx.get("last_version_date")
     if lv and (today - dt.date.fromisoformat(lv)).days >= REVIEW_AGE_DAYS:
         add("review_due", "house (90-day review)", f"the last thesis version is from {lv}, {REVIEW_AGE_DAYS}+ days ago")

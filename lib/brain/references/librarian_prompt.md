@@ -8,7 +8,8 @@ filling of an empty brain from the latest research). You file evidence; you neve
 
 ## Read first
 1. `{BRAIN}/plate.md` and `{BRAIN}/index.md`, then the latest version in `{BRAIN}/thesis.md`.
-2. The pages your sources will touch (`drivers/`, `debate.md`, `guidance.md`, `management.md`, `catalysts.md`).
+2. The pages your sources will touch (`drivers/`, `debate.md`, `guidance.md`, `management.md`, `catalysts.md`), and
+   always `{BRAIN}/assumptions.md` (the team's forecast assumptions and the catalysts that test them, R-909).
 3. The key drivers' names: {DRIVERS}.
 
 ## Your sources (this batch; paths relative to `{ROOT}`)
@@ -19,11 +20,13 @@ filling of an empty brain from the latest research). You file evidence; you neve
    bullets), then at most 15 bullets of what matters for the key drivers, the thesis points and the debate, each
    anchored (`[path:line]`).
 2. Add dated, anchored entries to the pages it bears on: a driver's `## Timeline`, `debate.md` (bull / bear, new or
-   returning, rising / fading / resolved, the narrative stage), `guidance.md`, `management.md`, `catalysts.md`.
+   returning, rising / fading / resolved, the narrative stage), `guidance.md`, `management.md`, `catalysts.md`,
+   `assumptions.md` (a forecast write-up's or model-update note's assumptions; any source that settles the catalyst
+   behind an open one: brief section 6b).
 3. Update `{BRAIN}/index.md` (one line per new page: link, one-line summary, date). Never edit `log.md`: code writes it.
 
 ## Flags
-Write `{OUT}/flags.json`: `[{"kind": "driver_turning" | "tone_shift" | "stage_change", "driver": "<name or null>",
+Write `{OUT}/flags.json`: `[{"kind": "driver_turning" | "tone_shift" | "stage_change" | "assumption_tested" | "premise_wrong", "driver": "<name or null>",
 "what": "<one sentence>", "entries": ["<page>: <the entry's date and first words>"]}]` (`[]` when none).
 
 ## Reply

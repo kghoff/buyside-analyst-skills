@@ -195,3 +195,15 @@ def test_skills_append_lib_brain_to_the_path_rather_than_put_it_first():
             if re.search(r"sys\.path\.insert\(0,.*\"lib\",\s*\"brain\"", line):
                 bad.append(f"{os.path.relpath(f, root)}:{i}")
     assert not bad, bad
+
+
+def test_ensure_adds_the_assumptions_page_to_every_brain(tmp_path):
+    """R-909: the brain records each forecast assumption with the catalyst that tests it, so a review can see that the
+    base case assumed no CMS decision before reading a pitch that says otherwise. A brain made before the page existed
+    gets it on its next run; a page that exists is never touched."""
+    b = pages.ensure(str(tmp_path / "DXCM"), "DXCM")
+    p = os.path.join(b, "assumptions.md")
+    assert open(p).read() == "# DXCM Assumptions\n\n## Timeline\n"
+    open(p, "a").write("- kept\n")
+    pages.ensure(str(tmp_path / "DXCM"), "DXCM")
+    assert open(p).read().endswith("- kept\n")

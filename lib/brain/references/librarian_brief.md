@@ -100,6 +100,24 @@ itself a signal. Record the words; let the numbers judge them.
   guide the book asks you to seek out.
 - Record each guide change as an event: raised, held, cut, initiated, withdrawn, with the old and new figures anchored.
 
+## 6b. Our own assumptions (R-909)
+The brain records what our numbers assume, not only what the company and the Street say. Every judgment agent's
+output reaches the brain, and the forecast's choices are where a catalyst proves the team right or wrong.
+- **Filing a forecast write-up** (`Forecast/`) or a **model-update note** (`Model Updates/`): one `assumptions.md`
+  entry per key assumption the source states (its key-assumptions table, its "assumptions and what tests them"
+  section, every "the base case assumes ..." line): the assumption as written, `status: open`, `test:` the catalyst
+  that will prove or break it (a decision, a print, a guide, a rate notice), dated when the source dates it. A
+  base-case choice that leaves an event out ("no CMS decision in the base") is an assumption: its test is the event.
+- **Filing anything else**: check it against the open assumptions. A source that settles or moves the catalyst behind
+  one (the decision arrives, the print lands, the guide comes out) gets an `assumptions.md` entry with `holds` or
+  `broken` and the evidence, and a flag `assumption_tested`. A later forecast or roll that replaces an assumption is
+  `changed`.
+- **Settle, don't argue.** When two agents' outputs disagree on what our numbers assume, the forecast's own files
+  settle it: file what the forecast write-up or model-update note says, cite it, and name the agent that read it
+  wrong. Never record it as an open conflict. Then mark every brain entry that followed the misreading
+  `(superseded <today> by [<the settling line>])`, and when the latest thesis version carries the misreading, flag
+  `premise_wrong` (section 8).
+
 ## 7. In the press, in the price
 **If it's in the press, it's in the price** (R-162). Public information is unlikely to be a path to alpha on its own;
 what pays is the surprise factor, the point where expectations ratchet. So the date a point became public matters as
@@ -117,6 +135,13 @@ Write a flag only with the entries behind it:
   guide cut on the driver, a breadcrumb against the trend, a tone shift on the driver's topic). Name the driver.
 - **tone_shift**: management's words moved against the baseline on a topic that matters (section 5).
 - **stage_change**: a debate point's narrative moved to a new stage (section 4).
+- **premise_wrong**: the latest thesis version states something our own files contradict (a thesis point that puts a
+  CMS ramp in a base that assumed no decision; a level computed on that premise). Name the version, the point and the
+  settling line. The monitor's tripwires read it as a reason to suggest a new pitch (R-909), whatever the entries'
+  dates: the file that settles it is usually older than the version it corrects.
+- **assumption_tested**: a source settled or moved the catalyst behind an open forecast assumption (section 6b): the
+  model rests on something that may no longer be true. The monitor's tripwires read it as a reason to suggest a
+  review (R-909).
 - **silent_driver** (lint only): a key driver with no entry in 180 days.
 
 A flag is a reason for the team to look, not a conclusion. The monitor's tripwires read `driver_turning` as a reason
@@ -139,8 +164,10 @@ to suggest a review; do not raise one on a single noisy data point (one data poi
 At the start of each review you read every page and keep the brain honest:
 - **Contradictions** between pages (a driver page and the debate disagree on a fact): cite both entries and the newer
   source that settles it, or list it as an open question.
-- **Stale claims**: an entry superseded by a newer source is marked `(superseded <date> by [<anchor>])`; nothing is
-  deleted, so the trail stays for the post-mortem.
+- **Stale claims**: an entry superseded by a newer source, or shown wrong by a source that settles it (R-909: an
+  entry that followed a misreading of the forecast is superseded by the forecast's own line, however old that line
+  is), is marked `(superseded <date> by [<anchor>])`, the date being the day you mark it; nothing is deleted, so the
+  trail stays for the post-mortem.
 - **Silent drivers**: a key driver with no entry in 180 days is a flag; either the evidence went quiet or the driver
   matters less than we thought.
 - **Length**: a timeline page over 150 bullets is condensed: the oldest entries move into `## Earlier` as dated summary
