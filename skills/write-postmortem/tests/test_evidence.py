@@ -318,3 +318,19 @@ def test_rows_that_chain_are_not_flagged(tmp_path):
 def test_a_small_gap_from_dividends_or_adjusted_closes_is_normal(tmp_path):
     e = _chain(tmp_path, [("2027-01-15", 100.0, 0.0), ("2027-01-22", 105.0, 0.0521)])   # 0.2% off
     assert not [u for u in e["attribution"]["uncovered"] if "do not chain" in u["why"]]
+
+
+def test_a_note_about_where_the_premortem_came_from_is_not_a_failure_mode(tmp_path):
+    """The brain's thesis version may open its Pre-mortem with a provenance note (from an older plan's slide, or
+    recovered) or say 'None in the pitch plan.'; pm_check makes the analyst judge every pre-mortem item, and a note
+    about the section is not a failure mode to judge."""
+    td = str(tmp_path / "T")
+    b = pages.ensure(td, "T")
+    pages.add_version(b, "## v1 2027-01-05 (pitch)\n### Call\nCall: Long\n### Pre-mortem\n"
+                         "- (from the pitch's pre-mortem slide: this plan predates the structured pre-mortem)\n"
+                         "- (recovered 2026-12-01 from the pitch's pre-mortem slide, [x]: y)\n"
+                         "- Pricing fails\n- Most likely reason: ASP erodes\n### Risks and tripwires\n")
+    pages.add_version(b, "## v2 2027-02-05 (pitch)\n### Call\nCall: Long\n### Pre-mortem\n- None in the pitch plan.\n"
+                         "### Risks and tripwires\n")
+    got = {v["n"]: v["premortem"] for v in ev._versions(b)}
+    assert got == {1: ["Pricing fails", "Most likely reason: ASP erodes"], 2: []}

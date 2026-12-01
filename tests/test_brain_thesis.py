@@ -110,9 +110,76 @@ def test_cli_from_plan(tmp_path):
                           "--review-note", str(note), "--pitch-md", "2027-01-05 DXCM Pitch.md",
                           "--review-plan", str(rp)],
                          capture_output=True, text=True, check=True)
-    assert json.loads(out.stdout) == {"version": 1}
+    assert json.loads(out.stdout) == {"version": 1, "notes": []}
     v = pages.versions(b)[0]
     assert v["kind"] == "review"
     assert "(<../Reviews/2027-01-05 DXCM review.md>)" in v["text"]      # relative to Brain/, so the link resolves
     assert "(<../Pitch/2027-01-05 DXCM Pitch.md>)" in v["text"]
     assert "- volume — base view holds: yes; turning: yes" in v["text"]
+
+
+# ---- plans written before 2026-11-29 (no stress_test, no catalyst calendar) ----
+def _section(md, name):
+    return md.split(f"### {name}\n", 1)[1].split("\n### ", 1)[0].splitlines()
+
+
+OLD = {k: v for k, v in PLAN.items() if k not in ("stress_test", "slides")}
+OLD["slides"] = [
+    {"type": "thesis", "points": [{"head": "Volume runway", "body": "b1"}]},
+    {"type": "support", "title": "Pre-mortem", "layout": "two_column", "takeaway": "Pricing is the way it fails",
+     "left": {"head": "Most likely reason", "bullets": ["Medicare step", "ASP erodes"]},
+     "right": {"head": "What we do", "bullets": ["Trim at {trim_price}"]}},
+    {"type": "catalysts", "bullets": ["Feb 11: Q4 print", "Mar: investor day"], "tripwires": ["GM below 62%"]}]
+
+
+# why: a post-mortem later needs the pre-mortem as it stood; a plan from before the structured field must not silently
+# lose the pitch's own pre-mortem slide or its dated events
+def test_old_plan_takes_the_premortem_and_catalysts_from_the_slides():
+    md = thesis.render(OLD, n=1, kind="pitch")
+    assert _section(md, "Pre-mortem") == [
+        "- (from the pitch's pre-mortem slide: this plan predates the structured pre-mortem, so no probabilities "
+        "or tell-tales)",
+        "- Pricing is the way it fails",
+        "- Most likely reason: Medicare step", "- Most likely reason: ASP erodes", "- What we do: Trim at {trim_price}"]
+    assert _section(md, "Catalysts") == [
+        "- (from the pitch's catalysts slide: no per-catalyst estimates in this older plan)",
+        "- Feb 11: Q4 print", "- Mar: investor day"]
+
+
+# why: a one-column old pre-mortem slide lists its bullets; the title match ignores case and the hyphen
+def test_old_single_column_premortem_slide():
+    plan = {**OLD, "slides": [{"type": "appendix", "title": "PREMORTEM: how it dies", "bullets": ["Share loss"]}]}
+    assert _section(thesis.render(plan, 1, "pitch"), "Pre-mortem")[1:] == ["- Share loss"]
+
+
+# why: an empty section reads as "nobody thought about it"; say outright that the plan had none, and tell the caller
+def test_plan_with_neither_says_none_and_returns_notes(tmp_path):
+    bare = {**OLD, "slides": [{"type": "thesis", "points": []}]}
+    md = thesis.render(bare, 1, "pitch")
+    assert _section(md, "Pre-mortem") == ["- None in the pitch plan."]
+    assert _section(md, "Catalysts") == ["- None in the pitch plan."]
+    assert thesis.plan_notes(bare) == ["no pre-mortem in the pitch plan", "no catalysts in the pitch plan"]
+    assert thesis.plan_notes(OLD) == ["pre-mortem taken from the pitch's pre-mortem slide (an older plan)",
+                                      "catalysts taken from the pitch's catalysts slide (an older plan)"]
+    assert thesis.plan_notes(PLAN) == []
+    b = pages.ensure(str(tmp_path / "X"), "X")
+    assert thesis.add_from_plan(b, bare, kind="pitch") == 1
+    assert thesis.add_from_plan(b, bare, kind="pitch") == 1 and len(pages.versions(b)) == 1
+
+
+# why: the CLI is what write-pitch and the backfill run; the user must hear the notes
+def test_cli_prints_notes(tmp_path):
+    b = pages.ensure(str(tmp_path / "X"), "X")
+    p = tmp_path / "plan.json"
+    p.write_text(json.dumps(OLD))
+    out = subprocess.run([sys.executable, THESIS, "from-plan", "--brain", b, "--plan", str(p), "--kind", "pitch"],
+                         capture_output=True, text=True, check=True).stdout
+    got = json.loads(out)
+    assert got["version"] == 1 and len(got["notes"]) == 2
+
+
+# why: a new-format plan never touches the fallbacks
+def test_new_format_plan_unchanged():
+    md = thesis.render(PLAN, 1, "pitch")
+    assert _section(md, "Pre-mortem") == ["- Medicare step (our probability 20%); tell-tale: ASP"]
+    assert _section(md, "Catalysts")[0].startswith("- 2027-02-11 Q4 print")

@@ -2,7 +2,8 @@
 pitch analyst writes pitch_plan.json and code turns it into the version (P-3). Stdlib only:
   python3 lib/brain/thesis.py from-plan --brain B --plan pitch_plan.json --kind pitch|review
                                         [--review-note PATH] [--review-plan review_plan.json] [--pitch-md NAME]
-Prints {"version": n}. --review-note is the /track-review note this version answers; --pitch-md the pitch's Markdown
+Prints {"version": n, "notes": [...]}; the notes say where a section came from an older plan's slide or is
+empty ("None in the pitch plan"), and the caller relays them to the user. --review-note is the /track-review note this version answers; --pitch-md the pitch's Markdown
 copy in Pitch/ (its file name); both become links relative to Brain/. --review-plan is the thesis reviewer's
 review_plan.json: its key_drivers (name, base_view_holds, turning) go under "### Key drivers". The plan's
 thesis_status (keyed to the previous version's points) goes under "### Since the last version"."""
@@ -48,6 +49,43 @@ def _pct(x):
 
 def _slide(plan, kind):
     return next((s for s in plan.get("slides") or [] if isinstance(s, dict) and s.get("type") == kind), {})
+
+
+PREMORTEM = re.compile(r"pre-?mortem", re.I)
+NONE = "- None in the pitch plan."
+
+
+def _old_premortem(plan, nums):
+    """Plans written before 2026-11-29 have no stress_test: the pre-mortem was an ordinary slide titled
+    'Pre-mortem' (bullets, or a two_column layout with a head and bullets on each side). Empty when there is none."""
+    for s in plan.get("slides") or []:
+        if not (isinstance(s, dict) and PREMORTEM.search(str(s.get("title") or ""))):
+            continue
+        L = [f"- {_fill(s['takeaway'], nums)}"] if s.get("takeaway") else []
+        L += [f"- {_fill(b, nums)}" for b in s.get("bullets") or []]
+        for side in (s.get("left"), s.get("right")):
+            if isinstance(side, dict):
+                L += [f"- {_one_line(side.get('head'))}: {_fill(b, nums)}" for b in side.get("bullets") or []]
+        if L:
+            return L
+    return []
+
+
+def _old_catalysts(plan, nums):
+    return [f"- {_fill(b, nums)}" for b in _slide(plan, "catalysts").get("bullets") or []]
+
+
+def plan_notes(plan):
+    """What the user must hear: where a section came from a fallback or is empty in the plan."""
+    nums = plan.get("numbers") or {}
+    notes = []
+    if not plan.get("stress_test"):
+        notes.append("pre-mortem taken from the pitch's pre-mortem slide (an older plan)"
+                     if _old_premortem(plan, nums) else "no pre-mortem in the pitch plan")
+    if not _slide(plan, "catalysts").get("calendar"):
+        notes.append("catalysts taken from the pitch's catalysts slide (an older plan)"
+                     if _old_catalysts(plan, nums) else "no catalysts in the pitch plan")
+    return notes
 
 
 def _link(path, brain):
@@ -104,15 +142,26 @@ def render(plan, n, kind, review_note=None, pitch_md=None, brain=None, review_pl
                  + (f" (our probability {prob:.0%})" if isinstance(prob, (int, float)) else ""))
     L += [f"- Tripwire: {_fill(t, nums)}" for t in risks.get("tripwires") or []]
     L.append("### Pre-mortem")
-    for x in plan.get("stress_test") or []:
-        prob = x.get("probability")
-        L.append(f"- {_fill(x.get('what_kills_it'), nums)}"
-                 + (f" (our probability {prob:.0%})" if isinstance(prob, (int, float)) else "")
-                 + (f"; tell-tale: {_fill(x.get('tell_tale'), nums)}" if x.get("tell_tale") else ""))
+    if plan.get("stress_test"):
+        for x in plan["stress_test"]:
+            prob = x.get("probability")
+            L.append(f"- {_fill(x.get('what_kills_it'), nums)}"
+                     + (f" (our probability {prob:.0%})" if isinstance(prob, (int, float)) else "")
+                     + (f"; tell-tale: {_fill(x.get('tell_tale'), nums)}" if x.get("tell_tale") else ""))
+    else:
+        old = _old_premortem(plan, nums)
+        L += (["- (from the pitch's pre-mortem slide: this plan predates the structured pre-mortem, so no "
+               "probabilities or tell-tales)"] + old) if old else [NONE]
     L.append("### Catalysts")
-    for c in _slide(plan, "catalysts").get("calendar") or []:
-        L.append(f"- {_one_line(c.get('date'))} {_fill(c.get('event'), nums)} (our estimate: up {_pct(c.get('up'))}, "
-                 f"down {_pct(c.get('down'))})")
+    cal = _slide(plan, "catalysts").get("calendar")
+    if cal:
+        for c in cal:
+            L.append(f"- {_one_line(c.get('date'))} {_fill(c.get('event'), nums)} (our estimate: up {_pct(c.get('up'))}, "
+                     f"down {_pct(c.get('down'))})")
+    else:
+        old = _old_catalysts(plan, nums)
+        L += (["- (from the pitch's catalysts slide: no per-catalyst estimates in this older plan)"] + old) if old \
+            else [NONE]
     L.append("### Links")
     if review_note:
         L.append(f"- The review: {_link(review_note, brain or '')}")
@@ -150,7 +199,8 @@ def main():
     if a.review_plan:
         with open(a.review_plan, encoding="utf-8") as f:
             rp = json.load(f)
-    print(json.dumps({"version": add_from_plan(a.brain, plan, a.kind, a.review_note, a.pitch_md, rp)}))
+    n = add_from_plan(a.brain, plan, a.kind, a.review_note, a.pitch_md, rp)
+    print(json.dumps({"version": n, "notes": plan_notes(plan)}))
 
 
 if __name__ == "__main__":

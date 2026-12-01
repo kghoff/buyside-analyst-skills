@@ -236,7 +236,8 @@ every other part of the workbook is byte-identical. Any problem: stop, do not co
 ## Step 10b: The thesis version (only after Step 10 succeeded)
 1. `python3 "$LIBB/thesis.py" from-plan --brain "$R/Brain" --plan "$W/pitch_plan.json" --kind <review when RN is
    set, else pitch> --pitch-md "<md name>"` (add `--review-note "$RN"` and `--review-plan "$RP"` when set). It prints
-   `{"version": n}`: code renders the version from the plan (the call, the action, the price, the buy / no-brainer /
+   `{"version": n, "notes": [...]}` (relay the `notes` to the user in Step 11: a pre-mortem or catalysts taken from an
+   older plan's slides, or none in the plan): code renders the version from the plan (the call, the action, the price, the buy / no-brainer /
    trim levels, the thesis points, `thesis_status` against the previous version's points, the key drivers as the
    reviewer judged them, the risks and tripwires, the pre-mortem, the catalysts, links to the review and the pitch)
    and inserts it above the earlier ones, which it never edits. The same plan applied twice adds nothing, so a

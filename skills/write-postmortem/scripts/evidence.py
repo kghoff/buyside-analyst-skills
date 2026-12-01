@@ -156,7 +156,8 @@ def _versions(b):
                                for m in map(pages.POINT.match, _section(v["text"], "Thesis points").splitlines())
                                if m],
                     "premortem": [ln[2:].strip() for ln in _section(v["text"], "Pre-mortem").splitlines()
-                                  if ln.startswith("- ")],
+                                  if ln.startswith("- ") and not ln[2:].startswith("(")
+                                  and ln[2:].strip() != "None in the pitch plan."],
                     "tripwires": [ln[2:].strip() for ln in _section(v["text"], "Risks and tripwires").splitlines()
                                   if ln.startswith("- Tripwire:")]})
     return out
