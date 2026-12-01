@@ -127,7 +127,8 @@ def model_values(model):
         shutil.rmtree(out, ignore_errors=True)
 
 
-def name(rd, t, model, today, values=model_values, gics=gics_lookup):
+def name(rd, t, model, today, values=model_values, gics=gics_lookup, why_no_model=None):
+    """why_no_model: the reason there is no model when names.models knows a better one than "no model found"."""
     td, b = os.path.join(rd, t), os.path.join(rd, t, "Brain")
     problems = []
     try:
@@ -138,12 +139,17 @@ def name(rd, t, model, today, values=model_values, gics=gics_lookup):
     else:
         if not pos["status"]:
             problems.append(f"status not set: run /track-monitor {t} or pages.py position")
+        elif pos["status"] not in pages.STATUSES:              # never matched loosely: the user hears about it
+            problems.append(f"status {pos['status']!r} is not one of {'/'.join(pages.STATUSES)}: shown on Pipeline; "
+                            "fix Brain/thesis.md")
     v = pages.versions(b)[0]
     px = PRICE.match(_line(v["text"], "Price") or "")
     version = {"n": v["n"], "date": v["date"], "kind": v["kind"], "call": _line(v["text"], "Call"),
                "action": _line(v["text"], "Action"), "price": float(px.group(1).replace(",", "")) if px else None}
     if not version["call"]:
         problems.append(f"thesis v{v['n']} has no 'Call:' line")
+    if pos["status"] == "watch" and (version["call"] or "").strip().lower() == "short":
+        problems.append("call is Short but status is watch: long formulas shown (P-6)")
     if version["price"] is None:
         problems.append(f"thesis v{v['n']} has no 'Price:' line: the stale flag's price half is blank")
     try:                                                        # P-11: the age is the call's, not SUM's
@@ -158,7 +164,7 @@ def name(rd, t, model, today, values=model_values, gics=gics_lookup):
         problems.append(f"levels unreadable ({e}): buy, no-brainer and trim are blank; fix Brain/thesis.md v{v['n']}")
     grids = {}
     if not model:
-        problems.append("no model found: its numbers are blank")
+        problems.append(why_no_model or "no model found: its numbers are blank")
     else:
         try:
             grids = values(model) or {}

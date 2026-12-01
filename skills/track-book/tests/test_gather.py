@@ -189,3 +189,27 @@ def test_a_closed_then_reopened_position_averages_only_the_open_trip(rd, grids):
     trades = ["2026-11-01 buy 100 @ 10.00", "2026-11-02 sell 100 @ 12.00", "2026-11-03 buy 10 @ 20.00"]
     write_name(rd, "RE", thesis("RE", "long", "2026-11-03", trades, [V_LONG]))
     assert _g(rd, "RE", grids)["position"] == {"shares": 10, "avg_cost": 20.0}
+
+
+def test_a_status_outside_the_four_is_said_and_shown_on_pipeline(rd, grids):
+    # "Long" is not "long": placing it silently (or guessing) would hide a typo in the user's own block
+    write_name(rd, "CAP", thesis("CAP", "Long", versions=[V_LONG]))
+    n = _g(rd, "CAP", grids)
+    assert n["status"] == "Long"
+    assert ("status 'Long' is not one of long/short/watch/closed: shown on Pipeline; fix Brain/thesis.md"
+            in n["problems"])
+
+
+def test_a_watch_whose_call_is_short_is_said(rd, grids):
+    # P-6: Pipeline uses the long formulas; a watch on a short reads wrong and the user must hear it
+    write_name(rd, "WSH", thesis("WSH", "watch", versions=[dict(V_WATCH, call="Short")]))
+    assert "call is Short but status is watch: long formulas shown (P-6)" in _g(rd, "WSH", grids)["problems"]
+
+
+def test_a_models_json_path_that_does_not_exist_is_said_without_libreoffice(rd, grids):
+    def no_lo(model):
+        pytest.fail("LibreOffice started for a path that does not exist")
+    n = gather.name(rd, "WAT", None, TODAY, values=no_lo, gics=lambda t: {"industry_group": "IG"},
+                    why_no_model="models.json path does not exist: /x/gone.xlsx")
+    assert "models.json path does not exist: /x/gone.xlsx" in n["problems"]
+    assert not any(p.startswith("no model found") for p in n["problems"])

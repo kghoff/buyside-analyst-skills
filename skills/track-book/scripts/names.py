@@ -44,7 +44,9 @@ def models(rd, tickers, locate=locate):
     out = {}
     for t in tickers:
         if mine.get(t.upper()):
-            out[t] = {"model": mine[t.upper()], "how": "models.json"}
+            p = mine[t.upper()]
+            out[t] = ({"model": p, "how": "models.json"} if os.path.exists(p) else   # a typo is named, never opened
+                      {"model": None, "how": "models.json", "why": f"models.json path does not exist: {p}"})
             continue
         r = locate(t)
         out[t] = ({"model": r["model"], "how": "locate_model"} if r.get("status") == "found" else
