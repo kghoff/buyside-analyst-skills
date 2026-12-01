@@ -31,8 +31,8 @@ def _date(w, ref, iso, note):
     w.expected.pop(ref, None)
 
 
-def _f(w, ref, f, fmt, want):
-    w.formula(ref, f, fmt, "" if want is None else want)
+def _f(w, ref, f, fmt, want, check=True):
+    w.formula(ref, f, fmt, "" if want is None else want, check=check)
 
 
 def _all(*refs):
@@ -113,9 +113,11 @@ def name_row(w, r, n, price, user):
              "Yours: A full, B half, C quarter (R-293). Kept on every refresh.")
     Y, Z = ref("Max size"), ref("Conviction")
     # anything but A / B / C (any case, spaces trimmed, as bookmath) leaves the size blank, never an error value
+    # a conviction the user wrote as a formula: Python cannot know its value, so verify does not check the size
+    by_formula = isinstance(conv, str) and conv.startswith("=")
     _f(w, ref("Conviction size"), f'IF(AND(ISNUMBER({Y}),OR(TRIM({Z})="A",TRIM({Z})="B",TRIM({Z})="C")),'
                                   f'{Y}*IF(TRIM({Z})="A",1,IF(TRIM({Z})="B",0.5,0.25)),"")',
-       PCT, bm.conviction_size(size, str(conv)))
+       PCT, None if by_formula else bm.conviction_size(size, str(conv)), check=not by_formula)
     pos = n["position"]
     w.typed(ref("Shares held"), pos["shares"], "#,##0", "Brain/thesis.md trade log")
     w.typed(ref("Avg cost"), pos["avg_cost"], PX,
@@ -164,13 +166,16 @@ def name_table(w, tab, rows, prices, user, day):
         out[n["ticker"]] = name_row(w, R0 + i, n, prices.get(n["ticker"]), user)
     last = R0 + max(len(rows), 1) - 1
     green, red = w.st.dxf("FFC6EFCE", "FF006100"), w.st.dxf("FFFFC7CE", "FF9C0006")
-    for rng, f, d in ((f"H{R0}:H{last}", f'AND(ISNUMBER(H{R0}),H{R0}>=0.2)', green),
-                      (f"H{R0}:H{last}", f'AND(ISNUMBER(H{R0}),H{R0}<0.15)', red),
-                      (f"M{R0}:M{last}", f'AND(ISNUMBER(M{R0}),M{R0}>=2)', green),
-                      (f"Q{R0}:Q{last}", f'OR(Q{R0}="buy",Q{R0}="no-brainer")', green),
-                      (f"Q{R0}:Q{last}", f'Q{R0}="trim"', red),
-                      (f"AL{R0}:AL{last}", f'AL{R0}="stale"', red)):
-        w.sh.cf.append((rng, f, d))
+    B, H, M, Q, S = (C[h] for h in ("Status", "3-year IRR", "R/R", "Rung", "Stale"))
+    # the 20% / 15% hurdle is a long's (R-213): a short's IRR is the stock's own, so its row is not coloured
+    lw = f'OR(${B}{R0}="long",${B}{R0}="watch")'
+    for col, f, d in ((H, f'AND({lw},ISNUMBER({H}{R0}),{H}{R0}>=0.2)', green),
+                      (H, f'AND({lw},ISNUMBER({H}{R0}),{H}{R0}<0.15)', red),
+                      (M, f'AND(ISNUMBER({M}{R0}),{M}{R0}>=2)', green),
+                      (Q, f'OR({Q}{R0}="buy",{Q}{R0}="no-brainer")', green),
+                      (Q, f'{Q}{R0}="trim"', red),
+                      (S, f'{S}{R0}="stale"', red)):
+        w.sh.cf.append((f"{col}{R0}:{col}{last}", f, d))
     return out
 
 
@@ -182,10 +187,11 @@ def wedge(w, long_irrs, short_irrs, book_rows):
           "the alpha is captured and fresh ideas are needed.")
     avg = lambda xs: sum(xs) / len(xs) if xs else None                              # noqa: E731
     lo, sh = avg([x for x in long_irrs if bm._n(x)]), avg([x for x in short_irrs if bm._n(x)])
+    H, S = C["3-year IRR"], C["Status"]
     w.text("A5", "Longs: average 3-year IRR")
-    _f(w, "B5", f'IFERROR(AVERAGEIFS(Book!H{a}:H{b},Book!B{a}:B{b},"long"),"")', PCT, lo)
+    _f(w, "B5", f'IFERROR(AVERAGEIFS(Book!{H}{a}:{H}{b},Book!{S}{a}:{S}{b},"long"),"")', PCT, lo)
     w.text("A6", "Shorts: average 3-year IRR (the stock's own)")
-    _f(w, "B6", f'IFERROR(AVERAGEIFS(Book!H{a}:H{b},Book!B{a}:B{b},"short"),"")', PCT, sh)
+    _f(w, "B6", f'IFERROR(AVERAGEIFS(Book!{H}{a}:{H}{b},Book!{S}{a}:{S}{b},"short"),"")', PCT, sh)
     w.text("A7", "Wedge (longs - shorts)", b=True)
     _f(w, "B7", 'IF(AND(ISNUMBER(B5),ISNUMBER(B6)),B5-B6,"")', PCT, lo - sh if bm._n(lo) and bm._n(sh) else None)
     w.sh.widths[1] = 46
@@ -198,6 +204,7 @@ def exposure(w, rows, book_rows):
     title(w, "A1", "Exposure by GICS group (counts only: no capital base)",
           "Caps by group (R-057) need weights: not built. Quadrant from each name's newest monitor row.")
     header_row(w, 4, ["Industry group", "Sub-industry", "Longs", "Shorts", "Quadrant", "Flag"])
+    S, IG, SI = C["Status"], C["Industry group"], C["Sub-industry"]
     groups = {}
     for n in rows:
         key = (n["gics"].get("industry_group") or "unclassified", n["gics"].get("sub_industry") or "unclassified")
@@ -206,7 +213,9 @@ def exposure(w, rows, book_rows):
         r = R0 + i
         w.text(f"A{r}", key[0]), w.text(f"B{r}", key[1])
         for col, st in (("C", "long"), ("D", "short")):
-            _f(w, f"{col}{r}", f'COUNTIFS(Book!$B${a}:$B${b},"{st}",Book!$AG${a}:$AG${b},B{r})', "0",
+            # the group too: "unclassified" sub-industries in two groups are two rows, never counted twice
+            _f(w, f"{col}{r}", f'COUNTIFS(Book!${S}${a}:${S}${b},"{st}",Book!${IG}${a}:${IG}${b},A{r},'
+                               f'Book!${SI}${a}:${SI}${b},B{r})', "0",
                sum(1 for n in ns if n["status"] == st))
         quads = sorted({(n.get("monitor") or {}).get("quadrant") for n in ns} - {None})
         w.text(f"E{r}", ", ".join(quads))

@@ -105,3 +105,56 @@ def test_exactly_ten_percent_from_the_call_is_not_stale():
 def test_a_long_whose_risk_price_is_above_the_price_leaves_rr_and_size_blank():
     w = lay([nm(sum={**nm()["sum"], "risk_px": 70.0})], {"LNG": {"price": 60.0, "date": "2026-12-01", "source": "Y"}})
     assert w.expected["L5"] == pytest.approx(1 - 70 / 60) and w.expected["M5"] == "" and w.expected["Y5"] == ""
+
+
+def test_a_short_row_whose_price_moved_signs_each_side_the_short_way():
+    # a flipped sign is invisible when the price equals the average cost (both sides are zero): move the price
+    s = nm("SHT", "short", short={"price_then": 30.0, "reward_px": 21.0, "risk_case": 0.25, "irr": 0.03},
+           position={"shares": -50, "avg_cost": 30.0})
+    e = lay([s], {"SHT": {"price": 27.0, "date": "2026-12-01", "source": "Yahoo"}}).expected
+    assert (e["K5"], e["L5"]) == pytest.approx(((27 - 21) / 27, (37.5 - 27) / 27))
+    assert e["M5"] == pytest.approx(6 / 10.5) and e["AD5"] == pytest.approx(0.10)     # down 10% is a 10% gain
+
+
+def test_the_irr_hurdle_colours_are_for_longs_and_watch_names_only():
+    # a short's IRR is the stock's own (Short Check): green at 20% would praise a short that is going against us
+    w = lay([nm()], {})
+    irr = [(rng, f) for rng, f, _ in w.sh.cf if rng.startswith(layout.C["3-year IRR"])]
+    assert len(irr) == 2
+    B = layout.C["Status"]
+    assert all(f'OR(${B}5="long",${B}5="watch")' in f for _, f in irr)
+
+
+def test_exposure_counts_match_the_industry_group_too():
+    # two names with no sub-industry ("unclassified") in different groups must not count in both rows
+    w = W(Styles(STYLES))
+    rows = [nm("A1", gics={"industry_group": "G1"}), nm("S1", "short", gics={"industry_group": "G2"})]
+    layout.exposure(w, rows, book_rows=(5, 6))
+    assert (w.expected["C5"], w.expected["D5"], w.expected["C6"], w.expected["D6"]) == (1, 0, 0, 1)
+    ig, si = layout.C["Industry group"], layout.C["Sub-industry"]
+    f = w.sh.cells[(5, 3)][1]
+    assert f"Book!${ig}$5:${ig}$6,A5" in f and f"Book!${si}$5:${si}$6,B5" in f
+
+
+def test_a_formula_conviction_is_kept_as_a_formula_and_its_size_is_not_checked():
+    # Python cannot know what the user's formula returns: verify must not compare the size it drives
+    w = lay([nm()], {"LNG": {"price": 60.0, "date": "2026-12-01", "source": "Y"}},
+            {"LNG": {"conviction": '=IF(1,"B","C")', "notes": ""}})
+    assert w.sh.cells[(5, 26)][:2] == ("f", 'IF(1,"B","C")')
+    assert "Z5" not in w.expected and "AA5" not in w.expected and w.kinds["AA5"] == "formula"
+
+
+def test_a_zero_conviction_is_written_as_zero_and_sizes_nothing():
+    w = lay([nm()], {"LNG": {"price": 60.0, "date": "2026-12-01", "source": "Y"}}, {"LNG": {"conviction": 0, "notes": 0}})
+    assert w.sh.cells[(5, 26)][:2] == ("n", 0) and w.expected["AA5"] == ""
+
+
+def test_a_skeleton_row_lays_out_on_every_tab():
+    # build.skeleton is what a name that could not be gathered becomes; it must not crash any tab writer
+    import build
+    sk = build.skeleton("ZZZ", None, KeyError("boom"))
+    w = lay([sk], {})
+    assert w.sh.cells[(5, 1)][1] == "ZZZ"
+    for fn in (lambda w: layout.coverage(w, [sk]), lambda w: layout.calendar(w, [sk], "2026-12-01"),
+               lambda w: layout.history(w, [{"date": "2026-12-01", "ticker": "ZZZ", "status": None, "call": None}])):
+        fn(W(Styles(STYLES)))
