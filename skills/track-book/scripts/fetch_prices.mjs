@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Today's close per ticker for /track-book, through lib/marketdata (a provider, when set, answers first).
+// Today's last price per ticker for /track-book, through lib/marketdata (a provider, when set, answers first).
+// The last bar Yahoo has: during market hours that is an intraday price, not a close, so it is called the last price.
 // Prints {prices: {T: {price, date, source}}, failed: {T: error}} on stdout; exit 1 only when every ticker failed.
 // usage: node fetch_prices.mjs --from YYYY-MM-DD T [T ...]
 import { pathToFileURL } from 'node:url';
@@ -11,7 +12,7 @@ export async function collect(md, tickers, from, sleep) {
   const prices = {}; const failed = {};
   for (const t of tickers) {
     try {
-      const r = await retry(() => md.bars(t, from), `Yahoo ${t}`, POLICY.standard, sleep);
+      const r = await retry(() => md.bars(t, from), `Yahoo ${t}`, POLICY.prices, sleep);
       const q = (r.data?.quotes ?? []).filter((x) => x.close != null && Number.isFinite(Number(x.close)));
       if (!q.length) throw new Error(`no closes since ${from}`);
       const last = q[q.length - 1];

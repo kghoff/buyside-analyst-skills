@@ -40,6 +40,8 @@ def test_long_row_formulas_equal_bookmath():
     assert e["U5"] == pytest.approx(15.0) and e["X5"] == pytest.approx(2.5 / 60)
     assert e["Y5"] == pytest.approx(bm.max_size(down)) and e["AA5"] == ""          # no conviction typed
     assert e["AD5"] == pytest.approx(60 / 49 - 1) and e["AL5"] == "stale"            # 20% above the valuation price
+    # during market hours Yahoo's last bar is intraday: the note must not call it a close
+    assert w.notes["E5"].startswith("Last price on 2026-12-01 (Yahoo)")
 
 
 def test_short_row_uses_short_check_and_the_short_budget():

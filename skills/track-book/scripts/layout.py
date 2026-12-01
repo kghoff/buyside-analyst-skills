@@ -51,7 +51,7 @@ def name_row(w, r, n, price, user):
     w.notes[ref("Call")] = f"thesis v{n['version']['n']} ({n['version']['kind']}): {n['version']['action']}"
     _date(w, ref("Thesis version"), n["version"]["date"], f"Brain/thesis.md v{n['version']['n']}")
     if p is not None:
-        w.typed(ref("Price"), p, PX, f"Close on {price['date']} ({price['source']}); type over it to test a price")
+        w.typed(ref("Price"), p, PX, f"Last price on {price['date']} ({price['source']}); type over it to test a price")
         _date(w, ref("Price date"), price["date"], price["source"])
     else:
         w.text(ref("Price"), "")

@@ -1,5 +1,5 @@
 """Build /track-book's tabs into a copy of <research_dir>/_book.xlsx (spec 5, 7): the pitched names (names.py), each
-gathered (gather.py), today's closes (fetch_prices.mjs), what the rebuild keeps (keep.py), the tabs (layout.py),
+gathered (gather.py), today's last prices (fetch_prices.mjs), what the rebuild keeps (keep.py), the tabs (layout.py),
 written by book.write (our tabs only). Writes W/layout.json (tabs + verify's expected values) and prints the report.
 
 usage: python3 build.py --work W --out W/out.xlsx"""
