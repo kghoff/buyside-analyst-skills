@@ -1,5 +1,5 @@
 """Checks the brain (manual/brain.md › Entry format; Who may write what).
-  python3 lib/brain/check.py --ticker-dir DIR [--model M.xlsx] [--before SNAPSHOT --writer librarian|pitch]
+  python3 lib/brain/check.py --ticker-dir DIR [--model M.xlsx] [--before SNAPSHOT --writer librarian|pitch|postmortem]
 Entries are checked on the timeline, driver and source pages. plate.md is checked for permissions only, not
 entry by entry: it is the pitch analyst's front page, its numbers checked through the pitch plan by write-pitch's
 anchors.py. With --before, only the bullets the writer added or changed are checked (the full check, at lint,
@@ -41,10 +41,14 @@ NOT_NUMBERS = [re.compile(r"\d{4}-\d{2}-\d{2}"), re.compile(r"\bR-\d{3}\b"), re.
 # Constants a calc may use without an anchor: halves (a midpoint), quarters, months, three years, percent and units.
 CALC_CONSTANTS = {Decimal(x) for x in ("1", "2", "3", "4", "12", "100", "1000", "1000000")}
 SUPERSEDED = re.compile(r"^\s*\(superseded \d{4}-\d{2}-\d{2} by .*\)\s*$")
-TIMELINE = ["debate.md", "guidance.md", "management.md", "catalysts.md", "assumptions.md"]
+TIMELINE = ["debate.md", "guidance.md", "management.md", "catalysts.md", "assumptions.md", "lessons.md"]
 LIBRARIAN_PAGES = {"debate.md", "guidance.md", "management.md", "catalysts.md", "assumptions.md", "index.md", "plate.md"}
 LIBRARIAN_DIRS = ("drivers" + os.sep, "sources" + os.sep)
 PITCH_PAGES = {"plate.md", "thesis.md"}
+POSTMORTEM_PAGES = {"lessons.md", "plate.md"}
+# A lesson writes its rules out (R-007: id and rule text, from manual/rules.md): the book's words, not a claim about the
+# anchored line, so that segment is not number- or quote-checked against it.
+LESSON_RULES = re.compile(r"\brules: .*? \u00b7 (?=bucket:)")
 CODE_FILES = {"_ingested.json"}
 
 
@@ -158,6 +162,8 @@ def _matches_calc(n, results):
 def _entry_problems(root, page, text, sheets, timeline):
     probs = []
     where = f"{page}: {text[:60]}"
+    if page == "lessons.md":
+        text = LESSON_RULES.sub("", text)
     if timeline and not DATED.match(text):
         probs.append(f"{where}: no [YYYY-MM-DD] date")
     files = FILE_ANCHOR.findall(text)
@@ -356,6 +362,17 @@ def permissions(before, after, writer):
         for rel in changed:
             if rel not in PITCH_PAGES:
                 probs.append(f"pitch changed {rel}, which is the librarian's or code's")
+    elif writer == "postmortem":
+        pb, pa = os.path.join(before, "plate.md"), os.path.join(after, "plate.md")
+        if os.path.isfile(pa) and _nonblank(_without_section(_read(pb), "## Closed")) != \
+                _nonblank(_without_section(_read(pa), "## Closed")):
+            probs.append("postmortem changed plate.md outside ## Closed (the plate is the pitch analyst's)")
+        if old.get("thesis.md") != new.get("thesis.md"):
+            probs.append("the position block and thesis are not the post-mortem's: it may not change thesis.md")
+        for rel in changed:
+            if rel not in POSTMORTEM_PAGES:
+                probs.append(f"postmortem changed {rel}, which is not its page")
+        probs += _lost_entries(before, after)
     return probs
 
 
@@ -364,7 +381,7 @@ def main():
     ap.add_argument("--ticker-dir", required=True)
     ap.add_argument("--model")
     ap.add_argument("--before")
-    ap.add_argument("--writer", choices=["librarian", "pitch"])
+    ap.add_argument("--writer", choices=["librarian", "pitch", "postmortem"])
     a = ap.parse_args()
     if a.before and not a.writer:
         ap.error("--before needs --writer")

@@ -390,3 +390,59 @@ def test_the_librarian_files_assumptions_and_each_entry_is_checked(tmp_path):
     write(b, "assumptions.md", "- [2026-10-29] gross margin 65% · status: open · test: Q4 [Earnings Calls/_md/call.md:2]")
     assert any("assumptions.md" in p and "65" in p for p in check.entries(root))
     assert any("assumptions.md" in p for p in check.permissions(snap, b, "pitch"))
+
+
+# --- the post-mortem writer (2026-12-01) ---
+LESSON_LINE = ("- [2028-01-25] stop · decision: entry · rules: {rules} · bucket: none · driver: none · stage: unknown "
+               "· Read the source first. [Earnings Calls/_md/call.md:2]")
+
+
+def test_postmortem_writer_may_add_lessons_and_the_closed_section_only(tmp_path):
+    """The post-mortem writes lessons.md and the plate's ## Closed; anything else is a permissions problem, so a
+    bug in lessons.py cannot rewrite the record it judges."""
+    import lessons
+    root, b = world(tmp_path)
+    snap = str(tmp_path / "snap")
+    pages.snapshot(b, snap)
+    write(b, "lessons.md", LESSON_LINE.format(rules="none"))
+    lessons.closed_section(b, "2028-01-25", "Verdict.", [])
+    assert check.permissions(snap, b, "postmortem") == []
+    write(b, "debate.md", "- [2028-01-25] bull · new · rising · stage: formation · x [y.md:1]")
+    assert any("debate.md" in p for p in check.permissions(snap, b, "postmortem"))
+
+
+def test_postmortem_may_not_touch_the_thesis_or_the_plates_conclusions(tmp_path):
+    root, b = world(tmp_path)
+    open(os.path.join(b, "plate.md"), "w").write("# T plate\n\n## Current conclusions\n- Call: LONG.\n\n## Links\n")
+    snap = str(tmp_path / "snap")
+    pages.snapshot(b, snap)
+    open(os.path.join(b, "plate.md"), "a").write("- sneaked in\n")
+    pages.add_trade(b, "2028-01-01", "buy", 1, 1.0)
+    probs = check.permissions(snap, b, "postmortem")
+    assert any("plate.md" in p for p in probs) and any("thesis.md" in p for p in probs)
+
+
+def test_lessons_entries_are_entry_checked(tmp_path):
+    root, b = world(tmp_path)
+    write(b, "lessons.md", "- [2028-01-25] keep · decision: entry · rules: none · bucket: none · driver: none · "
+                           "stage: unknown · No anchor here.")
+    assert any("lessons.md" in p and "no anchor" in p for p in check.entries(root))
+
+
+def test_a_lessons_entry_may_write_its_rule_out_without_the_rule_text_being_checked_as_a_claim(tmp_path):
+    """PM-9 writes each rule's words into the lesson; those words (with their numbers) are the book's, not a claim
+    about the cited line, but the lesson's own text is still held to it."""
+    root, b = world(tmp_path)
+    write(b, "lessons.md", LESSON_LINE.format(rules="R-023 (Cut at 15% below cost, never average down)"))
+    assert [p for p in check.entries(root) if "lessons.md" in p] == []
+    write(b, "lessons.md", LESSON_LINE.format(rules="none").replace("Read the source first.", "Margin was 71%."))
+    assert any("71" in p for p in check.entries(root))
+
+
+def test_lessons_are_never_removed(tmp_path):
+    root, b = world(tmp_path)
+    write(b, "lessons.md", LESSON_LINE.format(rules="none"))
+    snap = str(tmp_path / "snap")
+    pages.snapshot(b, snap)
+    open(os.path.join(b, "lessons.md"), "w").write("# DXCM Lessons\n\n## Timeline\n")
+    assert any("lessons.md" in p for p in check.permissions(snap, b, "postmortem"))
