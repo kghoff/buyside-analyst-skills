@@ -86,7 +86,18 @@ def _show(d):
     return format(d.normalize(), "f")
 
 
+def _inside(rel):
+    """The path as cited, normalised; None when it is absolute or climbs out of the ticker folder ('..')."""
+    if not rel or os.path.isabs(rel) or rel.startswith(("/", "\\")):
+        return None
+    n = os.path.normpath(rel).replace(os.sep, "/")
+    return None if n == ".." or n.startswith("../") else n
+
+
 def _lines(root, rel, a, b):
+    rel = _inside(rel)
+    if rel is None:
+        return None
     p = os.path.join(root, rel)
     if not os.path.isfile(p):
         return None
@@ -98,8 +109,11 @@ def _lines(root, rel, a, b):
 def _raw_source(rel):
     """An anchor must point at the raw layer: not into the brain, not into a work file (a folder starting with '_'
     other than _md and _web, or a file starting with '_')."""
+    rel = _inside(rel)
+    if rel is None:
+        return False                     # absolute, or outside the ticker folder: not the raw layer
     parts = rel.split("/")
-    if parts[0] == "Brain" or parts[-1].startswith("_"):
+    if parts[0].lower() == "brain" or parts[-1].startswith("_"):   # lower: a case-blind disk finds Brain/
         return False
     return not any(x.startswith("_") and x not in sweep.KEEP_UNDERSCORE for x in parts[:-1])
 

@@ -477,3 +477,15 @@ def test_pitch_check_reports_an_unreadable_position_block_instead_of_a_traceback
     t = open(tp).read().replace("trades:", "trades:\n- 2027-01-10 purchase 5 @ 1")
     open(tp, "w").write(t)
     assert any("position block could not be read" in p and "purchase" in p for p in check.permissions(snap, b, "pitch"))
+
+
+def test_an_anchor_cannot_reach_the_brain_or_leave_the_ticker_folder(tmp_path):
+    """Anchors must cite the raw layer under the ticker folder: './Brain/...', 'x/../Brain/...', a lower-case
+    'brain/' on a case-blind disk, an absolute path or '../' would let the brain (or any file) vouch for itself."""
+    for rel in ("./Brain/thesis.md", "Press Releases/../Brain/thesis.md", "brain/thesis.md", "/etc/hosts.md",
+                "../OTHER/Press Releases/_md/a.md"):
+        assert check._raw_source(rel) is False, rel
+    (tmp_path / "a.md").write_text("one\n")
+    assert check._lines(str(tmp_path / "sub"), "../a.md", 1, None) is None
+    assert check._lines(str(tmp_path), "./a.md", 1, None) == ["one"]
+    assert check._raw_source("Press Releases/_md/./a.md") is True
