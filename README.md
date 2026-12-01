@@ -3,7 +3,7 @@
 Claude Code skills for the fundamental buyside analyst. They take one company from raw filings to a pitch: collect
 the documents, build and analyze the Excel model, research the company and the Street, forecast, value the stock and
 make the call. Once you own it, they work each earnings print, keep the name up to date week by week, and remember
-everything in a per-ticker brain.
+everything in a per-ticker memory folder.
 
 ## How it works
 
@@ -11,11 +11,11 @@ everything in a per-ticker brain.
   typed into the model carries a note with its file and line, and code confirms the number is printed on that line
   before it is written.
 - **Agents make the judgment calls, and tell you each one.** Key drivers, forecast assumptions, multiples, the
-  verdict, the pitch. Every agent first reads the same house manual (`manual/core.md`, with every rule and number in
-  `manual/rules.md`), so the whole team reasons from one investment process.
+  verdict, the pitch. Every agent first reads the same core investment philosophy (`manual/core.md`, with every operating rule in
+  `manual/rules.md`), so the whole team reasons from one framework. 
 - **You own the model.** You approve the forecast plan before your file changes. Every judgment lands in a yellow cell
   you can change, and a rerun keeps your change. If the file changes during a build, the skill stops.
-- **The brain remembers.** Each ticker keeps a memory of what every source said, when we learned it and what the
+- **The "brain" remembers.** Each ticker keeps a memory of what every source said, when we learned it and what the
   thesis said at each decision, so the next run starts from everything the team already knows.
 - **Any company.** Nothing in the scripts or prompts is specific to one company. DXCM is only the example.
 
@@ -25,7 +25,7 @@ everything in a per-ticker brain.
 
 Thirteen skills form a thesis, run in order. Three more are recommended before the pitch. Everything else runs on a
 calendar (each print, weekly, monthly) or only when needed. A **judgment** skill sends an agent to make calls you
-hear about; a **mechanical** skill is code, with at most a helper agent that transcribes numbers.
+hear about (can adjust judgement if needed); a **mechanical** skill is code, with at most a helper agent that transcribes numbers.
 
 ### Form the thesis (required)
 
@@ -39,11 +39,11 @@ hear about; a **mechanical** skill is code, with at most a helper agent that tra
 | 6 | research-filings | judgment | Report from the company's own documents: key drivers, forecast structure, Filings Charts tab |
 | 7 | research-street | judgment | Report on where the sell side and investors differ from the company, and why |
 | 8 | model-forecast | judgment | Driver-based quarterly 3-statement forecast; you approve the plan first |
-| 9 | model-dcf | mechanical | 30-year key-driver DCF and reverse DCF; you own the inputs |
+| 9 | model-dcf | mechanical | 30-year key-driver DCF and reverse DCF; titrate market-embedded assumptions |
 | 10 | model-multiples | mechanical | Where the stock trades: own history, the S&P 500, peers, comp sheet |
 | 11 | model-valuation | judgment | Buy / Hold / Sell: 12-month risk / reward, 3-year IRR, bear / base / bull |
 | 12 | model-summary | mechanical | SUM tab: the PM's one-page view, every number linked to its tab |
-| 13 | write-pitch | judgment | The call, attacked by a PM agent; decks, a 2-page sheet, a thesis version in the brain |
+| 13 | write-pitch | judgment | The call, attacked by a PM agent; decks, a 2-page sheet, a thesis version in the brain folder |
 
 ### Recommended before the pitch
 
@@ -52,7 +52,7 @@ Run before write-pitch, which uses them when they are there. model-short needs m
 | Skill | Type | What it adds |
 |---|---|---|
 | model-consensus | mechanical | Broker ratings, targets, estimates and revisions (Consensus tab) |
-| model-momentum | mechanical | The neighborhood check: the stock's GICS group against the S&P 500 (Momentum tab) |
+| model-momentum | mechanical | The neighborhood check: price action measured against peer momentum & the S&P 500 (Momentum tab) |
 | model-short | judgment | The short check: scorecard, short type, verdict, borrow and sizing (Short Check tab) |
 
 ### Each print
@@ -78,7 +78,7 @@ Then rerun model-valuation, model-summary and write-pitch.
 
 | Skill | Type | What it adds |
 |---|---|---|
-| market-momentum | mechanical | Every GICS sub-industry and industry group in the S&P 1500, ranked by momentum (`_market.xlsx`) |
+| market-momentum | mechanical | Every GICS sub-industry and industry group in the S&P 1500, ranked by momentum, run monthly (`_market.xlsx`) |
 | market-model | mechanical | The market's own model: S&P 500 P/E, implied risk premium, earnings vs multiple since 1991 |
 
 ### As needed
@@ -88,8 +88,13 @@ Then rerun model-valuation, model-summary and write-pitch.
 | model-industry | mechanical | Industry P&L and peer comparison tabs |
 | model-resegment | mechanical | Carries a finished model across a change in reported segments |
 
-A skill's prefix says what it produces: `collect-` documents, `model-` the Excel model, `research-` a report,
-`write-` a deliverable, `track-` the upkeep of a position or the book, `market-` whole-market work.
+A skill's prefix says what it produces: 
+`collect-` source document collection
+`model-` the Excel model
+`research-` a report
+`write-` a deliverable
+`track-` the upkeep of a position or the book
+`market-` whole-market work
 
 ## The brain
 
