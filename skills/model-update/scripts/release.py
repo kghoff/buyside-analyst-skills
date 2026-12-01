@@ -254,7 +254,7 @@ def tolerance(line):
 def parse_files(paths, root=None):
     out = {"tables": [], "lines": []}
     for p in paths:
-        name = os.path.relpath(p, root) if root else os.path.basename(p)
+        name = os.path.relpath(p, root).replace(os.sep, "/") if root else os.path.basename(p)   # "/" on every platform
         r = parse_text(open(p, encoding="utf-8").read(), name)
         off = len(out["tables"])
         for l in r["lines"]:

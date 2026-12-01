@@ -112,7 +112,8 @@ async function main() {
       if (textCopy) {
         let text = '';
         try {
-          text = (await promisify(execFile)('pdftotext', ['-layout', join(dir, `${base}.pdf`), '-'], { maxBuffer: 64 << 20 })).stdout;
+          // -enc UTF-8: Git for Windows' own pdftotext (xpdf, ahead of Poppler in Git Bash) writes Latin-1 otherwise
+          text = (await promisify(execFile)('pdftotext', ['-enc', 'UTF-8', '-layout', join(dir, `${base}.pdf`), '-'], { maxBuffer: 64 << 20 })).stdout;
         } catch { /* no poppler or a broken PDF: keep the PDF alone */ }
         const md = plainTextToMarkdown(text);
         if (md) {

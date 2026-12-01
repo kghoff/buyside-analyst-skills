@@ -168,7 +168,9 @@ Windows Git Bash (which Claude Code itself requires).
    needs the shim in step 3). If winget stops Chrome with "Installer hash does not match" (Google updates its
    installer before winget catches up), run `winget install Google.Chrome.EXE` instead. Open a new terminal, then
    check `where pdftotext` finds it; if not, add Poppler's `Library\bin` folder to your PATH. (The skills find
-   Tesseract in `C:\Program Files\Tesseract-OCR` and LibreOffice in `C:\Program Files\LibreOffice` themselves.)
+   Tesseract in `C:\Program Files\Tesseract-OCR` and LibreOffice in `C:\Program Files\LibreOffice` themselves. Do
+   not add Tesseract's folder to PATH: it carries an older pango DLL that WeasyPrint would load instead of MSYS2's,
+   and every PDF report would fail.)
 2. Let Windows use long paths (filings have long names): in an administrator PowerShell,
    `New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name LongPathsEnabled -Value 1 -PropertyType DWORD -Force`
 3. In Git Bash, `python3 --version` must print 3.10 or later. If it does not (python.org's installer gives `python`

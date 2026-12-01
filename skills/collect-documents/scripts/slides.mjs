@@ -139,7 +139,7 @@ async function prepPage(pdf, work, n) {
   const base = join(work, pageName(n));
   if (existsSync(`${base}.txt`)) return;
   await run('pdftoppm', ['-png', '-singlefile', '-scale-to', '1800', '-f', String(n), '-l', String(n), pdf, base]);
-  const { stdout: text } = await run('pdftotext', ['-layout', '-f', String(n), '-l', String(n), pdf, '-']);
+  const { stdout: text } = await run('pdftotext', ['-enc', 'UTF-8', '-layout', '-f', String(n), '-l', String(n), pdf, '-']);
   // Two OCR passes catch different chart labels: normal reading order, and
   // sparse text (scattered labels) on a sharper 300 dpi grayscale render;
   // grayscale is what lets OCR read numbers on coloured table-row shading.
@@ -191,7 +191,7 @@ export async function recheck(dir, id) {
     pages.push({ n: Number(parts[i]), md, flags });
   }
   const sources = [];
-  for (const p of pages) sources.push((await run('pdftotext', ['-layout', '-f', String(p.n), '-l', String(p.n), pdf, '-'])).stdout);
+  for (const p of pages) sources.push((await run('pdftotext', ['-enc', 'UTF-8', '-layout', '-f', String(p.n), '-l', String(p.n), pdf, '-'])).stdout);
   const furniture = furnitureLines(sources);
   pages.forEach((p, i) => { p.words = wordCheck(true, p.md, sources[i], furniture); });
   const title = /^# (.*)$/m.exec(text)[1];

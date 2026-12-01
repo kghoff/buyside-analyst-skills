@@ -26,6 +26,7 @@ def _grid(path):
                 if getattr(c, "value", None) is not None:
                     g[(c.row, c.column)] = c.value
         out[ws.title] = g
+    wb.close()                                         # read-only keeps the file open (Windows locks it)
     return out
 
 

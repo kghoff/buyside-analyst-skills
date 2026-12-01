@@ -89,7 +89,7 @@ def main():
     ap.add_argument("--src", required=True); ap.add_argument("--model", required=True); ap.add_argument("--work", required=True)
     a = ap.parse_args(); os.makedirs(a.work, exist_ok=True)
     docs, _ = discover(a.src)
-    for d in docs: d["date"] = doc_date(d["path"]); d["rel"] = os.path.relpath(d["path"], a.src)
+    for d in docs: d["date"] = doc_date(d["path"]); d["rel"] = os.path.relpath(d["path"], a.src).replace(os.sep, "/")
     json.dump(docs, open(os.path.join(a.work, "kpi_docs.json"), "w"), indent=1)
     texts = {d["path"]: open(d["path"], encoding="utf-8", errors="ignore").read() for d in docs}
     newest = lambda t, n: sorted([d for d in docs if d["type"] == t], key=newest_key, reverse=True)[:n]
