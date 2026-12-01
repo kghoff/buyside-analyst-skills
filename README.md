@@ -88,13 +88,14 @@ Then rerun model-valuation, model-summary and write-pitch.
 | model-industry | mechanical | Industry P&L and peer comparison tabs |
 | model-resegment | mechanical | Carries a finished model across a change in reported segments |
 
-A skill's prefix says what it produces: 
-`collect-` source document collection
-`model-` the Excel model
-`research-` a report
-`write-` a deliverable
-`track-` the upkeep of a position or the book
-`market-` whole-market work
+A skill's prefix says what it produces:
+
+- `collect-` source document collection
+- `model-` the Excel model
+- `research-` a report
+- `write-` a deliverable
+- `track-` the upkeep of a position or the book
+- `market-` whole-market work
 
 ## The brain
 
