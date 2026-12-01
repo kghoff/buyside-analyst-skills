@@ -1,0 +1,200 @@
+"""The attribution is the post-mortem's core number (spec 5.2): it must equal what track-monitor measured, split
+exactly into market, group-beyond-market and idiosyncratic, compounded without losing or inventing return. The rest
+of the pack (spec 5) is what the agents judge from: the period, the decisions with the thesis version standing on
+each day, the three R's, the idio days with their sources and the dated entries the hindsight rule needs."""
+import csv
+import json
+import math
+import os
+import sys
+
+import pytest
+
+import evidence as ev
+
+sys.path.append(os.path.join(os.path.dirname(__file__), "..", "..", "..", "lib", "brain"))
+import pages  # noqa: E402
+
+ROWS = [  # as_of, price, ret_since, rel_spx_since, rel_group_since, beta, eps_fy1, eps_fy2
+    {"as_of": "2027-01-15", "price": 105.0, "ret_since": 0.05, "rel_spx_since": 0.05 / 1.0, "rel_group_since": 0.03,
+     "beta": 1.0, "eps_fy1": 4.0, "eps_fy2": 5.0},
+    {"as_of": "2027-01-22", "price": 99.75, "ret_since": -0.05, "rel_spx_since": -0.04, "rel_group_since": -0.02,
+     "beta": 1.2, "eps_fy1": 4.0, "eps_fy2": 5.0},
+]
+
+
+def test_one_period_splits_exactly():
+    p = ev.split_row({"ret_since": 0.10, "rel_spx_since": 0.0476190476, "rel_group_since": 0.0185185185,
+                      "beta": 1.0})
+    # stock 10%; S&P = 1.10/1.0476 - 1 = 5%; group = 1.10/1.0185 - 1 = 8%
+    assert math.isclose(p["market"], 0.05, abs_tol=1e-6)
+    assert math.isclose(p["group"], 0.03, abs_tol=1e-6)
+    assert math.isclose(p["idio"], 0.02, abs_tol=1e-6)
+    assert math.isclose(p["market"] + p["group"] + p["idio"], 0.10, abs_tol=1e-9)
+
+
+def test_a_row_with_no_group_move_keeps_its_total_and_says_so():
+    """No group members that week (track-monitor leaves rel_group_since empty): the return is not lost; the group
+    part is zero and the assumption is named, never silent."""
+    p = ev.split_row({"as_of": "2027-01-15", "ret_since": 0.10, "rel_spx_since": 0.0476190476, "rel_group_since": "",
+                      "beta": ""})
+    assert math.isclose(p["market"] + p["group"] + p["idio"], 0.10, abs_tol=1e-9) and p["group"] == 0
+    assert p["assumed"]
+
+
+def test_compounding_keeps_the_total():
+    a = ev.attribute(ROWS, side="long")
+    total = (1.05) * (0.95) - 1
+    assert math.isclose(a["time"]["total"], total, abs_tol=1e-9)
+    assert math.isclose(sum(a["time"][k] for k in ("market", "group", "idio")), total, abs_tol=1e-9)
+
+
+def test_a_short_earns_the_opposite():
+    lg, sh = ev.attribute(ROWS, side="long"), ev.attribute(ROWS, side="short")
+    for k in ("total", "market", "group", "idio"):
+        assert math.isclose(sh["time"][k], -lg["time"][k], abs_tol=1e-12)
+
+
+def test_exposure_weighting_counts_only_shares_held():
+    """Held 100 shares in week one, none in week two: we earned week one's return in dollars only."""
+    trades = [{"date": "2027-01-08", "side": "buy", "shares": 100, "price": 100.0},
+              {"date": "2027-01-15", "side": "sell", "shares": 100, "price": 105.0}]
+    a = ev.attribute(ROWS, side="long", trades=trades)
+    start_price = 105.0 / 1.05
+    assert math.isclose(a["exposure"]["total"], 100 * start_price * 0.05, abs_tol=1e-6)
+    assert isinstance(a["exposure"]["total"], float)          # Decimal share counts never reach the JSON
+
+
+def _ticker(tmp_path, trades=(), status="long", versions=(("2027-01-05", "Long"),), rows=ROWS):
+    """A ticker folder with a brain, versions, a trade log and a monitor.csv (columns as track-monitor writes them)."""
+    td = str(tmp_path / "T")
+    b = pages.ensure(td, "T")
+    for i, (d, call) in enumerate(versions, 1):
+        pages.add_version(b, f"## v{i} {d} (pitch)\n### Call\nCall: {call}\nAction: x\nPrice: $100.00\n### Levels\n"
+                             f"buy: 90.00\nno-brainer: 80.00\ntrim: 130.00\n### Thesis points\n1. Runway.\n2. Margin.\n"
+                             f"### Pre-mortem\n- Margin misses. (our probability 25%); tell-tale: Q4 GM.\n"
+                             f"### Risks and tripwires\n- Tripwire: Q4 GM under 63%.\n")
+    for t in trades:
+        pages.add_trade(b, *t)
+    pages.write_position(b, status, "2028-01-22" if status == "closed" else "2027-01-05")
+    os.makedirs(os.path.join(td, "Monitor"))
+    cols = ["as_of", "price", "ret_since", "rel_spx_since", "rel_group_since", "ret_thesis", "rel_spx_thesis",
+            "rel_group_thesis", "ret_ytd", "group_rel_3m", "group_rel_12_1", "quadrant", "beta", "idio_days_flagged",
+            "eps_fy1", "eps_fy1_chg_30d", "eps_fy2", "eps_fy2_chg_30d", "rating_changes", "short_pct_float",
+            "days_to_cover", "next_earnings", "to_buy", "to_no_brainer", "to_trim", "missing"]
+    with open(os.path.join(td, "Monitor", "monitor.csv"), "w", newline="") as f:
+        w = csv.DictWriter(f, cols)
+        w.writeheader()
+        for r in rows:
+            w.writerow({**{c: "" for c in cols}, **r})
+    with open(os.path.join(td, "_manifest.json"), "w") as f:
+        json.dump({"fiscalYearEnd": "1231"}, f)
+    return td
+
+
+ROUND_TRIP = [("2027-01-08", "buy", 100, 100.0), ("2027-01-22", "sell", 100, 99.75)]
+
+
+def test_position_period_runs_first_to_last_trade(tmp_path):
+    td = _ticker(tmp_path, trades=ROUND_TRIP, status="closed")
+    e = ev.build(td, "2028-01-25", events_path="")
+    assert e["kind"] == "position" and e["period"] == {"start": "2027-01-08", "end": "2027-01-22"}
+    assert [d["id"] for d in e["decisions"]] == ["t1", "t2"] and e["decisions"][0]["version"] == 1
+    assert e["attribution"]["rows"] == 2 and e["attribution"]["uncovered"] == []
+    v = e["versions"][0]
+    assert (v["call"], v["price"], v["buy"], v["no_brainer"], v["trim"]) == ("Long", 100.0, 90.0, 80.0, 130.0)
+    assert [p["head"] for p in v["points"]] == ["Runway.", "Margin."]
+    assert v["premortem"] == ["Margin misses. (our probability 25%); tell-tale: Q4 GM."]
+    assert v["tripwires"] == ["Tripwire: Q4 GM under 63%."]
+
+
+def test_the_pack_is_plain_json(tmp_path):
+    """evidence.json is written with json.dump: no Decimal (the trade log's exact share math) may leak into it."""
+    td = _ticker(tmp_path, trades=ROUND_TRIP, status="closed")
+    e = ev.build(td, "2028-01-25", events_path="")
+    assert json.loads(json.dumps(e)) == e
+
+
+def test_a_pass_runs_from_the_first_watch_call_to_the_close(tmp_path):
+    td = _ticker(tmp_path, status="closed", versions=(("2027-01-05", "Watch"), ("2027-01-20", "Watch")))
+    e = ev.build(td, "2028-01-25", events_path="")
+    assert e["kind"] == "pass" and e["period"]["start"] == "2027-01-05" and e["period"]["end"] == "2028-01-22"
+    assert [d["id"] for d in e["decisions"]] == ["w1", "w2"]
+    assert e["attribution"]["exposure"] is None
+    assert e["attribution"]["uncovered"][0]["from"] == "2027-01-22"      # no monitor row up to the close
+
+
+def test_not_closed_is_refused(tmp_path):
+    td = _ticker(tmp_path, trades=[("2027-01-08", "buy", 100, 100.0)], status="long")
+    with pytest.raises(ev.Stop, match="closed"):
+        ev.build(td, "2028-01-25", events_path="")
+
+
+def test_a_round_trip_before_any_thesis_is_a_finding_not_a_crash(tmp_path):
+    """Spec 3: no thesis version on or before the first trade means there is no recorded thesis to judge."""
+    td = _ticker(tmp_path, trades=ROUND_TRIP, status="closed", versions=(("2027-01-10", "Long"),))
+    with pytest.raises(ev.Stop, match="no recorded thesis"):
+        ev.build(td, "2028-01-25", events_path="")
+
+
+def test_three_rs_split_price_into_eps_and_multiple():
+    """Price +10% on NTM EPS +20% means the multiple fell: (1.20)(1 + pe) = 1.10."""
+    r = ev.three_rs({"as_of": "2027-12-31", "price": 100.0, "eps_fy1": 4.0, "eps_fy2": 5.0},
+                    {"as_of": "2028-12-31", "price": 110.0, "eps_fy1": 5.0, "eps_fy2": 6.0}, fye=(12, 31))
+    # on the fiscal year end the blend weight is 0, so NTM = FY2: 5.0 then 6.0, EPS +20%, P/E -8.33%
+    assert math.isclose(r["price_change"], 0.10, abs_tol=1e-9)
+    assert math.isclose(r["eps_change"], 0.20, abs_tol=1e-9)
+    assert math.isclose((1 + r["eps_change"]) * (1 + r["pe_change"]), 1.10, abs_tol=1e-9)
+    assert r["basis"] == "NTM, blended from FY1/FY2 consensus"
+
+
+def test_ntm_blends_by_the_share_of_the_fiscal_year_left():
+    """Half way through the fiscal year NTM is half FY1, half FY2 (P-3); a February year end still works."""
+    assert math.isclose(ev.ntm({"as_of": "2027-07-02", "eps_fy1": 4.0, "eps_fy2": 6.0}, (12, 31)), 5.0, abs_tol=0.02)
+    assert ev.ntm({"as_of": "2027-03-10", "eps_fy1": 4.0, "eps_fy2": 6.0}, (2, 29)) is not None
+
+
+def test_idio_days_are_read_from_the_weekly_notes(tmp_path):
+    td = _ticker(tmp_path, trades=ROUND_TRIP, status="closed")
+    with open(os.path.join(td, "Monitor", "2027-01-22 T monitor.md"), "w") as f:
+        f.write("Idiosyncratic days beyond 2.5 daily sigmas in the period:\n\n"
+                "| Date | Stock | Group | Idio | Sigmas |\n|---|---|---|---|---|\n"
+                "| 2027-01-19 | -6.0% | -0.5% | -5.4% | -2.8 |\n")
+    os.makedirs(os.path.join(td, "News Releases", "_md"))
+    open(os.path.join(td, "News Releases", "_md", "2027-01-19 T guidance cut.md"), "w").write("x\n")
+    e = ev.build(td, "2028-01-25", events_path="")
+    d = e["idio_days"][0]
+    assert d["date"] == "2027-01-19" and d["sigmas"] == -2.8 and d["source"] == "monitor"
+    assert math.isclose(d["idio"], -0.054)
+    assert "News Releases/_md/2027-01-19 T guidance cut.md" in d["sources"]
+    assert "Monitor/2027-01-22 T monitor.md" in e["monitor_notes"]
+
+
+def test_an_idio_day_with_nothing_dated_near_it_is_flagged_for_the_web(tmp_path):
+    td = _ticker(tmp_path, trades=ROUND_TRIP, status="closed")
+    with open(os.path.join(td, "Monitor", "2027-01-22 T monitor.md"), "w") as f:
+        f.write("| Date | Stock | Group | Idio | Sigmas |\n|---|---|---|---|---|\n"
+                "| 2027-01-12 | 5.0% | 0.5% | 4.4% | 2.6 |\n")
+    d = ev.build(td, "2028-01-25", events_path="")["idio_days"][0]
+    assert d["sources"] == [] and d["no_source"] is True
+
+
+def test_entries_carry_their_dates_for_the_hindsight_rule(tmp_path):
+    td = _ticker(tmp_path, trades=ROUND_TRIP, status="closed")
+    with open(os.path.join(td, "Brain", "debate.md"), "a") as f:
+        f.write("- [2027-01-19] bear · new · rising · stage: violation · guide cut [x.md:1]\n")
+    e = ev.build(td, "2028-01-25", events_path="")
+    assert {"date": "2027-01-19", "page": "debate.md",
+            "text": "bear · new · rising · stage: violation · guide cut [x.md:1]"} in e["entries"]
+
+
+def test_events_before_the_first_monitor_window_are_listed(tmp_path):
+    """P-2: the first monitor run flags idio days only in its last 7 days; price-history's events before that window
+    are listed for the analyst, the ones inside it are not (the monitor itemised them)."""
+    td = _ticker(tmp_path, status="closed", versions=(("2027-01-05", "Watch"),))
+    p = tmp_path / "events.json"
+    p.write_text(json.dumps({"events": [
+        {"date": "2027-01-06", "type": "Earnings", "name": "Q4 earnings", "source": "a.md"},
+        {"date": "2027-01-10", "type": "Investor event", "name": "Day", "source": "b.md"}]}))
+    e = ev.build(td, "2028-01-25", events_path=str(p))
+    assert [x["date"] for x in e["events_before_monitor"]] == ["2027-01-06"]
