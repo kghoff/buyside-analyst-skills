@@ -37,11 +37,12 @@ Why things are the way they are. Read before changing scripts.
 - Values go through model-kpis' own snippet / reader / check path, called from its folder: the same number-on-line
   gate as every KPI. `prefer_restated: true` on every new metric: for a re-segment the newest basis is the point,
   and a segment name that existed before with another scope (MDT's Specialty Therapies) must not take its old figure.
-- **The old-basis gate (review, 2026-11-30).** `prefer_restated` alone is not enough: model-kpis' `choose()` ranks a
+- **The old-basis gate (review, 2026-11-30).** `prefer_restated` alone was not enough: model-kpis' `choose()` ranked a
   document with no period in its name (a recast, "2026-12-01 X segment recast") BELOW every dated one, so in a
-  conflict the quarter's own old-basis release would win. layer.py's `old_basis` refuses any accepted value whose
-  document (`_docper`) reports a period before `effective`; the skill removes those periods and reruns kpi_check.
-  model-kpis' ranking is left alone (its build-time behaviour is not this skill's to change).
+  conflict the quarter's own old-basis release would win. Fixed in model-kpis the same day (`newness`: a date-named
+  document is placed on the release calendar). layer.py's `old_basis` stays as the second gate: it refuses any
+  accepted value whose document (`_docper`) reports a period before `effective`, which still catches a period where
+  the ONLY figure a reader found is old-basis; the skill removes those periods and reruns kpi_check.
 - `kpi_check.py --built` is not used: it looks only inside KEY OPERATING METRICS, and the new rows may sit in REVENUE
   BUILD. verify.py's `typed` does the after-build check wherever the rows are.
 - An old key with a duplicate number ("Label #2") is refused by plan_check: renaming it would hand the other row the

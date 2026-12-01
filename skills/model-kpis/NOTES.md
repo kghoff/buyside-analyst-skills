@@ -182,3 +182,14 @@ ng_verify 226 checks, 0 other tabs changed. /model-ratios rerun: no "edited" sto
 - `section_cell_checks` holds colours and notes only to what this skill writes: reported columns, plus the
   "(SBC as a cost)" rows' formulas in every column. Other rows' estimate columns are /model-forecast's (its black
   links were 192 "colour exceptions" and 175 "missing notes" on SFM). Errors are still checked everywhere.
+
+## prefer_restated and date-named documents (2026-11-30, found building model-resegment)
+- `choose()` with `prefer_restated` picks the NEWEST document, ranked by the fiscal period in its name. A segment recast
+  ("2026-07-15 X segment recast") and an investor event are named by date only, so they ranked below every dated
+  document: in a conflict the quarter's own release (the old basis) beat the recast that restated it.
+- Fix: `release_calendar` reads (publication date, fiscal period) from the release names ("2026 Q4 MDT release
+  2026-06-03"); `newness` places a date-named document just after the newest release published on or before its
+  date (after the whole year when that release is a Q4, so a July recast beats June's Q4 release and the FY 10-K).
+  No dated releases: a recast counts as newest, anything else ranks last as before. Without `prefer_restated` nothing
+  changed (the period's own document wins). Tests: `tests/test_choose.py`.
+

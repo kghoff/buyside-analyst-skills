@@ -87,8 +87,8 @@ python3 "$SK/layer.py" --model "$MODEL" --plan "$W/resegment_plan.json" --values
 A ValueError stops the step (`rm -rf "$TMP"`); what to do depends on its message:
 - **values from documents printed before the new basis**: those figures are old-basis (a release from before the
   change printed the old segment under the same name). Remove each listed period from the reader's
-  `$W/values/<key>.json`, rerun `kpi_check.py` (step 3) and this step. model-kpis' checker ranks an undated recast
-  below dated documents, so this gate is what keeps the old basis out.
+  `$W/values/<key>.json`, rerun `kpi_check.py` (step 3) and this step. This gate catches a period whose only figure a reader found
+  is old-basis (model-kpis' checker already prefers the recast when both are found).
 - **already in <section>**: this re-segment was built before. If the user's model already shows the new rows (a run
   that finished but whose record step didn't), only record it: step 7.3, then report; otherwise show the message.
 - **old rows not in MOD** / **no section**: back to step 1's agent with the message, then step 2.
