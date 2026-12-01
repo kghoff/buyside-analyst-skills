@@ -2,8 +2,8 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "scripts"))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "model-forecast", "scripts"))
+sys.path.insert(0, os.path.join(HERE, "..", "scripts"))       # this skill's scripts first
 
 import openpyxl  # noqa: E402
 from openpyxl.styles import Font  # noqa: E402
