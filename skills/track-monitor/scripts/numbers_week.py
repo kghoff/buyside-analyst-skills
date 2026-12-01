@@ -9,7 +9,7 @@ Conventions (NOTES.md):
 - Idio days (R-274): the stock's daily return minus beta x the group basket's, in daily idio sigmas. Beta is on the 104
   weeks before the period (model-momentum's ols on the equal-weighted basket); the sigma is the idio series' daily
   standard deviation over the 252 trading days before the period (the period's own moves would dilute it, as
-  model-earnings-after measures the print against the days before it). Days beyond 2 sigma are flagged and dated.
+  model-earnings-after measures the print against the days before it). Days beyond FLAG_SIGMAS (2.5) daily sigmas are flagged and dated.
 - The quadrant (R-052) uses this week's prices and the snapshot's revisions (members.py): R-056 reads it for shorts.
 
 Step 5 (compute; never writes the CSV; without --csv a run behaves as a first run: the 7-day idio window):
@@ -32,7 +32,7 @@ sys.path.append(os.path.join(HERE, "..", "..", "..", "lib", "brain"))
 import momentum as mm  # noqa: E402
 
 DAILY_DIVISOR = 15.87      # R-274: daily sigma = annual sigma / 15.87 (the square root of 252 trading days)
-FLAG_SIGMAS = 2.0          # house line: a day beyond 2 daily sigmas is flagged
+FLAG_SIGMAS = 2.5          # house line (user, 2026-11-30): a day beyond 2.5 daily sigmas is flagged
 SIGMA_DAYS = 252
 BENCHMARKS = ("SPY", "^SP500TR")
 

@@ -58,12 +58,12 @@ The Group Overlay, Signal or Noise?
 Each only suggests a step; none acts. The book's lines: R-214 / R-215 (buy and no-brainer), R-301 (trim, a key driver
 turning), R-055 (group flip, longs), R-056 (a short's group turning confirmed), R-320 (10% of float short; days to
 cover). **House lines** (the user approved them in the spec review, 2026-11-30, except where marked): the 90-day
-review age, the 2-sigma idio line, the 14-day earnings window (around the book's "about fourteen days", R-269), the
+review age, the 2.5-sigma idio line (2 sigma until the user chose 2.5 on 2026-11-30), the 14-day earnings window (around the book's "about fourteen days", R-269), the
 7-day window for idio days on a first run, and days to cover rising week on week (labelled "R-320 (rising: house
 line)"; added in the chunk review).
-- **How often the 2-sigma line fires:** a one-sided 2-sigma drop has about a 2.3% chance a day, so with normal returns
-  a long sees one about once in 8-9 weeks from noise alone. That is a house line; the user may prefer 2.5 sigma (about
-  once in 30 weeks). The line is one constant, `FLAG_SIGMAS` in numbers_week.py (tripwires.py reads it).
+- **How often the idio line fires:** at 2.5 sigma a one-sided drop has about a 0.6% chance a day, so with normal
+  returns a long sees one about once in 30 weeks from noise alone (fat tails make it somewhat more often); at 2 sigma
+  it was about once in 8-9 weeks, too many /track-review suggestions for a book of longs (user, 2026-11-30). The line is one constant, `FLAG_SIGMAS` in numbers_week.py (tripwires.py reads it).
 - The long group flip uses model-momentum's boundary (`momentum.flip`: previous > 0 >= now). The short side reads the
   quadrant turning confirmed (R-056), not a 3-month flip, so it has no mirror.
 - The "previous" row is the last completed run's: the newest dated on or before SINCE (that run's log day) and before

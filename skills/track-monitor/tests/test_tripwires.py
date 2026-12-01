@@ -194,3 +194,10 @@ def test_tripwires_compare_with_the_last_completed_run_not_a_stopped_row(tmp_pat
                     "--status", "long", "--ticker-dir", str(tmp_path), "--today", "2026-12-07", "--out",
                     str(tmp_path / "trips.json")], check=True, capture_output=True)
     assert [t["id"] for t in json.loads((tmp_path / "trips.json").read_text())] == ["long_group_flip"]
+
+
+def test_r274_idio_line_is_two_and_a_half_sigma():
+    """The user set the idio line at 2.5 sigma on 2026-11-30: at 2 sigma noise alone suggested a review about every
+    nine weeks per long; at 2.5 about every thirty. A -2.2 sigma day must not fire; a -2.6 sigma day must."""
+    assert "long_idio_drop" not in fire("long", {"idio_days": [{"date": "2026-12-04", "sigmas": -2.2}]})
+    assert "long_idio_drop" in fire("long", {"idio_days": [{"date": "2026-12-04", "sigmas": -2.6}]})

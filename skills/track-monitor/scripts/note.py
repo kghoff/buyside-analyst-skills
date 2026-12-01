@@ -10,7 +10,7 @@ import argparse
 import json
 import os
 
-from numbers_week import BENCHMARKS, DAILY_DIVISOR
+from numbers_week import BENCHMARKS, DAILY_DIVISOR, FLAG_SIGMAS
 
 REVIEW = "/track-review"
 PERIODS = (("0q", "this quarter"), ("+1q", "next quarter"), ("0y", "this fiscal year"), ("+1y", "next fiscal year"))
@@ -52,12 +52,12 @@ def _price(r):
           "R-274).", ""]
     days = r.get("idio_days") or []
     if days:
-        L += ["Idiosyncratic days beyond 2 daily sigmas in the period:", "",
+        L += [f"Idiosyncratic days beyond {FLAG_SIGMAS:g} daily sigmas in the period:", "",
               "| Date | Stock | Group | Idio | Sigmas |", "|---|---|---|---|---|"]
         L += [f"| {d['date']} | {pct(d['move'])} | {pct(d['group'])} | {pct(d['idio'])} | {d['sigmas']:+.1f} |"
               for d in days]
     else:
-        L.append("No idiosyncratic day beyond 2 daily sigmas in the period.")
+        L.append(f"No idiosyncratic day beyond {FLAG_SIGMAS:g} daily sigmas in the period.")
     return L + [""]
 
 

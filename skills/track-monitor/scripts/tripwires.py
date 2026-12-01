@@ -1,5 +1,5 @@
 """The monitor's tripwires (spec 4 step 6). Each returns {id, rule, says, suggests}; none acts: the user decides.
-House lines (not the book's numbers; NOTES.md): the 90-day review age, the 2-sigma idio line, the 14-day earnings
+House lines (not the book's numbers; NOTES.md): the 90-day review age, the 2.5-sigma idio line, the 14-day earnings
 window around the book's "about fourteen days" (R-269), days to cover rising week on week. R-320's 10% of float is the
 book's. The long group flip uses model-momentum's boundary (momentum.flip: previous > 0 >= now); the short side reads
 the quadrant (R-056), not a 3-month flip, so it has no mirror here.

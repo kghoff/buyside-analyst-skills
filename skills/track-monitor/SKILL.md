@@ -122,7 +122,7 @@ source this period"), not a failure.
 `python3 "$SK/tripwires.py" --row "$W/row.json" --previous "$TD/Monitor/monitor.csv" --status $STATUS
 --last-version-date "$VDATE" --ticker-dir "$TD" --flags "$W/brain/flags.json" --out "$W/trips.json"`.
 Each trip only suggests a step: `/track-review` (a print since the last thesis version, a key driver turning, a
-version 90+ days old; watch at the buy or no-brainer price; long at the trim level, an idio drop beyond 2 sigma, a
+version 90+ days old; watch at the buy or no-brainer price; long at the trim level, an idio drop beyond 2.5 sigma, a
 group flip; short in a group turning confirmed, days to cover rising, short interest past 10% of float) or
 `/model-earnings-before` (a print within 14 days).
 
