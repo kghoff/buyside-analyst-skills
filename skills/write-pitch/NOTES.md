@@ -113,9 +113,18 @@ Why things are the way they are. Read before changing scripts.
   `<dimension>` is reset.
 
 ## Working folder
-- The research-side working files (plate, plan, PM review, digest, tab pictures, build output) live in
-  `<research>/<T>/Pitch/_work/`, per the spec: the plate file is a research artefact the next rerun reads. This is an
-  exception to the general rule in CLAUDE.md.
+- The research-side working files (plan, PM review, digest, tab pictures, build output) live in
+  `<research>/<T>/Pitch/_work/`, per the spec: research artefacts the next rerun reads. This is an exception to the
+  general rule in CLAUDE.md.
+- The plate lives in the brain, `<research>/<T>/Brain/plate.md` (2026-11-30, track-upkeep): it is the brain's front
+  page, the first page any agent reads on the name. The old `Pitch/_work/plate.md` is still read when the brain has no
+  plate yet (a name the brain's backfill has not reached); preflight never takes the skeleton's `(none yet)` seed for
+  an earlier pitch; when the brain's plate is still that seed, Step 5.0 `cp -p`s the old plate in (keeping its date),
+  so a rerun always works in `Brain/plate.md`. The analyst may change only `plate.md` in the brain, outside its
+  `## Links` section: Step 9b runs `lib/brain/check.py --writer pitch` against a snapshot taken before the analyst ran,
+  after the look step and before the model changes. A failure is repaired by code (`pages.py restore`), not by an agent
+  round: an agent restoring files by hand could wipe what code adds, and a second failure stops before the model. The plate is not checked entry by entry (decided with the
+  brain's schema): its numbers are checked through the plan by anchors.py, and its prose cannot all carry anchors.
 - Copies of the model (the recalculated `values/` and the SUM-box `out.xlsx`) and the SUM record follow the house
   rule: `<model dir>/_model_work/write-pitch/`. The copies are always deleted.
 - Step 10 waits for Excel to close before it retakes the checksum, then copies straight away: a save made while
@@ -136,3 +145,24 @@ Why things are the way they are. Read before changing scripts.
 - The briefs are the course in our own words with section pointers. The course's example pitches are deliberately
   not shipped and not read at run time.
 - python-pptx and python-docx must be importable under `python3 -I`, because the scripts run with -I.
+
+## Reviews rerun the pitch agent (2026-11-30)
+- **U-11, the user's decision:** a /track-review always ends by rerunning the pitch agent, with the review note on its
+  reading list (`--review-note`). There is one caller and one house view: the thesis reviewer judges the evidence
+  (each thesis point intact, weakened or broken) but never makes the call; the pitch analyst does, and says openly
+  where it sees a point differently (`thesis_status`, R28). The cost of a full rerun is accepted. If it proves too
+  slow, revisit; the options then are a box-only update (SUM's boxes and the thesis version from the review alone) or
+  a call-only rerun (the analyst remakes the call and the levels, no new deck text).
+- **U-12, the user's decision:** the decks are rebuilt only when something material changed, so `Pitch/` holds decks
+  that each mark a real change in the view: the call changed, the buy price moved more than 10% from the last thesis
+  version, or the user asked (`--deck`). The first pitch always builds. `scripts/deck_rule.py` decides before Step 8,
+  comparing the plan with the newest version in `Brain/thesis.md` (its `Call:` line and plain-number `buy:` level, as
+  `lib/brain/thesis.py` writes them; keep the two in step). Decks skipped, the run still writes the Markdown copy, the
+  SUM boxes and the thesis version: the record of every run is kept, only the slides are not redrawn.
+- Every run adds a thesis version rendered by code from the plan (`lib/brain/thesis.py`, Step 10b, only after the
+  SUM boxes are in, so no version records a run that stopped); no agent writes `thesis.md`. After a review,
+  `thesis_status` is keyed to the previous version's points (number and head as printed there; R28), with `dropped`
+  and `replaced by <n>` beside the reviewer's three statuses, so a point that leaves the thesis leaves a trace. With
+  `--review-plan`, plan.py proves each `review_status` is the reviewer's own. A rerun's `--since` is the newest
+  version's date (the last decision), the plate's file date only when there is no version. `numbers.trim_price` (the Valuation ladder's "Trim (0.5:1 rung)") is required from now so the version
+  carries a trim level; versions seeded at backfill from older plans have a blank trim.

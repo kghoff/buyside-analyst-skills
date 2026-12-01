@@ -117,3 +117,9 @@ band 6 already has D-c for one ticker). Spec: `docs/superpowers/specs/2026-11-29
   skill script names the store folder itself.
 - **Timing:** the S&P 1500 takes about 25 minutes (about 1,500 tickers at the measured 0.9 s each). Measured on the
   first live run (the S&P 500, 2026-11-29): 503 tickers in 7 min 42 s (about 0.9 s a ticker with the 0.2 s gap), no throttling; 503 with prices, 501 with estimates (FOX and L have none on Yahoo). Yahoo's sharesOutstanding is per share class (GOOG 5.58bn + GOOGL 5.89bn), so model-momentum's share-class fold sums them correctly; its marketCap is the whole company on each class (unused).
+
+## News headlines (2026-11-30)
+- **news(ticker, n):** Yahoo search's news list (`title`, `link`, `publisher`, `providerPublishTime`), asked with
+  `quotesCount: 0`; headlines only. The article is fetched by an agent (track-monitor's web researcher), never here.
+  Replay cases `week-dxcm` and `week-bad` (recorded 2026-11-30) run track-monitor's `fetch_week.mjs` through it; the
+  record / replay clients log and serve `search` like the other calls.

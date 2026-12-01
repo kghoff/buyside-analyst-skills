@@ -1,6 +1,6 @@
 ---
 name: write-pitch
-description: Write the stock pitch for a company from everything the earlier skills produced - a long PowerPoint pitch deck, a core deck (slides 1-10), a 2-page pitch sheet, a Markdown copy, and SUM's write-pitch boxes. An agent (pitch-analyst) reads the filings and street research, the earlier agents' reasoning, the valuation / short / earnings notes, a digest of every tab of the model and pictures of its charts; keeps a plate file; makes the call (Long / Short / Watch) from Valuation's and Short Check's verdicts against the Valuation tab's hurdles (a Long must clear both the IRR hurdle and the buy R/R), overriding only with cited evidence; and writes the pitch plan with every number anchored to a cell, a research line or a calc. A second agent plays the PM and attacks the draft; the analyst concedes or defends with evidence. Code checks the structure, the call against the hurdles and every number and quote, builds the decks, the sheet and the PDFs, and writes only the empty (or still its own) SUM boxes: thesis summary, trading plan, valuation thoughts, buy and no-brainer prices, management contact. Works for any listed company. Run after /model-summary; rerun each print. Use when the user runs /write-pitch TICKER or asks for a pitch, a pitch deck or an elevator pitch.
+description: Write the stock pitch for a company from everything the earlier skills produced - a long PowerPoint pitch deck, a core deck (slides 1-10), a 2-page pitch sheet, a Markdown copy, and SUM's write-pitch boxes. An agent (pitch-analyst) reads the filings and street research, the earlier agents' reasoning, the valuation / short / earnings notes, a digest of every tab of the model and pictures of its charts; keeps a plate file; makes the call (Long / Short / Watch) from Valuation's and Short Check's verdicts against the Valuation tab's hurdles (a Long must clear both the IRR hurdle and the buy R/R), overriding only with cited evidence; and writes the pitch plan with every number anchored to a cell, a research line or a calc. A second agent plays the PM and attacks the draft; the analyst concedes or defends with evidence. Code checks the structure, the call against the hurdles and every number and quote, builds the decks, the sheet and the PDFs, and writes only the empty (or still its own) SUM boxes: thesis summary, trading plan, valuation thoughts, buy and no-brainer prices, management contact. Each run also writes the plate as the brain's front page (Brain/plate.md) and adds a thesis version to Brain/thesis.md; the decks are rebuilt only when the call changed, the buy price moved more than 10% or the user asks (--deck). Takes a /track-review note (--review-note). Works for any listed company. Run after /model-summary; rerun each print. Use when the user runs /write-pitch TICKER or asks for a pitch, a pitch deck or an elevator pitch.
 ---
 
 # /write-pitch
@@ -13,7 +13,13 @@ nothing here is specific to one stock. Explain everything in plain English, and 
 SK="<this skill's base directory>/scripts"      # the base directory is shown when the skill loads
 SKILL="<this skill's base directory>"           # absolute: it fills {SKILL} in the assignments
 MANUAL="$(cd "<this skill's base directory>" && pwd -P)/../../manual"   # the house manual: core.md, rules.md (resolves a symlinked install)
+LIBB="$(cd "<this skill's base directory>" && pwd -P)/../../lib/brain"  # the brain's code (shared: manual/brain.md)
 ```
+Usage: `/write-pitch TICKER [--deck] [--review-note PATH] [--review-plan PATH]`. `RN` = the `--review-note` path and
+`RP` = the `--review-plan` path (the thesis reviewer's `review_plan.json`), each made absolute
+(`RN="$(cd "$(dirname "<path>")" && pwd -P)/$(basename "<path>")"`; the agent and the scripts run elsewhere), or
+empty. /track-review passes both, so the pitch that ends a re-underwrite is made with the review in hand. `--deck`
+builds the decks even when nothing material changed (Step 8's deck rule).
 Skills and agents are named here without a prefix. Installed as a plugin, Claude Code lists them as `buyside:<name>`.
 
 There is **no approval pause**: the analyst decides, a PM agent attacks it, code checks every number, and the report
@@ -37,7 +43,9 @@ verify problem, a changed checksum, the user calling it off, a look-step fault y
 `python3 -I "$SK/preflight.py" --ticker <T>` (add `--model <path>` if the user names a model, `--research <dir>` if
 the research folder is not `research_dir/<T>` from the settings file). It prints JSON. Set
 `M` = `model`, `MD` = the model's folder, `R` = `research`, `P` = `pitch_dir`, `W` = `work`, `MODE` = `mode`
-(`first`, or `rerun` when `$W/plate.md` exists) and keep `optional_missing` and `warnings`.
+(`first`, or `rerun` when an earlier plate exists), `PLATE` = `plate` (always `$R/Brain/plate.md`: the plate is the
+brain's front page), `OLD_PLATE` = `old_plate` (`$R/Brain/plate.md` once a pitch wrote it, else the old
+`$W/plate.md`, else null) and keep `optional_missing` and `warnings`.
 `MW="$MD/_model_work/write-pitch"` (the model copies and the SUM record go here, per the house rule; the research
 artefacts stay in `$W`). `mkdir -p "$W" "$MW"`.
 - `status` = `stop`: tell the user, in plain English, each `missing` item and its `fix` (the skill to run, or the
@@ -69,9 +77,21 @@ python3 -I "$SK/render_tabs.py" --values "$V" --out "$W/tabs"
 and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it is deleted.
 
 ## Step 5: The analyst
+0. The brain:
+   1. `python3 "$LIBB/pages.py" ensure --ticker-dir "$R" --ticker <T>` (creates `$R/Brain/` and its skeleton the
+      first time; never touches a page that exists).
+   2. The old plate moves in: if `python3 "$LIBB/pages.py" plate-written --file "$PLATE"` prints
+      `{"written": false}` (still the skeleton's seed) and `$W/plate.md` exists, `cp -p "$W/plate.md" "$PLATE"`
+      (`-p` keeps its date for 5.1). From here on a rerun's `OLD_PLATE` is `$PLATE`.
+   3. `python3 "$LIBB/pages.py" snapshot --brain "$R/Brain" --out "$W/brain_snap"` (the brain as it was before the
+      analyst ran; Step 9b checks against it).
 1. Reading list: `python3 -I "$SK/reading_list.py" --research "$R" --model-dir "$MD" --work "$W"`; on `rerun` add
-   `--since $(date -r "$W/plate.md" +%F)` (the old plate is listed first, then only what changed since it). It prints
-   the numbered list in the spec's reading order and a "Missing (optional)" section. Tell the user what is missing.
+   `--since <SINCE> --plate "$OLD_PLATE"` (the old plate is listed first, then only what changed since it). `SINCE`
+   is the date of the newest thesis version (the first `date` that `python3 "$LIBB/pages.py" versions --brain
+   "$R/Brain"` prints: the last decision, whatever touched the plate since); only when there is no version, the old
+   plate's file date, `date -r "$OLD_PLATE" +%F`. With a review note add `--review-note "$RN"` (listed right after
+   the plate). It prints the numbered list in the spec's reading order and a "Missing (optional)" section. Tell the
+   user what is missing.
 2. Fill `$SKILL/references/assignment.md` into `$W/analyst.assignment.md`. Replace every `{KEY}`:
 
    | Key | Value |
@@ -86,7 +106,9 @@ and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it i
    | `{DIGEST}`, `{TAB_INDEX}` | `$W/digest.md`, `$W/tabs/index.md` |
    | `{READING_LIST}` | reading_list.py's whole output |
    | `{OPTIONAL_MISSING}` | preflight's `optional_missing`, comma-separated, or `none` |
-   | `{OLD_PLATE_OR_NONE}` | `` `$W/plate.md` `` on `rerun`, else `none` (the plate stays in place; the analyst updates it) |
+   | `{PLATE}` | `$PLATE`, the plate the analyst writes (the brain's front page) |
+   | `{OLD_PLATE_OR_NONE}` | `` `$OLD_PLATE` `` on `rerun` (after 5.0 always `$PLATE` itself), else `none` |
+   | `{REVIEW_NOTE_OR_NONE}` | `` `$RN` `` (the /track-review note), else `none` |
    | `{USER_NOTES_OR_NONE}` | the text of `$W/user_notes.md`, or `none` |
 
    Then `grep -o '{[A-Z_]*}' "$W/analyst.assignment.md"` must print nothing.
@@ -97,7 +119,7 @@ and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it i
 
 ## Step 6: The PM
 1. Fill `$SKILL/references/pm_assignment.md` the same way into `$W/pm.assignment.md` (it uses `{TICKER}`, `{WORK}`,
-   `{RESEARCH}`, `{DIGEST}`, `{SKILL}`, `{MANUAL}`); the grep must print nothing.
+   `{RESEARCH}`, `{DIGEST}`, `{SKILL}`, `{MANUAL}`, `{PLATE}`); the grep must print nothing.
 2. Dispatch a second, separate `pitch-analyst` agent (model opus) with: "Read `$W/pm.assignment.md` and follow it
    exactly." Wait for `REVIEW WRITTEN`; tell the user the verdict line.
 3. SendMessage the analyst (by its id): "The PM review is in `$W/pm_review.md`; follow 'When you get the PM review'
@@ -115,6 +137,7 @@ and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it i
    python3 -I "$SK/plan.py" --plan "$W/pitch_plan.json" --valuation-verdict "<valuation_verdict>" \
        --short-verdict "<short_verdict>" --irr-hurdle <irr_hurdle> --buy-rr <buy_rr> --pound-rr <pound_rr> \
        --irr-years <irr_years> --anchor-problems "$W/anchor_problems.json"
+       # with a review: add --review-note "$RN" --brain "$R/Brain", and --review-plan "$RP" if set
    ```
    Each prints one problem per line (or `anchors OK` / `plan OK`) and exits 1 on any. anchors.py rewrites
    `$W/anchor_problems.json` on every run (`[]` when it finds none; Step 4 cleared the last run's), so plan.py always
@@ -137,6 +160,12 @@ and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it i
      `rm -f "$W/unverified.json" "$W/anchor_problems.json"`.
 
 ## Step 8: Build
+0. The deck rule (U-12): `python3 -I "$SK/deck_rule.py" --brain "$R/Brain" --plan "$W/pitch_plan.json" > "$W/deck_rule.json"`
+   (add `--deck` if the user passed it). It compares the plan with the last thesis version: decks are built on the
+   first pitch, when the call changed, when the buy price moved more than 10%, or on `--deck`. `build` false: run
+   only 8.1 and the `build_md.py` line of 8.2 (the Markdown copy, into `$B`), skip the decks, the sheet, the PDFs and
+   Step 9.1-9.2, and move the Markdown copy into `$P` as in Step 9.3. The SUM boxes (Step 10) and the thesis version
+   (Step 10b) always run.
 1. Names: `python3 -I "$SK/names.py" --pitch-dir "$P" --ticker <T>` prints `long`, `core`, `sheet`, `md` as bare
    file names (no folder): `<date> <T> Pitch.pptx`, `<date> <T> Pitch (core).pptx`, `<date> <T> Pitch Sheet.docx`,
    `<date> <T> Pitch.md`. If any file of that set exists in `$P` it adds ` (2)`, ` (3)`… to every name: never
@@ -171,6 +200,19 @@ and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it i
    check `$B` is empty. `-n` never overwrites: a file left behind means one of that name appeared since names.py ran,
    so rerun names.py and move it under the new name.
 
+## Step 9b: The brain check (before the model changes)
+1. `python3 "$LIBB/check.py" --ticker-dir "$R" --before "$W/brain_snap" --writer pitch`. It must print `brain OK`:
+   the analyst changed only `plate.md` (outside its `## Links` section, the librarian's), wrote no thesis version and
+   edited no earlier one (code adds this run's in Step 10b, so `Brain/thesis.md` still holds exactly the versions
+   `$W/brain_snap` holds), and left the position block (the user's) as it was.
+2. Problems: code puts the brain back, no agent round: `python3 "$LIBB/pages.py" restore --brain "$R/Brain"
+   --snapshot "$W/brain_snap"` restores every file but the plate's conclusions (the librarian's pages, `thesis.md`,
+   the plate's Links) and prints what it restored. Run the check again. Tell the user in the report every problem
+   and every file restored.
+3. Still failing after the restore: stop before the model changes. Delete the model copies
+   (`rm -rf "$MW/values" "$MW/out.xlsx" "$W/build"`) and tell the user every line; the files already moved into `$P`
+   stand.
+
 ## Step 10: SUM boxes
 ```bash
 python3 -I "$SK/sum_boxes.py" --model "$M" --plan "$W/pitch_plan.json" \
@@ -189,7 +231,17 @@ every other part of the workbook is byte-identical. Any problem: stop, do not co
 4. `mv "$MW/sum_written.next.json" "$MW/sum_written.json"` (the record of what this run wrote, so the next run can
    tell the user's changes from its own).
 5. Delete every copy of the model the run made (keep none): `rm -rf "$MW/values" "$MW/out.xlsx" "$W/look" "$W/build"`.
-   Keep the plate, the plan, the PM review, the digest, the tab pictures, `unverified.json` and `sum_boxes.json`.
+   Keep the plan, the PM review, the digest, the tab pictures, `unverified.json` and `sum_boxes.json`.
+
+## Step 10b: The thesis version (only after Step 10 succeeded)
+1. `python3 "$LIBB/thesis.py" from-plan --brain "$R/Brain" --plan "$W/pitch_plan.json" --kind <review when RN is
+   set, else pitch> --pitch-md "<md name>"` (add `--review-note "$RN"` and `--review-plan "$RP"` when set). It prints
+   `{"version": n}`: code renders the version from the plan (the call, the action, the price, the buy / no-brainer /
+   trim levels, the thesis points, `thesis_status` against the previous version's points, the key drivers as the
+   reviewer judged them, the risks and tripwires, the pre-mortem, the catalysts, links to the review and the pitch)
+   and inserts it above the earlier ones, which it never edits. The same plan applied twice adds nothing, so a
+   resumed run may repeat this step.
+2. `rm -rf "$W/brain_snap"`.
 
 ## Step 11: Report
 Tell the user, in plain English:
@@ -204,7 +256,13 @@ Tell the user, in plain English:
   analyst's estimates, not reported numbers.
 - The PM's verdict (pass to IC / not good enough yet / kill), what the analyst conceded, and every challenge left
   standing (they are on the "PM challenges" slide and the hard questions).
-- The file paths in `$P`: long deck, core deck, pitch sheet, Markdown copy and their PDFs.
+- The deck rule (`$W/deck_rule.json`): decks built and why, or "decks as of <last deck date>; <why>" (the date of the
+  newest `* Pitch.pptx` in `$P`) when only the Markdown copy was written.
+- The file paths in `$P`: long deck, core deck, pitch sheet, Markdown copy and their PDFs (or the Markdown copy alone); the plate at `$PLATE` (the
+  brain's front page), the new thesis version's number (`Brain/thesis.md`), and the brain check's result (every
+  problem and every file Step 9b restored).
+- On a review (`RN` set): each thesis point's status, ours and the reviewer's, and every point where the analyst
+  differs from the reviewer, with its reason.
 - The anchors result, and **every UNVERIFIED item** (`unverified.json`: the number, quote, calendar date or
   ways-to-win evidence, and why it failed). The
   run is not done until the user has seen them.

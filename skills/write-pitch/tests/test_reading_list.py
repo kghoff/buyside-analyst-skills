@@ -109,6 +109,34 @@ def test_since(tmp_path):
     assert "plate.md" not in reading_list.build(r, m, w)
 
 
+# why: the plate moved to the brain (Brain/plate.md); a rerun reads it from wherever preflight found it, and a pitch
+# rerun by /track-review reads the review note right after the plate, so the call is made with the review in mind
+def test_plate_path_and_review_note(tmp_path):
+    r, m, w = tree(tmp_path)
+    brain_plate = tmp_path / "R/Brain/plate.md"
+    brain_plate.parent.mkdir(parents=True)
+    brain_plate.write_text("# XYZ plate\n")
+    note = tmp_path / "R/Reviews/2027-01-05 XYZ review.md"
+    note.parent.mkdir(parents=True)
+    note.write_text("# review\n")
+    for f in FILES:
+        age(tmp_path / f, 30)
+    age(brain_plate, 30)
+    age(note, 30)                                           # an old file still makes the list: it is this run's input
+    since = datetime.date.today() - datetime.timedelta(days=10)
+    out = reading_list.build(r, m, w, since, plate=str(brain_plate), review_note=str(note))
+    names = [os.path.relpath(p, tmp_path) for p in numbered(out)]
+    assert names[:2] == ["R/Brain/plate.md", "R/Reviews/2027-01-05 XYZ review.md"]
+    assert "read it right after the plate" in out.splitlines()[1]
+    # the CLI takes the same two
+    import io, contextlib
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        reading_list.main(["--research", r, "--model-dir", m, "--work", w, "--since", since.isoformat(),
+                           "--plate", str(brain_plate), "--review-note", str(note)])
+    assert buf.getvalue() == out
+
+
 # why: an earlier pitch is a record of what was said to the PM on that day; a same-day rerun must add " (2)" to every
 # file of the set (so the deck, core deck, sheet and Markdown still pair up) and never overwrite one. The names are bare:
 # the skill builds into its build folder and only `mv -n` puts the files in Pitch/, so a path into Pitch/ would build there

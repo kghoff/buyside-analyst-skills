@@ -1,6 +1,6 @@
 # earnings-analyst assignment: after the print
 
-**Before anything else**, read the house manual `core.md` in full (how the whole team thinks; the controller names its folder in your dispatch message), then `references/after_brief.md`. Cite house rules by id from `rules.md` in the same folder when one decides something.
+**Before anything else**, read the house manual `core.md` in full (how the whole team thinks; the controller names its folder in your dispatch message), then `rules.md` in full (every house rule, by id, in the same folder), then `references/after_brief.md`. Cite house rules by id from `rules.md` in the same folder when one decides something.
 
 You are given: W (work folder), W/context.md and W/context.json, the research root R (`<research_dir>/<TICKER>/`;
 context.json `research`), references/after_brief.md and the example plan (the skill's
@@ -14,8 +14,8 @@ tests/fixtures/plan_example.json). Read the brief first.
 2. The transcript (context.json `docs.transcript`), all of it, every line.
 3. The release (`docs.release`) and the preview note (`docs.preview`), if listed.
 4. The previous Call Notes columns (context.md "Call Notes history"), to judge tone and guidance against them.
-5. The thesis documents (context.md "Thesis documents": the newest pitch, its plate file Pitch/_work/plate.md, the
-   latest valuation note), all of them, before you judge the checkpoint.
+5. The thesis documents (context.md "Thesis documents": the newest pitch, its plate file (Brain/plate.md, or the
+   old Pitch/_work/plate.md before the brain), the latest valuation note), all of them, before you judge the checkpoint.
 Paths are relative to R. Note the line numbers of everything you will cite.
 
 ## Decide

@@ -1,4 +1,4 @@
-// The real yahoo-finance2 client, with every quoteSummary / chart / options answer (or error) logged to the tape, and
+// The real yahoo-finance2 client, with every quoteSummary / chart / options / search answer (or error) logged to the tape, and
 // the options the script built the client with (logged as 'new', before the survey switch below is added).
 // The arguments are copied before the call: yahoo-finance2 rewrites them in place (period1 '1970-01-01' becomes a
 // Date), and the replay must match what the script passed. The library's one-time survey notice is switched off: it
@@ -14,7 +14,7 @@ class RecordingYahoo extends Real {
     super({ ...opts, suppressNotices: [...(opts?.suppressNotices || []), 'yahooSurvey'] });
   }
 }
-for (const m of ['quoteSummary', 'chart', 'options']) {
+for (const m of ['quoteSummary', 'chart', 'options', 'search']) {
   RecordingYahoo.prototype[m] = async function (...args) {
     const passed = dec(enc(args));
     inYahoo.depth++;

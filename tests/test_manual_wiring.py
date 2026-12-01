@@ -38,6 +38,7 @@ PROMPTS = {
     "model-forecast/references/writeup_prompt.md": ("summary", "forecast_brief.md"),
     "model-update/references/reader_prompt.md": ("summary", None),
     "model-update/references/roll_prompt.md": ("full", "forecast_brief.md"),
+    "model-update/references/roll_review_prompt.md": ("full", "forecast_brief.md"),
     "model-valuation/references/assignment.md": ("full", "analyst_brief.md"),
     "model-short/references/assignment.md": ("full", "short_brief.md"),
     "model-earnings-before/references/assignment.md": ("full", "earnings_brief.md"),
@@ -45,6 +46,8 @@ PROMPTS = {
     "model-earnings-after/references/after_assignment.md": ("full", "after_brief.md"),
     "write-pitch/references/assignment.md": ("full", "pitch_brief.md"),
     "write-pitch/references/pm_assignment.md": ("full", "pm_brief.md"),
+    "track-monitor/references/web_prompt.md": ("summary", None),
+    "track-review/references/assignment.md": ("full", "review_brief.md"),
 }
 # Reference files that are not agent prompts: briefs, outlines, schemas.
 NOT_PROMPTS = {
@@ -55,6 +58,7 @@ NOT_PROMPTS = {
     "model-earnings-before/references/earnings_brief.md", "model-earnings-after/references/after_brief.md",
     "write-pitch/references/pitch_brief.md", "write-pitch/references/pm_brief.md",
     "write-pitch/references/plan_schema.md",
+    "track-review/references/review_brief.md", "track-review/references/review_schema.md",
 }
 BRIEFS = [f for f in NOT_PROMPTS if "brief" in f or f.endswith("framework.md")]
 
@@ -113,3 +117,41 @@ def test_briefs_open_by_pointing_at_the_manual():
 def test_every_agent_persona_names_the_manual():
     for a in glob.glob(os.path.join(ROOT, "agents", "*.md")):
         assert "core.md" in open(a).read(), a
+
+
+READ_RULES = re.compile(r"`(?:\{MANUAL\}/)?rules\.md` in full")
+
+
+def test_judgment_prompts_read_the_rules_ledger_in_full():
+    """U-13 (2026-11-30): one playbook means the whole ledger, not just the rules an agent happens to look up. A judgment
+    prompt that only cites rules.md by id lets two agents on one chain work from different rule sets."""
+    for f, (mode, _) in PROMPTS.items():
+        if mode == "full":
+            head = _header(_read("skills", f))
+            assert READ_RULES.search(head), f
+            assert head.index("core.md") < head.index("rules.md` in full"), f
+
+
+def test_agent_personas_name_the_rules_ledger():
+    for a in glob.glob(os.path.join(ROOT, "agents", "*.md")):
+        assert "rules.md" in open(a).read(), a
+
+
+# lib/brain is a shared exception (one copy, used by the track skills); its prompts are wired like the skills'.
+LIB_PROMPTS = {
+    "brain/references/librarian_prompt.md": ("full", "librarian_brief.md"),
+    "brain/references/lint_prompt.md": ("full", "librarian_brief.md"),
+}
+LIB_NOT_PROMPTS = {"brain/references/librarian_brief.md"}
+
+
+def test_lib_brain_references_are_classified_and_wired():
+    found = {os.path.relpath(p, os.path.join(ROOT, "lib")) for p in glob.glob(os.path.join(ROOT, "lib", "brain",
+                                                                                         "references", "*.md"))}
+    assert found == set(LIB_PROMPTS) | LIB_NOT_PROMPTS, sorted(found ^ (set(LIB_PROMPTS) | LIB_NOT_PROMPTS))
+    for f, (mode, brief) in LIB_PROMPTS.items():
+        head = _header(_read("lib", f))
+        assert "Before anything else" in head and READ_RULES.search(head) and brief in head, f
+        assert head.index("core.md") < head.index("rules.md` in full"), f
+        assert "brain.md" in head, f
+    assert "core.md" in _header(_read("lib", "brain/references/librarian_brief.md"))

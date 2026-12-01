@@ -201,6 +201,26 @@ def new_errors(before_grid, after_grid):
     return probs
 
 
+NONPRINT_STATE = {"column": None, "fy_column": None, "release_values": {}, "placeholders": []}
+
+
+def nonprint(before, after, before_grid=None, after_grid=None, work=None):
+    """The non-print roll's gate (/track-review): the print roll's checks with no reported column and no placeholders.
+    Every part but MOD's byte-identical, MOD unchanged outside the forecast (E) columns, every other tab's MOD link on
+    the same line and period, and, with the two recalculated grids (or a work dir to recalculate into), no new error
+    cells. A list of problems; [] = pass."""
+    probs = []
+    if before_grid is None and after_grid is None and work:
+        before_grid = grid.dump(before, os.path.join(work, "nonprint_before"))
+        after_grid = grid.dump(after, os.path.join(work, "nonprint_after"))
+    if before_grid is not None and after_grid is not None:
+        probs += new_errors(before_grid, after_grid)
+    probs += parts(before, after)
+    probs += static(before, after, NONPRINT_STATE, forecast_cols(before))
+    probs += links(before, after)
+    return probs
+
+
 def check(before, after, state, after_grid, before_grid, restated=(), charts=False, mid=None):
     probs = new_errors(before_grid, after_grid)
     probs += parts(before, after, charts)

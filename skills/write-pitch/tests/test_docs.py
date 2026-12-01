@@ -3,7 +3,7 @@ import re, pathlib
 import common
 R = pathlib.Path(__file__).resolve().parents[1] / "references"
 KNOWN = {"TICKER","COMPANY","AS_OF","MODE","WORK","RESEARCH","USER_NOTES_OR_NONE","DIGEST","TAB_INDEX",
-         "READING_LIST","OPTIONAL_MISSING","OLD_PLATE_OR_NONE","SKILL","MANUAL"}
+         "READING_LIST","OPTIONAL_MISSING","OLD_PLATE_OR_NONE","SKILL","MANUAL","PLATE","REVIEW_NOTE_OR_NONE"}
 
 
 def test_assignment_fills_known():
@@ -188,3 +188,19 @@ def test_model_copies_live_in_model_work():
     text = (R.parent / "SKILL.md").read_text()
     assert 'MW="$MD/_model_work/write-pitch"' in text
     assert '"$W/values' not in text and '"$W/out.xlsx' not in text
+
+
+# why: the brain check must run before the model changes (a failure stops with the model untouched), its repair is
+# code's restore (an agent round could wipe the version code adds), and the thesis version is added only once the SUM
+# boxes are in, so no version records a pitch whose run stopped
+def test_brain_check_before_the_model_and_the_version_after():
+    text = (R.parent / "SKILL.md").read_text()
+    check_at = text.index('"$LIBB/check.py"')
+    restore_at = text.index('"$LIBB/pages.py" restore')
+    sum_at = text.index("## Step 10: SUM boxes")
+    version_at = text.index('"$LIBB/thesis.py" from-plan')
+    assert check_at < restore_at < sum_at < version_at
+    assert text.index("## Step 9b") < check_at
+    flat = re.sub(r"\s+", " ", text)
+    # a rerun reads what changed since the last decision (the newest thesis version), not since the plate's file date
+    assert '"$LIBB/pages.py" versions --brain "$R/Brain"' in flat and 'cp -p "$W/plate.md" "$PLATE"' in flat

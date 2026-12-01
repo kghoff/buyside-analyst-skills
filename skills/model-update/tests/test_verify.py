@@ -221,3 +221,33 @@ def test_a_roll_that_moves_mod_rows_is_refused_because_state_refs_would_go_stale
     assert verify.links(mid, after) == []          # the links still read the same lines: only the move check sees it
     probs = verify.roll(mid, after, st)
     assert len(probs) == 1 and "moved" in probs[0] and "/model-forecast" in probs[0]
+
+
+# The non-print roll (track-review): the same house gates as the print roll, with no reported column and no
+# placeholders. Without them a non-print roll could change another tab's bytes, history or a link and still be
+# copied over the user's model.
+def test_nonprint_passes_a_forecast_only_change(model, tmp_path):
+    c = _forecast_col(model)
+    after = _edit(model, str(tmp_path / "rolled.xlsx"), lambda wb: wb["MOD"].__setitem__(f"{c}4", 777))
+    assert verify.parts(model, after) == []      # openpyxl's save rewrites only what parts() allows on this fixture
+    assert verify.nonprint(model, after) == []
+
+
+def test_nonprint_catches_history_a_link_and_new_errors(model, tmp_path):
+    hist = _edit(model, str(tmp_path / "h.xlsx"), lambda wb: wb["MOD"].__setitem__("F4", 999))
+    assert any("MOD!F4" in p for p in verify.nonprint(model, hist))
+
+    def swap(wb):
+        wb["MOD"]["B4"], wb["MOD"]["B6"] = "Cost of sales", "Revenue"
+    linked = _edit(model, str(tmp_path / "l.xlsx"), swap)
+    assert any("Valuation!B3" in p for p in verify.nonprint(model, linked))
+    assert verify.nonprint(model, model, {"MOD": {}}, {"MOD": {"A1": "#REF!"}}) == ["MOD: 1 error cells, was 0 (MOD!A1)"]
+
+
+def test_nonprint_catches_a_changed_part_on_another_tab(model, tmp_path):
+    bad = str(tmp_path / "bad.xlsx")
+    with zipfile.ZipFile(model) as zi, zipfile.ZipFile(bad, "w") as zo:
+        for i in zi.infolist():
+            data = zi.read(i.filename)
+            zo.writestr(i, data + b" " if i.filename == "xl/worksheets/sheet2.xml" else data)
+    assert "part changed: xl/worksheets/sheet2.xml" in verify.nonprint(model, bad)

@@ -1,0 +1,196 @@
+"""Each tripwire only suggests a step (spec 4 step 6). Every test names the rule it encodes; a tripwire that fires for
+the wrong status (a trim alert on a watch name) teaches the user to ignore them."""
+import tripwires as tw
+
+BASE = {"price": 80.0, "to_buy": None, "to_no_brainer": None, "to_trim": None, "idio_days": [], "group_rel_3m": 0.02,
+        "quadrant": "unknown", "next_earnings": None, "as_of": "2026-12-07", "short": {}}
+
+
+def fire(status, row=None, prev=None, **kw):
+    r = {**BASE, **(row or {})}
+    ctx = {"status": status, "today": "2026-12-07", "last_version_date": "2026-11-19", "prints_since": 0,
+           "flags": [], **kw}
+    return {x["id"] for x in tw.check(r, prev, ctx)}
+
+
+def test_quiet_week_fires_nothing_for_any_status():
+    for s in ("long", "short", "watch"):
+        assert fire(s) == set(), s
+
+
+def test_r214_watch_at_or_below_buy_price_suggests_review():
+    assert "watch_buy" in fire("watch", {"price": 62.0, "to_buy": 62.84 / 62 - 1})
+    assert "watch_buy" not in fire("watch", {"price": 64.0, "to_buy": 62.84 / 64 - 1})
+    assert "watch_buy" not in fire("long", {"price": 62.0, "to_buy": 62.84 / 62 - 1})
+
+
+def test_r215_watch_at_no_brainer_says_so():
+    assert "watch_no_brainer" in fire("watch", {"price": 49.0, "to_buy": 0.28, "to_no_brainer": 49.43 / 49 - 1})
+    assert "watch_no_brainer" not in fire("short", {"price": 49.0, "to_buy": 0.28, "to_no_brainer": 49.43 / 49 - 1})
+
+
+def test_r301_long_at_trim_level():
+    assert "long_trim" in fire("long", {"price": 113.0, "to_trim": 112 / 113 - 1})
+    assert "long_trim" not in fire("long", {"price": 100.0, "to_trim": 112 / 100 - 1})
+    assert "long_trim" not in fire("watch", {"price": 113.0, "to_trim": 112 / 113 - 1})
+
+
+def test_r274_long_idio_drop_beyond_two_sigma():
+    assert "long_idio_drop" in fire("long", {"idio_days": [{"date": "2026-12-04", "sigmas": -3.1}]})
+    assert "long_idio_drop" not in fire("long", {"idio_days": [{"date": "2026-12-04", "sigmas": 3.1}]})
+    assert "long_idio_drop" not in fire("watch", {"idio_days": [{"date": "2026-12-04", "sigmas": -3.1}]})
+
+
+def test_r055_long_group_flip_against():
+    assert "long_group_flip" in fire("long", {"group_rel_3m": -0.01}, prev={"group_rel_3m": "0.02"})
+    assert "long_group_flip" not in fire("long", {"group_rel_3m": -0.01}, prev=None)
+    assert "long_group_flip" not in fire("long", {"group_rel_3m": -0.01}, prev={"group_rel_3m": "-0.02"})
+    assert "long_group_flip" not in fire("short", {"group_rel_3m": -0.01}, prev={"group_rel_3m": "0.02"})
+    # model-momentum's boundary (momentum.flip): prev > 0 >= now. From exactly flat is no flip; down to flat is one.
+    assert "long_group_flip" not in fire("long", {"group_rel_3m": -0.01}, prev={"group_rel_3m": "0"})
+    assert "long_group_flip" in fire("long", {"group_rel_3m": 0.0}, prev={"group_rel_3m": "0.02"})
+
+
+def test_r056_short_group_turns_confirmed():
+    """'Confirmed' is model-momentum's quadrant (R-052), not just a rising tape: a rising group with falling estimates
+    (peak on peak) has not turned against the short."""
+    assert "short_group_confirmed" in fire("short", {"quadrant": "confirmed"}, prev={"quadrant": "peak on peak"})
+    assert "short_group_confirmed" not in fire("short", {"quadrant": "peak on peak"}, prev={"quadrant": "off menu"})
+    assert "short_group_confirmed" not in fire("short", {"quadrant": "confirmed"}, prev={"quadrant": "confirmed"})
+    assert "short_group_confirmed" not in fire("long", {"quadrant": "confirmed"}, prev={"quadrant": "off menu"})
+
+
+def test_r056_first_run_in_a_confirmed_group_still_warns_the_short():
+    """No earlier row: a short already sitting in a confirmed neighborhood is the case R-056 warns about. The "first
+    row" wording depends on there being no earlier row, not on last week's quadrant being blank."""
+    def says(prev):
+        return next(t["says"] for t in tw.check({**BASE, "quadrant": "confirmed"}, prev,
+                                               {"status": "short", "today": "2026-12-07", "last_version_date": None,
+                                                "prints_since": 0, "flags": []}) if t["id"] == "short_group_confirmed")
+    assert "first monitor row" in says(None)
+    assert "first monitor row" not in says({"as_of": "2026-11-30", "quadrant": ""})
+
+
+def test_r320_short_crowding():
+    assert "short_crowded" in fire("short", {"short": {"pct_float": 0.11, "days_to_cover": 4}})
+    assert "short_crowded" not in fire("short", {"short": {"pct_float": 0.05, "days_to_cover": 4}})
+    assert "short_crowded" not in fire("long", {"short": {"pct_float": 0.11, "days_to_cover": 4}})
+
+
+def test_r320_short_days_to_cover_rising():
+    """'Rising' is a house line beside the book's 10% (R-320); its label says so."""
+    t = tw.check({**BASE, "short": {"days_to_cover": 4.5}}, {"days_to_cover": "3.2"},
+                 {"status": "short", "today": "2026-12-07", "last_version_date": None, "prints_since": 0, "flags": []})
+    assert t[0]["rule"] == "R-320 (rising: house line)"
+    assert "short_dtc_rising" in fire("short", {"short": {"days_to_cover": 4.5}}, prev={"days_to_cover": "3.2"})
+    assert "short_dtc_rising" not in fire("short", {"short": {"days_to_cover": 3.0}}, prev={"days_to_cover": "3.2"})
+    assert "short_dtc_rising" not in fire("short", {"short": {"days_to_cover": 4.5}}, prev=None)
+    assert "short_dtc_rising" not in fire("long", {"short": {"days_to_cover": 4.5}}, prev={"days_to_cover": "3.2"})
+
+
+def test_r299_any_status_print_since_version_and_stale_review():
+    for s in ("long", "short", "watch"):
+        assert "print_since" in fire(s, prints_since=1)
+        assert "review_due" in fire(s, last_version_date="2026-08-01")
+        assert "driver_turning" in fire(s, flags=[{"kind": "driver_turning", "driver": "gross margin", "what": "x"}])
+    assert "review_due" not in fire("watch", last_version_date="2026-11-19")
+    assert "driver_turning" not in fire("long", flags=[{"kind": "tone_shift", "driver": None, "what": "x"}])
+
+
+def test_r269_earnings_within_14_days():
+    assert "earnings_soon" in fire("watch", {"next_earnings": "2026-12-15"})
+    assert "earnings_soon" not in fire("watch", {"next_earnings": "2027-02-11"})
+    s = [x for x in tw.check({**BASE, "next_earnings": "2026-12-15"}, None,
+                             {"status": "long", "today": "2026-12-07", "last_version_date": "2026-11-19",
+                              "prints_since": 0, "flags": []})]
+    assert s[0]["suggests"] == "/model-earnings-before"
+
+
+def test_every_trip_names_a_rule_or_says_it_is_a_house_line():
+    r = {**BASE, "price": 49.0, "to_buy": 0.3, "to_no_brainer": 0.01}
+    trips = tw.check(r, None, {"status": "watch", "today": "2026-12-07", "last_version_date": "2026-01-01",
+                               "prints_since": 2, "flags": [{"kind": "driver_turning", "driver": "d", "what": "w"}]})
+    assert trips and all(t["rule"].startswith("R-") or t["rule"].startswith("house") for t in trips)
+
+
+def test_r299_prints_since_counts_releases_dated_after_the_version(tmp_path):
+    pr = tmp_path / "Press Releases"
+    pr.mkdir()
+    for f in ("2027 Q4 DXCM release 2027-02-11.pdf", "2026 Q3 DXCM release 2026-10-29.pdf", "undated release.pdf",
+              "2027 Q4 DXCM release 2027-02-11.md"):
+        (pr / f).write_text("x")
+    assert tw.prints_since(str(tmp_path), "2026-11-19") == 1
+    assert tw.prints_since(str(tmp_path / "nowhere"), "2026-11-19") == 0
+
+
+def test_r299_one_8k_with_two_exhibits_is_one_print(tmp_path):
+    """collect-documents saves one file per 8-K exhibit (the release and, say, the CFO commentary as EX-99.2), so the
+    count is of distinct release dates, not files: one print must not read as two."""
+    pr = tmp_path / "Press Releases"
+    pr.mkdir()
+    for f in ("2026 Q4 DXCM release 2027-02-11.pdf", "2026 Q4 DXCM 2027-02-11 EX-99.2.pdf"):
+        (pr / f).write_text("x")
+    assert tw.prints_since(str(tmp_path), "2026-11-19") == 1
+    trips = tw.check({**BASE}, None, {"status": "watch", "today": "2026-12-07", "last_version_date": "2026-11-19",
+                                      "prints_since": 1, "flags": []})
+    assert trips[0]["says"].startswith("1 earnings release date(s) since the last thesis version")
+
+
+def test_cli_compares_with_the_newest_row_before_this_run(tmp_path):
+    """Step 5 appends this run's row before the tripwires run, so 'previous' must be the newest row dated before this
+    one: compared with itself, a flip could never fire."""
+    import json
+    import subprocess
+    import sys
+    import numbers_week as nw
+    csvp = tmp_path / "monitor.csv"
+    with open(csvp, "w", newline="") as f:
+        import csv
+        w = csv.DictWriter(f, fieldnames=nw.CSV_COLS)
+        w.writeheader()
+        w.writerow({"as_of": "2026-11-30", "group_rel_3m": "0.02"})
+        w.writerow({"as_of": "2026-12-07", "group_rel_3m": "-0.01"})
+    assert nw.previous(str(csvp), before="2026-12-07")["as_of"] == "2026-11-30"
+    row = {**BASE, "group_rel_3m": -0.01}
+    (tmp_path / "row.json").write_text(json.dumps(row))
+    out = subprocess.run([sys.executable, tw.__file__, "--row", str(tmp_path / "row.json"), "--previous", str(csvp),
+                          "--status", "long", "--last-version-date", "2026-11-19", "--ticker-dir", str(tmp_path),
+                          "--today", "2026-12-07", "--out", str(tmp_path / "trips.json")],
+                         capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    assert [t["id"] for t in json.loads((tmp_path / "trips.json").read_text())] == ["long_group_flip"]
+
+
+def test_r299_without_numbers_the_document_and_age_tripwires_still_run(tmp_path):
+    """Spec 8: Yahoo down must not hide a print since the last version or a stale thesis."""
+    import json
+    import subprocess
+    import sys
+    pr = tmp_path / "Press Releases"
+    pr.mkdir()
+    (pr / "2027 Q4 X release 2027-02-11.pdf").write_text("x")
+    out = subprocess.run([sys.executable, tw.__file__, "--previous", str(tmp_path / "none.csv"), "--status", "long",
+                          "--last-version-date", "2026-11-19", "--ticker-dir", str(tmp_path), "--today", "2027-02-20",
+                          "--out", str(tmp_path / "trips.json")], capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    assert {t["id"] for t in json.loads((tmp_path / "trips.json").read_text())} == {"print_since", "review_due"}
+
+
+def test_tripwires_compare_with_the_last_completed_run_not_a_stopped_row(tmp_path):
+    """A row dated after SINCE belongs to a run that never logged; last week's comparison is the logged run's row."""
+    import csv
+    import json
+    import subprocess
+    import sys
+    import numbers_week as nw
+    csvp = tmp_path / "monitor.csv"
+    with open(csvp, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=nw.CSV_COLS)
+        w.writeheader()
+        w.writerow({"as_of": "2026-11-30", "group_rel_3m": "0.02"})
+        w.writerow({"as_of": "2026-12-03", "group_rel_3m": "-0.03"})       # stopped run
+    (tmp_path / "row.json").write_text(json.dumps({**BASE, "since": "2026-11-30", "group_rel_3m": -0.01}))
+    subprocess.run([sys.executable, tw.__file__, "--row", str(tmp_path / "row.json"), "--previous", str(csvp),
+                    "--status", "long", "--ticker-dir", str(tmp_path), "--today", "2026-12-07", "--out",
+                    str(tmp_path / "trips.json")], check=True, capture_output=True)
+    assert [t["id"] for t in json.loads((tmp_path / "trips.json").read_text())] == ["long_group_flip"]

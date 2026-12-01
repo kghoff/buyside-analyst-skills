@@ -1,6 +1,6 @@
 # Forecast plan for {TICKER} ({COMPANY})
 
-**Before anything else**, read the house manual `{MANUAL}/core.md` in full (how the whole team thinks), then `{MANUAL}/../skills/model-forecast/references/forecast_brief.md`. Cite house rules by id from `{MANUAL}/rules.md` (R-###) when one decides something.
+**Before anything else**, read the house manual `{MANUAL}/core.md` in full (how the whole team thinks), then `{MANUAL}/rules.md` in full (every house rule, by id), then `{MANUAL}/../skills/model-forecast/references/forecast_brief.md`. Cite house rules by id from `{MANUAL}/rules.md` (R-###) when one decides something.
 
 You plan the forecast for the user's model of {COMPANY}. You write ONE file, `{MODEL_WORK}/forecast_plan.json`. Python
 scripts turn it into Excel formulas in the MOD tab and then prove the result (balance sheet balances, cash ties, no

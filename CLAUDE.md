@@ -28,13 +28,15 @@ plugin `buyside`. Explain everything in plain English.
 | – | model-consensus | mechanical | optional: broker ratings, targets, estimates, rating history, consensus snapshots; rerun each print |
 | – | model-momentum | mechanical | optional, run any time: the neighborhood check (Momentum tab, or a note when there is no model): the stock's GICS group vs the S&P 500 on 12-1, 3-month and estimate revisions, quadrant, overlay size long and short, beta and R² to the group, neighbors' revisions and multiples; feeds Short Check's R-056 |
 | – | market-momentum | mechanical | optional, monthly: the neighborhood screen: every GICS sub-industry and industry group in the S&P 1500 ranked on the book's three measures, grouped by quadrant, leaders and laggards per sub-industry, a tracker of quadrants and forward P/E per snapshot, in the market workbook `<research_dir>/_market.xlsx` (shared with market-model, updated in place, never a company model) + a note; the monthly job runs it after the snapshot |
+| – | track-monitor | judgment | weekly upkeep, run on demand: catches up documents and sell-side PDFs, measures the week through `lib/marketdata` (price vs S&P 500 and the GICS sub-industry basket, idiosyncratic days in sigmas, the group's quadrant, imports model-momentum's math live), Street revisions, short interest, distance to the thesis's buy / no-brainer / trim levels, a web read; the librarian files it into the ticker's brain; tripwires only suggest a next step; note + CSV row in Monitor/; never writes the model |
+| – | track-review | judgment | the re-underwrite: catches up the brain, runs model-update per missed print, refreshes consensus and price history, a thesis reviewer judges every thesis point, key driver, the three sell signals, the pre-mortem and the exit plan (never the call), a user-approved forecast roll, the valuation refresh, then write-pitch makes the call and adds the new thesis version; review note in Reviews/; resumes where it stopped |
 | – | market-model | mechanical | optional, monthly: the market's own model in the shared `<research_dir>/_market.xlsx`: Market (bottom-up S&P 500 NTM / trailing EPS and P/E, implied WACC on a fixed median company and ERP, P/E and ERP reads, regime, revisions, history since 1991), Market DCF (the user's 30-year sandbox, written once), Earnings vs Multiple (the yearly earnings / multiple split since 1991 as live formulas); feeds the valuation agent's context (`_market/market_now.json`); the monthly job runs it after market-momentum |
 
 Type: **judgment** skills dispatch an agent that makes calls the user must hear about; **mechanical** skills are
 code (any helper agent only transcribes or converts). See "The house doctrine" below.
 
 Naming: `collect-` gathers raw material, `model-` adds to the Excel model, `research-` writes a report, `write-`
-produces a deliverable (write-pitch: the pitch deck), `market-` is whole-market work, never a company (market-momentum, market-model). A new skill takes the prefix of what it produces.
+produces a deliverable (write-pitch: the pitch deck), `market-` is whole-market work, never a company (market-momentum, market-model), `track-` keeps a position up to date (track-monitor, track-review). A new skill takes the prefix of what it produces.
 
 ## Rules every skill follows
 - Works for any listed company. Nothing company-specific in scripts, prompts or lists; DXCM appears only as an example.
@@ -54,7 +56,7 @@ produces a deliverable (write-pitch: the pitch deck), `market-` is whole-market 
 - Decide, keep going, and tell the user every judgment call. A call the user never hears about is the worst outcome.
 - Every report or PDF has a table of contents after the cover.
 - Settings come only from `lib/settings.*`; never hardcode them. The six settings are `sec_contact`, `research_dir`, `alpha_vantage_keys`, `chrome_path`, `xbrl_cli` (the path to the separate edgar-xbrl-financials CLI, which model-industry and model-multiples use; model-multiples needs its schema 11 or later) and `market_data_provider` (`free` = Yahoo / Nasdaq; a paid provider once its adapter exists in `lib/marketdata`).
-- Market data (prices, quotes, estimates, ratings, options, short data, GICS classification) is fetched only through `lib/marketdata`, never by calling Yahoo, Nasdaq or Wikipedia from a skill script (tests enforce it). Shared helpers are copies, with three exceptions: `lib/settings`, `lib/marketdata` and the house manual in `manual/`.
+- Market data (prices, quotes, estimates, ratings, options, short data, GICS classification) is fetched only through `lib/marketdata`, never by calling Yahoo, Nasdaq or Wikipedia from a skill script (tests enforce it). Shared helpers are copies, with four exceptions: `lib/settings`, `lib/marketdata`, `lib/brain` and the house manual in `manual/`.
 - Every agent thinks from the house doctrine in `manual/` (see the next section); `tests/test_manual_wiring.py` enforces it.
 
 ## The house doctrine: judgment and mechanical skills
@@ -68,9 +70,9 @@ The agents are one mind, not a panel of independent thinkers: every one reasons 
 **Two kinds of skill.**
 - **Judgment skills** dispatch an agent that makes calls the user must hear about (drivers, assumptions, multiples,
   verdicts, set-ups, the pitch). Today: research-filings, research-street, model-forecast, model-update,
-  model-valuation, model-short, model-earnings-before, model-earnings-after, write-pitch. Their agents: filings-analyst,
+  model-valuation, model-short, model-earnings-before, model-earnings-after, write-pitch, track-monitor, track-review. Their agents: filings-analyst,
   street-analyst, street-researcher, forecast-planner, valuation-analyst, short-analyst, earnings-analyst,
-  pitch-analyst. All were wired to the doctrine on 2026-11-28.
+  pitch-analyst, librarian, thesis-reviewer. All were wired to the doctrine on 2026-11-28.
 - **Mechanical skills** are code: they compute, build and check; any helper agent only transcribes numbers or converts
   pages. Today: collect-documents, model-historicals, model-ratios, model-kpis, model-price-history, model-dcf,
   model-multiples, model-summary, model-industry, model-consensus, model-momentum, market-momentum, market-model. Their house rules live in code and are audited
@@ -86,7 +88,8 @@ The agents are one mind, not a panel of independent thinkers: every one reasons 
    pointing at `core.md`, cites rules by id, never restates the whole manual, and is where skill-specific book material
    lives.
 3. Every prompt or assignment opens with the read-first line: "**Before anything else**, read the house manual
-   `{MANUAL}/core.md` in full ... then <brief>" (judgment roles) or "... the one-page summary ..." (mechanical roles).
+   `{MANUAL}/core.md` in full ..., then `{MANUAL}/rules.md` in full ..., then <brief>" (judgment roles) or "... the one-page summary ..." (mechanical roles).
+   The rules.md read was added 2026-11-30 (house-wide); it may be dropped later if it adds no value.
 4. The agent persona in `agents/` names `core.md`, has no shell (and no web unless fetching is its job), and says when
    its view differs from an earlier agent's it says so and cites why.
 5. The usual chain: code builds the context → the agent writes a plan with every number anchored (cell, document line or
@@ -115,8 +118,9 @@ README skills table and this file's table (with its type). Then, for the doctrin
 
 ## Layout and testing
 - `skills/<name>/`: SKILL.md (what Claude follows), scripts/, tests/, references/ (prompts and briefs), NOTES.md (why things are the way they are; read it before changing scripts)
-- `agents/`: the judgment skills' agents (filings-analyst, street-analyst, street-researcher, forecast-planner, valuation-analyst, short-analyst, earnings-analyst, pitch-analyst)
-- `manual/`: the house doctrine (`core.md`, `rules.md`) every judgment agent reads first
+- `agents/`: the judgment skills' agents (filings-analyst, street-analyst, street-researcher, forecast-planner, valuation-analyst, short-analyst, earnings-analyst, pitch-analyst, librarian, thesis-reviewer)
+- `manual/`: the house doctrine (`core.md`, `rules.md`) every judgment agent reads first; `manual/brain.md` is the per-ticker brain's schema
+- `lib/brain/`: the per-ticker brain's code (pages, sweep, thesis, checks) and the librarian's brief and prompts; track-monitor and track-review use it; track-monitor imports model-momentum's math live, so a change there reaches it
 - `lib/settings.py|mjs`: the settings file reader
 - `lib/marketdata/`: the one market-data layer: free suppliers (Yahoo, Nasdaq; Wikipedia for GICS), the provider slot (`provider.mjs`) and the front desk (`index.mjs`). Python skills read GICS with `node lib/marketdata/gics-cli.mjs lookup|members|hierarchy|refresh|override` (JSON); snapshots live in `<research_dir>/_market/gics/` (see `lib/marketdata/NOTES.md`). The universe (S&P 500 prices, consensus EPS trend and valuation, a monthly dated snapshot in `<research_dir>/_market/universe/`) is read with `node lib/marketdata/universe-cli.mjs status|read` and taken by `skills/model-momentum/scripts/refresh_universe.mjs`. `tests/marketdata-replay.test.mjs` replays recorded Yahoo / Nasdaq answers through every fetch script.
 - `bash run-tests.sh`: every suite plus `check-refs.sh` (no personal paths or names), skipping tests marked `slow`

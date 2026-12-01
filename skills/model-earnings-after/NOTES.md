@@ -105,7 +105,8 @@ Why things are the way they are. Read before changing scripts.
   total sigmas stays below it, labelled. An older Px Data without the idio column falls back to the total-return
   sigma, says so in column D and warns. The test fixture now writes that column (stock return − SPY return, β 1).
 - **Thesis documents (R-255).** context.json `thesis_docs`: the newest Pitch/*.md (by the date in its name, else
-  mtime), Pitch/_work/plate.md and the latest Valuation Note; context.md lists them and the assignment has the agent
+  mtime), the plate (Brain/plate.md, the brain's front page, once a pitch wrote it, else the old Pitch/_work/plate.md;
+  2026-11-30, track-upkeep) and the latest Valuation Note; context.md lists them and the assignment has the agent
   read them before the checkpoint and name any tripwire. A tripwire is named in words: free-text figures must still
   come from context.md (anchors.py), so a pitch's numbers are not quotable in the checkpoint reason. No pitch and no
   plate: a warning that the checkpoint has no written thesis.

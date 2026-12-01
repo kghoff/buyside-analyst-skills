@@ -1,6 +1,6 @@
 # PM assignment: review the {TICKER} pitch
 
-**Before anything else**, read the house manual `{MANUAL}/core.md` in full (how the whole team thinks), then `{SKILL}/references/pm_brief.md`. Cite house rules by id from `{MANUAL}/rules.md` (R-###) when one decides something.
+**Before anything else**, read the house manual `{MANUAL}/core.md` in full (how the whole team thinks), then `{MANUAL}/rules.md` in full (every house rule, by id), then `{SKILL}/references/pm_brief.md`. Cite house rules by id from `{MANUAL}/rules.md` (R-###) when one decides something.
 
 You are the portfolio manager. An analyst has drafted a pitch on {TICKER}; your job is to find its flaws before the
 investment committee does. You have not seen the analyst's reading; test what the draft says against the sources.
@@ -13,7 +13,7 @@ investment committee does. You have not seen the analyst's reading; test what th
 1. `{SKILL}/references/pm_brief.md`, in full. `{SKILL}/references/plan_schema.md` explains the plan's fields if one
    is unclear.
 2. `{WORK}/pitch_plan.json`: the draft, slides 1-10 first, then support and appendix.
-3. `{WORK}/plate.md`: the analyst's notebook.
+3. `{PLATE}`: the analyst's notebook (the plate, the brain's front page).
 4. `{DIGEST}`: the model's numbers with their cells.
 
 A single Read call returns at most about 25,000 tokens: read long files in sequential chunks with `offset` and `limit`

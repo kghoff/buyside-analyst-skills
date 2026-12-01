@@ -26,5 +26,7 @@
   {"id": "consensus-retry", "handmade": true, "script": "skills/model-consensus/scripts/fetch.mjs", "args": ["BRK.B", "{OUT}"]},
   {"id": "treasury-retry", "handmade": true, "script": "skills/model-valuation/scripts/fetch_treasury.mjs", "args": ["{OUT}"]},
   {"id": "treasury-down", "handmade": true, "script": "skills/model-valuation/scripts/fetch_treasury.mjs", "args": ["{OUT}"]},
-  {"id": "consensus-nasdaq403", "handmade": true, "script": "skills/model-consensus/scripts/fetch.mjs", "args": ["BRK.B", "{OUT}"]}
+  {"id": "consensus-nasdaq403", "handmade": true, "script": "skills/model-consensus/scripts/fetch.mjs", "args": ["BRK.B", "{OUT}"]},
+  {"id": "week-dxcm", "script": "skills/track-monitor/scripts/fetch_week.mjs", "args": ["{OUT}", "DXCM", "--members", "ABT,MDT", "--from", "2024-09-01", "--since", "2026-11-23"]},
+  {"id": "week-bad", "script": "skills/track-monitor/scripts/fetch_week.mjs", "args": ["{OUT}", "QZXQZ", "--members", "ABT", "--from", "2024-09-01", "--since", "2026-11-23"]}
 ]

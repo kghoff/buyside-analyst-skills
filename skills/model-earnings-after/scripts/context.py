@@ -35,6 +35,9 @@ import transcript  # noqa: E402
 import valnote  # noqa: E402
 from modmap import ModMap  # noqa: E402
 
+sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "..", "lib", "brain"))
+import pages as brain_pages  # noqa: E402  (lib/brain, a shared exception: one copy)
+
 SKILL = "model-earnings-after"
 REQUIRED = {"MOD": "model-historicals", "Px Data": "model-price-history", "Px Events": "model-price-history"}
 IN_LINE_LABEL = "In-line band (±, for the beat / miss column)"     # band 9's input (build.py writes it)
@@ -451,18 +454,26 @@ def orientation(ev, refs, warnings):
     return {"value": HOUSE_ORIENTATION, "source": "house default"}
 
 
+def _brain_plate(root):
+    """Brain/plate.md (the brain's front page, /write-pitch's plate) once a pitch has written it; the skeleton's seed
+    is no plate. None otherwise."""
+    return "Brain/plate.md" if brain_pages.plate_written(os.path.join(root, "Brain", "plate.md")) else None
+
+
 def thesis_docs(root, ticker, warnings):
     """The thesis the checkpoint is judged against (R-255): the newest pitch Markdown (/write-pitch), its plate file
-    (the analyst's running notes: tripwires, what would change the call) and the latest Valuation Note."""
-    d = {"pitch": _newest(root, "Pitch/*.md"), "plate": _newest(root, "Pitch/_work/plate.md"),
+    (the analyst's running notes: tripwires, what would change the call; Brain/plate.md first, else the old
+    Pitch/_work/plate.md) and the latest Valuation Note."""
+    d = {"pitch": _newest(root, "Pitch/*.md"), "plate": _brain_plate(root) or _newest(root, "Pitch/_work/plate.md"),
          "valuation_note": None}
     vd = os.path.join(root, "Valuation")
     notes = sorted(f for f in (os.listdir(vd) if os.path.isdir(vd) else [])
                    if (m := valnote.NOTE_RE.match(f)) and m.group(2) == ticker)
     d["valuation_note"] = f"Valuation/{notes[-1]}" if notes else None
     if not d["pitch"] and not d["plate"]:
-        warnings.append("No pitch (Pitch/*.md) or plate (Pitch/_work/plate.md): the thesis checkpoint is judged with "
-                        "no written thesis. Run /write-pitch so the next checkpoint has one.")
+        warnings.append("No pitch (Pitch/*.md) or plate (Brain/plate.md, or the old Pitch/_work/plate.md): the "
+                        "thesis checkpoint is judged with no written thesis. Run /write-pitch so the next checkpoint "
+                        "has one.")
     return d
 
 

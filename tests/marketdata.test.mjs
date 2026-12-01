@@ -124,6 +124,19 @@ test('treasury10y: the free path asks Yahoo for ^TNX daily closes from the given
   assert.deepEqual(y.calls, [['chart', '^TNX', { period1: from, interval: '1d' }]]);
 });
 
+// WHY: the weekly monitor's web researcher starts from the period's headlines. The front desk asks Yahoo search for
+// news only (no quote matches), spells the ticker Yahoo's way, and hands the list back unchanged (title, link,
+// publisher, date); the article itself is fetched by an agent, never here.
+test('news asks Yahoo search for the ticker and returns its news list unchanged', async () => {
+  const calls = [];
+  const yahoo = { ...fakeYahoo(), search: async (q, o) => { calls.push([q, o]); return { news: [{ title: 'T', link: 'L', publisher: 'P', providerPublishTime: '2026-12-01T00:00:00Z' }] }; } };
+  const md = marketData({ yahoo, provider: null });
+  const r = await md.news('BRK.B', 25);
+  assert.deepEqual(calls, [['BRK-B', { newsCount: 25, quotesCount: 0 }]]);
+  assert.equal(r.source, 'yahoo');
+  assert.equal(r.data.news[0].title, 'T');
+});
+
 test('nasdaq: same URL and errors as model-consensus had; keeps BRK.B dotted', async () => {
   const urls = [];
   const ok = async (u) => { urls.push(u); return { ok: true, json: async () => ({ data: { x: 1 } }) }; };
@@ -212,14 +225,15 @@ test('the market_data_provider setting: free by default; an unknown name stops w
 });
 
 // A fetch that skips lib/marketdata also skips the provider slot: that skill would quietly stay on Yahoo after a
-// provider is set up. Only the 11 known scripts may load yahoo-finance2, and they may only construct the client.
+// provider is set up. Only the 12 known scripts may load yahoo-finance2, and they may only construct the client.
 test('skill scripts reach Yahoo and Nasdaq only through lib/marketdata', () => {
   const root = new URL('..', import.meta.url);
   const ALLOWED = new Set(['model-price-history/scripts/fetch_prices.mjs', 'model-multiples/scripts/fetch_prices.mjs',
     'model-summary/scripts/fetch_prices.mjs', 'model-multiples/scripts/fetch_comps.mjs', 'model-short/scripts/fetch_short.mjs',
     'model-earnings-before/scripts/fetch_earnings.mjs', 'model-earnings-after/scripts/fetch_after.mjs',
     'model-consensus/scripts/fetch.mjs', 'model-valuation/scripts/fetch_treasury.mjs',
-    'model-momentum/scripts/refresh_universe.mjs', 'market-model/scripts/fetch_market.mjs']);
+    'model-momentum/scripts/refresh_universe.mjs', 'market-model/scripts/fetch_market.mjs',
+    'track-monitor/scripts/fetch_week.mjs']);
   const files = fs.globSync('skills/*/scripts/*.mjs', { cwd: root.pathname });
   assert.ok(files.length > 20, `found only ${files.length} scripts: wrong folder?`);
   const bad = [];

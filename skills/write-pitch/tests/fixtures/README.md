@@ -10,6 +10,7 @@ fixture workbook (built in the anchors tests) must hold with exactly these value
 | base_ret | Valuation!F20 | 0.31 |
 | risk_ret | Valuation!F21 | -0.15 |
 | nobrainer_price | Valuation!C32 | 59.17 |
+| trim_price | Valuation!C33 | 83.74 |
 | bull_eps | Valuation!D12 | 4.10 |
 | bull_pe | Valuation!D13 | 32 |
 | bull_ret | Valuation!D14 | 0.81 |

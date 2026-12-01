@@ -1,0 +1,12 @@
+{
+ "status": 1,
+ "stdout": "FAILED Yahoo bars QZXQZ: No data found, symbol may be delisted\n",
+ "stderr": "",
+ "files": {
+  "week.json": {
+   "sha256": "b79ce1b2a30205f5dbfbecb268c72eff14331b0901d0f25753cb1ee7eae8bab8",
+   "bytes": 84,
+   "text": "{\"ticker\":\"QZXQZ\",\"error\":\"Yahoo bars QZXQZ: No data found, symbol may be delisted\"}"
+  }
+ }
+}

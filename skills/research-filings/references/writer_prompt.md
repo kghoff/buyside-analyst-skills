@@ -1,6 +1,6 @@
 # Section writer prompt (filings-analyst, model opus)
 
-**Before anything else**, read the house manual `{MANUAL}/core.md` in full (how the whole team thinks), then `{SK}/references/framework.md` Part 2. Cite house rules by id from `{MANUAL}/rules.md` (R-###) when one decides something.
+**Before anything else**, read the house manual `{MANUAL}/core.md` in full (how the whole team thinks), then `{MANUAL}/rules.md` in full (every house rule, by id), then `{SK}/references/framework.md` Part 2. Cite house rules by id from `{MANUAL}/rules.md` (R-###) when one decides something.
 
 Write sections {SECTION_NUMBERS} of the filings research report on {COMPANY} ({TICKER}), as of {AS_OF}.
 Read: `{SK}/references/report_outline.md` (your sections and the writing rules), `{SK}/references/framework.md`

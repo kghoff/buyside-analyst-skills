@@ -13,6 +13,7 @@ def mk(tmp, tabs, files):
     for t in tabs:
         ws = wb.create_sheet(t)
         if t == "MOD": ws["D2"], ws["E2"] = "2025", "2026E"
+        if t == "Valuation": ws["A60"] = "Trim (0.5:1 rung)"
     m = tmp / "XYZ_model.xlsx"; wb.save(m)
     for f in files:
         p = tmp / "R" / f; p.parent.mkdir(parents=True, exist_ok=True); p.write_text("# x\n")
@@ -39,6 +40,28 @@ def test_all_present_first_mode(tmp_path):
 def test_plate_file_means_rerun(tmp_path):
     m = mk(tmp_path, ALL, REQ + ["Pitch/_work/plate.md"])
     assert run(m, tmp_path / "R")["mode"] == "rerun"
+
+
+# why: the plate is now the brain's front page (Brain/plate.md, track-upkeep spec section 6); a pitch must find the last
+# view there first, still find a plate kept at the old path (names not yet backfilled), and never take the brain's
+# empty seed for an earlier pitch (a rerun would then read nothing and lose the last view)
+def test_brain_plate_is_the_plate_and_the_old_path_is_a_fallback(tmp_path):
+    r = tmp_path / "R"
+    m = mk(tmp_path, ALL, REQ)
+    j = run(m, r)
+    assert j["mode"] == "first" and j["old_plate"] is None and j["plate"] == str(r / "Brain" / "plate.md")
+    sys.path.insert(0, str(PF.parents[3] / "lib" / "brain"))
+    import pages
+    pages.ensure(str(r), "XYZ")                                         # the skeleton, as the brain makes it
+    assert run(m, r)["mode"] == "first"                                  # the skeleton's seed is not a pitch
+    (r / "Pitch" / "_work").mkdir(parents=True)
+    (r / "Pitch" / "_work" / "plate.md").write_text("# XYZ plate (as of 2026-11-19)\n")
+    j = run(m, r)
+    assert j["mode"] == "rerun" and j["old_plate"] == str(r / "Pitch" / "_work" / "plate.md")
+    assert j["plate"] == str(r / "Brain" / "plate.md")
+    (r / "Brain" / "plate.md").write_text("# XYZ plate\n\n## Current conclusions\n- Call: Watch\n\n## Links\n")
+    j = run(m, r)
+    assert j["mode"] == "rerun" and j["old_plate"] == str(r / "Brain" / "plate.md")
 
 def test_long_version_report_alone_is_not_present(tmp_path):
     long_only = ["Filings Research/2026-11-09 XYZ Filings Research Report (long version).md", REQ[1]]
@@ -208,3 +231,13 @@ def test_stale_dimension_does_not_hide_the_newest_release(tmp_path):
     stale_dimension(m)
     j = run(m, tmp_path / "R")
     assert j["status"] == "stop" and j["stale"] and j["stale"]["quarter"] == "Q3 26"
+
+
+# why: the analyst anchors trim_price to the Valuation ladder's trim rung (plan_schema.md section 3); a Valuation tab
+# built before the rung existed would leave the required number with nothing to anchor to, so stop and name the fix
+def test_valuation_without_the_trim_rung_stops(tmp_path):
+    m = mk(tmp_path, ALL, REQ)
+    wb = openpyxl.load_workbook(m); wb["Valuation"]["A60"] = None; wb.save(m)
+    j = run(m, tmp_path / "R")
+    assert j["status"] == "stop"
+    assert any("Trim (0.5:1 rung)" in x["what"] and "/model-valuation" in x["fix"] for x in j["missing"])

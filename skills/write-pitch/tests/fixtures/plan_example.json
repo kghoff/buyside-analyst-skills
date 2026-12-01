@@ -47,6 +47,11 @@
       "shown": "$59.17",
       "anchor": "Valuation!C32"
     },
+    "trim_price": {
+      "value": 83.74,
+      "shown": "$83.74",
+      "anchor": "Valuation!C33"
+    },
     "bull_eps": {
       "value": 4.1,
       "shown": "4.10",

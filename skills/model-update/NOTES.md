@@ -93,6 +93,23 @@ Why things are the way they are. Read before changing scripts.
 - **Guidance is a check, not the target (2026-11-28, R-155 / C5).** The approval page's guidance heading was "Guidance
   the forecast must land inside", which told the user the opposite of the roll prompt. It is now "New guidance (a
   check, not the target)" with one line saying the roll lands inside the guide or says why not.
+- **The non-print roll (track-review, 2026-11-30, U-10).** track-review runs a non-print roll with
+  `roll_review_prompt.md` and this skill's plandiff / dry-run scripts on the model as it stands (no actuals step). The
+  thesis reviewer's proposals come in as evidence, not instructions; forecast-planner revises only what it agrees the
+  evidence contradicts and says why it rejects the rest. The same rules hold: assumptions only (plandiff refuses the
+  structure fields), the dry run's `verify.moved` refuses a moved line, and the user approves the was-to-now table
+  before the model changes. track-review's `roll.py` stages the plan and does the one guarded write (lock, shasum).
+  There is no state.json in a non-print roll; `verify.nonprint` runs the print roll's other gates (parts
+  byte-identical but MOD's, MOD unchanged outside the forecast columns, links, new error cells) on the dry run.
+- **`--stop-on-resegment` (2026-11-30, for track-review).** With the flag, right after the match (and the 10-Q rerun's
+  match), track-review's `resegment.py --match` compares the quarter's `no_layout` labels with the newest earlier
+  quarter's; a new label stops the run before actuals.py builds the copy or the roll runs, so a re-segmented quarter
+  never reaches the model during a review. Labels the previous quarter also had (a US | International table every
+  quarter) do not stop it, and labels are compared without their dates, digits and footnote marks; with no earlier
+  quarter, or one with no unplaceable line, it is a warning. The 10-Q rerun's check only warns: a filing's tables
+  (rollforwards dated "Balance at June 30, 2026", buyback months, exhibits) change every quarter, and a stopped
+  `match_10q.json` would block every later review. Without the flag nothing changes: a print-night run still reports
+  `no_layout` lines and goes on.
 
 ## verify.py, and which checks live elsewhere
 - With `--mid` (the actuals copy) the positional checks (cells outside the allowed columns unchanged; every typed value
