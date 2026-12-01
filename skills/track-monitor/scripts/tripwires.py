@@ -5,17 +5,24 @@ book's. The long group flip uses model-momentum's boundary (momentum.flip: previ
 the quadrant (R-056), not a 3-month flip, so it has no mirror here. A librarian flag sets off the driver tripwire only
 when one of its entries is dated after the last thesis version (flag_is_new; undated entries count).
 
+  python3 tripwires.py plan --brain B --csv Monitor/monitor.csv   (run or skip this name; the status to pass on)
   python3 tripwires.py [--row row.json] --previous Monitor/monitor.csv --status S [--last-version-date D]
                        --ticker-dir TD [--flags flags.json] --out trips.json
 Without --row (the fetch failed) only the tripwires that need no market numbers run: a print since the version, a
 driver turning, the review age."""
 import argparse
+import csv
 import datetime as dt
 import json
 import os
 import re
+import sys
 
 import numbers_week as nw
+
+LIB = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "..", "lib", "brain")
+sys.path.append(os.path.abspath(LIB))   # appended: the skill's own modules win
+import pages  # noqa: E402
 
 REVIEW_AGE_DAYS = 90
 EARNINGS_DAYS = 14
@@ -122,11 +129,44 @@ def prints_since(td, since):
     return len(days)
 
 
+def monitor_plan(status, trades, last_row):
+    """Whether to run the weekly monitor on a name, and with which status for the tripwires (plan P-5).
+    A log that nets to zero runs once more (the closing run) unless a monitor row is dated on or after the last
+    trade; a closed name otherwise is skipped. With trades, the side follows the shares held (exact, pages.shares_held)."""
+    if trades:
+        held = pages.shares_held(trades, "9999-12-31")
+        last = max(t["date"] for t in trades)
+        if held == 0:
+            if last_row and last_row >= last:
+                return {"run": False, "status": "closed", "why": f"closed: the closing row ({last_row}) is recorded"}
+            return {"run": True, "status": "closed", "why": "closing run"}
+        return {"run": True, "status": "long" if held > 0 else "short", "why": ""}
+    if status == "closed":
+        return {"run": False, "status": "closed", "why": "closed (a pass): nothing to monitor"}
+    return {"run": True, "status": status, "why": ""}
+
+
+def plan_main(argv):
+    ap = argparse.ArgumentParser(prog="tripwires.py plan")
+    ap.add_argument("--brain", required=True)
+    ap.add_argument("--csv", required=True)
+    a = ap.parse_args(argv)
+    pos = pages.read_position(a.brain)
+    last_row = None
+    if os.path.exists(a.csv):
+        with open(a.csv, newline="") as f:
+            days = [x["as_of"] for x in csv.DictReader(f) if x.get("as_of")]
+        last_row = max(days) if days else None
+    print(json.dumps(monitor_plan(pos["status"], pos["trades"], last_row)))
+
+
 def main():
+    if sys.argv[1:2] == ["plan"]:
+        return plan_main(sys.argv[2:])
     ap = argparse.ArgumentParser()
     ap.add_argument("--row")
     ap.add_argument("--previous", required=True)
-    ap.add_argument("--status", required=True, choices=["long", "short", "watch"])
+    ap.add_argument("--status", required=True, choices=["long", "short", "watch", "closed"])
     ap.add_argument("--last-version-date")
     ap.add_argument("--ticker-dir", required=True)
     ap.add_argument("--flags")

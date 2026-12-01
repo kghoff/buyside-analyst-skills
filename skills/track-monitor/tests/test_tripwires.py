@@ -270,3 +270,44 @@ def test_r909_a_thesis_resting_on_a_misread_assumption_suggests_a_new_pitch():
     trip = [t for t in tw.check(BASE, None, {"status": "watch", "today": "2026-12-07", "last_version_date": "2026-11-30",
                                              "prints_since": 0, "flags": [f]}) if t["id"] == "premise_wrong"][0]
     assert trip["rule"] == "R-909" and trip["suggests"] == "/write-pitch"
+
+
+def test_closing_run_fires_no_position_tripwires():
+    """The run on the day of the last sale only records the closing row (PM-5): a trim or buy suggestion on a
+    position we no longer hold would be noise."""
+    r = {"as_of": "2028-01-22", "price": 120.0, "to_trim": -0.1, "to_buy": 0.2, "to_no_brainer": 0.1,
+         "idio_days": [{"date": "2028-01-20", "sigmas": -3.0}], "group_rel_3m": -0.01}
+    trips = tw.check(r, {"group_rel_3m": 0.02}, {"status": "closed", "today": "2028-01-22", "flags": []})
+    assert {t["id"] for t in trips} & {"long_trim", "watch_buy", "watch_no_brainer", "long_idio_drop",
+                                       "long_group_flip", "short_group_confirmed", "short_crowded"} == set()
+
+
+def test_closed_is_a_valid_cli_status():
+    """A closing run must not crash the CLI on its own status."""
+    import subprocess, sys, tempfile, os
+    d = tempfile.mkdtemp()
+    out = os.path.join(d, "t.json")
+    p = subprocess.run([sys.executable, tw.__file__, "--previous", os.path.join(d, "none.csv"), "--status", "closed",
+                        "--ticker-dir", d, "--today", "2028-01-22", "--out", out], capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+
+
+def test_monitor_plan_follows_the_trade_log():
+    trades = [{"date": "2027-01-10", "side": "buy", "shares": 10, "price": 5.0},
+              {"date": "2027-03-01", "side": "sell", "shares": 10, "price": 6.0}]
+    assert tw.monitor_plan("long", trades, last_row="2027-02-20") == {"run": True, "status": "closed",
+                                                                     "why": "closing run"}
+    assert tw.monitor_plan("long", trades, last_row="2027-03-01")["run"] is False
+    assert tw.monitor_plan("closed", [], last_row="2027-03-01")["run"] is False
+    assert tw.monitor_plan("long", trades[:1], last_row="2027-02-20") == {"run": True, "status": "long", "why": ""}
+    assert tw.monitor_plan("long", [], last_row=None) == {"run": True, "status": "long", "why": ""}
+    short = [{"date": "2027-01-10", "side": "short", "shares": 10, "price": 5.0}]
+    assert tw.monitor_plan("watch", short, last_row=None)["status"] == "short"
+
+
+def test_monitor_plan_share_math_is_exact():
+    """Fractional fills that net to zero in Decimal but not in floats (0.1 + 0.2 - 0.3) are still a closed name."""
+    t = [{"date": "2027-01-01", "side": "buy", "shares": 0.1, "price": 1, "shares_text": "0.1"},
+         {"date": "2027-01-02", "side": "buy", "shares": 0.2, "price": 1, "shares_text": "0.2"},
+         {"date": "2027-01-03", "side": "sell", "shares": 0.3, "price": 1, "shares_text": "0.3"}]
+    assert tw.monitor_plan("long", t, last_row=None)["status"] == "closed"

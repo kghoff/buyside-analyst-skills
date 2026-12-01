@@ -123,3 +123,11 @@ what the librarian filed).
   the pitch misread our own files. It counts whatever its entries' dates, because the file that settles it (the
   forecast write-up) is usually older than the version it corrects.
 
+
+## The trade log and the closing run (P-5)
+The position block is a trade log, so the side follows the shares held (exact Decimal math, `pages.shares_held`), not
+the typed status. A log that nets to zero runs one more time, so the last sale gets its own monitor row (the
+post-mortem reads the price path from those rows); the run fires no long / short / watch tripwire, because a trim or
+buy suggestion on a position we no longer hold is noise. Once a row is dated on or after the last trade, or the status
+is `closed`, the name is skipped with a line in the report. This lets the user record the last sale, run
+`/track-monitor` and set `closed` in either order. `tripwires.py plan` decides this in code, so the skill never guesses.
