@@ -9,7 +9,7 @@ the code does not yet follow it, the agent follows the rule and says the code la
 explains. **Skills:** col collect-documents, hist model-historicals, rat model-ratios, kpi model-kpis, px
 model-price-history, fil research-filings, str research-street, fc model-forecast, dcf model-dcf, mul model-multiples,
 val model-valuation, sh model-short, eb model-earnings-before, upd model-update, ea model-earnings-after, sum
-model-summary, pit write-pitch, ind model-industry, con model-consensus, mom model-momentum, mkm market-momentum, mkt market-model, trm track-monitor, trv track-review, rsg model-resegment, pm write-postmortem, all = every agent.
+model-summary, pit write-pitch, ind model-industry, con model-consensus, mom model-momentum, mkm market-momentum, mkt market-model, trm track-monitor, trv track-review, rsg model-resegment, bk track-book, pm write-postmortem, all = every agent.
 
 ## 1. Philosophy, horizon and the house seat
 
@@ -78,7 +78,7 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-052 | Four quadrants: confirmed, early, peak on peak, off menu | Finding Ideas › The Neighborhood Screen | mom, mkm, pit, sh | P |
 | R-053 | Neighborhood check on every deep dive: the group's relative cycle and relative P/E; the stock's beta and R² to its group; neighbors' revisions and multiples; what decouples the stock and when | Understanding › The Neighborhood Check | pit, mom, mkm | P |
 | R-054 | Against the group: name a stock-specific catalyst and a date, or the verdict is "not quite yet" with price and group alerts | Understanding › The Neighborhood Check | pit, val, mom | P |
-| R-055 | Group overlay sizing: full when both price measures and revisions confirm; half when mixed; wait or pair when all against; a 3-month flip is a re-underwrite trigger, not a sell | Owning › The Group Overlay | mom, (book), pit, trm | N |
+| R-055 | Group overlay sizing: full when both price measures and revisions confirm; half when mixed; wait or pair when all against; a 3-month flip is a re-underwrite trigger, not a sell | Owning › The Group Overlay | mom, (book), pit, trm, bk | N |
 | R-056 | Short side: say whether the stock's group is rolling over; never short a stock in a confirmed neighborhood on valuation alone; the group must roll over or the catalyst be dated. Read from model-momentum's Momentum tab when present (short-side overlay); no tab = "neighborhood unknown" (decided C16) | Owning › The Group Overlay | sh, mom, trm | P |
 | R-057 | Net exposure tracked by industry group with a cap per group; the overlay changes sizes and dates, never which stocks are in the book | Owning › The Group Overlay | (book) | N |
 
@@ -135,7 +135,7 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-107 | Track soft guides and breadcrumbs intra-quarter | Management › Soft Guides; Owning › The Preview and the EP Plate | eb | P |
 | R-108 | Proxy test: pay tied to performance, ownership requirements, clawbacks, independent consultant; no gross-ups, hedging, pledging or repricing | Management › Reading the Proxy | fil, pit | P |
 | R-109 | Option strike prices show which stock prices matter to management | Management › Reading the Proxy | fil, pit | J |
-| R-110 | SBC is a real cost: model dilution in the share count; valuation FCF = FCF after SBC (its own row; feeds FCF yield, P/FCF, normalized FCF, the Short Check tick); valuation EPS = non-GAAP with SBC kept as a cost, else GAAP; Street comparisons on the Street's basis; equalize peers' SBC treatment (decided C8, C9) | Management › Stock Compensation; Accounting › Taxes and Non-Cash Items | rat, kpi, fc, mul, val, sh, sum | P |
+| R-110 | SBC is a real cost: model dilution in the share count; valuation FCF = FCF after SBC (its own row; feeds FCF yield, P/FCF, normalized FCF, the Short Check tick); valuation EPS = non-GAAP with SBC kept as a cost, else GAAP; Street comparisons on the Street's basis; equalize peers' SBC treatment (decided C8, C9) | Management › Stock Compensation; Accounting › Taxes and Non-Cash Items | rat, kpi, fc, mul, val, sh, sum, bk | P |
 | R-111 | Judge buybacks by the net change in share count after SBC | Management › Stock Compensation | fil, rat | P |
 | R-112 | The return on reinvested cash decides value; the best measure of value creation is FCF per share | Management › Five Ways to Deploy Free Cash Flow | fil, val, pit | P |
 | R-113 | Buybacks create value only below intrinsic value; compare the 10-K's prices paid with our value | Management › Buybacks as a Source of EPS Growth | fil, pit | P |
@@ -235,7 +235,7 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-199 | Five tools: NTM P/E chart, comp sheet, peer-relative "looks like" (P/E vs organic growth), market-relative characteristics, key-driver signal | Valuation › Five Tools | mul, val | P |
 | R-200 | Levered metrics with equity value, unlevered with EV | Valuation › Six Common Multiples | val, mul | P |
 | R-201 | P/E primary; FCF yield the favorite and tiebreaker; EV/revenue when no earnings; EV/GP when opex temporarily elevated; EV/EBITDA secondary | Valuation › Six Common Multiples | val | P |
-| R-202 | FCF yield above 10% is cheap in absolute terms | Valuation › Six Common Multiples; Checklists › Thresholds | val, mul, sum | N |
+| R-202 | FCF yield above 10% is cheap in absolute terms | Valuation › Six Common Multiples; Checklists › Thresholds | val, mul, sum, bk | N |
 | R-203 | Above 6x mature revenue is a strong claim about margins | Valuation › Six Common Multiples | val, sh | N |
 | R-204 | What drives multiples: market multiple, growth, normalized profitability, capital intensity, duration / quality / TV visibility | Valuation › What Drives Multiples | val, mul | J |
 | R-205 | Use normalized earnings when earnings are temporarily depressed or inflated; look 3–5 (to 7) years out | Valuation › Earnings Power | val | P |
@@ -246,19 +246,19 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-210 | Cross-checks: Payback Time (8 years or fewer), Ten Cap (10 × owner earnings), Equity Bond, bond comparison; cheap on every method = recheck inputs (roster: valuation upgrade) | Valuation › The Cross-Checks | val | P |
 | R-211 | Owner earnings ≥ 75% of EPS over ten years | Valuation › The Ten Cap; Checklists › Thresholds | val | N |
 | R-212 | Backtest the valuation lenses on the company's own past events; use the one that worked best | Thesis › The Backtest and the Growth Stage | val, pit | P |
-| R-213 | IRR = (3-year target ÷ price)^(1/3) − 1; hurdle 20%, floor 15% | Valuation › Prospective IRR; Checklists › Thresholds | val, sum, pit | N |
+| R-213 | IRR = (3-year target ÷ price)^(1/3) − 1; hurdle 20%, floor 15% | Valuation › Prospective IRR; Checklists › Thresholds | val, sum, pit, bk | N |
 | R-214 | Buy price = target ÷ (1 + hurdle)³; log it and set an alert; never stretch estimates or multiples | Valuation › Prospective IRR | val, pit, sum, trm | N |
 | R-215 | No-brainer price = 3-year target ÷ 1.3³ (30% IRR) on SUM and the pitch; the ladder's 3:1 rung shown beside it as the tactical no-brainer (decided C3) | Valuation › Prospective IRR; Owning › Tactical and Adaptive Risk/Reward | pit, sum, val, trm | N |
 | R-216 | Three-year double = 26% IRR; both EPS growth and modest re-rating is the sweet spot | Valuation › The Three-Year Double | val, pit | N |
-| R-217 | Twelve-month reward = target P/E × NTM+1 EPS; risk = weak / trough P/E × below-base EPS relative to NTM | Valuation › Reward, Risk and the Ratio | val | P |
-| R-218 | R/R: 2:1 to buy, 3:1 to pound the table | Valuation › Reward, Risk and the Ratio; Checklists › Thresholds | val, sum, pit, eb | N |
+| R-217 | Twelve-month reward = target P/E × NTM+1 EPS; risk = weak / trough P/E × below-base EPS relative to NTM | Valuation › Reward, Risk and the Ratio | val, bk | P |
+| R-218 | R/R: 2:1 to buy, 3:1 to pound the table | Valuation › Reward, Risk and the Ratio; Checklists › Thresholds | val, sum, pit, eb, bk | N |
 | R-219 | Risk case is a real 50/50; three ways down: estimates, multiple, dilution; anchored to troughs and management's reaction | Valuation › Developing the Risk Case | val, sh, pit | P |
 | R-220 | One-sigma check: the risk case should be at least a one-standard-deviation move | Valuation › Developing the Risk Case | val, pit | N |
 | R-221 | Reward-to-vol: demand proportionately more reward from more volatile names | Valuation › Developing the Risk Case | val | N |
 | R-222 | Guilty until proven innocent; the first miss is rarely the last | Valuation › Developing the Risk Case | ea, val | J |
 | R-223 | FCF yield is often the best tangible floor; 10–15% yield with a clean balance sheet rarely falls 50% | Valuation › Developing the Risk Case | val | N |
 | R-224 | Idea stack: three measures on one horizon; under 20% IRR rarely makes the book at size | Valuation › The Idea Stack and the Wedge | val, (book) | N |
-| R-225 | Portfolio wedge: long IRR vs short IRR; compressed means alpha captured | Valuation › The Idea Stack and the Wedge | sh, (book) | J |
+| R-225 | Portfolio wedge: long IRR vs short IRR; compressed means alpha captured | Valuation › The Idea Stack and the Wedge | sh, (book), bk | J |
 | R-226 | Structural, durable growth is chronically underpriced; a compounder at 20–30x may be undervalued if the runway can be underwritten | Valuation › Three Ways to Get Paid | val, pit | J |
 | R-227 | P/E expansion is more ephemeral than durable EPS growth | Valuation › Domino's: Return Disaggregation | val, pit | J |
 | R-228 | With stable fundamentals, be contrarian on the P/E cycle: buy the low end, trim the high end | Valuation › The P/E Cycle | val, eb | J |
@@ -324,9 +324,9 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | ID | Rule | Book section | Skills | Kind |
 |---|---|---|---|---|
 | R-290 | Rank on the three-year IRR as the trade corridor, paired with the size of the risk case | Owning › Ranking Ideas | val, (book) | P |
-| R-291 | Tactical ladder: pre-set trim, buy, add and no-brainer levels before any capital goes in | Owning › Tactical and Adaptive Risk/Reward | val, sum, pit | P |
+| R-291 | Tactical ladder: pre-set trim, buy, add and no-brainer levels before any capital goes in | Owning › Tactical and Adaptive Risk/Reward | val, sum, pit, bk | P |
 | R-292 | Update the ladder's four inputs after catalysts; a lower price is not a cheaper stock | Owning › Tactical and Adaptive Risk/Reward | ea, val, trv | P |
-| R-293 | Max position = 2% VaR limit ÷ risk case (3% realized); A / B / C sizes | Owning › VaR Position Sizing; Checklists › Thresholds | (book), pit | N |
+| R-293 | Max position = 2% VaR limit ÷ risk case (3% realized); A / B / C sizes | Owning › VaR Position Sizing; Checklists › Thresholds | (book), pit, bk | N |
 | R-294 | Never lose more than 2% of the portfolio on one idea | Owning › VaR Position Sizing | (book), pit | N |
 | R-295 | Points of maximum risk (eight) | Owning › VaR Position Sizing; Checklists › Reference Lists | eb, sh | P |
 | R-296 | Idiosyncratic risk floor about 65% at a factor-neutral fund | Owning › Gross, Net, Factors and Volatility | (book) | N |
@@ -353,7 +353,7 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-318 | Tapering roll-outs: short restaurants near half the TAM | Short Side › Filler Shorts, Roll-Ups and Roll-Outs | sh | N |
 | R-319 | Careful with pure valuation shorts, open-ended growth with no reverse catalyst, compounders, crowded shorts | Short Side › Where to Be Careful | sh | P |
 | R-320 | Crowded short: about 10% of float is the Mendoza line; days to cover = shares short ÷ ADV | Short Side › Where to Be Careful; Checklists › Thresholds | sh, trm | N |
-| R-321 | Short risk budget about 50 bps per idea; most shorts 1–2%, high conviction 3–4%, rarely over 5% | Short Side › VaR Position Sizing; Checklists › Thresholds | sh | N |
+| R-321 | Short risk budget about 50 bps per idea; most shorts 1–2%, high conviction 3–4%, rarely over 5% | Short Side › VaR Position Sizing; Checklists › Thresholds | sh, bk | N |
 | R-322 | Shoot it in the back: wait for momentum (and the group) to roll over, or a dated catalyst | Short Side › When It Goes Against You; Catalysts and Earnings | sh | P |
 | R-323 | Catalysts matter more for shorts; print move = EPS miss × P/E slip | Short Side › Catalysts and Earnings | sh | N |
 | R-324 | Short risk case: the dream case; trough-on-trough check; takeout candidacy (20–60% premiums; size targets small); restructuring; NTM roll-forward | Short Side › The Risk Case on a Short, and Takeouts | sh | P |
