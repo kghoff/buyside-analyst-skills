@@ -1,6 +1,6 @@
 ---
 name: collect-documents
-description: Collect every raw research document for a public company into one local folder (the first step of any company work-up: collect every raw document before reading any of them): 10 years of 10-Ks, 10 years of 10-Qs (the same fiscal years as the 10-Ks, plus the current year), earnings press releases, earnings call transcripts, investor decks, investor event transcripts, segment recasts, 10 years of annual proxy statements (DEF 14A) and the SEC correspondence (comment letters and the company's responses) for the same years, saved as PDF + Markdown; also files and converts the sell-side research PDFs the user drops into the ticker's Sellside Research folder. Use when the user runs /collect-documents TICKER or asks to gather/batch all filings and transcripts for a ticker.
+description: Collect every raw research document for a public company into one local folder (the first step of any company work-up: collect every raw document before reading any of them): 10 years of 10-Ks, 10 years of 10-Qs (the same fiscal years as the 10-Ks, plus the current year), earnings press releases, every other company release on an 8-K (News Releases), earnings call transcripts, investor decks, investor event transcripts, segment recasts, 10 years of annual proxy statements (DEF 14A) and the SEC correspondence (comment letters and the company's responses) for the same years, saved as PDF + Markdown; also files and converts the sell-side research PDFs the user drops into the ticker's Sellside Research folder. Use when the user runs /collect-documents TICKER or asks to gather/batch all filings and transcripts for a ticker.
 argument-hint: TICKER [--out DIR]
 ---
 
@@ -31,6 +31,12 @@ File names put the fiscal year first (`DXCM 2024 Q1 10-Q`, `2024 Q1 DXCM release
 Proxy statements: one annual DEF 14A per 10-K, labeled with the fiscal year it reports on (`DXCM 2024 proxy filed 2025-03-27`, the proxy that follows the FY2024 10-K). Special-meeting proxies, extra soliciting material (DEFA14A) and preliminary drafts (PRE 14A) are not collected (house default). A `proxy:` gap for the newest year usually just means it isn't filed yet; a rerun picks it up.
 
 SEC correspondence: every SEC comment letter (form UPLOAD) and company response (CORRESP) filed from the start of the oldest 10-K's fiscal year, in `SEC Correspondence/` (`2023-07-10 DXCM SEC comment letter`, `2023-08-01 DXCM company response`). A PDF letter's Markdown copy is its text layer (`pdftotext`); a scanned letter with no text layer keeps only the PDF (its manifest note says so). Letters are released on EDGAR some weeks after a review closes, so a rerun can add new ones. Targeted runs (`--only`) never collect them.
+
+Company news: every 8-K of the last 3 years but the earnings ones (a payer or FDA decision, a management change, a
+deal, a Reg FD release) goes to `News Releases/` (`2026-11-19 DXCM 8-K 8.01 EX-99.1`; an 8-K with no press release
+attached is saved whole, `2026-08-04 DXCM 8-K 5.02`), its decks to `Investor Decks/` as before. The names never read
+like an earnings release, so the print logic (track-monitor, model-update) never counts them. A targeted run with
+`releases` takes them too (the weekly /track-monitor asks for `last2`).
 
 The first line of output is `TICKER → DIR`. Take DIR from that line; never build the path yourself.
 

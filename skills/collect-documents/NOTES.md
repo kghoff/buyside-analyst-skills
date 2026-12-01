@@ -25,3 +25,22 @@
 - Tested with fixtures (selection, the targeted-run drop, the text converter); the gather wiring is not covered by a
   test (it needs SEC) and has not yet been run live.
 - research-filings does not read this folder yet (its category list lives in its own scripts).
+
+## Company news (`News Releases/`), 2026-11-30
+- The user (2026-11-30): staying informed on a name means every release the company puts out, not only the earnings
+  ones. The first live /track-review (DXCM) showed the gap: only Item 2.02 8-Ks (and the decks of 7.01 ones) were
+  collected, so a Medicare coverage decision filed on an 8.01 8-K would have reached the brain only if the web
+  researcher happened to find it.
+- `selectFilings` returns `news`: every 8-K but 2.02 filed in the same 3 years as the Reg FD decks, dated to the
+  fiscal quarter it follows (`quarterForRelease`) so `--quarters last2` filters it like the releases. It replaces the
+  old Reg FD loop (which saved decks only); decks keep their old names, so already-saved ones are not refetched.
+- Their own folder, not `Press Releases/`: track-monitor's tripwires count every dated PDF in `Press Releases/` as a
+  print, the brain's backfill takes the last 4 files there, and model-update / model-earnings-after /
+  model-price-history glob `<FY> Q<n> <T> release`. `newsLabel` never uses "release" or a quarter.
+- Index ids are `news:<accn>`, apart from the old `8k:<accn>` (a 7.01 8-K indexed by the old loop listed its decks
+  only, so reusing its id would skip its press release). An 8-K with no EX-99 is saved whole (`doc:<accn>`): a 5.02
+  management change often has no press release, and its text is the news.
+- Not covered: releases a company puts out on its IR site or a newswire without an 8-K (e.g. a conference notice).
+  The weekly web researcher is the only check for those.
+- Tested with fixtures (selection, labels, the targeted filter, the brain's backfill window); the gather wiring is
+  not covered by a test (it needs SEC).

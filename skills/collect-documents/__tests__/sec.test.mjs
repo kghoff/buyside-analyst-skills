@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  rowsFromColumns, parseFiscalTags, selectFilings, selectProxies, parseExhibitIndex, classifyExhibit, filingUrl,
+  rowsFromColumns, parseFiscalTags, selectFilings, selectProxies, parseExhibitIndex, classifyExhibit, filingUrl, newsLabel,
 } from '../scripts/sec.mjs';
 
 // A December-year-end company filing on a normal cadence, 2013–2025.
@@ -56,6 +56,43 @@ describe('selectFilings', () => {
   });
   it('keeps Reg FD 8-Ks from the last 3 years only', () => {
     expect(sel.regFd.map((f) => f.filingDate)).toEqual(['2024-06-13']);
+  });
+});
+
+describe('selectFilings: the company\'s other news (every 8-K but earnings)', () => {
+  // Being informed on a name means every release: a payer or FDA decision (8.01), a management change (5.02, often
+  // with no press release attached), a deal (1.01), a Reg FD release (7.01). Only collecting the earnings 8-Ks
+  // (2.02) would let the weekly monitor miss the one release that moves the thesis.
+  const filings = [
+    ...decemberCompany(),
+    { accn: 'n801', form: '8-K', reportDate: '', filingDate: '2025-11-19', primaryDocument: 'n.htm', items: '8.01,9.01' },
+    { accn: 'n502', form: '8-K', reportDate: '', filingDate: '2025-08-04', primaryDocument: 'm.htm', items: '5.02' },
+    { accn: 'n101', form: '8-K', reportDate: '', filingDate: '2025-03-03', primaryDocument: 'd.htm', items: '1.01,7.01,9.01' },
+    { accn: 'old', form: '8-K', reportDate: '', filingDate: '2021-03-03', primaryDocument: 'o.htm', items: '8.01' },
+  ];
+  const sel = selectFilings({ filings, fiscalTags: new Map(), fiscalYearEnd: '1231' });
+  it('takes every non-earnings 8-K of the last 3 years, newest first, the Reg FD ones included', () => {
+    const regFd2024 = sel.regFd.find((f) => f.filingDate === '2024-06-13').accn;
+    expect(sel.news.map((f) => f.accn)).toEqual(['n801', 'n502', 'n101', regFd2024]);
+  });
+  it('never takes an earnings 8-K: those are the Press Releases, which the print logic counts', () => {
+    expect(sel.news.some((f) => /\b2\.02\b/.test(f.items))).toBe(false);
+  });
+  it('dates each one to the fiscal quarter it follows, so a targeted run can ask for the last quarters', () => {
+    expect(sel.news[0]).toMatchObject({ fy: 2025, fq: 3 });
+  });
+});
+
+describe('newsLabel', () => {
+  const f = { filingDate: '2026-11-19', items: '8.01,9.01' };
+  it('names the date, the ticker and the 8-K items (9.01 is only the exhibit list)', () => {
+    expect(newsLabel(f, 'DXCM', { type: 'EX-99.1' })).toBe('2026-11-19 DXCM 8-K 8.01 EX-99.1');
+  });
+  it('names an 8-K saved whole (no press release attached) by its items alone', () => {
+    expect(newsLabel({ filingDate: '2026-08-04', items: '5.02' }, 'DXCM', null)).toBe('2026-08-04 DXCM 8-K 5.02');
+  });
+  it('never reads like an earnings release, so the print counter and model-update never mistake it', () => {
+    expect(newsLabel(f, 'DXCM', { type: 'EX-99.1' })).not.toMatch(/\bQ[1-4]\b|release/);
   });
 });
 

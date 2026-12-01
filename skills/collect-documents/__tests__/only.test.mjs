@@ -13,6 +13,7 @@ const sel = {
   proxies: [{ tenK: {}, proxy: {} }],
   releases: [{ fy: 2026, fq: 3, accn: 'a3' }, { fy: 2026, fq: 2, accn: 'a2' }],
   regFd: [{ accn: 'r1' }],
+  news: [{ fy: 2026, fq: 3, accn: 'n3' }, { fy: 2026, fq: 1, accn: 'n1' }],
   window: [q(2026, 3), q(2026, 2), q(2026, 1), q(2025, 4)],
   releaseWindow: [q(2026, 3), q(2026, 2), q(2026, 1), q(2025, 4)],
   skipped: [{ accn: 's1' }],
@@ -66,6 +67,17 @@ describe('filterSelection', () => {
     expect(out.releases.map((f) => f.accn)).toEqual(['a2']);
     expect(out.releaseWindow).toEqual([q(2026, 2)]);
     expect(out.window).toEqual([]);
+  });
+  it('releases also takes the company\'s other news of the asked quarters (the weekly monitor asks for last2)', () => {
+    const out = filterSelection(sel, new Set(['releases']), ['2026Q3']);
+    expect(out.news.map((f) => f.accn)).toEqual(['n3']);
+    expect(filterSelection(sel, new Set(['calls']), ['2026Q3']).news).toEqual([]);
+  });
+});
+
+describe('requestedIds and the news', () => {
+  it('names each news 8-K by its own index id, apart from the earnings 8-Ks', () => {
+    expect(requestedIds(filterSelection(sel, new Set(['releases']), ['2026Q3']))).toEqual(['8k:a3', 'news:n3']);
   });
 });
 

@@ -32,6 +32,7 @@ export function filterSelection(sel, only, quarters) {
     tenKs: only.has('10-K') ? sel.tenKs.filter((f) => years.has(f.fy)) : [],
     tenQs: only.has('10-Q') ? sel.tenQs.filter(inQ) : [],
     releases: only.has('releases') ? sel.releases.filter(inQ) : [],
+    news: only.has('releases') ? (sel.news || []).filter(inQ) : [],
     releaseWindow: only.has('releases') ? sel.releaseWindow.filter(inQ) : [],
     window: only.has('calls') ? sel.window.filter(inQ) : [],
     proxies: [],
@@ -47,6 +48,7 @@ export function requestedIds(sel) {
     ...sel.tenKs.map((f) => `10-K:${f.reportDate}`),
     ...sel.tenQs.map((f) => `10-Q:${f.reportDate}`),
     ...sel.releases.map((f) => `8k:${f.accn}`),
+    ...(sel.news || []).map((f) => `news:${f.accn}`),
     ...sel.window.map((q) => `call:${quarterKey(q)}`),
   ];
 }

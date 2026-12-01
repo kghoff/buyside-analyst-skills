@@ -14,7 +14,7 @@ import { parseArgs } from 'node:util';
 import { secFetch } from './http.mjs';
 import { researchDir } from '../../../lib/settings.mjs';
 import {
-  resolveCik, fetchSubmissions, fetchFiscalTags, selectFilings, fetchExhibits, classifyExhibit, filingUrl,
+  resolveCik, fetchSubmissions, fetchFiscalTags, selectFilings, fetchExhibits, classifyExhibit, filingUrl, newsLabel,
 } from './sec.mjs';
 import { cleanEdgarHtml, convertToMarkdown, plainTextToMarkdown } from './convert.mjs';
 import { renderHtmlToPdf, withBaseHref, markdownToHtmlDoc } from './render.mjs';
@@ -26,7 +26,7 @@ import { shortLabel, quarterKey } from './fiscal.mjs';
 import { relabel } from './relabel.mjs';
 import { parseOnly, parseQuarters, filterSelection, requestedIds, localStatus } from './only.mjs';
 
-const CATEGORIES = ['10-Ks', '10-Qs', 'Earnings Calls', 'Press Releases', 'Investor Decks', 'Investor Events', 'Segment Recasts', 'Proxy Statements', 'SEC Correspondence', 'Sellside Research'];
+const CATEGORIES = ['10-Ks', '10-Qs', 'Earnings Calls', 'Press Releases', 'Investor Decks', 'Investor Events', 'Segment Recasts', 'Proxy Statements', 'SEC Correspondence', 'Sellside Research', 'News Releases'];
 
 function fail(msg) {
   process.stderr.write(`gather: ${msg}\n`);
@@ -139,11 +139,12 @@ async function main() {
     await step(id, { category, label: final, url }, () => saveSecDocument(url, category, final, opts));
   }
 
-  // 8-K exhibits: press releases + decks (2.02), decks only (7.01). The index
+  // 8-K exhibits: earnings press releases + decks (2.02), and the company's other news (every other 8-K: its
+  // releases into News Releases, its decks into Investor Decks, the 8-K itself when it has no EX-99). The index
   // entry lists its exhibit ids; it reruns until every one of them is done
   // (done exhibits still skip individually). Returns the categories saved.
-  async function save8kExhibits(f, labelFor, keep) {
-    const id = `8k:${f.accn}`;
+  async function save8kExhibits(f, labelFor, keep, { prefix = '8k', releaseCategory = 'Press Releases', bare = null } = {}) {
+    const id = `${prefix}:${f.accn}`;
     const indexDone = (e) => e?.status === 'found' && Array.isArray(e.children)
       && e.children.every((c) => isDone(dir, manifest.items[c]));
     const idx = await step(id, { category: '_index', label: `8-K ${f.accn}`, url: filingUrl(company.cik, f) }, async () => {
@@ -152,12 +153,20 @@ async function main() {
       let allFound = true;
       for (const ex of exhibits) {
         const kind = classifyExhibit(ex);
-        const category = kind === 'deck' ? 'Investor Decks' : 'Press Releases';
+        const category = kind === 'deck' ? 'Investor Decks' : releaseCategory;
         const docFilename = ex.url.split('/').pop();
         const exId = `ex:${f.accn}:${docFilename}`;
         const label = claim(category, labelFor(kind, ex), exId, docFilename);
         children.push(exId);
         const item = await step(exId, { category, label, url: ex.url }, () => saveSecDocument(ex.url, category, label));
+        if (item.status !== 'found') allFound = false;
+      }
+      if (bare && exhibits.length === 0) {   // no press release attached: the 8-K's own text is the news
+        const docId = `doc:${f.accn}`;
+        const label = claim(releaseCategory, bare, docId, f.primaryDocument || f.accn);
+        children.push(docId);
+        const item = await step(docId, { category: releaseCategory, label, url: filingUrl(company.cik, f) },
+          () => saveSecDocument(filingUrl(company.cik, f), releaseCategory, label));
         if (item.status !== 'found') allFound = false;
       }
       return allFound
@@ -208,8 +217,11 @@ async function main() {
       // A failed index fetch is already a gap; don't also call the quarter release-less.
       for (const c of cats || ['Press Releases']) covered[c]?.add(quarterKey(f));
     }
-    for (const f of sel.regFd) {
-      await save8kExhibits(f, (_kind, ex) => `${f.filingDate} ${ticker} deck ${ex.type}`, (kind) => kind === 'deck');
+    // 3. The company's other news: every 8-K but the earnings ones (the Reg FD decks included, under the names
+    // they always had), so the brain sees every release, not only the earnings ones.
+    for (const f of sel.news) {
+      await save8kExhibits(f, (kind, ex) => (kind === 'deck' ? `${f.filingDate} ${ticker} deck ${ex.type}` : newsLabel(f, ticker, ex)),
+        () => true, { prefix: 'news', releaseCategory: 'News Releases', bare: newsLabel(f, ticker, null) });
     }
     // Gap placeholders say "tried and failed" for a whole window; a targeted run never makes them.
     for (const q of targeted ? [] : sel.releaseWindow) {
@@ -266,7 +278,7 @@ async function main() {
     const md = (e) => (e?.files || []).find((f) => f.endsWith('.md')) || (e?.files || [])[0] || '';
     for (const id of wanted) {
       const e = manifest.items[id];
-      const docs = id.startsWith('8k:') ? (e?.children || []).map((c) => [c, manifest.items[c]]) : [[id, e]];
+      const docs = /^(8k|news):/.test(id) ? (e?.children || []).map((c) => [c, manifest.items[c]]) : [[id, e]];
       if (docs.length === 0) console.log(`missing ${id} →  : ${e?.reason || 'not fetched'}`);
       for (const [cid, d] of docs) {
         const status = before[id] === 'local' ? 'local' : (d?.status || 'missing');
