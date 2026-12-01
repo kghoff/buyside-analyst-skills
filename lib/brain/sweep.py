@@ -1,9 +1,9 @@
 """What the librarian reads next (manual/brain.md › Operations). Markdown only (the house reads Markdown before PDF),
 outside every work folder: a path part starting with "_" is skipped except "_md" (converted documents) and "_web"
 (saved web excerpts); "fig" and "sections" are report build folders; "(long version)" reports repeat the short one;
-a file whose name starts with "_" (a manifest) is skipped. Remembers what was offered in Brain/_ingested.json
-(path -> modified time): a new file, or one changed since, is offered again. A parked entry is a source the backfill
-saw and chose not to read.
+a file whose name starts with "_" (a manifest) is skipped, and so is an iCloud copy ("<name> 2.md" beside
+"<name>.md"). Remembers what was offered in Brain/_ingested.json (path -> modified time): a new file, or one changed
+since, is offered again. A parked entry is a source the backfill saw and chose not to read.
   python3 lib/brain/sweep.py new --ticker-dir DIR            -> {"sources": [...], "batches": [[...], ...]}
   python3 lib/brain/sweep.py backfill --ticker-dir DIR [--today D]
                                                           -> {"sources": [...], "parked": [...], "batches": [...]}
@@ -23,6 +23,7 @@ DATE = re.compile(r"(\d{4}-\d{2}-\d{2})")
 FISCAL_Q = re.compile(r"\b(\d{4}) Q([1-4])\b")
 FISCAL_Y = re.compile(r"\b(\d{4}) 10-K\b")
 RELEASE = re.compile(r"^(\d{4}) Q([1-4]) .*\brelease (\d{4}-\d{2}-\d{2})\.md$")
+COPY = re.compile(r"^(.+) [2-9]\.md$")   # iCloud's "<name> 2.md" copy; a copy only when "<name>.md" sits beside it
 # Backfill (P-2): the latest one of each research product; the last N of each document kind; the last 12 months of
 # events, decks, sell-side, recasts, the company's other news and the user's notes. Everything else is parked.
 LATEST_ONE = ["Filings Research", "Street Research", "Valuation", "Short Check", "Earnings Previews",
@@ -72,6 +73,9 @@ def _all(root):
     for d, dirs, files in os.walk(root):
         dirs[:] = [x for x in dirs if x not in SKIP_DIRS and (not x.startswith("_") or x in KEEP_UNDERSCORE)]
         for f in files:
+            m = COPY.match(f)
+            if m and m.group(1) + ".md" in files:
+                continue
             rel = os.path.relpath(os.path.join(d, f), root)
             if _ok(rel) and not _draft(os.path.join(root, rel)):
                 mtime = os.path.getmtime(os.path.join(root, rel))
