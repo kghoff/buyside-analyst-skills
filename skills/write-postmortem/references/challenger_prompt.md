@@ -16,8 +16,8 @@ on them: open the cited line and read what it says, and the date it was publishe
 ## Write
 `{OUT}/challenge.md`: one section per attack, numbered from 1, each headed exactly `## Attack <n>: <plan item>` (the
 plan item it targets, for example `decisions t2` or `lessons 1`), then the attack in two to five sentences with its
-anchors: a raw source line `<path>:<line>` relative to the ticker folder, `thesis v<n>`, or an evidence-pack key
-(`attribution.time.group`). Brain entries are not anchors: follow them to the raw line. Typical attacks:
+anchors: a raw source line `<path>:<line>` relative to the ticker folder, `thesis v<n>`, or an evidence-pack key as
+`evidence:attribution.time.group`. Brain entries are not anchors: follow them to the raw line. Typical attacks:
 - a "bad luck" cell whose failure the pre-mortem named, or whose tell-tale showed before we acted;
 - a win that is mostly group or market return credited to the thesis;
 - a process verdict resting on evidence dated after the decision, or on a model cell;

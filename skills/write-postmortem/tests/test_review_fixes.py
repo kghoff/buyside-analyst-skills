@@ -133,7 +133,7 @@ def test_retyped_exposure_dollars_are_refused(case):
     """Spec 6: no retyped attribution figures; the exposure-weighted dollars are attribution figures too."""
     td, e, plan = case
     p = copy.deepcopy(plan)
-    p["verdict"]["line"] = f"We made {note._money(e['attribution']['exposure']['total'])}."
+    p["four_outcomes"]["why"] = f"We made {note._money(e['attribution']['exposure']['total'])}."
     assert any("attribution" in x for x in pm_check.check(p, e, td))
 
 
@@ -275,7 +275,7 @@ def test_other_code_figures_are_not_typed(case):
     for typed, key in ((note._money(e["trip"]["pnl"]), "trip.pnl"), (f"{e['trip']['mwr']:+.1%}", "trip.mwr"),
                        (f"{e['three_rs']['end']['pe']:.1f}x", "three_rs.end.pe")):
         p = copy.deepcopy(plan)
-        p["verdict"]["line"] = f"It was {typed} in the end."
+        p["four_outcomes"]["why"] = f"It was {typed} in the end."
         assert any(key in x for x in pm_check.check(p, e, td)), key
 
 

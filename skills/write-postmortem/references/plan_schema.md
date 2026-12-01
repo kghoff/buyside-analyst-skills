@@ -44,15 +44,34 @@ the note and the PDF from it; `lib/brain/lessons.py` writes each lesson into `Br
 | `four_outcomes` | R-006: `business` and `stock`, each `right` or `wrong`; `why`; `anchor` |
 | `where_wrong` | Where we were wrong (may be `[]` on an earned win, said why in `judgment_calls`): `area` (`estimates`, `valuation`, `quality`, `management`, `industry`, `neighborhood` or `expectations`), `text`, `anchor` |
 | `idio_days` | **One per idiosyncratic day in the pack** (`idio_days[].date`): `date`, `label` (`thesis-driven`, `against the thesis` or `unrelated`), `why` (the cause, or "no source found"), `anchor` (the source of the cause; for a day with none, the monitor note line that lists the day) |
-| `predicted_vs_actual` | Our predictions against what happened: `item` (what was predicted: "EPS FY27", "12-month reward price"), `predicted` and `predicted_anchor` (the dated Pitch copy, preview or update note's line), `actual` and `actual_anchor` (the release line or the MOD cell for a reported number; the closing monitor note's line for a price). See rule 8 for the realized returns |
+| `predicted_vs_actual` | Our predictions against what happened: `item` (what was predicted: "EPS FY27", "12-month reward price"), `predicted` and `predicted_anchor` (the dated Pitch copy, preview or update note's line), `actual` and `actual_anchor` (the release line or the MOD cell for a reported number; the closing monitor note's line for a price; `evidence:<key>` for a realized figure only the pack holds, rule 8) |
 | `premortem` | **One per pre-mortem item** of the entry version and of every later version dated in the period: `version`, `item` (exactly as the pack's `versions[].premortem` string), `happened` (true / false), `probability` (as the version wrote it, or `null` when it gave none), `first_tell` (the date the tell-tale first showed, or `null`), `what_we_did`, `anchor` |
-| `discipline` | **One per fire in the pack** (`discipline.fired[]`), carrying its `fired_id` exactly: `what` (what followed the fire), `date`, `followed` (true when we did what the plan said), `anchor`. Then any number of entries without `fired_id`: thesis creep, doubling down, execution against the levels, the ladder; same fields |
+| `discipline` | **Every fire in the pack** (`discipline.fired[]`) judged, by its `fired_id` exactly (`"<id>@<date>"`, one text): `what` (what followed the fire), `date`, `followed` (true when we did what the plan said), `anchor`. A tripwire that fired week after week may be judged once with `fired_ids` (a list of its `fired_id`s) instead. Then any number of entries with neither: thesis creep, doubling down, execution against the levels, the ladder; same fields |
 | `decisions` | **One per decision in the pack** (`decisions[].id`: `t1`, `t2`, ... for a position's fills; `w<n>` for a pass's Watch versions): `id`, `process` and `outcome` (`good` or `bad`), `cell` (the table below), `why`, `process_evidence` (at least one `{text, anchor, date}`, rule 4) |
 | `lessons` | Keep / stop / start, most important first: `kind`, `decision` (a decision id, or `overall`), `rules` (R-### ids from `rules.md`; `[]` when none), `bucket` (the alpha bucket at entry, R-037, or `none`), `driver` (the key driver, or `none`), `stage` (the narrative stage at entry, R-165: `formation`, `validation`, `violation`, `reversal` or `unknown`), `text`, `anchor` (rule 7) |
 | `process_changes` | Proposals for the user when a house rule misled us (may be `[]`): `rule` (its id), `proposal`, `why`, `anchor`. The skill never edits `manual/` |
-| `verdict` | `line` (one sentence in words: the cell, the main reason, the lesson; no numbers, rule 6), `overall` (one of the four cells), `top_lessons` (up to three lesson numbers, counted from 1 in `lessons`) |
+| `verdict` | `line` (one sentence in words: the cell, the main reason, the lesson; no digits and no placeholders, rule ids aside, rule 6), `overall` (one of the four cells), `top_lessons` (up to three lesson numbers, counted from 1 in `lessons`) |
 | `challenge_replies` | After the challenge, **one per attack** in `challenge.md`: `attack` (its number), `reply` (`conceded`, `defended` or `open`), `text` (what you changed, or why you hold), `anchor` (required when `defended`) |
 | `judgment_calls` | Every call the user must hear: the yardstick you used for an outcome, where you differ from an earlier agent and why, what you could not anchor, the pack's caveats that bear on your reading |
+
+**Required keys.** Each key below must be present and not empty in every item of its section (`happened` and
+`followed` are `true` or `false`); a section may be `[]` where the table above allows it. Every other key is optional.
+
+| Section | Required in each item |
+|---|---|
+| `thesis_scorecard` | `version`, `point`, `head`, `outcome`, `evidence` |
+| `key_drivers` | `name`, `base_view`, `what_happened`, `evidence` |
+| `decisions` | `id`, `process`, `outcome`, `cell`, `why`, `process_evidence` |
+| `premortem` | `version`, `item`, `happened`, `anchor` |
+| `discipline` | `what`, `anchor` |
+| `lessons` | `kind`, `decision`, `stage`, `text`, `anchor` |
+| `predicted_vs_actual` | `item`, `predicted`, `predicted_anchor`, `actual`, `actual_anchor` |
+| `process_changes` | `rule`, `proposal`, `why`, `anchor` |
+| `challenge_replies` | `attack`, `reply`, `text` |
+| `idio_days` | `date`, `label`, `why`, `anchor` |
+| `where_wrong` | `area`, `text`, `anchor` |
+| `four_outcomes` (one object) | `business`, `stock`, `why`, `anchor` |
+| `verdict` (one object) | `line`, `overall` |
 
 The cells: process and outcome decide the cell, never the other way round.
 
@@ -71,7 +90,10 @@ The cells: process and outcome decide the cell, never the other way round.
      excerpts in `Post-mortems/_web/<date>/` are raw sources;
    - `<Tab>!<Cell>` (for example `MOD!CB344`), a sheet that exists in the model;
    - `thesis v<n>`: a thesis version in the pack, as it stood on its date;
-   - `calc: <expression>`: numbers and `+ - * / ( )` only, over numbers you anchor elsewhere in the plan.
+   - `calc: <expression>`: numbers and `+ - * / ( )` only, over numbers you anchor elsewhere in the plan;
+   - `evidence:<key>`: a figure only the evidence pack holds (its path, dotted, as in a placeholder:
+     `evidence:trip.mwr`), which must exist in the pack. Allowed wherever an anchor is required **except** process
+     evidence (rule 4) and a lesson's anchor (rule 7). The note lists it as "evidence pack: <key>".
    Several anchors in one field are separated by `; `, each one valid.
 2. **No new call.** No field named `call`, `action`, `buy` or `target`, anywhere in the plan, at any depth. The
    post-mortem judges the past. (`verdict` is allowed: it is the post-mortem's verdict on the past.)
@@ -83,8 +105,9 @@ The cells: process and outcome decide the cell, never the other way round.
      `Published:` line, the fiscal quarter's release date for a filing named by quarter, a version's own date. It is
      on or before the decision's date, and never earlier than the source's own date (no back-dating);
    - the anchor is `thesis v<n>` (a version dated on or before the decision) or a raw source dated on or before the
-     decision;
-   - **never a model cell**: the model is today's, not the decision day's.
+     decision: at least one of these in every item (a calc alongside is allowed, never alone);
+   - **never a model cell** (the model is today's, not the decision day's) and **never `evidence:<key>`** (the pack
+     is measured after the fact).
    Later evidence may go in `why` to explain the outcome; it never goes in `process_evidence`.
 5. **Fixed lists.** `outcome`, `area`, `label`, `kind`, `stage`, `reply`, `business` / `stock`, `process` /
    `outcome` and the cells take only the values above; `cell` follows the table; `verdict.overall` is one of the four
@@ -92,24 +115,25 @@ The cells: process and outcome decide the cell, never the other way round.
    is a decision id or `overall`.
 6. **Numbers.** Never retype a number the evidence pack holds. Write it as a placeholder, `{<key>.<key>}`: its path in
    the pack, lower-case keys joined by dots (no list positions). Code refuses a placeholder the pack does not hold
-   (or holds empty) and an attribution figure typed by hand, and the note fills each placeholder in. The common ones:
+   (or holds empty) and any of code's figures typed by hand (the attribution in percent and in dollars, `trip.pnl`,
+`trip.mwr`, the three R's changes and P/Es), and the note fills each placeholder in. The common ones:
    `{attribution.time.total}`, `{attribution.time.market}`, `{attribution.time.group}`, `{attribution.time.idio}`;
    for a position also `{attribution.exposure.total}` (and `.market`, `.group`, `.idio`: our dollars), `{trip.mwr}`,
    `{trip.pnl}`, `{trip.pnl_per_share}`, `{trip.avg_cost}`, `{trip.avg_exit}`,
    `{discipline.ladder_vs_first_fill.difference}`; when the pack has them, `{three_rs.price_change}`,
    `{three_rs.eps_change}`, `{three_rs.pe_change}`, `{three_rs.start.pe}`, `{three_rs.end.pe}`, `{path.high}`,
    `{path.low}`, `{path.drawdown_from_first_fill}`. A pass has no `trip`, no `exposure` and no ladder. Every other
-   number is on its anchored line or is a calc's result. `verdict.line` holds no number and no placeholder: it is
-   also written to the plate's `## Closed` section.
-7. **Lessons reach the brain.** Each lesson becomes a line in `Brain/lessons.md`, checked by `lib/brain/check.py`
-   like any brain entry, and its text is copied as written (placeholders are not filled there). So a lesson's
-   `anchor` is **one** raw-source line or **one** model cell (not `thesis v<n>`, not a calc, not several), its `text`
-   holds no placeholder, every number in it is on that line, and a quote is verbatim at it. Tags (`bucket`, `driver`)
+   number is on its anchored line or is a calc's result. `verdict.line` holds no digit and no placeholder (a rule id
+   such as R-023 is fine): it is also written to the plate's `## Closed` section, which nothing anchors.
+7. **Lessons reach the brain.** Each lesson becomes a line in `Brain/lessons.md`, and its text is copied as written
+   (placeholders are not filled there). `pm_check` writes each lesson as that line and runs `lib/brain/check.py`'s
+   own entry check on it before anything is rendered. So a lesson's `anchor` is **one** raw-source line or **one**
+   model cell (not `thesis v<n>`, not a calc, not `evidence:<key>`, not several), its `text` holds no placeholder,
+   every number in it is on that line, and a quote is verbatim at it. Tags (`bucket`, `driver`)
    are a few words each.
 8. **Realized returns.** The realized figures that live only in the evidence pack (the money-weighted return, the
-   P&L, the drawdown) have no anchor form a check can resolve, and code prints them on page one already. Compare
-   them with the prediction in words and placeholders (`verdict`, `four_outcomes.why`, a decision's `why`), and keep
-   `predicted_vs_actual` to rows whose actual is on a source line or in a cell.
+   P&L, the drawdown) are written as placeholders and anchored as `evidence:<key>`: for example
+   `{"actual": "{trip.mwr}", "actual_anchor": "evidence:trip.mwr"}`. Code prints them on page one already.
 9. **Rule ids** in `lessons[].rules` and `process_changes[].rule` exist in `manual/rules.md`. Code writes every rule
    id out in full wherever the user reads it (PM-9); cite the id, never paraphrase the rule.
 10. **The challenge.** Every `## Attack <n>` in `challenge.md` has a `challenge_replies` entry; `defended` carries a

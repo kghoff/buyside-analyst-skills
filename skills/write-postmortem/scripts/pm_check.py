@@ -17,6 +17,7 @@ import rules as ledger          # the skill's own scripts/rules.py: imported bef
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.append(os.path.abspath(os.path.join(HERE, "..", "..", "..", "lib", "brain")))   # appended: the skill wins
 import check as brain_check  # noqa: E402
+import lessons as brain_lessons  # noqa: E402
 import sweep  # noqa: E402
 
 LEDGER = os.path.abspath(os.path.join(HERE, "..", "..", "..", "manual", "rules.md"))
@@ -34,6 +35,7 @@ KINDS = ("keep", "stop", "start")
 STAGES = ("formation", "validation", "violation", "reversal", "unknown")
 REPLIES = ("conceded", "defended", "open")
 ATTACK = re.compile(r"^## Attack (\d+)", re.M)
+EVIDENCE = "evidence:"
 HOLDER = re.compile(r"\{([a-z_]+(?:\.[a-z_]+)+)\}")
 # Every key note.py reads as required, per section (one place; references/plan_schema.md lists the same). A value
 # must be present and not empty; booleans must be true or false. note.py reads every other key with .get.
@@ -101,12 +103,17 @@ def _split(anchor):
     return [x.strip() for x in str(anchor or "").split(";") if x.strip()]
 
 
-def anchor_problems(anchor, where, td, sheets, versions):
-    """file:line (raw source), Tab!Cell, 'thesis v<n>', or calc: ...; several separated by '; '."""
+def anchor_problems(anchor, where, td, sheets, versions, ev=None):
+    """file:line (raw source), Tab!Cell, 'thesis v<n>', 'evidence:<dotted.key>' (a figure only the evidence pack
+    holds; never process evidence or a lesson's anchor) or calc: ...; several separated by '; '."""
     if not isinstance(anchor, str) or not anchor.strip():
         return [f"{where}: no anchor"]
     out = []
     for a in _split(anchor):
+        if a.startswith(EVIDENCE):
+            if ev is not None and _get(ev, a[len(EVIDENCE):].strip()) is None:
+                out.append(f"{where}: {a}: the evidence pack has no such key (or it is empty)")
+            continue
         if a.startswith("calc:"):
             try:
                 brain_check._calc_value(a[5:])
@@ -131,7 +138,7 @@ def anchor_problems(anchor, where, td, sheets, versions):
             if sheets is not None and m.group(1) not in sheets:
                 out.append(f"{where}: anchor {a}: the model has no sheet '{m.group(1)}'")
             continue
-        out.append(f"{where}: anchor '{a}' is not file:line, Tab!Cell, thesis v<n> or calc: ...")
+        out.append(f"{where}: anchor '{a}' is not file:line, Tab!Cell, thesis v<n>, evidence:<key> or calc: ...")
     return out
 
 
@@ -164,6 +171,9 @@ def hindsight(dec, items, td, versions, cal):
             out.append(f"{where}: hindsight: dated {d}, after the decision ({dec['date']}); later evidence may explain "
                        f"the outcome, never judge the process")
         for a in _split(e.get("anchor")):
+            if a.startswith(EVIDENCE):
+                out.append(f"{where}: {a}: the evidence pack is measured after the fact, never process evidence")
+                continue
             if CELL_ANCHOR.match(a):
                 out.append(f"{where}: a model cell ({a}) is today's model, not the decision day's: cite the source")
                 continue
@@ -210,18 +220,44 @@ def _required(ev, field):
     return out
 
 
-def _items(plan, key, td, sheets, versions, out, anchor_key="anchor"):
+def _items(plan, key, td, sheets, versions, out, ev=None, anchor_key="anchor"):
     for i, x in enumerate(plan.get(key) or [], 1):
         out += anchor_problems(x.get(anchor_key) if isinstance(x, dict) else None, f"{key} {i}", td, sheets,
-                               versions)
+                               versions, ev)
 
 
-def _evidence_lists(plan, key, td, sheets, versions, out):
+def _evidence_lists(plan, key, td, sheets, versions, out, ev=None):
     for i, x in enumerate(plan.get(key) or [], 1):
         if not x.get("evidence"):
             out.append(f"{key} {i}: needs evidence")
         for j, e in enumerate(x.get("evidence") or [], 1):
-            out += anchor_problems(e.get("anchor"), f"{key} {i} evidence {j}", td, sheets, versions)
+            out += anchor_problems(e.get("anchor"), f"{key} {i} evidence {j}", td, sheets, versions, ev)
+
+
+RID = re.compile(r"\bR-\d{3}\b")
+
+
+def lesson_gate(lesson, i, day, td, sheets, led):
+    """Each lesson as lib/brain/lessons.py will file it, through lib/brain/check.py's own entry check for
+    lessons.md (a failure there would stop the render after the PDF is written): one raw-source line or one model
+    cell as its anchor, no placeholder in its text, every number on the cited line, quotes verbatim."""
+    where = f"lessons {i}"
+    a = str(lesson.get("anchor") or "").strip()
+    parts = _split(a)
+    if len(parts) != 1 or not (FILE_ANCHOR.match(parts[0]) or CELL_ANCHOR.match(parts[0])):
+        return [f"{where}: a lesson's anchor is one raw-source line or one model cell (not thesis v<n>, a calc, "
+                f"evidence:<key> or several): it is filed in Brain/lessons.md as written"]
+    out = []
+    if HOLDER.search(str(lesson.get("text") or "")):
+        out.append(f"{where}: no placeholder in a lesson's text (lessons.md is filed as written): write the words, "
+                   f"or a number from the cited line")
+    try:
+        bullet = brain_lessons.line(lesson, day, lambda r: led[r]["rule"] if r in led else r)
+    except (KeyError, TypeError) as e:
+        return out + [f"{where}: cannot be written as a lessons.md line ({e})"]
+    out += [f"{where}: brain check: {p}" for p in
+            brain_check._entry_problems(td, "lessons.md", bullet[2:], sheets, True)]
+    return out
 
 
 def _usable(plan):
@@ -311,8 +347,8 @@ def check(plan, ev, td, model=None, challenge=None, ledger_path=LEDGER):
     for i, x in enumerate(plan.get("thesis_scorecard") or [], 1):
         if x.get("outcome") not in OUTCOMES:
             out.append(f"thesis_scorecard {i}: outcome must be one of {OUTCOMES}")
-    _evidence_lists(plan, "thesis_scorecard", td, sheets, versions, out)
-    _evidence_lists(plan, "key_drivers", td, sheets, versions, out)
+    _evidence_lists(plan, "thesis_scorecard", td, sheets, versions, out, ev)
+    _evidence_lists(plan, "key_drivers", td, sheets, versions, out, ev)
     # decisions: every trade (or Watch version), each with a cell that follows process and outcome
     decs = {d["id"]: d for d in ev["decisions"]}
     got = {x.get("id"): x for x in plan.get("decisions") or []}
@@ -329,7 +365,7 @@ def check(plan, ev, td, model=None, challenge=None, ledger_path=LEDGER):
         if not x.get("process_evidence"):
             out.append(f"decisions {did}: needs process evidence known at the decision")
         for j, e in enumerate(x.get("process_evidence") or [], 1):
-            out += anchor_problems(e.get("anchor"), f"decision {did} process evidence {j}", td, sheets, versions)
+            out += anchor_problems(e.get("anchor"), f"decision {did} process evidence {j}", td, sheets, versions, ev)
         out += hindsight(decs[did], x.get("process_evidence") or [], td, versions, cal)
     # pre-mortem: every item (entry version and any added later)
     pm_have = {(x.get("version"), _norm(x.get("item"))) for x in plan.get("premortem") or []}
@@ -337,7 +373,7 @@ def check(plan, ev, td, model=None, challenge=None, ledger_path=LEDGER):
     for vn, _, item in _required(ev, "premortem"):
         if (vn, _norm(item)) not in pm_have and _norm(item) not in pm_items:
             out.append(f"pre-mortem: v{vn} item '{item[:50]}' is not judged")
-    _items(plan, "premortem", td, sheets, versions, out)
+    _items(plan, "premortem", td, sheets, versions, out, ev)
     # idio days
     labelled = {x.get("date") for x in plan.get("idio_days") or []}
     for d in ev.get("idio_days") or []:
@@ -346,7 +382,7 @@ def check(plan, ev, td, model=None, challenge=None, ledger_path=LEDGER):
     for i, x in enumerate(plan.get("idio_days") or [], 1):
         if x.get("label") not in LABELS:
             out.append(f"idio_days {i}: label must be one of {LABELS}")
-    _items(plan, "idio_days", td, sheets, versions, out)
+    _items(plan, "idio_days", td, sheets, versions, out, ev)
     # discipline: every fire in the period (evidence discipline.fired) judged by a plan entry whose fired_id is
     # "<id>@<date>" (the pack's fired_id); entries without fired_id (thesis creep, execution) are allowed
     fired = {x["fired_id"]: x for x in (ev.get("discipline") or {}).get("fired") or []}
@@ -366,17 +402,17 @@ def check(plan, ev, td, model=None, challenge=None, ledger_path=LEDGER):
         if fid not in fired:
             out.append(f"discipline: fired_id {fid} is not a fire in the evidence pack")
     for k in ("where_wrong", "discipline", "lessons", "process_changes"):
-        _items(plan, k, td, sheets, versions, out)
+        _items(plan, k, td, sheets, versions, out, ev)
     for i, x in enumerate(plan.get("where_wrong") or [], 1):
         if x.get("area") not in AREAS:
             out.append(f"where_wrong {i}: area must be one of {AREAS}")
     for i, x in enumerate(plan.get("predicted_vs_actual") or [], 1):
         for k in ("predicted_anchor", "actual_anchor"):
-            out += anchor_problems(x.get(k), f"predicted_vs_actual {i} {k}", td, sheets, versions)
+            out += anchor_problems(x.get(k), f"predicted_vs_actual {i} {k}", td, sheets, versions, ev)
     fo = plan.get("four_outcomes") or {}
     if fo.get("business") not in ("right", "wrong") or fo.get("stock") not in ("right", "wrong"):
         out.append("four_outcomes: business and stock must each be right or wrong")
-    out += anchor_problems(fo.get("anchor"), "four_outcomes", td, sheets, versions)
+    out += anchor_problems(fo.get("anchor"), "four_outcomes", td, sheets, versions, ev)
     # lessons and rules
     les = plan.get("lessons") or []
     for i, x in enumerate(les, 1):
@@ -386,11 +422,16 @@ def check(plan, ev, td, model=None, challenge=None, ledger_path=LEDGER):
             out.append(f"lessons {i}: stage must be one of {STAGES}")
         if x.get("decision") not in decs and x.get("decision") != "overall":
             out.append(f"lessons {i}: decision must be a decision id or 'overall'")
+        out += lesson_gate(x, i, plan.get("as_of") or ev.get("as_of"), td, sheets, led)
     rids = [r for x in les for r in x.get("rules") or []]
     rids += [x.get("rule") for x in plan.get("process_changes") or []]
     for r in ledger.unknown([r for r in rids if r], led):
         out.append(f"rule {r} is not in manual/rules.md")
     v = plan.get("verdict") or {}
+    line = str(v.get("line") or "")
+    if HOLDER.search(line) or re.search(r"\d", RID.sub("", line)):
+        out.append("verdict.line: no numbers and no placeholders (it is also the plate's '## Closed' line, which "
+                   "nothing anchors); the numbers are on the note's page one")
     if v.get("overall") not in CELLS.values() or not str(v.get("line") or "").strip():
         out.append("verdict: needs a line and an overall cell")
     for n in v.get("top_lessons") or []:
@@ -407,7 +448,7 @@ def check(plan, ev, td, model=None, challenge=None, ledger_path=LEDGER):
         if x.get("reply") not in REPLIES:
             out.append(f"challenge_replies {i}: reply must be one of {REPLIES}")
         if x.get("reply") == "defended":
-            out += anchor_problems(x.get("anchor"), f"challenge_replies {i}", td, sheets, versions)
+            out += anchor_problems(x.get("anchor"), f"challenge_replies {i}", td, sheets, versions, ev)
     out += numbers(plan, ev)
     return out
 

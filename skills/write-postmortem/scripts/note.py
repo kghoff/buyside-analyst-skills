@@ -34,6 +34,8 @@ class Notes:
     def ref(self, anchor):
         refs = []
         for a in (x.strip() for x in str(anchor or "").split(";") if x.strip()):
+            if a.startswith("evidence:"):             # a figure only the evidence pack holds (code's measurement)
+                a = "evidence pack: " + a[len("evidence:"):].strip()
             if a not in self.items:
                 self.items.append(a)
             refs.append(f"[{self.items.index(a) + 1}]")

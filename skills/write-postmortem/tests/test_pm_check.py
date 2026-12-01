@@ -169,15 +169,15 @@ def test_a_retyped_attribution_figure_is_refused(case):
     typed = f"{e['attribution']['time']['idio']:.1%}"
 
     def m(p):
-        p["verdict"]["line"] = f"Idio was {typed}."
+        p["four_outcomes"]["why"] = f"Idio was {typed}."
     assert any("attribution" in x and "idio" in x for x in problems(case, m))
 
     def ok(p):
-        p["verdict"]["line"] = "Idio was {attribution.time.idio}."
+        p["four_outcomes"]["why"] = "Idio was {attribution.time.idio}."
     assert problems(case, ok) == []
 
     def bad(p):
-        p["verdict"]["line"] = "Idio was {attribution.time.nope}."
+        p["four_outcomes"]["why"] = "Idio was {attribution.time.nope}."
     assert any("attribution.time.nope" in x for x in problems(case, bad))
 
 
