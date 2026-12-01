@@ -9,10 +9,13 @@
 // A non-Yahoo fetch is matched on its URL, method and headers (model-consensus sends Nasdaq a browser User-Agent and
 // Accept header; dropping them would change what Nasdaq answers).
 import fs from 'node:fs';
-import { register } from 'node:module';
+import * as nodeModule from 'node:module';
+import { resolve } from './hooks.mjs';
 import { log, inYahoo, enc, save, loadTape, tape, errorEntry } from './tape.mjs';
 
-register('./hooks.mjs', import.meta.url);
+// registerHooks where Node has it: Node 26 deprecates register(), and its warning would land in every case's stderr
+if (nodeModule.registerHooks) nodeModule.registerHooks({ resolve });
+else nodeModule.register('./hooks.mjs', import.meta.url);
 const mode = process.env.MD_MODE;
 const file = process.env.MD_TAPE;
 

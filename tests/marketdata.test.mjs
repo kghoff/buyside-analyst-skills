@@ -240,7 +240,7 @@ test('skill scripts reach Yahoo and Nasdaq only through lib/marketdata', () => {
   const bad = [];
   for (const f of files) {
     const src = fs.readFileSync(new URL(f, root), 'utf8');
-    const rel = f.replace(/^skills\//, '');
+    const rel = f.split(path.sep).join('/').replace(/^skills\//, '');   // globSync gives '\' on Windows
     if (/from 'yahoo-finance2'/.test(src) && !ALLOWED.has(rel)) bad.push(`${rel} imports yahoo-finance2`);
     if (/\b(yf|YF)\.(quoteSummary|chart|options)\(/.test(src)) bad.push(`${rel} calls Yahoo directly`);
     if (/api\.nasdaq\.com/.test(src)) bad.push(`${rel} calls Nasdaq directly`);

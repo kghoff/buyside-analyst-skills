@@ -99,7 +99,7 @@ export function taskXml({ bash = findBash() ?? 'C:\\Program Files\\Git\\bin\\bas
   settings = process.env.BUYSIDE_SETTINGS ?? null } = {}) {
   const pre = settings ? `export BUYSIDE_SETTINGS='${bashPath(settings)}'; ` : '';
   const cmd = `${pre}sh '${bashPath(script)}' >> '${bashPath(log)}' 2>&1`;
-  return `<?xml version="1.0" encoding="UTF-8"?>
+  return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo><Description>${LABEL}: the monthly universe snapshot, momentum screen and market model (buyside-analyst-skills)</Description></RegistrationInfo>
   <Triggers>
@@ -131,6 +131,9 @@ export function taskXml({ bash = findBash() ?? 'C:\\Program Files\\Git\\bin\\bas
 `;
 }
 
+// The task file's bytes: schtasks /XML refuses UTF-8 ("unable to switch the encoding"); it reads UTF-16 with a BOM.
+export const taskFile = (xml) => Buffer.from(`\uFEFF${xml}`, 'utf16le');
+
 const plistTarget = () => path.join(os.homedir(), 'Library', 'LaunchAgents', `${LABEL}.plist`);
 const taskTarget = () => path.join(universeSupplier().dir(), '..', `${LABEL}.task.xml`);
 const uid = () => String(process.getuid());
@@ -145,8 +148,12 @@ export function main(argv, { platform = process.platform } = {}) {
     fs.mkdirSync(universeSupplier().dir(), { recursive: true });
     if (win) {
       if (!findBash()) throw new Error('Git Bash not found (Claude Code on Windows runs in it): install Git for Windows, or set CLAUDE_CODE_GIT_BASH_PATH to its bash.exe');
-      fs.writeFileSync(taskTarget(), taskXml());
-      execFileSync('schtasks', ['/Create', '/F', '/TN', LABEL, '/XML', taskTarget()], { stdio: 'pipe' });
+      fs.writeFileSync(taskTarget(), taskFile(taskXml()));
+      try {
+        execFileSync('schtasks', ['/Create', '/F', '/TN', LABEL, '/XML', taskTarget()], { stdio: 'pipe' });
+      } catch (e) {   // say schtasks's own reason, not just "Command failed"
+        throw new Error(`schtasks could not register ${LABEL}: ${`${e.stdout ?? ''}${e.stderr ?? ''}`.trim() || e.message}`);
+      }
       return `installed Task Scheduler task ${LABEL} from ${taskTarget()} (monthly, the 1st at 07:00):\n${taskXml()}`;
     }
     fs.mkdirSync(path.dirname(plistTarget()), { recursive: true });

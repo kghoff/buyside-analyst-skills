@@ -46,7 +46,8 @@ def repo(tmp_path):
 def run(tmp, **env):
     log = tmp / "calls.log"
     log.write_text("")
-    p = subprocess.run(["/bin/sh", str(tmp / "repo" / "skills" / "market-momentum" / "scripts" / "monthly.sh")],
+    sh = shutil.which("sh") or "/bin/sh"   # Windows has no /bin/sh path; Git Bash's sh is on PATH
+    p = subprocess.run([sh, str(tmp / "repo" / "skills" / "market-momentum" / "scripts" / "monthly.sh")],
                        capture_output=True, text=True, env={**os.environ, "FAKE_LOG": str(log), **env})
     return p, [line.split(" ")[0] for line in log.read_text().splitlines()], log.read_text()
 
