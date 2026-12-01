@@ -81,6 +81,9 @@ Then rerun model-valuation, model-summary and write-pitch.
 | market-momentum | mechanical | Every GICS sub-industry and industry group in the S&P 1500, ranked by momentum, run monthly (`_market.xlsx`) |
 | market-model | mechanical | The market's own model: S&P 500 P/E, implied risk premium, earnings vs multiple since 1991 |
 
+Both run on a schedule once `node skills/model-momentum/scripts/schedule.mjs install` has been run: a launchd job on
+macOS, a Task Scheduler task on Windows, the 1st of the month at 07:00.
+
 ### As needed
 
 | Skill | Type | What it adds |
@@ -144,21 +147,50 @@ Commands are `/buyside:<skill> TICKER`, e.g. `/buyside:collect-documents DXCM`.
 
 ### One-time setup
 
-1. Python packages: `pip install -r requirements.txt`, for the system `python3` (not `--user`: the scripts run with
-   `python3 -I`, which ignores user site-packages).
-2. Node 18+, then the skills' Node packages. In the installed plugin folder (`/plugin` shows where it is):
+The skills need Python 3.10+ with the packages in `requirements.txt`, Node 18+, LibreOffice (recalculates and
+renders the workbooks), Google Chrome (saves web pages as PDFs), poppler and tesseract (read and OCR PDFs), pango
+(WeasyPrint prints the reports) and a settings file. Claude Code runs the skills in bash: on macOS the Terminal's, on
+Windows Git Bash (which Claude Code itself requires).
+
+**macOS**
+
+1. `brew install --cask libreoffice google-chrome` and `brew install python node poppler tesseract pango`
+2. `pip install -r requirements.txt` for the system `python3` (not `--user`: the scripts run with `python3 -I`, which
+   ignores user site-packages)
+3. The skills' Node packages, in the installed plugin folder (`/plugin` shows where it is):
    `for d in skills/*/; do [ -f "$d/package.json" ] && (cd "$d" && npm install); done`
-3. LibreOffice, which recalculates and renders the workbooks: `brew install --cask libreoffice`
-4. PDF, OCR and report tools: `brew install poppler tesseract pango`
-5. Google Chrome, used to save web pages as PDFs.
-6. The settings file: copy `settings.example.json` to `~/.config/buyside-analyst/settings.json` and fill it in.
+4. The settings file: copy `settings.example.json` to `~/.config/buyside-analyst/settings.json` and fill it in.
+
+**Windows**
+
+1. In PowerShell: `winget install Git.Git OpenJS.NodeJS.LTS TheDocumentFoundation.LibreOffice Google.Chrome
+   oschwartz10612.Poppler UB-Mannheim.TesseractOCR MSYS2.MSYS2`, and Python 3.13 from the Microsoft Store (it provides
+   the `python3` command the skills call; a python.org install needs the shim in step 3). Open a new terminal, then
+   check `where pdftotext tesseract` finds both; if not, add their folders to your PATH (Poppler's `Library\bin`, and
+   `C:\Program Files\Tesseract-OCR`).
+2. Let Windows use long paths (filings have long names): in an administrator PowerShell,
+   `New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name LongPathsEnabled -Value 1 -PropertyType DWORD -Force`
+3. In Git Bash, `python3 --version` must print 3.10 or later. If it does not (python.org's installer gives `python`
+   and `py`, and Windows' own `python3` is a Store stub: turn that off under Settings › Apps › Advanced app settings ›
+   App execution aliases), make a shim: `mkdir -p ~/bin && printf '#!/bin/sh\nexec py -3 "$@"\n' > ~/bin/python3`, and
+   add `%USERPROFILE%\bin` to your user PATH.
+4. In PowerShell: `setx PYTHONUTF8 1` (the documents are UTF-8; without this Python reads them as cp1252) and
+   `setx WEASYPRINT_DLL_DIRECTORIES C:\msys64\ucrt64\bin`; then in the "MSYS2 UCRT64" shell from the Start menu:
+   `pacman -S mingw-w64-ucrt-x86_64-pango` (WeasyPrint's pango).
+5. In a new Git Bash: `pip install -r requirements.txt`, then the Node packages as on macOS (step 3 there).
+6. The settings file: copy `settings.example.json` to `C:\Users\<you>\.config\buyside-analyst\settings.json` and
+   fill it in; the Chrome default is already Windows' (`C:\Program Files\Google\Chrome\Application\chrome.exe`).
+   Keep `research_dir` short (the default `~/Desktop/Research` is fine).
+
+Linux is untested; the macOS steps map to your package manager, and the defaults fall back to `google-chrome` and a
+`soffice` on PATH.
 
 | Setting | Required? | What it is |
 |---|---|---|
 | `sec_contact` | Yes | Your name and email. The SEC asks every client to identify itself. |
 | `research_dir` | Yes (has a default) | Where each ticker's folder and model go |
 | `alpha_vantage_keys` | No | Free Alpha Vantage API keys. Without one, call transcripts are skipped. |
-| `chrome_path` | Yes (has a default) | Path to Google Chrome |
+| `chrome_path` | Yes (has a default) | Path to Google Chrome; the default is where each platform installs it |
 | `xbrl_cli` | For model-multiples and model-industry | Path to the separate [edgar-xbrl-financials](https://github.com/kghoff/edgar-xbrl-financials) tool's `bin/cli.js`, which supplies peer financials |
 | `market_data_provider` | No (default `free`) | `free` = Yahoo and Nasdaq, with Wikipedia for GICS. A paid provider once its adapter is added to `lib/marketdata/provider.mjs` |
 
@@ -207,7 +239,8 @@ model in Excel if it is open.
 - **Not for banks, insurers or REITs.** model-historicals stops on them.
 - **Per-broker estimates come only from reports you have.** Ratings and price targets are free; each broker's own
   estimates need its report in `Sellside Research/`.
-- **Mac-first.** Setup uses Homebrew, and the default Chrome path is the macOS one.
+- **Windows support is new.** Every platform-specific step is conditional and unit-tested, but the chain has not yet
+  been run end to end on a Windows machine. Linux is untested.
 - **It takes time and Claude usage.** Each skill takes minutes to an hour and dispatches Claude subagents, which
   count against your Claude usage.
 

@@ -15,7 +15,7 @@ Mechanical: code gathers and computes; judgment stays in each name's skills. Pla
 judgment call the report names. Read `NOTES.md` before changing scripts.
 
 ## Requirements
-Node.js and `npm install` once in this skill's folder. LibreOffice (`brew install --cask libreoffice`): the build
+Node.js and `npm install` once in this skill's folder. LibreOffice (see the README's setup for your platform): the build
 recalculates each name's model in it and verify recalculates the workbook; with none installed the build stops before
 gathering anything and says how to install it.
 

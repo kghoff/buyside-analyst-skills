@@ -1,4 +1,4 @@
-"""Step 13 - Markdown report -> styled HTML -> PDF with WeasyPrint (pip install weasyprint; on a Mac also brew install pango).
+"""Step 13 - Markdown report -> styled HTML -> PDF with WeasyPrint (pip install weasyprint, plus pango: macOS brew install pango, Windows MSYS2's pango; see the README).
 
 usage: python3 render.py <report.md | sections dir> <out.pdf> --footer "DXCM filings research · Nov 2026" [--preview DIR] [--no-toc]
 A sections directory is joined in file-name order first and saved as <out>.md next to the PDF.

@@ -5,6 +5,7 @@
 set -u
 R="$(cd "$(dirname "$0")" && pwd)"
 export BUYSIDE_SETTINGS="$R/tests/settings.test.json"
+export PYTHONUTF8=1   # the scripts read UTF-8 documents; Windows' Python defaults to cp1252 without it
 SEL=(-m "not slow")
 [ "${1:-}" = "--full" ] && { SEL=(); export GICS_LIVE=1; }   # --full also checks the GICS pages and Yahoo's universe shapes live (network)
 # A private temp folder: LibreOffice profiles never clash with another run, and every temp copy is deleted at the end.

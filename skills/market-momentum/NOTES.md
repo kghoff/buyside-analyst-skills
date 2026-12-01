@@ -120,7 +120,7 @@ the shared `Styles` writer appends rather than reuses some entries, so `xl/style
 count does not grow. Fix it in the shared helper, not here, if it ever matters.
 
 ## The monthly job
-`scripts/monthly.sh`, run by model-momentum's launchd job: the refresh with `--scheduled` (a failure stops
+`scripts/monthly.sh`, run by model-momentum's scheduled job (launchd on macOS, Task Scheduler on Windows): the refresh with `--scheduled` (a failure stops
 everything), then two halves, each `build.py --scheduled`, verify, copy over only when verify passed: market-momentum's,
 then market-model's (whose copy-over also publishes `_market/market_now.json`), then one note. Each half stands
 alone: a failed half is named in the note ("Problems this month") and the other still lands, and the exit code is the

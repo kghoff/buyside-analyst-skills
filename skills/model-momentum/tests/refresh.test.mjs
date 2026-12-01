@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { main, YF_OPTIONS } from '../scripts/refresh_universe.mjs';
-import { plist, LABEL, findNode, mainCheckoutProblem } from '../scripts/schedule.mjs';
+import { plist, taskXml, findBash, main as schedule, LABEL, findNode, mainCheckoutProblem } from '../scripts/schedule.mjs';
 import { universeSupplier } from '../../../lib/marketdata/universe.mjs';
 import { marketData } from '../../../lib/marketdata/index.mjs';
 import YF from 'yahoo-finance2';
@@ -160,4 +160,41 @@ test('live: Yahoo still answers in the shapes the layer reads (3 tickers + the b
 test('refresh_universe: the Yahoo client does not log schema failures to stdout (they buried the JSON answer)', () => {
   assert.equal(YF_OPTIONS.validation.logErrors, false);
   assert.doesNotThrow(() => new YF(YF_OPTIONS));
+});
+
+// why: on Windows the job is a Task Scheduler task running monthly.sh in Git Bash; the XML must carry the same job as
+// the plist (the 1st at 07:00, the log appended, the settings path when set) in the form schtasks /XML accepts, with
+// the paths written the way Git Bash reads them inside quotes.
+test('schedule (Windows): the task runs monthly.sh in Git Bash on the 1st at 07:00, appends the log, carries the settings path', () => {
+  const x = taskXml({ bash: 'C:\\Program Files\\Git\\bin\\bash.exe', script: 'C:\\r\\skills\\market-momentum\\scripts\\monthly.sh',
+    log: 'C:\\R\\_market\\refresh.log', settings: 'C:\\s & t.json' });
+  assert.match(x, /<DaysOfMonth><Day>1<\/Day><\/DaysOfMonth>/);
+  assert.match(x, /<StartBoundary>\d{4}-\d{2}-\d{2}T07:00:00<\/StartBoundary>/);
+  assert.match(x, /<StartWhenAvailable>true<\/StartWhenAvailable>/, 'a missed 07:00 runs on wake, as launchd does');
+  assert.match(x, /<Command>C:\\Program Files\\Git\\bin\\bash\.exe<\/Command>/);
+  assert.match(x, /<Arguments>-l -c "export BUYSIDE_SETTINGS='C:\/s &amp; t\.json'; sh 'C:\/r\/skills\/market-momentum\/scripts\/monthly\.sh' &gt;&gt; 'C:\/R\/_market\/refresh\.log' 2&gt;&amp;1"<\/Arguments>/,
+    'Windows paths as Git Bash reads them, XML-escaped');
+  assert.doesNotMatch(taskXml({ bash: 'b', script: 's', log: 'l', settings: null }), /BUYSIDE_SETTINGS/);
+  assert.match(schedule(['show'], { platform: 'win32' }), /<Task version="1\.2"/);
+  assert.match(schedule(['plist'], { platform: 'darwin' }), /<plist version="1\.0">/);
+});
+
+test('schedule (Windows): Git Bash comes from CLAUDE_CODE_GIT_BASH_PATH, then PATH (never System32, which is WSL), then Git\'s folders', () => {
+  const root = tmp();
+  const mk = (...parts) => { const f = path.join(root, ...parts); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, '', { mode: 0o755 }); return f; };
+  const wsl = mk('Windows', 'System32', 'bash.exe');
+  const onPath = mk('tools', 'bash.exe');
+  const pf = mk('PF', 'Git', 'bin', 'bash.exe');
+  const PATH = [path.dirname(wsl), path.dirname(onPath)].join(path.delimiter);
+  assert.equal(findBash({ CLAUDE_CODE_GIT_BASH_PATH: pf, PATH }), pf);
+  assert.equal(findBash({ PATH }), onPath, 'System32 skipped');
+  assert.equal(findBash({ PATH: path.dirname(wsl), ProgramFiles: path.join(root, 'PF') }), pf);
+  assert.equal(findBash({ PATH: path.dirname(wsl) }), null);
+});
+
+test('schedule: findNode reads a PATH in the platform\'s delimiter and looks for node.exe on Windows', () => {
+  const root = tmp();
+  const dir = path.join(root, 'nodejs'); fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, 'node.exe'), '', { mode: 0o755 });
+  assert.equal(findNode(dir, 'win32'), path.join(dir, 'node.exe'));
 });

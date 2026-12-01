@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import {
-  loadManifest, saveManifest, setItem, isDone, renderMarkdown, visibleItems, createClaimer, syncPlaceholder,
+  loadManifest, saveManifest, setItem, isDone, renderMarkdown, visibleItems, createClaimer, syncPlaceholder, safeName,
 } from '../scripts/manifest.mjs';
 
 const CLI = new URL('../scripts/manifest.mjs', import.meta.url).pathname;
@@ -157,5 +157,17 @@ describe('CLI', () => {
       expect(String(err.stderr)).toContain('no such directory');
       expect(String(err.stderr)).not.toContain('    at ');
     }
+  });
+});
+
+// why: Windows refuses ? * " < > | in a file name and strips a trailing dot or space, so a deck or release titled with
+// one could not be written (or the manifest would never match the file). Mac folders keep their names, so reruns there
+// find what an earlier run saved.
+describe('safeName', () => {
+  it('maps separators everywhere and drops Windows\' forbidden characters only on Windows', () => {
+    const label = 'Q3: call? "x" <y> | z/w.';
+    expect(safeName(label, 'darwin')).toBe('Q3- call? "x" <y> | z-w.');
+    expect(safeName(label, 'win32')).toBe('Q3- call x y  z-w');
+    expect(safeName('2025 Q3 call', 'win32')).toBe('2025 Q3 call');
   });
 });

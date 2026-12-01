@@ -34,7 +34,7 @@ verify problem, a changed checksum, the user calling it off, a look-step fault y
 ## Requirements
 - Python 3 with openpyxl, python-pptx, python-docx, PyMuPDF and Pillow, installed for the system `python3` (every
   script runs with `python3 -I`, which ignores `pip install --user` packages); pytest to run the tests.
-- LibreOffice for the recalculation, the tab pictures and the PDFs (`brew install --cask libreoffice`).
+- LibreOffice (see the README's setup for your platform) for the recalculation, the tab pictures and the PDFs.
 - The model needs MOD with a forecast, DCF, Multiples, Valuation and SUM; the research folder needs the filings and
   street research reports. Short Check (needed for a short call), Earnings, Consensus, the industry tabs, Filings
   Charts, Idio Chart and the valuation / short / preview / after-print notes are used when present.

@@ -42,7 +42,12 @@ export function visibleItems(m) {
     .map((e) => (e.category === '_index' ? { ...e, category: '8-K exhibits' } : e));
 }
 
-export const safeName = (s) => s.replace(/[/:\\]/g, '-');
+// File names: the separators become '-' everywhere; on Windows the characters its file system refuses are dropped too,
+// and a trailing dot or space (Windows strips them, so the manifest would never match the file). Mac folders stay as they are.
+export const safeName = (s, platform = process.platform) => {
+  const t = s.replace(/[/:\\]/g, '-');
+  return platform === 'win32' ? t.replace(/[?*"<>|]/g, '').replace(/[. ]+$/, '') : t;
+};
 
 // Reserve one file name per id. Reruns keep the names already in the manifest;
 // a name another id holds gets ` (suffix)`, then ` 2`, ` 3`... until free.

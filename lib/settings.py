@@ -5,10 +5,27 @@ Command line: python3 settings.py research_dir  -> prints the expanded research 
 """
 import json
 import os
+import shutil
 import sys
 
+if os.name == "nt" and not sys.flags.utf8_mode:   # the documents and the brain are UTF-8; Windows' default is cp1252
+    raise SystemExit("Python must run in UTF-8 mode on Windows. Set the user environment variable PYTHONUTF8=1 once "
+                     "(README, One-time setup), then open a new terminal.")
+
+
+def chrome_default(platform=sys.platform, env=os.environ, exists=os.path.exists):
+    """Google Chrome's executable where each platform installs it (the chrome_path setting overrides it)."""
+    if platform == "darwin":
+        return "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    if platform == "win32":
+        cands = [os.path.join(env[v], "Google", "Chrome", "Application", "chrome.exe")
+                 for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA") if env.get(v)]
+        return next((c for c in cands if exists(c)), cands[0] if cands else r"C:\Program Files\Google\Chrome\Application\chrome.exe")
+    return shutil.which("google-chrome") or shutil.which("chromium") or "google-chrome"
+
+
 DEFAULTS = {"sec_contact": "", "research_dir": "~/Desktop/Research", "alpha_vantage_keys": [],
-            "chrome_path": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "chrome_path": chrome_default(),
             "xbrl_cli": "~/Desktop/edgar-xbrl-financials/bin/cli.js",
             "market_data_provider": "free"}
 

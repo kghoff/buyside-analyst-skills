@@ -177,3 +177,15 @@ def test_icloud_copies_beside_their_original_are_not_offered(tmp_path):
     touch(root, "Earnings Calls/_md/2025 Q3 DXCM call 2.md")
     touch(root, "Earnings Calls/_md/2025 Q3 DXCM call 3.md")
     assert sorted(s["path"] for s in sweep.new_sources(root)) == sorted(keep)
+
+
+# why: anchors in the brain are written with "/" (manual/brain.md); on Windows os.path.relpath gives backslashes, and a
+# librarian citing those would fail every check. The sweep hands out "/" paths on every platform.
+def test_paths_use_forward_slashes_on_every_platform(tmp_path, monkeypatch):
+    root = setup(tmp_path)
+    touch(root, "Earnings Calls/_md/2025 Q3 DXCM call.md")
+    touch(root, "Filings Research/_work/drivers.md")
+    real = os.path.relpath
+    monkeypatch.setattr(sweep.os.path, "relpath", lambda p, start: real(p, start).replace("/", "\\"))   # what Windows gives
+    monkeypatch.setattr(sweep.os, "sep", "\\")
+    assert [s["path"] for s in sweep.new_sources(root)] == ["Earnings Calls/_md/2025 Q3 DXCM call.md"]

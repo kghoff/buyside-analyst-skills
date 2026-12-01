@@ -54,7 +54,7 @@ def test_no_libreoffice_stops_once_before_gathering(rd, grids, tmp_path, monkeyp
     f = fake(grids)
     f.pop("values")
     w = str(tmp_path / "work")
-    with pytest.raises(SystemExit, match="LibreOffice not found. Install it once with: brew install --cask libreoffice"):
+    with pytest.raises(SystemExit, match="LibreOffice not found. Install it once:"):
         build.run(rd, w, os.path.join(w, "out.xlsx"), TODAY, **f)
 
 

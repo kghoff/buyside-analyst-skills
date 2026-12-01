@@ -108,7 +108,8 @@ band 6 already has D-c for one ticker). Spec: `docs/superpowers/specs/2026-11-29
 - **Extras:** tickers outside the S&P 1500 (a thin group's neighbours, for model-momentum; now rare) are fetched on
   demand into `extras/<day>/`, not gated, labelled `extra` with their own date (and `index: null`) in every read.
 - **Who fetches:** `lib/` has no Yahoo client (each skill brings its own), so the refresh entry point is
-  `skills/model-momentum/scripts/refresh_universe.mjs`; the monthly launchd job (`schedule.mjs install`) runs it.
+  `skills/model-momentum/scripts/refresh_universe.mjs`; the monthly job (`schedule.mjs install`: launchd on macOS, a
+  Task Scheduler task running monthly.sh in Git Bash on Windows) runs it.
   The job runs the first `node` on PATH outside a Homebrew Cellar folder (`/opt/homebrew/bin/node`, not
   `process.execPath`, which is a versioned Cellar path that `brew upgrade` deletes) and gets a PATH of its own (launchd
   gives a job almost none). `install` refuses from a git worktree (its `.git` is a file): the job would run a folder

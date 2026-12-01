@@ -109,7 +109,7 @@ def render(md, pdf, footer):
     if r.returncode or not os.path.exists(pdf):
         tail = (r.stderr or r.stdout).strip().splitlines()
         why = next((x for x in reversed(tail) if "WeasyPrint" in x or "Error" in x), tail[-1] if tail else "")
-        return None, f"render.py failed ({why.strip()}); install WeasyPrint (pip install weasyprint; brew install pango)"
+        return None, f"render.py failed ({why.strip()}); install WeasyPrint (pip install weasyprint, plus pango: see the README's setup for your platform)"
     return pdf, None
 
 

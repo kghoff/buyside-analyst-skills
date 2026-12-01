@@ -24,7 +24,7 @@ any ✓ / ✗ / ? (or formula) the user typed over a code tick.
 ## Requirements
 - Python 3 with openpyxl; pytest to run the tests.
 - Node, with this skill's `npm install` done once (yahoo-finance2; Step 2 does it if `node_modules` is missing).
-- LibreOffice for the recalculations (`brew install --cask libreoffice`).
+- LibreOffice (see the README's setup for your platform) for the recalculations.
 - WeasyPrint for the note's PDF (research-filings' `render.py`). Without it the note is Markdown only, and you say so.
 - The model needs MOD with a forecast (16 quarters for the 3-year EPS CAGR; with fewer, the wedge shows `?`), Px Data
   and Multiples. Valuation,
