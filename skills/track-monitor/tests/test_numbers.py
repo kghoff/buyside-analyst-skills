@@ -279,6 +279,23 @@ def test_members_without_a_full_window_are_counted_and_said():
     assert not any("left out of the since" in x for x in r["data_notes"])
 
 
+def test_benchmark_a_day_ahead_of_the_stocks_keeps_the_group_quadrant():
+    """After the close Yahoo posts the index's bar for the day before the stocks' (seen 2026-11-30: ^SP500TR had the
+    day, SFM and every member stopped at the Friday). The 3-month window must end at the stock's last close, not the
+    benchmark's: ending a day later leaves every member without a full window, the group's 3-month move is lost and
+    the quadrant R-056 reads turns 'unknown' on every evening run."""
+    n = 560
+    up = series([100 * 1.002 ** i for i in range(n)])
+    s = series([100.0] * n)
+    ahead = series([100.0] * (n + 1))                     # the benchmark has one more day than the stock and members
+    good = {"up": 3, "down": 0, "unchanged": 0, "counted": 3, "breadth": 1.0, "agg_ntm_change": 0.05}
+    r = nw.row(week(s, [up] * 3, ahead, s["dates"][-5]), NO_LEVELS, s["dates"][-60],
+               group={"revisions": good, "members": ["M0", "M1", "M2"], "revisions_counted": 3})
+    assert r["members_used"]["m3"] == 3
+    assert r["group_rel_3m"] is not None and r["group_rel_3m"] > 0
+    assert r["quadrant"] == "confirmed"
+
+
 def test_group_problems_become_data_notes():
     """members.py failing, or a quadrant built from fewer names than the group, must be visible in the note: the
     reader compares it with model-momentum's tab."""

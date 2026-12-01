@@ -126,7 +126,7 @@ def row(w, levels, thesis_date, group=None, prev_as_of=None):
         r[f"rel_spx_{key}"] = mm.relative(rs, rb)
         r[f"rel_group_{key}"] = mm.relative(rs, rg)
         r[f"group_{key}"] = rg
-    win = mm.windows(b["dates"])
+    win = mm.windows([d for d in b["dates"] if d <= end])      # the index can post a day before the stocks
     g3, used["m3"], left["m3"] = mm.group_return(members, *win["m3"]) if members else (None, 0, 0)
     g12, used["m12_1"], left["m12_1"] = mm.group_return(members, *win["m12_1"]) if members else (None, 0, 0)
     r["group_rel_3m"] = mm.relative(g3, _ret(b, *win["m3"]))
