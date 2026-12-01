@@ -9,6 +9,7 @@ Prints {"problems": [...], ...}; exit 1 on any problem.
    cells layer.py wrote (model-forecast's xlverify.compare).
 3. The tie: in every reported period where every segment_revenue row (and every reconciling row) holds a number, their
    sum equals MOD's Revenue within rounding (half a unit of the printed precision per term, plus one for Revenue).
+   Skipped, and said so in "tie", when the plan's revenue_unchanged cites that the change left revenue as it was.
 4. Every typed cell in the new rows is an accepted value, blue, with a note; sums black, links green; no error values.
 5. MOD's fill convention and readable note boxes (modfill / notebox checks)."""
 import argparse
@@ -105,6 +106,11 @@ def typed(after, plan, values, rep):
 
 
 def check_tie(after_values_path, after, plan, values, rep):
+    """(problems, periods checked, why skipped or '')."""
+    same = plan.get("revenue_unchanged")
+    if same and not any(x.get("segment_revenue") for x in plan.get("new_metrics") or []):
+        return [], 0, (f"skipped: the change left revenue reporting as it was ({same.get('file')} line "
+                       f"{same.get('line')}); no new segment revenue row to tie")
     m, cols = _mod_layout(after)
     grid = {}
     ws = openpyxl.load_workbook(after_values_path, data_only=True, read_only=True)["MOD"]
@@ -115,7 +121,7 @@ def check_tie(after_values_path, after, plan, values, rep):
     rev = next((r for k, r in m.keys.items() if k.split(" | ", 1)[0] == "INCOME STATEMENT"
                 and REVENUE.match(k.split(" | ", 1)[1])), None)
     if rev is None:
-        return ["tie: no Revenue row in INCOME STATEMENT"], 0
+        return ["tie: no Revenue row in INCOME STATEMENT"], 0, ""
     seg = [x for x in plan.get("new_metrics") or [] if x.get("segment_revenue")]
     term_rows = [rep["rows"][x["key"]] for x in seg]
     at, n = rep["insert"][1], rep["insert"][2]
@@ -124,7 +130,7 @@ def check_tie(after_values_path, after, plan, values, rep):
         r = m.keys.get(rk["key"])
         recon.append(r if r is not None else None)
     if None in recon:
-        return [f"tie: a reconciling row is no longer in MOD: {plan.get('reconciling')}"], 0
+        return [f"tie: a reconciling row is no longer in MOD: {plan.get('reconciling')}"], 0, ""
     hist = {p: c for p, c in cols.items() if _kpi_period(p)}
     units = {}
     for p in hist:
@@ -134,7 +140,7 @@ def check_tie(after_values_path, after, plan, values, rep):
         units[p] = max(us) if us else DEFAULT_UNIT
     pv = periods(grid, hist, term_rows, recon, rev, units)
     checked = sum(1 for d in pv.values() if all(isinstance(x, (int, float)) for x in d["terms"]) and d["terms"])
-    return tie(pv), checked
+    return tie(pv), checked, ""
 
 
 def main():
@@ -168,8 +174,10 @@ def main():
             for (r, c), v in ga.get("MOD", {}).items()
             if at <= r < at + n and isinstance(v, str) and v.startswith("#")]
     out["problems"] += errs
-    probs, checked = check_tie(ra, a.after, plan, values, rep)
+    probs, checked, skipped = check_tie(ra, a.after, plan, values, rep)
     out["tie_periods_checked"] = checked
+    if skipped:
+        out["tie"] = skipped
     out["problems"] += probs
     out["problems"] += typed(a.after, plan, values, rep)
     out["problems"] += [f"fill convention: {x}" for x in modfill.summary(modfill.check(a.after))]

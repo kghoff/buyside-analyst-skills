@@ -8,7 +8,9 @@ Refused: an old row or reconciling row that is not a MOD row key (see rowmap.md)
 a `last` that is not a reported quarter in the model, or not before `effective`; an old row whose label repeats in its
 section (a '#2' key: renaming it would move the other row's key); a cited file that doesn't exist or
 whose line doesn't contain its quote; a new label already used by a row in the target section; a new metric missing
-key / label / units / kind (flow, stock, rate) / patterns; no new metric marked segment_revenue (the tie needs one)."""
+key / label / units / kind (flow, stock, rate) / patterns; no new metric marked segment_revenue (the tie needs one)
+unless `revenue_unchanged` cites the line showing the change left revenue reporting as it was (a
+profit-only re-segment: the tie is then skipped, and said so)."""
 import argparse
 import json
 import os
@@ -102,8 +104,17 @@ def check(plan, keys, reported, src):
         if m.get("key") in seen:
             probs.append(f"new metric '{name}': key used twice")
         seen.add(m.get("key"))
-    if mets and not any(m.get("segment_revenue") for m in mets):
-        probs.append("new_metrics: mark the segment revenue rows segment_revenue: true (they must tie to Revenue)")
+    seg = any(m.get("segment_revenue") for m in mets)
+    same = plan.get("revenue_unchanged")
+    if same and seg:
+        probs.append("revenue_unchanged: the plan has both new segment revenue rows and revenue_unchanged; it is one "
+                     "or the other")
+    elif same:
+        probs.append(_cite(src, same, "revenue_unchanged"))
+    elif mets and not seg:
+        probs.append("new_metrics: mark the segment revenue rows segment_revenue: true (they must tie to Revenue), or, "
+                     "when the change leaves revenue reporting as it was (only segment profit moved), cite the line "
+                     "that shows it in revenue_unchanged {file, line, quote}")
     return [p for p in probs if p]
 
 

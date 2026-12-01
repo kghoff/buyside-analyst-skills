@@ -60,6 +60,16 @@ Why things are the way they are. Read before changing scripts.
   where every term holds a number, within half a printed unit per term plus one for Revenue (four times the terms for
   a full year). Only revenue must tie; profit rows have corporate and eliminations no plan can promise.
 
+## A profit-only change (decided by the user 2026-11-30, found on the MDT trial)
+- MDT FY26: Diabetes stopped being a reportable segment from Q4 FY26, but releases still print its revenue; only
+  segment profit moved (into "Other operating segments"). No new revenue row exists, so the tie has nothing to prove.
+- The plan then cites the line showing revenue reporting is unchanged (`revenue_unchanged`); plan_check checks the
+  quote is on it and refuses it beside new segment revenue rows; verify skips the tie and says why (`tie`). Everything
+  else (the "(old)" row, checked new rows, values unmoved, plan sync) is unchanged.
+- Not covered: a business that keeps its row name but changes scope (MDT Q1 FY27's product-line move between
+  Surgical & Endoscopy and Neuromodulation, prior periods recast). That is a recast of existing rows, a model-kpis
+  rerun with prefer_restated, not new rows.
+
 ## track-review
 - `handled.json` (`_model_work/resegment/`) lists the stems of every file in Segment Recasts/ at the run (the reader
   was shown them all; an uncited second copy must not stop every later review) plus those the plan cites, and the
