@@ -10,7 +10,7 @@
 //   node slides.mjs recheck <dir> <id>   report: redo the dropped-text check after a hand fix
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, realpathSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, posix } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
@@ -40,7 +40,8 @@ export function pendingDecks(dir, m) {
 }
 
 // Markdown sits in `_md/` beside its PDF (for sell-side, inside the report's tier folder).
-export const mdPath = (pdf) => join(dirname(pdf), '_md', basename(pdf).replace(/\.pdf$/i, '.md'));
+// A manifest path, so always '/' (Windows' join would write '\' and never match the manifest's other entries).
+export const mdPath = (pdf) => posix.join(posix.dirname(pdf), '_md', posix.basename(pdf).replace(/\.pdf$/i, '.md'));
 export const workDir = (dir, id) => join(dir, '.slides', safeName(id).replace(/[^\w.-]/g, '_'));
 export const pageName = (n) => `page-${String(n).padStart(3, '0')}`;
 

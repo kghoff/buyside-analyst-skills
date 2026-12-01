@@ -3,12 +3,13 @@
 // Reuses /collect-documents's SEC helpers (User-Agent, throttle) and its EDGAR HTML -> Markdown converter.
 import { writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const G = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'collect-documents', 'scripts');
-const { resolveCik, fetchSubmissions, fetchFiscalTags, filingUrl } = await import(join(G, 'sec.mjs'));
-const { secFetch } = await import(join(G, 'http.mjs'));
-const { cleanEdgarHtml, convertToMarkdown } = await import(join(G, 'convert.mjs'));
+const from = (f) => import(pathToFileURL(join(G, f)).href);   // import() takes a URL: a bare C:\ path fails on Windows
+const { resolveCik, fetchSubmissions, fetchFiscalTags, filingUrl } = await from('sec.mjs');
+const { secFetch } = await from('http.mjs');
+const { cleanEdgarHtml, convertToMarkdown } = await from('convert.mjs');
 
 const [ticker, out, ...rest] = process.argv.slice(2);
 const opt = (k) => { const i = rest.indexOf(k); return i >= 0 ? rest[i + 1] : null; };

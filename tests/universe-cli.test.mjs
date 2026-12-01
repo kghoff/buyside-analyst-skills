@@ -1,5 +1,6 @@
 // The CLI the Python skills call (model-momentum). Its exit code is how a Python script tells "no data" from "stale".
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -7,7 +8,7 @@ import path from 'node:path';
 import { main } from '../lib/marketdata/universe-cli.mjs';
 import { fakeDesk, supplier, tmp, MEMBERS_1500 } from './universe-helpers.mjs';
 
-const CLI = new URL('../lib/marketdata/universe-cli.mjs', import.meta.url).pathname;
+const CLI = fileURLToPath(new URL('../lib/marketdata/universe-cli.mjs', import.meta.url));
 
 test('cli: status and read answer as JSON; read without tickers gives every member', async () => {
   const u = supplier();

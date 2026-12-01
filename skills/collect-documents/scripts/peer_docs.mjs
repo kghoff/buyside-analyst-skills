@@ -6,7 +6,7 @@
 // releases, comma-separated; quarters: 2026Q3[,2026Q2] or last2).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { KINDS } from './only.mjs';
@@ -68,7 +68,8 @@ export async function runPeerDocs({ text, subject, researchDir, gather }) {
       const m = l.match(STATUS);
       if (!m) continue;
       const rel = m[3].trim();
-      docs.push({ ticker: r.ticker, label: m[2], status: m[1], md: rel ? join(researchDir, rel) : '', reason: m[4] || '', why: r.why });
+      // paths handed to agents use '/' on every platform (house rule); C:/... still opens on Windows
+      docs.push({ ticker: r.ticker, label: m[2], status: m[1], md: rel ? join(researchDir, rel).split(sep).join('/') : '', reason: m[4] || '', why: r.why });
     }
   }
   return { docs, skipped };
