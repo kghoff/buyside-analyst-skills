@@ -96,3 +96,19 @@ def test_closed_section_leaves_a_deeper_closed_heading_and_other_blank_lines_alo
     lessons.closed_section(b, "2028-02-01", "V2.", [])
     t2 = open(p).read()
     assert "Closed 2028-02-01" in t2 and "Closed 2028-01-25" not in t2 and t2.endswith("## Links\n")
+
+
+def test_a_middle_dot_in_a_tag_value_cannot_break_the_rules_segment():
+    """' · ' separates the tags; one inside a decision would end the rules segment early and leak the rule text."""
+    d = dict(LESSON, decision="entry \u00b7 add", bucket="a \u00b7 b")
+    ln = lessons.line(d, "2028-01-25", lambda r: "Cut at 15%")
+    assert "15%" not in lessons.RULES_SEG.sub(r"\1", ln[2:])
+
+
+def test_closed_section_on_a_plate_that_starts_at_a_heading_has_no_double_blank(tmp_path):
+    b = pages.ensure(str(tmp_path / "T"), "T")
+    p = os.path.join(b, "plate.md")
+    open(p, "w").write("## Current conclusions\n- x\n")
+    lessons.closed_section(b, "2028-01-25", "V.", [])
+    t = open(p).read()
+    assert t.startswith("## Closed\n") and "\n\n\n" not in t

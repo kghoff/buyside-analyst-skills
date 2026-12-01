@@ -26,11 +26,16 @@ def _one(x):
     return " ".join(str(x or "").split())
 
 
+def _tag(x):
+    """A tag value never holds the ' · ' separator (it would break the rules segment and the dedupe key)."""
+    return _one(x).replace("\u00b7", "-")
+
+
 def line(lesson, day, expand):
     rules = ", ".join(f"{r} ({_one(expand(r))})" for r in lesson.get("rules") or []) or "none"
-    return (f"- [{day}] {lesson['kind']} · decision: {_one(lesson['decision'])} · rules: {rules} · "
-            f"bucket: {_one(lesson.get('bucket')) or 'none'} · driver: {_one(lesson.get('driver')) or 'none'} · "
-            f"stage: {_one(lesson.get('stage')) or 'unknown'} · {_one(lesson['text'])} [{_one(lesson['anchor'])}]")
+    return (f"- [{day}] {lesson['kind']} · decision: {_tag(lesson['decision'])} · rules: {rules} · "
+            f"bucket: {_tag(lesson.get('bucket')) or 'none'} · driver: {_tag(lesson.get('driver')) or 'none'} · "
+            f"stage: {_tag(lesson.get('stage')) or 'unknown'} · {_one(lesson['text'])} [{_one(lesson['anchor'])}]")
 
 
 def key(bullet):
@@ -72,7 +77,8 @@ def closed_section(brain, day, verdict, links):
     else:
         first = H2.search(t)
         if first:
-            t = t[:first.start()].rstrip("\n") + "\n\n" + core + "\n" + t[first.start():]
+            pre = t[:first.start()].rstrip("\n")
+            t = (pre + "\n\n" if pre else "") + core + "\n" + t[first.start():]
         else:
             t = t.rstrip("\n") + "\n\n" + core
     with open(p, "w", encoding="utf-8") as f:

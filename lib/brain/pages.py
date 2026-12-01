@@ -16,11 +16,12 @@
 Prints JSON. Shared exception (CLAUDE.md): one copy, used by every skill."""
 import argparse
 import datetime as dt
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 import json
 import os
 import re
 import shutil
+import sys
 
 PAGES = ["plate.md", "thesis.md", "debate.md", "guidance.md", "management.md", "catalysts.md", "assumptions.md",
          "lessons.md", "index.md", "log.md"]
@@ -226,7 +227,9 @@ def write_position(b, status, since=None, trades=None):
             (post if seen else pre).append(ln)
     lines = [f"status: {status}", f"since: {since}"] + pre + ["trades:"]
     lines += [f"- {x['date']} {x['side']} {x.get('shares_text', _text_of(x['shares']))} @ "
-              f"{x.get('price_text', _text_of(x['price']))}" for x in trades] + post
+              f"{x.get('price_text', _text_of(x['price']))}" for x in trades]
+    if post:
+        lines += [""] + post                      # a blank line keeps the user's lines out of the log on the next read
     _write(_thesis(b), head + POS_HEAD + "\n" + "\n".join(lines) + "\n" + tail)
 
 
@@ -237,6 +240,10 @@ def add_trade(b, date, side, shares, price):
         raise ValueError(f"side must be one of {tuple(SIDES)}, not {side!r}")
     dt.date.fromisoformat(date)
     st, pt = _text_of(shares), _text_of(price)
+    if not re.fullmatch(r"[0-9][0-9,]*(?:\.\d+)?", st):
+        raise ValueError(f"shares '{st}' is not a plain number (digits, commas, one decimal point)")
+    if not re.fullmatch(r"\$?[0-9][0-9,]*(?:\.\d+)?", pt):
+        raise ValueError(f"price '{pt}' is not a plain number (digits, commas, one decimal point, optional $)")
     if _dec(st) <= 0 or _dec(pt) <= 0:
         raise ValueError("shares and price must be positive")
     p = read_position(b)
@@ -245,7 +252,8 @@ def add_trade(b, date, side, shares, price):
     trades = sorted(p["trades"] + [new], key=lambda x: x["date"])
     _check_ladder(trades)
     status, since, note = p["status"], p["since"], None
-    if side in ("buy", "short") and shares_held(p["trades"], date) == 0:
+    latest = not p["trades"] or date >= p["trades"][-1]["date"]       # a backdated fill leaves status and since alone
+    if side in ("buy", "short") and latest and shares_held(p["trades"], date) == 0:
         want = "long" if side == "buy" else "short"
         if (status, since) != (want, date):
             note = f"opening from zero shares: status {status or 'blank'} -> {want}, since {since or 'blank'} -> {date}"
@@ -271,6 +279,8 @@ def round_trips(trades):
 
 def _xirr(flows):
     """Annual money-weighted return of dated cash flows [(date, amount)] by bisection; None when it has no root."""
+    if len({d for d, _ in flows}) < 2:
+        return None                          # every flow on one date: no annual rate exists
     d0 = dt.date.fromisoformat(flows[0][0])
 
     def npv(r):
@@ -484,7 +494,7 @@ def driver_page(name):
     return f"drivers/{slug or 'driver'}.md"
 
 
-def main():
+def _main():
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=["ensure", "position", "add-version", "levels", "versions", "log", "last-log",
                                     "snapshot", "drivers", "restore", "plate-written", "points", "trade", "summary"])
@@ -526,6 +536,14 @@ def main():
     else:
         r = {"snapshot": snapshot(a.brain, a.out)}
     print(json.dumps(r))
+
+
+def main():
+    try:
+        _main()
+    except (ValueError, InvalidOperation) as e:
+        print(json.dumps({"error": str(e)}))
+        sys.exit(1)
 
 
 if __name__ == "__main__":

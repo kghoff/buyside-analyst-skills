@@ -453,3 +453,41 @@ def test_cli_trade_summary_and_closing(tmp_path):
     rc, out, err = run_cli("trade", "--brain", b, "--date", "2028-01-10", "--side", "buy", "--shares", "5",
                            "--price", "9")
     assert rc == 0 and "note" in json.loads(out)
+
+
+# --- re-review fixes ---
+def test_a_note_below_the_log_stays_out_of_the_log(tmp_path):
+    """The user's line under the trades must be separated by a blank line, or the next read takes it for a fill."""
+    b = brain(tmp_path)
+    edit(b, "trades:\n", "trades:\n- 2027-01-10 buy 100 @ 10\n\n- remember: trim at 15\n")
+    pages.write_position(b, "long", "2027-01-10")
+    pages.add_trade(b, "2027-02-10", "buy", 50, "11")
+    assert len(pages.read_position(b)["trades"]) == 2 and "- remember: trim at 15" in thesis(b)
+
+
+def test_share_text_the_log_cannot_read_is_refused_before_writing(tmp_path):
+    """'1e6' or 'abc' must never reach the file; the CLI says so in one line, not a traceback."""
+    b = brain(tmp_path)
+    before = thesis(b)
+    with pytest.raises(ValueError, match="1e6"):
+        pages.add_trade(b, "2027-01-10", "buy", "1e6", "10")
+    rc, out, err = run_cli("trade", "--brain", b, "--date", "2027-01-10", "--side", "buy", "--shares", "abc",
+                           "--price", "10")
+    assert rc == 1 and "abc" in json.loads(out)["error"] and "Traceback" not in err and thesis(b) == before
+
+
+def test_a_break_even_same_day_trip_has_no_rate(tmp_path):
+    """Every cash flow on one date: there is no annual rate, even when the flows sum to exactly zero."""
+    t = [{"date": "2027-01-10", "side": "buy", "shares": 10, "price": 10.0},
+         {"date": "2027-01-10", "side": "sell", "shares": 10, "price": 10.0}]
+    s = pages.trip_summary({"trades": t, "closed": True})
+    assert s["mwr"] is None and "mwr_note" in s
+
+
+def test_a_backdated_fill_does_not_move_status_or_since(tmp_path):
+    """Filling in a forgotten earlier buy is not a re-entry: the position's status and date stay."""
+    b = brain(tmp_path)
+    pages.add_trade(b, "2027-03-01", "buy", 100, 10.0)
+    pages.add_trade(b, "2027-02-01", "buy", 50, 9.0)
+    p = pages.read_position(b)
+    assert (p["status"], p["since"]) == ("long", "2027-03-01") and len(p["trades"]) == 2
