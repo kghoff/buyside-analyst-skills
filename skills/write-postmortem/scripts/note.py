@@ -23,7 +23,7 @@ HOLDER = re.compile(r"\{([a-z_]+(?:\.[a-z_]+)+)\}")
 RID = re.compile(r"\bR-\d{3}\b")
 MONEY_KEYS = {"pnl", "pnl_per_share", "avg_cost", "avg_exit", "price", "high", "low", "buy", "no_brainer", "trim",
               "ntm"}
-PLAIN_KEYS = {"shares", "rows", "sigmas", "n"}
+PLAIN_KEYS = {"shares", "rows", "sigmas", "n", "known_entries"}
 
 
 class Notes:
@@ -60,7 +60,7 @@ def _value(path, node):
     last = path[-1]
     if not _isnum(node):
         return str(node)
-    if "exposure" in path or last in MONEY_KEYS:
+    if "exposure" in path or "ladder_vs_first_fill" in path or last in MONEY_KEYS:
         return _money(node)
     if last == "pe":
         return f"{node:.1f}x"
@@ -92,16 +92,23 @@ def write(plan, ev, ticker, day, out_dir, led, chart=None, calls=()):
     n = Notes()
     f = lambda t: _cell(_fill(t, ev, led))      # noqa: E731
     att, trip = ev["attribution"], ev.get("trip") or {}
-    v = plan["verdict"]
-    fo = plan["four_outcomes"]
+    v = plan.get("verdict") or {}
+    fo = plan.get("four_outcomes") or {}
     # page one: the answer (the PDF's cover)
     L = [f"# {ticker} post-mortem ({ev['kind']}, {ev['period']['start']} to {ev['period']['end']})",
-         f"**Verdict:** {f(v['line'])} Business {fo['business']}, stock {fo['stock']}. Overall: **{v['overall']}**.",
+         f"**Verdict:** {f(v.get('line'))} Business {fo.get('business')}, stock {fo.get('stock')}. Overall: **{v.get('overall')}**.",
          "", "| | Time-weighted (the stock) | Exposure-weighted (our dollars) |", "|---|---|---|"]
     for k, name in (("total", "Total"), ("market", "Market"), ("group", "Group beyond the market"),
                     ("idio", "Idiosyncratic (ours)")):
-        ex = (att.get("exposure") or {}).get(k)
-        L.append(f"| {name} | {_pct(att['time'][k])} | {_money(ex) if ex is not None else 'n/a'} |")
+        tw, ex = (att.get("time") or {}).get(k), (att.get("exposure") or {}).get(k)
+        L.append(f"| {name} | {_pct(tw) if tw is not None else 'not measured'} | "
+                 f"{_money(ex) if ex is not None else ('not measured' if att.get('time') is None else 'n/a')} |")
+    if att.get("time") is None:
+        L += ["", "**Not measured:** no monitor row covers the period, so the return was not split into market, "
+                  "group and idiosyncratic parts."]
+    if att.get("uncovered"):
+        L += ["", "**Not measured:** " + "; ".join(f"{u['from']} to {u['to']} ({u['why']})"
+                                                  for u in att["uncovered"]) + "."]
     if trip:
         mwr = _pct(trip.get("mwr")) + " a year" if trip.get("mwr") is not None else \
             f"n/a ({trip.get('mwr_note') or 'not solved'})"
@@ -112,13 +119,13 @@ def write(plan, ev, ticker, day, out_dir, led, chart=None, calls=()):
     pva = plan.get("predicted_vs_actual") or []
     if pva:
         L += ["", "**Predicted against realized:**", "", "| Item | Predicted | Actual |", "|---|---|---|"]
-        L += [f"| {f(x['item'])} | {f(x['predicted'])} {n.ref(x.get('predicted_anchor'))} | {f(x['actual'])} "
+        L += [f"| {f(x.get('item'))} | {f(x.get('predicted'))} {n.ref(x.get('predicted_anchor'))} | {f(x.get('actual'))} "
               f"{n.ref(x.get('actual_anchor'))} |" for x in pva]
     L += ["", "**Lessons that matter:**", ""]
     les = plan.get("lessons") or []
     for i in v.get("top_lessons") or []:
         if isinstance(i, int) and 1 <= i <= len(les):
-            L.append(f"- {les[i - 1]['kind']}: {f(les[i - 1]['text'])} {n.ref(les[i - 1].get('anchor'))}")
+            L.append(f"- {les[i - 1].get('kind')}: {f(les[i - 1].get('text'))} {n.ref(les[i - 1].get('anchor'))}")
     # the rest
     if chart:
         L += ["", "## The period", "", f"![{ticker} over the period]({_image(chart)})"]
@@ -142,25 +149,25 @@ def write(plan, ev, ticker, day, out_dir, led, chart=None, calls=()):
         L += ["", "| Date | Sigmas | Label | Why |", "|---|---|---|---|"]
         for d in ev["idio_days"]:
             x = lab.get(d["date"], {})
-            L.append(f"| {d['date']} | {d['sigmas']:+.1f} | {x.get('label', '')} | {f(x.get('why', ''))} "
+            L.append(f"| {d['date']} | {d['sigmas']:+.1f} | {f(x.get('label', ''))} | {f(x.get('why', ''))} "
                      f"{n.ref(x.get('anchor'))} |")
     else:
         L += ["", "No idiosyncratic day beyond the monitor's threshold in the period."]
     if ev.get("events_before_monitor"):
         L += ["", "Before the first monitor run (reaction not itemised by the monitor):", ""]
-        L += [f"- {e['date']}: {e.get('name') or ''}" for e in ev["events_before_monitor"]]
+        L += [f"- {e.get('date')}: {e.get('name') or ''}" for e in ev["events_before_monitor"]]
     L += ["", "## Thesis scorecard", "", "| Version | Point | Outcome | Evidence |", "|---|---|---|---|"]
     for x in plan.get("thesis_scorecard") or []:
-        ev_txt = "; ".join(f"{f(e['text'])} {n.ref(e.get('anchor'))}" for e in x.get("evidence") or [])
-        L.append(f"| v{x['version']} | {x['point']}. {f(x.get('head', ''))} | {x['outcome']} | {ev_txt} |")
+        ev_txt = "; ".join(f"{f(e.get('text'))} {n.ref(e.get('anchor'))}" for e in x.get("evidence") or [])
+        L.append(f"| v{x.get('version')} | {x.get('point')}. {f(x.get('head', ''))} | {x.get('outcome')} | {ev_txt} |")
     if plan.get("key_drivers"):
         L += ["", "| Key driver | Our base view | What happened |", "|---|---|---|"]
         for x in plan["key_drivers"]:
             refs = "".join(n.ref(e.get("anchor")) for e in x.get("evidence") or [])
-            L.append(f"| {f(x['name'])} | {f(x.get('base_view'))} | {f(x.get('what_happened'))} {refs} |")
-    L += ["", f"**Business {fo['business']}, stock {fo['stock']}.** {f(fo.get('why'))} {n.ref(fo.get('anchor'))}", "",
+            L.append(f"| {f(x.get('name'))} | {f(x.get('base_view'))} | {f(x.get('what_happened'))} {refs} |")
+    L += ["", f"**Business {fo.get('business')}, stock {fo.get('stock')}.** {f(fo.get('why'))} {n.ref(fo.get('anchor'))}", "",
           "### Where we were wrong", ""]
-    L += [f"- **{x['area']}**: {f(x['text'])} {n.ref(x.get('anchor'))}" for x in plan.get("where_wrong") or []] \
+    L += [f"- **{f(x.get('area'))}**: {f(x.get('text'))} {n.ref(x.get('anchor'))}" for x in plan.get("where_wrong") or []] \
         or ["- Nowhere named."]
     L += ["", "## Decisions: luck or process", "", "| Decision | Date | Process | Outcome | Cell | Why |",
           "|---|---|---|---|---|---|"]
@@ -169,11 +176,11 @@ def write(plan, ev, ticker, day, out_dir, led, chart=None, calls=()):
         d = decs.get(x["id"], {})
         size = f" {d['shares']:g} @ {_money(d['price'])}" if _isnum(d.get("shares")) else ""
         refs = "".join(n.ref(e.get("anchor")) for e in x.get("process_evidence") or [])
-        L.append(f"| {x['id']} {d.get('kind', '')}{size} | {d.get('date', '')} | {x['process']} | {x['outcome']} | "
-                 f"**{x['cell']}** | {f(x['why'])} {refs} |")
+        L.append(f"| {x.get('id')} {d.get('kind', '')}{size} | {d.get('date', '')} | {x.get('process')} | {x.get('outcome')} | "
+                 f"**{x.get('cell')}** | {f(x.get('why'))} {refs} |")
     L += ["", "## The pre-mortem against what happened", ""]
-    L += [f"- v{x['version']}: {f(x['item'])}: {'**happened**' if x.get('happened') else 'did not happen'}; first "
-          f"sign {x.get('first_tell') or 'n/a'}; we {f(x.get('what_we_did'))} {n.ref(x.get('anchor'))}"
+    L += [f"- v{x.get('version')}: {f(x.get('item'))}: {'**happened**' if x.get('happened') else 'did not happen'}; first "
+          f"sign {f(x.get('first_tell')) or 'n/a'}; we {f(x.get('what_we_did'))} {n.ref(x.get('anchor'))}"
           for x in plan.get("premortem") or []] or ["- The thesis had no pre-mortem."]
     L += ["", "## Discipline and execution", ""]
     disc = ev.get("discipline") or {}
@@ -188,20 +195,20 @@ def write(plan, ev, ticker, day, out_dir, led, chart=None, calls=()):
             j = judged.get(x["fired_id"], {})
             read = (f"{f(j.get('what'))} ({'followed' if j.get('followed') else 'not followed'}) "
                     f"{n.ref(j.get('anchor'))}") if j else ""
-            L.append(f"| {x['date']} | {f(x.get('says'))} | {f(x.get('rule'))} | {nxt} | {held} | {read} |")
+            L.append(f"| {x.get('date')} | {f(x.get('says'))} | {f(x.get('rule'))} | {nxt} | {held} | {read} |")
     else:
         L.append("No tripwire, exit-plan row or sell signal fired in the period.")
     other = [x for x in plan.get("discipline") or [] if not x.get("fired_id")]
     if other:
         L.append("")
-    L += [f"- {x.get('date', '')}: {f(x['what'])} ({'followed' if x.get('followed') else 'not followed'}) "
+    L += [f"- {x.get('date', '')}: {f(x.get('what'))} ({'followed' if x.get('followed') else 'not followed'}) "
           f"{n.ref(x.get('anchor'))}" for x in other]
     yn = lambda b: "n/a" if b is None else ("yes" if b else "no")       # noqa: E731
     if disc.get("execution"):
         L += ["", "| Fill | Date | Side @ price | Version | At or below buy | At or below no-brainer | "
                   "At or above trim | After fires (30 days) |", "|---|---|---|---|---|---|---|---|"]
         for x in disc["execution"]:
-            L.append(f"| {x['id']} | {x['date']} | {x['side']} @ {_money(x['price'])} | v{x.get('version')} | "
+            L.append(f"| {x.get('id')} | {x.get('date')} | {x.get('side')} @ {_money(x.get('price'))} | v{x.get('version')} | "
                      f"{yn(x.get('at_or_below_buy'))} | {yn(x.get('at_or_below_no_brainer'))} | "
                      f"{yn(x.get('at_or_above_trim'))} | {', '.join(x.get('after_fired') or []) or 'none'} |")
     lad = disc.get("ladder_vs_first_fill")
@@ -211,22 +218,23 @@ def write(plan, ev, ticker, day, out_dir, led, chart=None, calls=()):
                   f"at the actual exits would have made {_money(lad['first_fill'])} (difference "
                   f"{_money(lad['difference'])})."]
     L += ["", "## All lessons", ""]
-    L += [f"- **{x['kind']}** ({x['decision']}; {f(', '.join(x.get('rules') or [])) or 'no rule'}; bucket "
-          f"{x.get('bucket')}; driver {x.get('driver')}; stage {x.get('stage')}): {f(x['text'])} "
+    L += [f"- **{x.get('kind')}** ({x.get('decision')}; {f(', '.join(x.get('rules') or [])) or 'no rule'}; bucket "
+          f"{f(x.get('bucket'))}; driver {f(x.get('driver'))}; stage {x.get('stage')}): {f(x.get('text'))} "
           f"{n.ref(x.get('anchor'))}" for x in les] or ["- None."]
     L += ["", "### Proposed process changes (yours to decide)", ""]
-    L += [f"- {f(x['rule'])}: {f(x['proposal'])} Why: {f(x['why'])} {n.ref(x.get('anchor'))}"
+    L += [f"- {f(x.get('rule'))}: {f(x.get('proposal'))} Why: {f(x.get('why'))} {n.ref(x.get('anchor'))}"
           for x in plan.get("process_changes") or []] or ["- None proposed."]
     L += ["", "## The challenger and the replies", ""]
-    L += [f"- Attack {x['attack']}: **{x['reply']}**. {f(x.get('text'))} {n.ref(x.get('anchor'))}"
+    L += [f"- Attack {x.get('attack')}: **{x.get('reply')}**. {f(x.get('text'))} {n.ref(x.get('anchor'))}"
           for x in plan.get("challenge_replies") or []] or ["- No attacks recorded."]
     opened = [x for x in plan.get("challenge_replies") or [] if x.get("reply") == "open"]
     if opened:
-        L += ["", "**Open disagreements (yours to settle):** " + ", ".join(f"attack {x['attack']}" for x in opened)]
+        L += ["", "**Open disagreements (yours to settle):** " + ", ".join(f"attack {x.get('attack')}" for x in opened)]
     L += ["", "## Judgment calls and caveats", ""]
     L += [f"- {f(c)}" for c in list(plan.get("judgment_calls") or []) + list(calls) + list(ev.get("caveats") or [])] \
         or ["- None."]
-    cited = sorted(set(RID.findall(json.dumps(plan))))
+    fired_rules = [x.get("rule") for x in (ev.get("discipline") or {}).get("fired") or []]
+    cited = sorted(set(RID.findall(json.dumps(plan) + json.dumps(fired_rules))))
     L += ["", "## Rules cited", ""]
     L += [f"- **{r}** ({led[r]['section']}): {led[r]['rule']}" for r in cited if r in led] or ["- None."]
     L += ["", "## Sources", ""] + ([f"{i}. {a}" for i, a in enumerate(n.items, 1)] or ["None cited."])

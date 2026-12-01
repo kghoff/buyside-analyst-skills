@@ -184,8 +184,11 @@ def test_entries_carry_their_dates_for_the_hindsight_rule(tmp_path):
     with open(os.path.join(td, "Brain", "debate.md"), "a") as f:
         f.write("- [2027-01-19] bear · new · rising · stage: violation · guide cut [x.md:1]\n")
     e = ev.build(td, "2028-01-25", events_path="")
-    assert {"date": "2027-01-19", "page": "debate.md",
+    assert {"date": "2027-01-19", "page": "debate.md", "known_at": ["t2"],
             "text": "bear · new · rising · stage: violation · guide cut [x.md:1]"} in e["entries"]
+    # spec 5.6: known at the sale (2027-01-22), learned after the buy (2027-01-08)
+    assert [(d["id"], d["known_entries"], d["known_until"]) for d in e["decisions"]] == [
+        ("t1", 0, "2027-01-08"), ("t2", 1, "2027-01-22")]
 
 
 def test_events_before_the_first_monitor_window_are_listed(tmp_path):

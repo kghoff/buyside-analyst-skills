@@ -35,6 +35,53 @@ STAGES = ("formation", "validation", "violation", "reversal", "unknown")
 REPLIES = ("conceded", "defended", "open")
 ATTACK = re.compile(r"^## Attack (\d+)", re.M)
 HOLDER = re.compile(r"\{([a-z_]+(?:\.[a-z_]+)+)\}")
+# Every key note.py reads as required, per section (one place; references/plan_schema.md lists the same). A value
+# must be present and not empty; booleans must be true or false. note.py reads every other key with .get.
+REQUIRED = {
+    "thesis_scorecard": ("version", "point", "head", "outcome", "evidence"),
+    "key_drivers": ("name", "base_view", "what_happened", "evidence"),
+    "decisions": ("id", "process", "outcome", "cell", "why", "process_evidence"),
+    "premortem": ("version", "item", "happened", "anchor"),
+    "discipline": ("what", "anchor"),
+    "lessons": ("kind", "decision", "stage", "text", "anchor"),
+    "predicted_vs_actual": ("item", "predicted", "predicted_anchor", "actual", "actual_anchor"),
+    "process_changes": ("rule", "proposal", "why", "anchor"),
+    "challenge_replies": ("attack", "reply", "text"),
+    "idio_days": ("date", "label", "why", "anchor"),
+    "where_wrong": ("area", "text", "anchor"),
+}
+REQUIRED_OBJECTS = {"four_outcomes": ("business", "stock", "why", "anchor"), "verdict": ("line", "overall")}
+BOOLS = {"happened", "followed"}
+
+
+def _missing(x, keys):
+    return [k for k in keys if x.get(k) is None or (k not in BOOLS and isinstance(x.get(k), str) and
+                                                    not x[k].strip()) or (k in BOOLS and not isinstance(x[k], bool))]
+
+
+def required(plan):
+    out = []
+    for sec, keys in REQUIRED.items():
+        items = plan.get(sec)
+        if items is None:
+            continue
+        if not isinstance(items, list):
+            out.append(f"{sec}: must be a list")
+            continue
+        for i, x in enumerate(items, 1):
+            if not isinstance(x, dict):
+                out.append(f"{sec} {i}: must be an object")
+                continue
+            for k in _missing(x, keys):
+                out.append(f"{sec} {i}: needs {k}")
+    for sec, keys in REQUIRED_OBJECTS.items():
+        x = plan.get(sec)
+        if not isinstance(x, dict):
+            out.append(f"{sec}: must be an object with {', '.join(keys)}")
+            continue
+        for k in _missing(x, keys):
+            out.append(f"{sec}: needs {k}")
+    return out
 
 
 def _forbidden(x, path="plan"):
@@ -96,7 +143,7 @@ def source_date(td, rel, cal):
         return None
     with open(p, encoding="utf-8", errors="replace") as f:
         head = "".join(f.readline() for _ in range(12))
-    m = PUBLISHED.search(head)
+    m = PUBLISHED.search(head) if "_web" in rel.replace(os.sep, "/").split("/")[:-1] else None
     return m.group(1) if m else sweep._date_of(rel, os.path.getmtime(p), cal)
 
 
@@ -110,6 +157,9 @@ def hindsight(dec, items, td, versions, cal):
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d):
             out.append(f"{where}: needs the date the evidence was published (YYYY-MM-DD)")
             continue
+        if not any(FILE_ANCHOR.match(a) or VERSION_ANCHOR.match(a) for a in _split(e.get("anchor"))):
+            out.append(f"{where}: needs a dated source: a raw-source line or 'thesis v<n>' (a calc or a cell alone "
+                       f"has no date to check)")
         if d > dec["date"]:
             out.append(f"{where}: hindsight: dated {d}, after the decision ({dec['date']}); later evidence may explain "
                        f"the outcome, never judge the process")
@@ -174,22 +224,70 @@ def _evidence_lists(plan, key, td, sheets, versions, out):
             out += anchor_problems(e.get("anchor"), f"{key} {i} evidence {j}", td, sheets, versions)
 
 
+def _usable(plan):
+    """The plan with every malformed section or item dropped (required() has already named them), so the rest of the
+    check never crashes on a wrong type."""
+    p = dict(plan)
+    for sec in list(REQUIRED) + ["discipline"]:
+        if sec in p:
+            p[sec] = [x for x in p[sec] if isinstance(x, dict)] if isinstance(p[sec], list) else []
+    for sec in REQUIRED_OBJECTS:
+        if not isinstance(p.get(sec), dict):
+            p[sec] = {}
+    return p
+
+
+def _get(ev, path):
+    node = ev
+    for part in path.split("."):
+        node = node.get(part) if isinstance(node, dict) else None
+    return node
+
+
+# The pack's figures the plan must cite by placeholder, never type: (placeholder, how the note shows it).
+TYPED = ([(f"attribution.time.{k}", "pct") for k in ("total", "market", "group", "idio")]
+         + [(f"attribution.exposure.{k}", "money") for k in ("total", "market", "group", "idio")]
+         + [("trip.pnl", "money"), ("trip.mwr", "pct")]
+         + [(f"three_rs.{k}", "pct") for k in ("price_change", "eps_change", "pe_change")]
+         + [("three_rs.start.pe", "pe"), ("three_rs.end.pe", "pe")])
+EDGE = r"(?<![\d.,]){}(?![\d%]|[.,]\d)"
+
+
+def _forms(val, how):
+    """The ways a figure could be typed: a percentage as the note prints it (sign aside); dollars as '$1,234.56',
+    '1,234.56', '1234.56' and, from 100 up, '1,235' / '1235'; a P/E as '26.0x'."""
+    a = abs(val)
+    if how == "pct":
+        s = f"{a:.1%}"
+        return [] if s == "0.0%" else [s]
+    if how == "pe":
+        return [f"{a:.1f}x"]
+    if round(a, 2) == 0:
+        return []
+    out = [f"${a:,.2f}", f"{a:,.2f}", f"{a:.2f}"]
+    if a >= 100:
+        out += [f"{a:,.0f}", f"{a:.0f}"]
+    return list(dict.fromkeys(out))
+
+
 def numbers(plan, ev):
-    """Spec 6 'Numbers': {a.b.c} placeholders must name a value in the evidence pack; the attribution's figures are
-    never typed (the note fills them in from evidence.json)."""
+    """Spec 6 'Numbers': {a.b.c} placeholders must name a value in the evidence pack; code's figures (the
+    attribution in percent and dollars, the P&L, the money-weighted return, the three R's) are never typed: the plan
+    writes the placeholder and the note fills it in from evidence.json."""
     out = []
     text = json.dumps(plan, ensure_ascii=False)
     for key in sorted(set(HOLDER.findall(text))):
-        node = ev
-        for part in key.split("."):
-            node = node.get(part) if isinstance(node, dict) else None
-        if node is None:
+        if _get(ev, key) is None:
             out.append(f"placeholder {{{key}}} is not in the evidence pack (or is empty there)")
-    for k in ("total", "market", "group", "idio"):
-        val = ((ev.get("attribution") or {}).get("time") or {}).get(k)
-        shown = f"{abs(val):.1%}" if isinstance(val, float) else None
-        if shown and shown != "0.0%" and re.search(rf"(?<![\d.]){re.escape(shown)}", text):
-            out.append(f"the attribution's {k} ({val:+.1%}) is typed in the plan: write {{attribution.time.{k}}}")
+    bare = HOLDER.sub("", text)
+    for key, how in TYPED:
+        val = _get(ev, key)
+        if not isinstance(val, (int, float)) or isinstance(val, bool):
+            continue
+        for s in _forms(val, how):
+            if re.search(EDGE.format(re.escape(s)), bare):
+                out.append(f"{key} ({s}) is typed in the plan: write {{{key}}}")
+                break
     return out
 
 
@@ -197,6 +295,8 @@ def check(plan, ev, td, model=None, challenge=None, ledger_path=LEDGER):
     out = []
     if not isinstance(plan, dict):
         return ["the plan must be one JSON object"]
+    out += required(plan)
+    plan = _usable(plan)
     out += [f"{p}: the post-mortem judges the past; no call, action, buy or target field" for p in _forbidden(plan)]
     sheets = brain_check.sheets_of(model) if model else None
     versions = {v["n"]: v["date"] for v in ev["versions"]}
@@ -250,7 +350,15 @@ def check(plan, ev, td, model=None, challenge=None, ledger_path=LEDGER):
     # discipline: every fire in the period (evidence discipline.fired) judged by a plan entry whose fired_id is
     # "<id>@<date>" (the pack's fired_id); entries without fired_id (thesis creep, execution) are allowed
     fired = {x["fired_id"]: x for x in (ev.get("discipline") or {}).get("fired") or []}
-    named = [x.get("fired_id") for x in plan.get("discipline") or [] if x.get("fired_id")]
+    named = []
+    for i, x in enumerate(plan.get("discipline") or [], 1):    # fired_id: one fire; fired_ids: a standing tripwire
+        ids = ([x["fired_id"]] if "fired_id" in x else []) + (x.get("fired_ids") if "fired_ids" in x else [])
+        if "fired_id" in x and not isinstance(x["fired_id"], str) or \
+                "fired_ids" in x and not (isinstance(x["fired_ids"], list) and all(isinstance(y, str)
+                                                                               for y in x["fired_ids"])):
+            out.append(f"discipline {i}: fired_id must be one '<id>@<date>' text; fired_ids a list of them")
+            continue
+        named += ids
     for fid, x in fired.items():
         if fid not in named:
             out.append(f"discipline: fired {fid} ({x.get('says')}) is not judged: what followed it")

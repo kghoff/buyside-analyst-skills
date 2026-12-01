@@ -19,13 +19,22 @@ import evidence  # noqa: E402
 LEVELS = (("buy", "--"), ("no_brainer", ":"), ("trim", "-."))
 
 
-def _series(rows):
+def _series(rows, notes=None):
+    """Compounded like evidence.split_row: a week with no S&P move leaves the S&P flat; a week with no group move
+    moves the group with the S&P (the group part taken as zero); each such week is named in `notes`."""
     s, g, m = [100.0], [100.0], [100.0]
     for r in rows:
         x = float(r["ret_since"])
+        spx, grp = evidence._f(r.get("rel_spx_since")), evidence._f(r.get("rel_group_since"))
+        mk = (1 + x) / (1 + spx) - 1 if spx is not None else 0.0
+        gr = (1 + x) / (1 + grp) - 1 if grp is not None else mk
+        if notes is not None and spx is None:
+            notes.append(f"{r['as_of']}: no S&P 500 move, drawn flat")
+        if notes is not None and grp is None:
+            notes.append(f"{r['as_of']}: no group move, the group drawn with the S&P 500")
         s.append(s[-1] * (1 + x))
-        g.append(g[-1] * (1 + x) / (1 + float(r["rel_group_since"] or 0)))
-        m.append(m[-1] * (1 + x) / (1 + float(r["rel_spx_since"] or 0)))
+        g.append(g[-1] * (1 + gr))
+        m.append(m[-1] * (1 + mk))
     return s, g, m
 
 
@@ -43,10 +52,11 @@ def _entry_version(ev):
 def draw(ev, rows, png):
     if not rows:
         return {"png": None, "series": 0, "trades": 0, "levels": 0, "idio_days": 0,
-                "why": "no monitor rows in the period: no chart"}
+                "why": "no monitor rows in the period: no chart", "notes": []}
     start = min(ev["period"]["start"], rows[0]["as_of"])
     dates = [_d(start)] + [_d(r["as_of"]) for r in rows]
-    s, g, m = _series(rows)
+    notes = []
+    s, g, m = _series(rows, notes)
     p0 = float(rows[0]["price"]) / (1 + float(rows[0]["ret_since"]))
     fig, ax = plt.subplots(figsize=(9, 4.5))
     ax.plot(dates, s, label=ev["ticker"], linewidth=2, color="#1f4e79")
@@ -78,7 +88,8 @@ def draw(ev, rows, png):
     fig.tight_layout()
     fig.savefig(png, dpi=150)
     plt.close(fig)
-    return {"png": png, "series": 3, "trades": len(trades), "levels": levels, "idio_days": len(idio), "why": None}
+    return {"png": png, "series": 3, "trades": len(trades), "levels": levels, "idio_days": len(idio), "why": None,
+            "notes": notes}
 
 
 def main():

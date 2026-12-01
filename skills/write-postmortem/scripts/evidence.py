@@ -24,6 +24,7 @@ PARTS = ("market", "group", "idio")
 VERSION_FIELD = re.compile(r"^(Call|Action|Price|buy|no-brainer|trim):[ \t]*(.*)$", re.M)
 IDIO_HEAD = "| Date | Stock | Group | Idio | Sigmas |"
 NOTE_ROW = re.compile(r"^\| (\d{4}-\d{2}-\d{2}) \| ([^|]+) \| ([^|]+) \| ([^|]+) \| ([+-]?\d+(?:\.\d+)?) \|\s*$")
+ISO = re.compile(r"\d{4}-\d{2}-\d{2}")
 DATED = re.compile(r"^\s*- \[(\d{4}-\d{2}-\d{2})\] (.*)$")
 TIMELINE = ["debate.md", "guidance.md", "management.md", "catalysts.md", "assumptions.md"]
 PRED_DIRS = ["Pitch", "Earnings Previews", "Earnings Reviews", "Model Updates", "Forecast", "Valuation"]
@@ -31,6 +32,14 @@ PRED_DIRS = ["Pitch", "Earnings Previews", "Earnings Reviews", "Model Updates", 
 
 class Stop(Exception):
     """A preflight stop (spec section 3): said to the user, never skipped."""
+
+
+def _d(x):
+    return dt.date.fromisoformat(x)
+
+
+def _plus(day, n):
+    return (_d(day) + dt.timedelta(days=n)).isoformat()
 
 
 def _f(x):
@@ -86,6 +95,8 @@ def attribute(rows, side, trades=None):
         growth *= 1 + p["total"]
         prev = row["as_of"]
     out["total"] = sign * (growth - 1)
+    if not rows:                                  # nothing measured is not a zero return
+        out, dollars = None, None
     return {"rows": len(rows), "time": out, "exposure": dollars,
             "first_row": rows[0]["as_of"] if rows else None, "last_row": rows[-1]["as_of"] if rows else None,
             "assumed": assumed}
@@ -157,22 +168,34 @@ def _version_at(versions, day):
     return max(best, key=lambda v: (v["date"], v["n"]))["n"] if best else None
 
 
-def _rows(td):
+def _all_rows(td):
+    """Every monitor.csv row, oldest first, including a row with no return (a week whose numbers were missing)."""
     p = os.path.join(td, "Monitor", "monitor.csv")
     if not os.path.isfile(p):
         return []
     with open(p, newline="", encoding="utf-8") as f:
-        rows = [r for r in csv.DictReader(f) if _f(r.get("ret_since")) is not None]
-    return sorted(rows, key=lambda r: r["as_of"])
+        return sorted((r for r in csv.DictReader(f) if r.get("as_of")), key=lambda r: r["as_of"])
+
+
+def _rows(td):
+    """The rows that carry a return (the ones the attribution can use)."""
+    return [r for r in _all_rows(td) if _f(r.get("ret_since")) is not None]
+
+
+CLOSE_DAYS = 7   # a closing run at most this many days after the exit is counted (its week holds the exit)
 
 
 def _in_period(rows, start, end):
     """Rows whose weekly period overlaps (start, end]: the first dated after `start` (a row dated on the start day
-    measures the week before it), through the first one on or after `end` (the closing run)."""
+    measures the week before it), through the first one on or after `end` (the closing run), unless that one is
+    more than CLOSE_DAYS after `end`: its weeks after the exit are not ours, so it is left out (build() reports the
+    stretch as not measured)."""
     out = []
     for r in rows:
         if r["as_of"] <= start:
             continue
+        if r["as_of"] > end and r["as_of"] > _plus(end, CLOSE_DAYS):
+            break
         out.append(r)
         if r["as_of"] >= end:
             break
@@ -311,8 +334,6 @@ FIRED_WINDOW = 30          # days before a fill in which a fire counts as "after
 HELD_AFTER = (7, 30)       # days after a fire at which the shares held are shown
 
 
-def _plus(day, n):
-    return (dt.date.fromisoformat(day) + dt.timedelta(days=n)).isoformat()
 
 
 def _note_trips(text):
@@ -351,7 +372,9 @@ def _fired(td, start, end):
     the weekly note's conclusion lines, when the work file is gone) and track-review's review_plan.json."""
     out, have_work = [], set()
     for p in sorted(glob.glob(os.path.join(td, "Monitor", "_work", "*", "trips.json"))):
-        day = os.path.basename(os.path.dirname(p))
+        day = os.path.basename(os.path.dirname(p))[:10]          # a folder may carry a suffix (2026-11-30-run1)
+        if not ISO.fullmatch(day):
+            continue
         have_work.add(day)
         if not start <= day <= end:
             continue
@@ -368,8 +391,8 @@ def _fired(td, start, end):
         out += [{"id": f"note_{i}", "date": day, "source": os.path.relpath(p, td).replace(os.sep, "/"),
                  "says": x["says"], "rule": x["rule"]} for i, x in enumerate(trips, 1)]
     for p in sorted(glob.glob(os.path.join(td, "Reviews", "_work", "*", "review_plan.json"))):
-        day = os.path.basename(os.path.dirname(p))
-        if not start <= day <= end:
+        day = os.path.basename(os.path.dirname(p))[:10]
+        if not ISO.fullmatch(day) or not start <= day <= end:
             continue
         with open(p, encoding="utf-8") as f:
             plan = json.load(f)
@@ -382,9 +405,13 @@ def _fired(td, start, end):
             if isinstance(x, dict) and x.get("fires") is True:
                 out.append({"id": k, "date": day, "source": src, "says": f"sell signal {k.replace('_', ' ')}: "
                             f"{x.get('why')}", "rule": "R-300"})
-    for x in out:
+    seen, uniq = set(), []
+    for x in out:                                 # two runs on one day (suffixed folders) fire once
         x["fired_id"] = f"{x['id']}@{x['date']}"
-    return sorted(out, key=lambda x: x["date"])
+        if x["fired_id"] not in seen:
+            seen.add(x["fired_id"])
+            uniq.append(x)
+    return sorted(uniq, key=lambda x: x["date"])
 
 
 def discipline(td, versions, trades, side, start, end):
@@ -466,9 +493,13 @@ def build(td, as_of, events_path=None):
         if not watch:
             raise Stop("a pass (closed with no trades) needs a thesis version whose call was Watch")
         start, end = watch[0]["date"], pos["since"]
+        if not end:
+            raise Stop("a pass needs the date it was closed: set it with pages.py position --set-status closed "
+                       "--since <date>")
         decisions = [{"id": f"w{v['n']}", "date": v["date"], "kind": "watch", "shares": None, "price": v["price"],
                       "version": v["n"]} for v in watch]
-    all_rows = _rows(td)
+    raw = _all_rows(td)
+    all_rows = [r for r in raw if _f(r.get("ret_since")) is not None]
     rows = _in_period(all_rows, start, end)
     att = attribute(rows, side, trades or None)
     caveats += [f"Monitor row {a}." for a in att.pop("assumed")]
@@ -477,7 +508,19 @@ def build(td, as_of, events_path=None):
         uncovered.append({"from": start, "to": end, "why": "no monitor row in the period"})
     else:
         if rows[-1]["as_of"] < end:
-            uncovered.append({"from": rows[-1]["as_of"], "to": end, "why": "no closing monitor run (PM-5)"})
+            later = next((r for r in all_rows if r["as_of"] > end), None)
+            why = (f"closing run {(_d(later['as_of']) - _d(end)).days} days after the exit: not measured" if later
+                   else "no closing monitor run (PM-5)")
+            uncovered.append({"from": rows[-1]["as_of"], "to": end, "why": why})
+        last = rows[-1]["as_of"]
+        for i, r in enumerate(raw):               # a row with no return: the next row runs from it, so its week is lost
+            if _f(r.get("ret_since")) is None and start < r["as_of"] <= last:
+                prev = max(raw[i - 1]["as_of"], start) if i else start
+                uncovered.append({"from": prev, "to": r["as_of"],
+                                  "why": "monitor row with no return (that week's numbers were missing): not measured"})
+                caveats.append(f"The monitor row of {r['as_of']} has no return: {prev} to {r['as_of']} is not in the "
+                               f"attribution, the three R's or the chart.")
+        uncovered.sort(key=lambda u: u["from"])
         if rows[0] is all_rows[0]:
             caveats.append(f"The first monitor row ({rows[0]['as_of']}) is the first run: its period starts at its "
                            f"own since date (the thesis version, else seven days before), not at {start}.")
@@ -493,6 +536,11 @@ def build(td, as_of, events_path=None):
     if not events_path:
         caveats.append("No price-history events file: the stretch before the first monitor run is not itemised.")
     entries = _entries(b)
+    for d in decisions:                           # spec 5.6, the hindsight split: known at the decision, or after
+        d["known_until"] = d["date"]
+        d["known_entries"] = sum(e["date"] <= d["date"] for e in entries)
+    for e in entries:
+        e["known_at"] = [d["id"] for d in decisions if e["date"] <= d["date"]]
     disc = discipline(td, versions, trades, side, start, end)
     if kind == "position" and side == "short":
         caveats.append("The buy, no-brainer and trim levels are written for a long: for this short the execution "
@@ -500,10 +548,14 @@ def build(td, as_of, events_path=None):
     first_ever = all_rows[0]["as_of"] if all_rows else None
     before = [r for r in all_rows if r["as_of"] <= start]
     base = before[-1] if before else None       # the three R's start at the last look before the period, when any
+    if rows and base is None:                    # else at the first row's start, so they agree with the attribution
+        base = dict(rows[0], as_of=rows[0]["as_of"], price=_f(rows[0]["price"]) / (1 + _f(rows[0]["ret_since"])))
+        caveats.append(f"The three R's start at the first monitor row's price backed out by its week's return, with "
+                       f"that row's consensus EPS ({rows[0]['as_of']}): no monitor row precedes the period.")
     return {"ticker": ticker, "as_of": as_of, "kind": kind,
             "side": side if kind == "position" else None, "period": {"start": start, "end": end},
             "trip": summ, "trades": trades, "versions": versions, "decisions": decisions, "attribution": att,
-            "three_rs": three_rs(base or rows[0], rows[-1], _fye(td)) if rows else None,
+            "three_rs": three_rs(base, rows[-1], _fye(td)) if rows else None,
             "path": _path(rows, trades, side),
             "idio_days": _idio_days(td, start, end, entries),
             "events_before_monitor": _events_before(events_path, start, end, first_ever),
@@ -526,7 +578,7 @@ def main():
     except Stop as s:
         print(json.dumps({"stop": str(s)}))
         return 1
-    except ValueError as s:                      # a bad trade line names its line (pages.read_position)
+    except (ValueError, OSError) as s:           # a bad trade line names its line; a missing thesis.md or file
         print(json.dumps({"stop": str(s)}))
         return 1
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
