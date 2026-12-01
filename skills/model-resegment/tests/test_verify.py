@@ -93,3 +93,13 @@ def test_a_full_year_sum_must_be_black(built):
     wb["MOD"]["N10"].font = Font(color="FF0000FF")
     wb.save(out)
     assert any("N10" in p for p in verify.typed(out, plan(), values(), rep))
+
+
+def test_tie_is_skipped_and_said_when_revenue_is_unchanged(built):
+    _, out, rep = built
+    p = plan()
+    for m in p["new_metrics"]:
+        m["segment_revenue"] = False
+    p["revenue_unchanged"] = {"file": "f.md", "line": 3, "quote": "q"}
+    probs, checked, skipped = verify.check_tie(out, out, p, values(), rep)
+    assert probs == [] and checked == 0 and "f.md line 3" in skipped

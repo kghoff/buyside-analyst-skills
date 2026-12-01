@@ -89,3 +89,27 @@ def test_a_repeated_label_cannot_be_renamed(tmp_path):
     p = copy.deepcopy(plan())
     p["old_rows"][0]["key"] = "KEY OPERATING METRICS | Seg A Revenue #2"
     assert any("repeats" in x for x in plan_check.check(p, keys, ["Q4 26"], src))
+
+
+def test_a_profit_only_change_passes_with_a_cited_unchanged_revenue_line(tmp_path):
+    """MDT FY26: Diabetes stopped being a reportable segment, but releases still print its revenue; only segment profit
+    moved. No new revenue row exists to tie, so the plan must say so, citing the line, instead."""
+    model, src = _ctx(tmp_path)
+    p = copy.deepcopy(plan())
+    for m in p["new_metrics"]:
+        m["segment_revenue"] = False
+    p["revenue_unchanged"] = {"file": p["evidence"][0]["file"], "line": 3, "quote": "two segments: X and Y"}
+    assert plan_check.check_model(p, model, src) == []
+
+
+def test_revenue_unchanged_must_be_cited_on_its_line(tmp_path):
+    def edit(p):
+        for m in p["new_metrics"]:
+            m["segment_revenue"] = False
+        p["revenue_unchanged"] = {"file": p["evidence"][0]["file"], "line": 5, "quote": "two segments: X and Y"}
+    _refusal(tmp_path, edit, "revenue_unchanged")
+
+
+def test_revenue_unchanged_cannot_sit_beside_revenue_rows(tmp_path):
+    _refusal(tmp_path, lambda p: p.update(revenue_unchanged={"file": p["evidence"][0]["file"], "line": 3,
+                                                                 "quote": "two segments"}), "both")

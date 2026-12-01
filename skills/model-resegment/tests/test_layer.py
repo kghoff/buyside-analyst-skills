@@ -35,7 +35,9 @@ def test_old_rows_are_marked_where_they_end(built):
     _, wb = built
     ws = wb["MOD"]
     assert ws["B5"].value == "Seg A Revenue (old)" and ws["B7"].value == "Seg B Revenue (old)"
-    assert "reported through Q4 26" in ws["B5"].comment.text
+    note = ws["B5"].comment.text
+    assert "reported through Q4 26" in note and "segment recast.md line 3" in note       # where the change is stated
+    assert "/model-forecast" in note                                    # the fixture's old rows carry a forecast
     assert ws["J5"].value == 50 and ws["P5"].value == "=J5*1.05"       # history and forecast stay
 
 
@@ -130,3 +132,15 @@ def test_growth_shading_reaches_the_new_rows(tmp_path):
 def test_an_unshaded_model_stays_unshaded(built):
     rep, _ = built
     assert rep["shading"] is False
+
+
+def test_no_forecast_sentence_on_a_row_without_a_forecast(tmp_path):
+    model = fixture_model(str(tmp_path / "m.xlsx"))
+    wb = openpyxl.load_workbook(model)
+    for c in "PQRST":
+        wb["MOD"][f"{c}5"] = None
+    wb.save(model)
+    out = str(tmp_path / "o.xlsx")
+    layer.layer(model, plan(), values(), out)
+    ws = openpyxl.load_workbook(out)["MOD"]
+    assert "/model-forecast" not in ws["B5"].comment.text and "/model-forecast" in ws["B7"].comment.text

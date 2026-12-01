@@ -25,6 +25,10 @@ write is checked by code against the cited line, and the user approves the resul
    revenue line the company sums to its total. A printed reconciling revenue line that is ALREADY a model row (e.g. an
    existing "Other Revenue" row) goes in `reconciling` by its key; a reconciling line the model doesn't have
    ("Other", "Corporate") is a new metric with `segment_revenue: true`.
+   **A profit-only change:** when the company still prints every revenue line the model carries the same way (only
+   segment profit, or which units count as reportable, moved), propose no revenue rows; instead cite the line that
+   shows revenue reporting is unchanged in `revenue_unchanged` (`{"file", "line", "quote"}`). The revenue tie is then
+   skipped and the user is told why. Never use it when any revenue line was split, merged or moved.
 
 ## Write `{PLAN}`
 ```json
@@ -37,6 +41,7 @@ write is checked by code against the cited line, and the user approves the resul
                   "why": "a new reportable segment from Q1 27", "patterns": ["^\\|\\s*Cardiovascular\\s*\\|"],
                   "doc_types": ["recast", "release", "10-Q", "10-K"], "growth_rows": true}],
  "reconciling": [{"key": "<SECTION> | <label>", "why": "..."}],
+ "revenue_unchanged": null,
  "notes": ["every judgment call, plain English"]}
 ```
 - `file` is relative to `{SRC}`; `line` is the 1-based line number; `quote` is a few words copied exactly from that

@@ -60,7 +60,9 @@ Exit 1 prints `problems`: send them to the same agent (SendMessage) and rerun un
 - the effective quarter and the evidence line (file:line);
 - each old row (its label, section, last quarter on the old basis) → "(old), reporting ends <last>";
 - each new row (label, units, kind, whether it must tie to revenue, growth rows);
-- reconciling rows, and the agent's `notes` (every judgment call).
+- reconciling rows, and the agent's `notes` (every judgment call);
+- for a profit-only change (`revenue_unchanged`), that no revenue row changes and the revenue tie will be skipped, with
+  the cited line.
 Notes go back to the agent; then this step again.
 
 ## 3. Values (model-kpis' own scripts, from its folder)
@@ -100,7 +102,9 @@ python3 "$SK/verify.py" --before "$MODEL" --after "$TMP/r.xlsx" --plan "$W/reseg
 Exit 1: show the problems in plain English and stop (`rm -rf "$TMP"`; their file was never touched). A tie failure
 usually means a segment line is missing from `new_metrics` (an "Other" line), a reader took the old basis for a
 period, or the model's revenue for that period was restated: say which periods and by how much.
-`tie_periods_checked` = 0 means no period has every segment row filled: say so (the tie proved nothing).
+`tie_periods_checked` = 0 means no period has every segment row filled: say so (the tie proved nothing). A `tie`
+line ("skipped: the change left revenue reporting as it was ...") is a profit-only re-segment the user approved in
+step 2: say so in the report.
 
 ## 6. Stage the plans
 ```bash

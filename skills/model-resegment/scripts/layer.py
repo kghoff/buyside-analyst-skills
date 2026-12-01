@@ -192,10 +192,13 @@ def layer(model, plan, values, out):
     for o, r in olds:
         lab = next(b for i, a, b in colab if i == r)
         cells[f"B{r}"] = ("s", f"{str(lab).strip()} (old)", fbuild._cell_attr(xml, f"B{r}", "s") or "0")
-        where = f"{o.get('file')} line {o.get('line')}"
-        notes[f"B{r}"] = (f"{NOTE}reported through {o['last']} on the old segments; the company re-segmented from "
-                          f"{plan.get('effective')} ({where}). The new rows below carry the new basis. This row's "
-                          f"forecast still drives the model until /model-forecast re-plans on the new rows.")
+        ev = (plan.get("evidence") or [{}])[0]
+        txt = (f"{NOTE}reported through {o['last']} on the old segments (last printed: {o.get('file')} line "
+               f"{o.get('line')}); the company re-segmented from {plan.get('effective')} ({ev.get('file')} line "
+               f"{ev.get('line')}). The new rows below carry the new basis.")
+        if any(fbuild._cell(xml, f"{m.col(p)}{r}") != (None, False) for p in m.order if p.endswith("E")):
+            txt += " This row's forecast still drives the model until /model-forecast re-plans on the new rows."
+        notes[f"B{r}"] = txt
         written.append(f"B{r}")
     written += [ref for ref in cells if ref not in written]
 
