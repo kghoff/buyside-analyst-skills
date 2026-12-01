@@ -74,7 +74,7 @@ An agent id from an earlier session can no longer be reached: the plan and chall
    its `model`; empty when it prints `build` (then say so: there is no digest, and actuals are anchored to the
    releases).
 5. `state.py done --step preflight --facts '{"kind": "<KIND>", "start": "<START>", "end": "<END>", "rows": <rows>,
-   "uncovered": <n>, "model": "<MODEL or empty>"}'`.
+   "uncovered": <the uncovered list's length>, "model": "<MODEL or empty>"}'`.
 
 ## Step 2: **catchup** (the brain catches up)
 1. Follow `lib/brain/ingest.md` (`$LIBB/ingest.md`) step by step with `MODE=ingest` (`MODE=backfill` only when
@@ -187,42 +187,62 @@ questions: say so, nothing is dispatched. For each name: `state.py done --step w
 6. `state.py done --step challenge --facts '{"attacks": <n>, "conceded": <n>, "defended": <n>, "open": <n>}'`.
 
 ## Step 8: **render**
+The note is written in the work folder and moves into `Post-mortems/` only after the brain accepted the lessons:
+`Post-mortems/` is swept, so a note the brain refused must never sit there for the next ingest to file.
 1. Write the run's own judgment calls as a JSON list of strings to `$W/calls.json`: the uncovered stretches, a
-   missing digest or chart (and why), the chart's notes, the catch-up's flags and what the librarian could not anchor,
-   the web counts (blocked, failed, questions no source answered). The note prints them beside the analyst's.
-2. The note and the PDF:
+   missing digest or chart (and why), the chart's notes, the pack's caveats that say something was not measured, the
+   catch-up's flags and what the librarian could not anchor, the web counts (blocked, failed, questions no source
+   answered). The note prints them beside the analyst's.
+2. The note and the PDF, into `$W/note`:
    ```bash
-   python3 "$SK/note.py" --plan "$W/postmortem_plan.json" --evidence "$W/evidence.json" --ticker $T --day $DAY --out-dir "$PM" --rules "$MANUAL/rules.md" --calls "$W/calls.json" --chart "$CHART"
+   python3 "$SK/note.py" --plan "$W/postmortem_plan.json" --evidence "$W/evidence.json" --ticker $T --day $DAY --out-dir "$W/note" --rules "$MANUAL/rules.md" --calls "$W/calls.json" --chart "$CHART"
    ```
-   (no `--chart` when there is no chart). It prints `{"md", "pdf", "pdf_skipped"}`: `MD` and `PDF` are those paths
-   (the PDF may be null: `pdf_skipped` says why; tell the user). `MDN` and `PDFN` are their file names.
-3. The brain, gated:
+   (no `--chart` when there is no chart; note.py copies the chart beside the note). It prints `{"md", "pdf",
+   "pdf_skipped"}`: `MDN` and `PDFN` are the two file names, `PNGN` the chart's (the PDF may be null: `pdf_skipped`
+   says why; tell the user).
+3. The lessons, gated. Reuse the snapshot when it exists (a resumed render: it holds the brain from before the first
+   attempt); it is removed only after the brain is accepted:
    ```bash
-   python3 "$LIBB/pages.py" snapshot --brain "$BR" --out "$W/snap"
+   [ -d "$W/snap" ] || python3 "$LIBB/pages.py" snapshot --brain "$BR" --out "$W/snap"
    python3 "$LIBB/lessons.py" append --brain "$BR" --plan "$W/postmortem_plan.json" --day $DAY --rules "$MANUAL/rules.md"
+   python3 "$LIBB/check.py" --ticker-dir "$TD" --before "$W/snap" --writer postmortem
+   ```
+   `lessons.py append` prints `{"added": n}` (a rerun adds no lesson twice). Add `--model "$MODEL"` to `check.py`
+   when there is a model. Problems: go to **Refused** below.
+4. Only then the plate's `## Closed` section, checked again:
+   ```bash
    VERDICT=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['verdict']['line'])" "$W/postmortem_plan.json")
    python3 "$LIBB/lessons.py" closed --brain "$BR" --day $END --verdict "$VERDICT" --link "[$PDFN](<../Post-mortems/$PDFN>)" --link "[$MDN](<../Post-mortems/$MDN>)" --link "[lessons](<lessons.md>)"
    python3 "$LIBB/check.py" --ticker-dir "$TD" --before "$W/snap" --writer postmortem
    ```
-   `lessons.py append` prints `{"added": n}` (a rerun adds no lesson twice). The `## Closed` section's date is the
-   closing date (`$END`); its links are relative to `Brain/` (leave out the PDF link when there is no PDF). The verdict
-   line holds no number (pm_check makes sure), because nothing anchors the plate. Add `--model "$MODEL"` to the
-   `check.py` line when there is a model.
-   **`check.py` prints problems** (exit 1): put the brain back and stop this name:
+   The section's date is the closing date (`$END`); its links are relative to `Brain/` and name the files' final place
+   (leave out the PDF link when there is no PDF). The verdict line holds no number (pm_check makes sure), because
+   nothing anchors the plate. Problems: go to **Refused** below.
+5. `brain OK` both times: move the note into place, log it once, clean up, open it:
    ```bash
-   python3 "$LIBB/pages.py" restore --brain "$BR" --snapshot "$W/snap"
-   cp -p "$W/snap/plate.md" "$BR/plate.md"     # restore keeps the plate's text outside ## Links: the ## Closed section goes too
-   ```
-   `state.py stop --step render --why "brain check: <n> problems"`; show the user the problems; the note and the
-   PDF stay in `Post-mortems/` (a rerun overwrites them).
-4. `brain OK`: log it, once (`python3 "$LIBB/pages.py" last-log --brain "$BR" --kinds postmortem` already printing
-   `$DAY` means a resumed render logged it already):
-   ```bash
-   python3 "$LIBB/pages.py" log --brain "$BR" --kind postmortem --title "$DAY $KIND $START to $END: <verdict.overall>"
+   mv "$W/note/$MDN" "$W/note/$PDFN" "$W/note/$PNGN" "$PM/"      # only the files that exist
+   python3 "$LIBB/pages.py" log --brain "$BR" --kind postmortem --title "$DAY $KIND $START to $END: <verdict.overall>" --day $DAY
    rm -rf "$W/snap"
-   open "$PDF"      # macOS; with no PDF, give the Markdown path instead
+   open "$PM/$PDFN"      # macOS; with no PDF, give the Markdown path instead
    ```
-5. `state.py done --step render --facts '{"md": "<MD>", "pdf": "<PDF or empty>", "lessons_added": <n>}'`.
+   Skip the log line when `python3 "$LIBB/pages.py" last-log --brain "$BR" --kinds postmortem` already prints `$DAY`
+   (a resumed render logged it already).
+6. `state.py done --step render --facts '{"md": "<$PM/$MDN>", "pdf": "<$PM/$PDFN or empty>", "lessons_added": <n>}'`.
+
+**Refused** (either `check.py` printed problems): put the brain back, keep the snapshot, and send the plan back:
+```bash
+python3 "$LIBB/pages.py" restore --brain "$BR" --snapshot "$W/snap"
+cp -p "$W/snap/plate.md" "$BR/plate.md"     # the safety net for step 4: restore keeps the plate's text outside ## Links
+python3 "$SK/state.py" stop --work "$PW" --day $DAY --step render --why "brain check: <n> problems"
+python3 "$SK/state.py" undo --work "$PW" --day $DAY --step plan
+```
+Nothing is deleted in `$PM` (nothing was moved there). The fix is the analyst's plan, not a bare retry of render:
+tell the user the problems, then go back to the **plan** step with the problems as the analyst's message (SendMessage
+the analyst every line: "The brain refused these lessons or the verdict line: fix them in the plan"; when it cannot
+be reached, dispatch a new `postmortem-analyst` (model opus) told to read `$W/analyst.assignment.md`, that its plan is
+written at `$W/postmortem_plan.json`, and to fix these problems in it), wait for `PLAN REVISED`, and run step 6.3's check and the steps
+after it again (the challenger then sees the revised plan). A second refusal at render on the same day (the log's
+`stops` already hold a render stop) stops this name: show the user the problems; do not loop.
 
 The note enters the brain as an ordinary raw source on the next sweep (`Post-mortems/` is swept; its `_work/` is not).
 
@@ -243,7 +263,8 @@ One section per name, in plain English:
    "$MANUAL/rules.md" R-...` prints each rule's text and book section; quote them, never a bare id. Every rule id in
    anything else you relay (a lesson's rules) is written out the same way. The skill never edits `manual/`: changing
    the doctrine is the user's decision.
-8. Anything unmeasured or skipped, and why: the uncovered stretches, the pack's caveats (survivorship in the group
+8. Anything unmeasured or skipped, and why: the uncovered stretches, the three R's when the pack says they were not
+   measured (no consensus EPS on the monitor rows; no TTM fallback in this build), the pack's caveats (survivorship in the group
    before the first universe snapshot, trades inside a week approximated, returns per share and in dollars, not % of
    the book), a missing digest, chart or PDF, a name stopped (where and why, and that a rerun resumes there).
 
@@ -252,6 +273,7 @@ One section per name, in plain English:
   trade): said in plain English with what to do, and the name is skipped; the other names go on.
 - Two failing check rounds for the same agent (pm_check on the plan or after the challenge; the brain check for a
   librarian batch): that name stops and the user sees the problems; a rerun resumes at that step.
-- The brain check fails after the lessons are written: the brain is restored from the snapshot (plate included) and
-  the name stops.
+- The brain check refuses the lessons or the plate section: the brain is restored from the snapshot (plate
+  included), the note stays in the work folder, and the plan goes back to the analyst once; a second refusal stops the
+  name.
 - A step this skill cannot do is reported as not done, never skipped silently.

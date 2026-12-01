@@ -33,7 +33,8 @@ design choices P-1..P-7.
   "reaction not itemised by the monitor"; their idio moves live only in Px Events, which the digest exposes by cell.
 - **P-3** The three R's use an NTM EPS blended from the monitor rows' FY1 / FY2 consensus (`f` = the share of the
   fiscal year left). It survives the fiscal-year roll without guessing when FY1 rolled, and it is point-in-time
-  (R-159). With no consensus on a row the three R's are null and said so; there is no TTM fallback in this build.
+  (R-159). With no consensus on a row the three R's are null, and the pack's caveats say "Three R's not measured"
+  (the note and the report repeat it); there is no TTM fallback in this build (spec 5.3 names one: a follow-up).
 - **P-4** No change to `sweep.py`: `Post-mortems/` is already swept, its `_web/` kept, its `_work/` skipped. The note
   enters the brain on the next sweep like any raw source.
 - **P-5** track-monitor's closing run (a log that nets to zero runs once more if no row is dated on or after the last
@@ -55,6 +56,11 @@ assumed (in the pack's caveats), rather than dropping the week.
 Our dollars weight each weekly row by the shares held at its start, priced at its start. A trade inside a week is
 counted from the next row. Daily prices would fix it but would mean fetching prices (PM-4); the note states it as a
 caveat instead.
+
+## The outcome yardstick
+The brief judges an outcome on the idiosyncratic return against the group (code's split, R-175, R-055): a house
+reading. The book defines alpha against the market (R-008). The analyst says which it used for each decision and where
+the two disagree, never blending them; the report repeats the yardstick, because it decides many cells.
 
 ## The hindsight rule
 A decision's process is judged only on evidence dated on or before it; later evidence may explain the outcome, never
@@ -80,7 +86,9 @@ the evidence pack holds (the money-weighted return, the P&L, the drawdown). That
 figure has no source line to point at; it is refused as process evidence (the pack is measured after the fact) and as
 a lesson's anchor (the brain's entry check cannot resolve it). Numbers from the pack are written as `{a.b}`
 placeholders and filled by `note.py`; code refuses a hand-typed attribution figure, so the note cannot disagree with
-the pack.
+the pack. One exception, per plan item: a printed form that also stands on a line the same item cites by its own file
+anchor is the source's number (the release says 1.3% too), not a retyped figure. An item with no file anchor, or only
+`evidence:` or calc anchors, gets no such pass.
 
 ## The lesson gate
 Each lesson becomes a line in `Brain/lessons.md`. `pm_check` writes every lesson as that line and runs the brain's
@@ -95,11 +103,17 @@ section, nothing else.
 reach. So it is words only (rule ids aside); the numbers live on page one of the note, filled from the pack.
 
 ## The render order and the restore
-The note is written first because its paths are the plate's links. The brain is snapshotted, then lessons and the
-`## Closed` section are written, then checked. On a failed check `pages.py restore` puts the files back, but it keeps
-the plate's text outside `## Links` (written for the pitch analyst's plate), so SKILL.md also copies the snapshot's
-`plate.md` back; otherwise a `## Closed` section would survive a failed run. The `## Closed` date is the closing date
-(the period's end), not the run's date: it records when the position closed.
+The note is written in `_work/<day>/note` and moved into `Post-mortems/` only after the brain accepts the run:
+`Post-mortems/` is swept, so a note the brain refused must never sit there for the next ingest to file. The brain is
+snapshotted (the snapshot is reused on a resumed render and removed only after the brain is accepted), the lessons
+are appended and checked, and only then is the plate's `## Closed` section written and checked again. So a refused
+lesson never leaves a `## Closed` section behind. `pages.py restore` keeps the plate's text outside `## Links` (it was
+written for the pitch analyst's plate), so SKILL.md also copies the snapshot's `plate.md` back: a safety net for the
+second check only. A refusal sends the plan back to the analyst (`state.py undo --step plan`), not a bare retry of
+render, because the lesson or the verdict line is the analyst's to fix; the challenger then sees the revised plan. A
+second refusal on the same day stops the name instead of looping. The log line carries `--day $DAY`, so a render
+resumed on a later day still recognises its own line. The `## Closed` date is the closing date (the period's end),
+not the run's date: it records when the position closed.
 
 ## Resume
 `state.py` keeps one step log per run day (`Post-mortems/_work/<day>/state.json`); the three agent rounds are the

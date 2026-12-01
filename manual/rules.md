@@ -41,7 +41,7 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-022 | Conviction is data-dependent; when the research nuggets turn, change your mind | Philosophy › Ten Working Principles | ea, upd, pit, trv | J |
 | R-023 | Don't compound mistakes; the best sale can be the first; thesis creep is a killer | Philosophy › Ten Working Principles; Thesis › Trading Plan and Thesis Creep | ea, pit, trv, pm | P |
 | R-024 | Adaptive conviction: a stock can be more attractive at a higher price and less attractive at a lower one | Philosophy › The Mindset; Owning › Tactical and Adaptive Risk/Reward | ea, val, eb, trv | J |
-| R-025 | Pattern recognition is a hunch, never a thesis | Finding Ideas › Pattern Recognition | all, pm | J |
+| R-025 | Pattern recognition is a hunch, never a thesis | Finding Ideas › Pattern Recognition | all | J |
 | R-026 | Positive expected value, repeated, is the edge; size bets to survive a losing run | Philosophy › The Analyst's Creed; Owning › The 51% Coin | val, sh | J |
 
 ## 3. Finding ideas and triage
@@ -289,7 +289,6 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-256 | Post-mortem every loss: bad luck or bad process (roster: pre-mortem / post-mortem) | Thesis › The Post-Mortem | pit, pm | P |
 | R-257 | "Not good enough" usually means price: record the price that would work | Thesis › In the Room and After | pit, val | P |
 | R-258 | The post-mortem pulls the original thesis document off the shelf (the pre-mortem's document becomes the post-mortem) and asks where we were wrong and why: estimates, valuation, quality, management, industry; the lessons go into the process and the alpha-bucket toolkit | Thesis › The Post-Mortem; Thesis › The Pre-Mortem | pm | P |
-| R-259 | A −40, −50 or −60% position is almost never one bad decision: look for the compounded ones (water the flowers, pull the weeds); slugging (won when right against lost when wrong) matters as much as batting average | Owning › The 51% Coin, Batting Average and Slugging | pm | J |
 
 ## 11. Earnings season
 
@@ -337,6 +336,7 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-300 | Three sell signals: thesis invalid; views converged; story over | Owning › When to Sell | ea, pit, trv, pm | P |
 | R-301 | Written exit plan: trim at R/R ≤ about 0.5x; exit on convergence; sell first below 1:1 after a key driver turns; exit on second miss / pulled LT guide / changed company / loss of the person the moat depends on; group flip re-underwrite; cut at the 2% loss limit | Owning › When to Sell; Checklists › The Exit | pit, ea, trm, trv, pm | N |
 | R-302 | Why is it down 6% today: systematic first, then idiosyncratic, then the model | Owning › Why Is This Stock Down 6% Today? | ea, trv | P |
+| R-259 | A −40, −50 or −60% position is almost never one bad decision: look for the compounded ones (water the flowers, pull the weeds); slugging (won when right against lost when wrong) matters as much as batting average | Owning › The 51% Coin, Batting Average and Slugging | pm | J |
 
 ## 13. The short side
 

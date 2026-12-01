@@ -4,8 +4,11 @@ agent round or filing lessons twice.
 usage: python3 state.py next --work W --day D
        python3 state.py done --work W --day D --step S [--facts JSON]
        python3 state.py stop --work W --day D --step S --why TEXT
+       python3 state.py undo --work W --day D --step S
 The log is <W>/<D>/state.json: {"day", "steps": {step: facts}, "stops": [{"step", "why", "at"}]}. `next` prints
-{"next": <the first step not done, or null>, "done": {...}, "stops": [...]}. Steps are done in order only."""
+{"next": <the first step not done, or null>, "done": {...}, "stops": [...]}. Steps are done in order only.
+`undo` takes a step and every later one off the log, so `next` returns to it: a render the brain check refused sends
+the plan back to the analyst (its lessons failed the gate), and the challenge then runs on the revised plan."""
 import argparse
 import datetime as dt
 import json
@@ -59,9 +62,17 @@ def stopped(s, step, why):
     _save(s)
 
 
+def undo(s, step):
+    if step not in STEPS:
+        raise ValueError(f"unknown step {step!r}; steps are {STEPS}")
+    for x in STEPS[STEPS.index(step):]:
+        s["steps"].pop(x, None)
+    _save(s)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("cmd", choices=["next", "done", "stop"])
+    ap.add_argument("cmd", choices=["next", "done", "stop", "undo"])
     ap.add_argument("--work", required=True)
     ap.add_argument("--day", required=True)
     ap.add_argument("--step")
@@ -74,6 +85,8 @@ def main(argv=None):
             done(s, a.step, json.loads(a.facts) if a.facts else {})
         elif a.cmd == "stop":
             stopped(s, a.step, a.why or "")
+        elif a.cmd == "undo":
+            undo(s, a.step)
     except (ValueError, json.JSONDecodeError) as e:
         print(json.dumps({"error": str(e)}))
         return 1

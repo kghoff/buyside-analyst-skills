@@ -38,8 +38,12 @@ Judge each decision twice, on two separate axes, then put it in its cell:
   thesis a thesis (R-044), was the risk case honest (R-219), did the price clear the hurdles (R-213, R-218) or did a
   named exception justify it (R-231), was the pre-mortem written (R-245), were the plan's levels respected (R-214,
   R-215, R-291), was disconfirming evidence read when it arrived (R-022, R-241)?
-- **Outcome** is what the decision earned. Judge it on alpha, not the raw return (R-008): a long that rose with its
-  group and lagged it was not a good outcome; a long that fell less than a falling group may have been. For a pass,
+- **Outcome** is what the decision earned, judged on alpha, not the raw return. The house yardstick here is the
+  **idiosyncratic return against the group** (code's split: what is left after the market and the group, R-175,
+  R-055): a long that rose with its group and lagged it was not a good outcome; a long that fell less than a falling
+  group may have been. This is a house reading, not the book's definition: the book defines alpha against the market
+  (R-008: stock return minus beta times the market). Say which of the two you used for each decision, and where they
+  disagree say so; never blend them into one number. For a pass,
   the outcome is what the stock did after each Watch version (a pass on a name that cleared the hurdle afterwards is
   a bad outcome). For a sale, the outcome is what the sale locked in against the plan's levels and, where the record
   reaches past the exit, what the stock did next. Say which yardstick you used for each decision.
@@ -140,7 +144,7 @@ The thesis document becomes the trading plan (R-255); the post-mortem checks the
 - **A lower price is not a cheaper stock** (R-024, R-292): an add justified only by the price falling is a process
   failure even when the stock recovered.
 - **Selling too early** is the opposite error: compounder math says do not sell on valuation alone or because the
-  stock is up (R-300), and bull moves take six to thirty-six months (R-177). Judge a sale on what the plan said, not
+  stock is up (core.md › When the thesis is wrong, and when to sell), and bull moves take six to thirty-six months (R-177). Judge a sale on what the plan said, not
   on what came next.
 
 ## 8. Lessons: keep, stop, start
@@ -183,8 +187,10 @@ Replying, every attack once:
 ## 10. Anchors and honesty
 Every claim carries an anchor: `<path>:<line>` relative to the ticker folder (a raw source: the filings, the calls,
 the monitor and review notes, the web excerpts in `Post-mortems/_web/`; never `Brain/`, never a work file), `Tab!Cell`
-in the model (for actuals only, never as process evidence), `thesis v<n>` (a thesis version as it stood), or
-`calc: ...` over numbers anchored elsewhere. Quotes are verbatim. "Not in the documents" is a finding.
+in the model (for actuals only, never as process evidence), `thesis v<n>` (a thesis version as it stood),
+`calc: ...` over numbers anchored elsewhere, or `evidence:<key>` for a realized figure only the evidence pack holds
+(the money-weighted return, the P&L, the drawdown): allowed wherever an anchor is required except process evidence
+(the pack is measured after the fact) and a lesson's anchor (the brain cannot resolve it). Quotes are verbatim. "Not in the documents" is a finding.
 
 **Never retype the evidence pack's numbers.** Write them as placeholders, `{attribution.time.idio}`,
 `{three_rs.pe_change}`, `{trip.mwr}`, and code fills them from the pack in the note; code rejects an attribution

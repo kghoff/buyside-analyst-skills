@@ -306,24 +306,68 @@ def _forms(val, how):
     return list(dict.fromkeys(out))
 
 
-def numbers(plan, ev):
+ANCHOR_KEYS = ("anchor", "predicted_anchor", "actual_anchor")
+
+
+def _plan_items(plan):
+    """Each section entry (a list's items; a lone object or string as itself): the unit whose own anchors may vouch
+    for a number it prints."""
+    for k, v in plan.items():
+        for x in (v if isinstance(v, list) else [v]):
+            yield x
+
+
+def _cited_text(item, td):
+    """The text of every raw-source line the item cites by its own file anchors, at any depth (evidence:, calc:,
+    thesis and cell anchors cite no printed line)."""
+    lines = []
+
+    def walk(x):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k in ANCHOR_KEYS and isinstance(v, str):
+                    for a in _split(v):
+                        m = FILE_ANCHOR.match(a)
+                        if m and brain_check._raw_source(m.group(1)):
+                            got = brain_check._lines(td, m.group(1), int(m.group(2)),
+                                                     int(m.group(3)) if m.group(3) else None)
+                            lines.extend(got or [])
+                else:
+                    walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    walk(item)
+    return "\n".join(lines)
+
+
+def numbers(plan, ev, td=None):
     """Spec 6 'Numbers': {a.b.c} placeholders must name a value in the evidence pack; code's figures (the
     attribution in percent and dollars, the P&L, the money-weighted return, the three R's) are never typed: the plan
-    writes the placeholder and the note fills it in from evidence.json."""
+    writes the placeholder and the note fills it in from evidence.json. A printed form that also stands on a line the
+    same item cites by its own file anchor is the source's number (a release that says 1.3% too), not a retyped pack
+    figure, and is allowed; an item with no file anchor (or only evidence: / calc: anchors) gets no such pass."""
     out = []
     text = json.dumps(plan, ensure_ascii=False)
     for key in sorted(set(HOLDER.findall(text))):
         if _get(ev, key) is None:
             out.append(f"placeholder {{{key}}} is not in the evidence pack (or is empty there)")
-    bare = HOLDER.sub("", text)
+    items = [(HOLDER.sub("", json.dumps(x, ensure_ascii=False)), x) for x in _plan_items(plan)]
     for key, how in TYPED:
         val = _get(ev, key)
         if not isinstance(val, (int, float)) or isinstance(val, bool):
             continue
+        hit = None
         for s in _forms(val, how):
-            if re.search(EDGE.format(re.escape(s)), bare):
-                out.append(f"{key} ({s}) is typed in the plan: write {{{key}}}")
+            pat = EDGE.format(re.escape(s))
+            for bare, item in items:
+                if re.search(pat, bare) and not (td and re.search(pat, _cited_text(item, td))):
+                    hit = s
+                    break
+            if hit:
                 break
+        if hit:
+            out.append(f"{key} ({hit}) is typed in the plan: write {{{key}}}")
     return out
 
 
@@ -449,7 +493,7 @@ def check(plan, ev, td, model=None, challenge=None, ledger_path=LEDGER):
             out.append(f"challenge_replies {i}: reply must be one of {REPLIES}")
         if x.get("reply") == "defended":
             out += anchor_problems(x.get("anchor"), f"challenge_replies {i}", td, sheets, versions, ev)
-    out += numbers(plan, ev)
+    out += numbers(plan, ev, td)
     return out
 
 

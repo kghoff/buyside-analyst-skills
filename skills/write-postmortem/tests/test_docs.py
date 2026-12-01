@@ -49,14 +49,30 @@ def test_the_manual_resolves_through_symlinks():
 
 
 def test_render_order_note_then_gated_brain_write():
-    """The note comes first (its paths are the plate's links); the brain is snapshotted before lessons.py writes, and
-    a failed check restores it, plate included, before anything is logged."""
+    """The note is written in the work folder; the brain is snapshotted (reused on a resume) before lessons.py writes;
+    the lessons are checked before the plate's ## Closed section is written, which is checked again; only then does the
+    note move into the swept Post-mortems/ folder and the run log, dated by the run's DAY so a resumed render on a
+    later day still finds its own log line."""
     r = SKILL[SKILL.index("## Step 8: **render**"):SKILL.index("## Report")]
-    order = ["note.py", "pages.py\" snapshot", "lessons.py\" append", "lessons.py\" closed", "--writer postmortem",
-             "pages.py\" log", "rm -rf \"$W/snap\"", "open "]
-    pos = [r.index(x) for x in order]
+    order = ['--out-dir "$W/note"', '[ -d "$W/snap" ] ||', 'lessons.py" append', "--writer postmortem",
+             'lessons.py" closed', "--writer postmortem", 'mv "$W/note/', 'pages.py" log', 'rm -rf "$W/snap"', "open "]
+    pos, at = [], 0
+    for x in order:
+        at = r.index(x, at)
+        pos.append(at)
+        at += 1
     assert pos == sorted(pos), order
-    assert "pages.py\" restore" in r and 'cp -p "$W/snap/plate.md"' in r
+    assert '--kind postmortem --title "$DAY $KIND $START to $END: <verdict.overall>" --day $DAY' in r
+
+
+def test_a_refused_render_restores_the_brain_and_sends_the_plan_back():
+    """A refused lesson is the analyst's to fix: retrying render alone would fail the same way. The brain is put back
+    (the plate copied back as a safety net, since restore keeps the plate outside ## Links), nothing lands in the
+    swept folder, and the step log returns to plan."""
+    r = SKILL[SKILL.index("**Refused**"):SKILL.index("## Report")]
+    assert 'pages.py" restore' in r and 'cp -p "$W/snap/plate.md"' in r
+    assert "--step render" in r and 'undo --work "$PW" --day $DAY --step plan' in r
+    assert "Nothing is deleted in `$PM`" in r and "PLAN REVISED" in r
 
 
 def test_the_report_writes_rules_out_and_names_the_yardstick():

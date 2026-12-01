@@ -129,8 +129,9 @@ The cells: process and outcome decide the cell, never the other way round.
    (placeholders are not filled there). `pm_check` writes each lesson as that line and runs `lib/brain/check.py`'s
    own entry check on it before anything is rendered. So a lesson's `anchor` is **one** raw-source line or **one**
    model cell (not `thesis v<n>`, not a calc, not `evidence:<key>`, not several), its `text` holds no placeholder,
-   every number in it is on that line, and a quote is verbatim at it. Tags (`bucket`, `driver`)
-   are a few words each.
+   every number in it is on that line, and a quote is verbatim at it. Tags (`bucket`, `driver`) are a few words each,
+   and they count as the lesson's text for that check: a number in a tag ("driver: 25% gross margin") must be on the
+   cited line too (the rule ids written out do not count).
 8. **Realized returns.** The realized figures that live only in the evidence pack (the money-weighted return, the
    P&L, the drawdown) are written as placeholders and anchored as `evidence:<key>`: for example
    `{"actual": "{trip.mwr}", "actual_anchor": "evidence:trip.mwr"}`. Code prints them on page one already.
