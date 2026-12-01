@@ -1,6 +1,7 @@
 """verify.py: the last gate before the finished copy replaces the user's model. Each test is a way a print-night copy
 can be damaged that must stop the run instead of reaching the user's file."""
 import json
+import os
 import zipfile
 
 import openpyxl
@@ -26,10 +27,42 @@ def _built(model, tmp_path):
 
 
 def _edit(src, out, fn):
+    """An edited copy of `src`. openpyxl stands in for the skill's XML-level edit, but its save also stamps the current
+    time into docProps/core.xml, which the skill never touches: put the source's back, so the part check sees only
+    the edit (left as is, two saves a second apart made a flaky failure)."""
     wb = openpyxl.load_workbook(src)
     fn(wb)
-    wb.save(out)
+    tmp = out + ".tmp"
+    wb.save(tmp)
+    with zipfile.ZipFile(src) as z:
+        core = z.read("docProps/core.xml")
+    with zipfile.ZipFile(tmp) as zi, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zo:
+        for i in zi.infolist():
+            zo.writestr(i, core if i.filename == "docProps/core.xml" else zi.read(i.filename))
+    os.remove(tmp)
     return out
+
+
+def _stamp_old(path):
+    """The fixture's docProps/core.xml with a fixed old modified time, so any re-save that rewrites it differs."""
+    tmp = path + ".tmp"
+    with zipfile.ZipFile(path) as zi, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zo:
+        for i in zi.infolist():
+            data = zi.read(i.filename)
+            if i.filename == "docProps/core.xml":
+                import re
+                data = re.sub(rb"(<dcterms:modified[^>]*>)[^<]*", rb"\g<1>2001-01-01T00:00:00Z", data)
+            zo.writestr(i, data)
+    os.replace(tmp, path)
+
+
+def test_the_edit_helper_keeps_the_file_metadata(model, tmp_path):
+    """_edit stands in for the skill's XML-level edit, which never touches docProps/core.xml; openpyxl's save stamps
+    the current time there, so without this the part check failed whenever two saves straddled a second (a flake)."""
+    _stamp_old(model)
+    after = _edit(model, str(tmp_path / "e.xlsx"), lambda wb: None)
+    with zipfile.ZipFile(model) as a, zipfile.ZipFile(after) as b:
+        assert a.read("docProps/core.xml") == b.read("docProps/core.xml")
 
 
 def test_untouched_model_passes(model):
