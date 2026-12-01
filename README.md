@@ -106,8 +106,7 @@ Reports tell you where we ended up. The brain (`<research_dir>/<TICKER>/Brain/`)
 - write-postmortem judges each decision on what was known that day and files the lessons.
 - Every judgment agent reads the plate first.
 
-The brain is plain Markdown with relative links. Open `research_dir` as an Obsidian vault to click from any entry to
-its source.
+The brain is plain Markdown: it reads in any Markdown viewer, and its pages link to each other.
 
 ## Example: DXCM
 
@@ -158,7 +157,9 @@ Commands are `/buyside:<skill> TICKER`, e.g. `/buyside:collect-documents DXCM`.
 | `market_data_provider` | No (default `free`) | `free` = Yahoo and Nasdaq, with Wikipedia for GICS. A paid provider once its adapter is added to `lib/marketdata/provider.mjs` |
 
 **Sell-side reports.** The tools never download broker research. Drop the reports you have into
-`<research_dir>/<TICKER>/Sellside Research/` and collect-documents files and converts them.
+`<research_dir>/<TICKER>/Sellside Research/` and collect-documents files and converts them. A paid data provider
+(FactSet, Bloomberg, ...) can supply prices, estimates, ratings and GICS instead of Yahoo and Nasdaq once its adapter
+is written in `lib/marketdata/provider.mjs`. None ships today, and the reports themselves still come from this folder.
 
 ## Quick start
 
@@ -203,11 +204,6 @@ model in Excel if it is open.
 - **Mac-first.** Setup uses Homebrew, and the default Chrome path is the macOS one.
 - **It takes time and Claude usage.** Each skill takes minutes to an hour and dispatches Claude subagents, which
   count against your Claude usage.
-
-## Roadmap
-
-- Margin consensus in model-consensus, for companies the Street follows on margins. model-summary picks up any new
-  Street metric through its mapping table.
 
 ## About
 
