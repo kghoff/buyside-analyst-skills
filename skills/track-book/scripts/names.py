@@ -25,20 +25,26 @@ def pitched(rd):
 
 
 def locate(t):
-    p = subprocess.run([sys.executable, LOCATE, "--ticker", t], capture_output=True, text=True, timeout=300)
     try:
-        return json.loads(p.stdout)
-    except json.JSONDecodeError:
+        p = subprocess.run([sys.executable, LOCATE, "--ticker", t], capture_output=True, text=True, timeout=300)
+        r = json.loads(p.stdout)
+    except (subprocess.SubprocessError, OSError, json.JSONDecodeError):
         return {"status": "build"}
+    return r if isinstance(r, dict) else {"status": "build"}
 
 
 def models(rd, tickers, locate=locate):
     path = os.path.join(rd, "_book", "models.json")
-    mine = json.load(open(path)) if os.path.exists(path) else {}
+    mine = {}
+    if os.path.exists(path):
+        try:
+            mine = {str(k).upper(): v for k, v in json.load(open(path)).items()}
+        except (json.JSONDecodeError, AttributeError) as e:     # the user's own file: never guess past it
+            raise SystemExit(f"track-book: _book/models.json is not valid JSON: {e}")
     out = {}
     for t in tickers:
-        if mine.get(t):
-            out[t] = {"model": mine[t], "how": "models.json"}
+        if mine.get(t.upper()):
+            out[t] = {"model": mine[t.upper()], "how": "models.json"}
             continue
         r = locate(t)
         out[t] = ({"model": r["model"], "how": "locate_model"} if r.get("status") == "found" else

@@ -5,6 +5,7 @@ import json
 import os
 
 import openpyxl
+import pytest
 
 import build
 from conftest import TODAY
@@ -41,3 +42,25 @@ def test_rebuild_keeps_conviction_and_replaces_todays_history(rd, grids, tmp_pat
     assert out["Book"]["A5"].value == "LNG" and out["Book"]["Z5"].value == "B"
     days = [out["History"][f"A{r}"].value for r in range(5, 20) if out["History"][f"A{r}"].value]
     assert days == ["2026-12-01"] * 3                    # three names, one day, not doubled
+
+
+def test_no_libreoffice_stops_once_before_gathering(rd, grids, tmp_path, monkeypatch):
+    # every name with a model would otherwise go blank with the same line; one clear stop is the honest answer
+    import lo
+    monkeypatch.setattr(lo, "SOFFICE", None)
+    monkeypatch.setattr(build.gather, "name", lambda *a, **k: pytest.fail("gathered before the LibreOffice check"))
+    f = fake(grids)
+    f.pop("values")
+    w = str(tmp_path / "work")
+    with pytest.raises(SystemExit, match="LibreOffice not found. Install it once with: brew install --cask libreoffice"):
+        build.run(rd, w, os.path.join(w, "out.xlsx"), TODAY, **f)
+
+
+def test_the_default_gics_is_one_lookup_for_every_name(rd, grids, tmp_path, monkeypatch):
+    asked = []
+    monkeypatch.setattr(build.gather, "gics_many", lambda ts: asked.append(list(ts)) or {t: {} for t in ts})
+    f = fake(grids)
+    f.pop("gics")
+    w = str(tmp_path / "work")
+    build.run(rd, w, os.path.join(w, "out.xlsx"), TODAY, **f)
+    assert asked == [["LNG", "SHT", "WAT"]]

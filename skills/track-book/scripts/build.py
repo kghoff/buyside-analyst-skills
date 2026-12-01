@@ -44,8 +44,8 @@ def node_prices(tickers, frm):
         return {"prices": {}, "failed": {t: p.stderr.strip()[-300:] or "no answer" for t in tickers}}
 
 
-def run(rd, work, out, today, values=gather.model_values, gics=gather.gics_lookup, locate=names.locate,
-        prices=node_prices):
+def run(rd, work, out, today, values=gather.model_values, gics=None, locate=names.locate, prices=node_prices):
+    """gics: a per-ticker lookup (tests inject one); None asks gics-cli once for every name."""
     os.makedirs(work, exist_ok=True)
     path = os.path.join(rd, WORKBOOK)
     if os.path.exists(os.path.join(rd, LOCK)):
@@ -56,6 +56,12 @@ def run(rd, work, out, today, values=gather.model_values, gics=gather.gics_looku
     day = today.isoformat()
     tickers = names.pitched(rd)
     models = names.models(rd, tickers, locate)
+    import lo
+    if values is gather.model_values and lo.SOFFICE is None and any(m["model"] for m in models.values()):
+        raise SystemExit("LibreOffice not found. Install it once with: brew install --cask libreoffice")
+    if gics is None:
+        found = gather.gics_many(tickers)
+        gics = lambda t: found.get(t, {})                                          # noqa: E731
     rows = [gather.name(rd, t, models[t]["model"], today, values=values, gics=gics) for t in tickers]
     px = prices(tickers, (today - dt.timedelta(days=10)).isoformat())
     kept = keep.read(path)
