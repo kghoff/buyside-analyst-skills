@@ -12,7 +12,7 @@ HEADERS = ["Ticker", "Status", "Call", "Thesis version", "Price", "Price date", 
            "Reward price", "Risk price", "Reward %", "Risk %", "R/R", "Buy", "No-brainer", "Trim", "Rung", "% to buy",
            "Street EPS FY1", "Street EPS FY2", "P/E FY1", "P/E FY2", "NTM FCF / share", "FCF yield", "Max size",
            "Conviction", "Conviction size", "Shares held", "Avg cost", "Return since entry", "Quadrant",
-           "Industry group", "Sub-industry", "3M ADV ($M)", "Next earnings", "Valuation price", "Valuation date",
+           "Industry group", "Sub-industry", "3M ADV ($M)", "Next earnings", "Price at the call", "Valuation date",
            "Stale", "Blended R/R (at valuation)", "Short Check price", "Short Check risk case", "Notes"]
 C = {h: colname(i + 1) for i, h in enumerate(HEADERS)}       # header -> column letter (A..AP)
 PX = "$#,##0.00"
@@ -118,7 +118,8 @@ def name_row(w, r, n, price, user):
        PCT, bm.conviction_size(size, str(conv)))
     pos = n["position"]
     w.typed(ref("Shares held"), pos["shares"], "#,##0", "Brain/thesis.md trade log")
-    w.typed(ref("Avg cost"), pos["avg_cost"], PX, "pages.py summary: the open round trip's average cost")
+    w.typed(ref("Avg cost"), pos["avg_cost"], PX,
+            "Brain/thesis.md trade log: running average cost of the shares held (sells and covers leave it)")
     AC = ref("Avg cost")
     ret = None
     if bm._n(p) and bm._n(pos["avg_cost"]) and pos["avg_cost"] > 0:
@@ -131,14 +132,17 @@ def name_row(w, r, n, price, user):
     w.text(ref("Sub-industry"), n["gics"].get("sub_industry") or "unclassified")
     w.typed(ref("3M ADV ($M)"), s["adv_m"], "#,##0", "SUM: 3M ADV ($M)")
     _date(w, ref("Next earnings"), m.get("next_earnings"), f"Monitor/monitor.csv {m.get('as_of')}")
-    w.typed(ref("Valuation price"), s["price_then"], PX, "SUM: Price (the valuation's price)")
-    _date(w, ref("Valuation date"), s["price_date"], "SUM: the price's date")
-    AJ = ref("Valuation price")
-    old = "TRUE" if n["valuation_old"] else "FALSE"
-    # nested IFs: AND evaluates every argument, so E/AJ inside it would be an error value when the price is blank
-    _f(w, ref("Stale"), f'IF({old},"stale",IF({_all(E, AJ)},IF({AJ}>0,IF(ABS({E}/{AJ}-1)>{bm.STALE_MOVE},"stale",""),""),""))',
+    # P-11: the stale flag is measured from the call (SUM's price links to the DCF tab's live price)
+    w.typed(ref("Price at the call"), n["version"].get("price"), PX, f"thesis v{n['version']['n']}: Price")
+    _date(w, ref("Valuation date"), s["price_date"], "SUM: the price's date (informational)")
+    AJ = ref("Price at the call")
+    old = "TRUE" if n["version_old"] else "FALSE"            # the version older than 90 days, fixed at build (P-10)
+    # nested IFs: AND evaluates every argument, so E/AJ inside it would be an error value when the price is blank;
+    # ROUND as bookmath, so exactly 10% is not "more than"
+    _f(w, ref("Stale"), f'IF({old},"stale",IF({_all(E, AJ)},IF({AJ}>0,IF(ROUND(ABS({E}/{AJ}-1),6)>{bm.STALE_MOVE},'
+                        f'"stale",""),""),""))',
        GEN,
-       "stale" if bm.stale(p, s["price_then"], n["valuation_old"]) else "")
+       "stale" if bm.stale(p, n["version"].get("price"), n["version_old"]) else "")
     w.typed(ref("Blended R/R (at valuation)"), s["blended_rr"], MULT, "SUM: Blended reward / risk")
     w.input_(ref("Notes"), f"Notes {t}", "" if mine.get("notes") is None else mine["notes"], GEN, "Yours. Kept on every refresh.", wrap=True)
     w.notes[ref("Ticker")] = src

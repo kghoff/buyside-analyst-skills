@@ -103,7 +103,7 @@ def run(rd, work, out, today, values=gather.model_values, gics=None, locate=name
            "problems": {n["ticker"]: n["problems"] for n in rows if n["problems"]},
            "archived": sorted(set(kept["user"]) - written),
            "stale": [n["ticker"] for n in rows if n["ticker"] in results and
-                     bookmath.stale(results[n["ticker"]]["price"], n["sum"]["price_then"], n["valuation_old"])]}
+                     bookmath.stale(results[n["ticker"]]["price"], n["version"]["price"], n["version_old"])]}
     with open(os.path.join(work, "report.json"), "w") as f:
         json.dump(rep, f, indent=1)
     return rep

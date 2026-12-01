@@ -12,14 +12,14 @@ STYLES = '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/200
 
 def nm(t="LNG", status="long", **kw):
     n = {"ticker": t, "status": status, "version": {"n": 1, "date": "2026-11-28", "kind": "pitch", "call": "Long",
-                                                    "action": "Buy"},
+                                                    "action": "Buy", "price": 50.0},
          "levels": {"buy": 52.0, "no_brainer": 45.0, "trim": 70.0}, "catalysts": [],
          "position": {"shares": 200, "avg_cost": 49.0},
          "sum": {"price_then": 50.0, "price_date": "2026-11-28", "target3": 100.0, "reward_px": 75.0, "risk_px": 40.0,
                  "blended_rr": 2.1, "adv_m": 300.0, "fcf_ps": 2.5, "fcf_after_sbc": True},
          "short": None, "monitor": {"as_of": "2026-11-30", "quadrant": "early", "next_earnings": "2026-12-15",
                                     "eps_fy1": 4.0, "eps_fy2": 4.5, "short_pct_float": 0.05},
-         "gics": {"industry_group": "IG", "sub_industry": "SI"}, "valuation_old": False, "problems": []}
+         "gics": {"industry_group": "IG", "sub_industry": "SI"}, "version_old": False, "problems": []}
     n.update(kw)
     return n
 
@@ -39,7 +39,7 @@ def test_long_row_formulas_equal_bookmath():
     assert e["Q5"] == "hold" and e["R5"] == pytest.approx(52 / 60 - 1)
     assert e["U5"] == pytest.approx(15.0) and e["X5"] == pytest.approx(2.5 / 60)
     assert e["Y5"] == pytest.approx(bm.max_size(down)) and e["AA5"] == ""          # no conviction typed
-    assert e["AD5"] == pytest.approx(60 / 49 - 1) and e["AL5"] == "stale"            # 20% above the valuation price
+    assert e["AD5"] == pytest.approx(60 / 49 - 1) and e["AL5"] == "stale"            # 20% above the price at the call
     # during market hours Yahoo's last bar is intraday: the note must not call it a close
     assert w.notes["E5"].startswith("Last price on 2026-12-01 (Yahoo)")
 
@@ -86,3 +86,22 @@ def test_calendar_is_the_next_ninety_days_sorted():
     rows = [nm(catalysts=[{"date": "2026-12-10", "text": "Investor day"}, {"date": "2027-06-30", "text": "far"}])]
     got = layout.calendar_rows(rows, "2026-12-01")
     assert got == [("2026-12-10", "LNG", "Investor day", "thesis v1"), ("2026-12-15", "LNG", "Earnings", "monitor row")]
+
+
+def test_stale_is_measured_from_the_call_not_sums_price():
+    # P-11: SUM's price links to the DCF tab's live price; at today's price it would never look stale
+    w = lay([nm(sum={**nm()["sum"], "price_then": 60.0})], {"LNG": {"price": 60.0, "date": "2026-12-01", "source": "Y"}})
+    assert w.expected["AJ5"] == 50.0 and w.notes["AJ5"] == "thesis v1: Price" and w.expected["AL5"] == "stale"
+    assert layout.C["Price at the call"] == "AJ" and layout.C["Valuation date"] == "AK"
+
+
+def test_exactly_ten_percent_from_the_call_is_not_stale():
+    w = lay([nm()], {"LNG": {"price": 55.0, "date": "2026-12-01", "source": "Y"}})
+    assert w.expected["AL5"] == ""
+    # Excel's own floating point would see 55 / 50 - 1 > 0.1 too: the formula rounds as bookmath does
+    assert "ROUND(ABS(E5/AJ5-1),6)>0.1" in w.sh.cells[(5, 38)][1]
+
+
+def test_a_long_whose_risk_price_is_above_the_price_leaves_rr_and_size_blank():
+    w = lay([nm(sum={**nm()["sum"], "risk_px": 70.0})], {"LNG": {"price": 60.0, "date": "2026-12-01", "source": "Y"}})
+    assert w.expected["L5"] == pytest.approx(1 - 70 / 60) and w.expected["M5"] == "" and w.expected["Y5"] == ""

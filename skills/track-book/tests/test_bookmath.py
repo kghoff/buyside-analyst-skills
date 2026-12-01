@@ -43,7 +43,20 @@ def test_rung_with_missing_levels_is_hold_not_a_guess():
 
 
 def test_stale_on_a_ten_percent_move_or_ninety_days():
-    assert bm.stale(price=100, val_price=89, old=False) is True       # moved 12.4%
-    assert bm.stale(price=100, val_price=95, old=False) is False
-    assert bm.stale(price=100, val_price=95, old=True) is True
-    assert bm.stale(price=None, val_price=95, old=False) is False
+    # P-11: measured from the price at the call (the newest thesis version), not SUM's price
+    assert bm.stale(price=100, call_price=89, old=False) is True      # moved 12.4%
+    assert bm.stale(price=100, call_price=95, old=False) is False
+    assert bm.stale(price=100, call_price=95, old=True) is True
+    assert bm.stale(price=None, call_price=95, old=False) is False
+
+
+@pytest.mark.parametrize("price", [110, 90, 55.0 / 50 * 100])
+def test_exactly_a_ten_percent_move_is_not_stale(price):
+    # "more than 10%": 110 / 100 - 1 is 0.10000000000000009 in floating point and must not tip the flag
+    assert bm.stale(price=price, call_price=100, old=False) is False
+
+
+def test_a_long_whose_risk_price_is_above_the_price_has_no_rr_and_no_size():
+    # the risk case is already behind the stock: a negative risk would give a negative R/R and a negative size
+    up, down, rr = bm.reward_risk(60, 75, 70)
+    assert down < 0 and rr is None and bm.max_size(down) is None

@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from decimal import Decimal
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -21,6 +22,7 @@ import pages  # noqa: E402
 import reads  # noqa: E402
 
 GICS = os.path.join(REPO, "lib", "marketdata", "gics-cli.mjs")
+PRICE = re.compile(r"^\$?\s*(\d[\d,]*(?:\.\d+)?)")
 CAT = re.compile(r"^- (\d{4}-\d{2}-\d{2}) (.+?)\s*$")
 
 
@@ -59,6 +61,21 @@ def _monitor(td, problems):
             "eps_fy1": num("eps_fy1"), "eps_fy2": num("eps_fy2"), "short_pct_float": num("short_pct_float")}
 
 
+def _avg_cost(trip):
+    """P-12: the running average cost of the shares still held. An opening fill (buy on a long, short on a short)
+    re-weights it; a closing fill (sell, cover) leaves it. Exact (Decimal) until the end."""
+    held, avg = Decimal(0), Decimal(0)
+    opening = trip["trades"][0]["side"]
+    for x in trip["trades"]:
+        n = pages._sh(x)
+        if x["side"] == opening:
+            avg = (held * avg + n * pages._dec(x.get("price_text", x["price"]))) / (held + n)
+            held += n
+        else:
+            held -= n
+    return float(avg)
+
+
 def _position(trades):
     if not trades:
         return {"shares": None, "avg_cost": None}
@@ -66,7 +83,7 @@ def _position(trades):
     trips = pages.round_trips(trades)
     open_trip = trips[-1] if trips and not trips[-1]["closed"] else None
     return {"shares": int(held) if held == int(held) else float(held),
-            "avg_cost": pages.trip_summary(open_trip)["avg_cost"] if open_trip else None}
+            "avg_cost": _avg_cost(open_trip) if open_trip else None}
 
 
 def _classification(r):
@@ -122,10 +139,18 @@ def name(rd, t, model, today, values=model_values, gics=gics_lookup):
         if not pos["status"]:
             problems.append(f"status not set: run /track-monitor {t} or pages.py position")
     v = pages.versions(b)[0]
+    px = PRICE.match(_line(v["text"], "Price") or "")
     version = {"n": v["n"], "date": v["date"], "kind": v["kind"], "call": _line(v["text"], "Call"),
-               "action": _line(v["text"], "Action")}
+               "action": _line(v["text"], "Action"), "price": float(px.group(1).replace(",", "")) if px else None}
     if not version["call"]:
         problems.append(f"thesis v{v['n']} has no 'Call:' line")
+    if version["price"] is None:
+        problems.append(f"thesis v{v['n']} has no 'Price:' line: the stale flag's price half is blank")
+    try:                                                        # P-11: the age is the call's, not SUM's
+        old = (today - dt.date.fromisoformat(v["date"])).days > bookmath.STALE_DAYS
+    except ValueError:
+        old = False
+        problems.append(f"thesis v{v['n']} date {v['date']!r} is not a date: the stale flag's age half is off")
     try:
         levels = pages.latest_levels(b)
     except ValueError as e:
@@ -150,7 +175,6 @@ def name(rd, t, model, today, values=model_values, gics=gics_lookup):
     mon = _monitor(td, problems)
     if mon is None:
         problems.append(f"no monitor row: run /track-monitor {t}")
-    old = bool(s["price_date"]) and (today - dt.date.fromisoformat(s["price_date"])).days > bookmath.STALE_DAYS
     last_mon = pages.last_log(b, ("monitor",)) if os.path.exists(os.path.join(b, "log.md")) else None
     g = gics(t) or {}
     if not g:
@@ -158,5 +182,5 @@ def name(rd, t, model, today, values=model_values, gics=gics_lookup):
     return {"ticker": t, "status": pos["status"], "since": pos["since"], "version": version,
             "levels": levels, "catalysts": _catalysts(v["text"]), "position": _position(pos["trades"]),
             "model": model, "sum": s, "short": reads.short_values(grids.get("Short Check")) if short else None,
-            "monitor": mon, "gics": g, "valuation_old": old, "last_monitor": last_mon,
+            "monitor": mon, "gics": g, "version_old": old, "last_monitor": last_mon,
             "problems": problems}

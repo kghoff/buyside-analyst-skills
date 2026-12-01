@@ -37,3 +37,15 @@ def test_short_values_take_the_first_price_row():
 def test_no_grid_gives_all_none():
     assert set(reads.sum_values(None).values()) == {None}
     assert set(reads.short_values(None).values()) == {None}
+
+
+def test_every_label_read_is_written_by_its_home_tab():
+    # a label renamed in model-summary or model-short would otherwise turn every name's cells silently blank
+    import os
+    repo = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+    src = lambda rel: open(os.path.join(repo, rel)).read()                     # noqa: E731
+    summary, short = src("skills/model-summary/scripts/layout.py"), src("skills/model-short/scripts/build.py")
+    for lab in [*reads.SUM_LABELS.values(), "Price (date beside it)"]:
+        assert f'"{lab}"' in summary, f"SUM label {lab!r} not in model-summary's layout.py"
+    for lab in reads.SHORT_LABELS.values():
+        assert f'"{lab}"' in short, f"Short Check label {lab!r} not in model-short's build.py"

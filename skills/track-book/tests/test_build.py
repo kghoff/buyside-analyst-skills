@@ -26,6 +26,8 @@ def test_build_end_to_end(rd, grids, tmp_path):
     assert wb["Pipeline"]["A5"].value == "WAT"
     assert rep["names"] == ["LNG", "SHT", "WAT"] and rep["failed_prices"] == {"SHT": "no data"}
     assert rep["models"]["WAT"] == {"model": "/m/WAT.xlsx", "how": "locate_model"}
+    # P-11: WAT was called at $82.51 and trades at $50 (stale); LNG was called at $50 (SUM's $82.51 is not the call)
+    assert rep["stale"] == ["WAT"]
     lay = json.load(open(os.path.join(w, "layout.json")))
     assert set(lay["tabs"]) == {"Book", "Pipeline", "Coverage", "Exposure", "Wedge", "Calendar", "History"}
 

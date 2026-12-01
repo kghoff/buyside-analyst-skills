@@ -17,7 +17,7 @@ def test_watch_name_from_thesis_monitor_and_sum(rd, grids):
     n = gather.name(rd, "WAT", "/m.xlsx", TODAY, values=fake_values(grids), gics=lambda t: {"industry_group": "HC Eq",
                                                                                           "sub_industry": "HC Equip"})
     assert n["status"] == "watch" and n["version"] == {"n": 1, "date": "2026-11-30", "kind": "pitch", "call": "Watch",
-                                                       "action": "Wait for $64.41"}
+                                                       "action": "Wait for $64.41", "price": 82.51}
     assert n["levels"] == {"buy": 64.41, "no_brainer": 50.66, "trim": 85.28}
     assert n["monitor"]["quadrant"] == "peak on peak" and n["monitor"]["eps_fy1"] == 2.70
     assert n["monitor"]["next_earnings"] == "2027-02-11"
@@ -25,7 +25,7 @@ def test_watch_name_from_thesis_monitor_and_sum(rd, grids):
     assert n["catalysts"] == [{"date": "2026-12-10", "text": "Investor day (our estimate: up +3%, down -5%)"},
                               {"date": "2027-06-30", "text": "Far away (our estimate: up +1%, down -1%)"}]
     assert n["position"] == {"shares": None, "avg_cost": None}
-    assert n["valuation_old"] is False and n["problems"] == []
+    assert n["version_old"] is False and n["problems"] == []
 
 
 def test_long_with_fills_has_house_average_cost(rd, grids):
@@ -52,12 +52,22 @@ def test_a_failed_recalculation_is_a_problem_not_a_crash(rd):
     assert any("LibreOffice crashed" in p for p in n["problems"]) and n["sum"]["target3"] is None
 
 
-def test_valuation_older_than_ninety_days_is_old(rd, grids):
+def test_age_is_the_calls_not_sums(rd, grids):
+    # P-11: SUM's price and date link to the DCF tab's live price, so a /model-dcf rerun makes them look fresh while
+    # the targets are old. The age is measured from the newest thesis version (the call), never from SUM.
     import datetime as dt
     from conftest import sum_grid
     g = dict(grids, SUM=sum_grid(day=dt.datetime(2026, 8, 1)))
-    n = gather.name(rd, "WAT", "/m.xlsx", TODAY, values=fake_values(g), gics=lambda t: {})
-    assert n["valuation_old"] is True
+    assert gather.name(rd, "WAT", "/m.xlsx", TODAY, values=fake_values(g), gics=lambda t: {})["version_old"] is False
+    write_name(rd, "OLD", thesis("OLD", versions=[dict(V_WATCH, date="2026-08-01")]))
+    assert _g(rd, "OLD", grids)["version_old"] is True                       # 122 days since the call
+
+
+def test_a_version_without_a_price_line_is_said(rd, grids):
+    write_name(rd, "NPX", thesis("NPX", versions=[V_WATCH]).replace("Price: $82.51\n", ""))
+    n = _g(rd, "NPX", grids)
+    assert n["version"]["price"] is None
+    assert any(p.startswith("thesis v1 has no 'Price:' line") for p in n["problems"])
 
 
 # --- one bad name never stops the refresh: its cells go blank and a problem line tells the user why ---
@@ -160,3 +170,22 @@ def test_a_sum_without_its_price_date_is_said(rd, grids):
     from conftest import sum_grid
     n = _g(rd, "WAT", dict(grids, SUM=sum_grid(day=None)))
     assert any(p.startswith("SUM has no price date") for p in n["problems"])
+
+
+@pytest.mark.parametrize("trades,shares,avg", [
+    # P-12: the running average cost of the shares still held. A cover or sell leaves it; an add re-weights it.
+    # trip_summary would give (30x100 + 20x40) / 140 = 27.14 on the short: an average of fills no longer held.
+    (["2026-11-20 short 100 @ 30.00", "2026-11-21 cover 40 @ 25.00", "2026-11-22 short 40 @ 20.00"], -100, 26.00),
+    (["2026-11-20 buy 100 @ 50.00", "2026-11-21 sell 50 @ 60.00", "2026-11-22 buy 50 @ 40.00"], 100, 45.00),
+])
+def test_average_cost_is_the_running_basis_of_the_shares_held(rd, grids, trades, shares, avg):
+    side = "short" if "short" in trades[0] else "long"
+    write_name(rd, "AVG", thesis("AVG", side, "2026-11-20", trades, [V_LONG]))
+    n = _g(rd, "AVG", grids)
+    assert n["position"]["shares"] == shares and n["position"]["avg_cost"] == pytest.approx(avg)
+
+
+def test_a_closed_then_reopened_position_averages_only_the_open_trip(rd, grids):
+    trades = ["2026-11-01 buy 100 @ 10.00", "2026-11-02 sell 100 @ 12.00", "2026-11-03 buy 10 @ 20.00"]
+    write_name(rd, "RE", thesis("RE", "long", "2026-11-03", trades, [V_LONG]))
+    assert _g(rd, "RE", grids)["position"] == {"shares": 10, "avg_cost": 20.0}

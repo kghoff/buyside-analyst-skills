@@ -51,6 +51,9 @@ def rung(price, buy, no_brainer, trim):
     return "hold"
 
 
-def stale(price, val_price, old):
-    moved = _n(price) and _n(val_price) and val_price > 0 and abs(price / val_price - 1) > STALE_MOVE
+def stale(price, call_price, old):
+    """P-11: today's price moved more than 10% from the price at the call (the newest thesis version), or the version
+    is older than 90 days (old, fixed at build time). Rounded to 6 places so exactly 10% is not 'more than'."""
+    moved = (_n(price) and _n(call_price) and call_price > 0
+             and round(abs(price / call_price - 1), 6) > STALE_MOVE)
     return bool(old or moved)
