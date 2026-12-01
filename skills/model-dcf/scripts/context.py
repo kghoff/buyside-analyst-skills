@@ -334,10 +334,10 @@ def _manifest_path(model):
     beside = os.path.join(folder, MANIFEST)
     if os.path.exists(beside):
         return folder, beside
-    m = re.match(r"(.+?)_model\b", os.path.basename(model))
+    m = re.match(r"(.+?)_model(?:_|\b)", os.path.basename(model))     # TICKER_model.xlsx or e.g. dxcm_model_kyle.xlsx
     if m:
         try:
-            rfolder = os.path.join(_research_dir(), m.group(1))
+            rfolder = os.path.join(_research_dir(), m.group(1).upper())
         except Exception:                          # no settings file: only the beside-the-model place is known
             rfolder = None
         if rfolder and os.path.exists(os.path.join(rfolder, MANIFEST)):
