@@ -114,3 +114,12 @@ what the librarian filed).
 - No recorded replay case for `fetch_week.mjs` in `tests/marketdata-replay.test.mjs`: recording one needs a live Yahoo
   call, which waits for the user's OK. `tests/fetch.test.mjs` pins the shapes with a fake front desk.
 - The backfill's thesis version 1 comes from `lib/brain/thesis.py` (write-pitch's chunk of this build).
+- **A tested assumption (R-909, user 2026-11-30):** the librarian files the forecast's own assumptions on the brain's
+  `assumptions.md` with the catalyst that tests each, and flags `assumption_tested` when a source settles one. It
+  suggests `/track-review` under the same rule as a turning driver: only when an entry behind it is dated after the
+  thesis version.
+- **A misread premise (R-909, user 2026-11-30):** `premise_wrong` (the librarian found the latest thesis version
+  stating our base wrong, as DXCM's v2 did on CMS) suggests `/write-pitch`, not a review: the evidence has not moved,
+  the pitch misread our own files. It counts whatever its entries' dates, because the file that settles it (the
+  forecast write-up) is usually older than the version it corrects.
+

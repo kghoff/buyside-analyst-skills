@@ -42,6 +42,12 @@ Start with `# {TICKER} forecast: how it is built` and one line with today's date
    unusual.
 3. `## Key assumptions`: one table of the 8-15 assumptions that move value most: assumption, MOD row, first-year
    and last-year value, source, and how firm it is (reported / guided / estimated / judgment).
+3b. `## Assumptions and what tests them` (R-909: the brain files this table, and the weekly monitor watches each
+   catalyst): one row per base-case choice a future event will prove or break: assumption (as the base case makes
+   it, including what it leaves out: "no Medicare non-insulin coverage decision in the base"), MOD row, the catalyst
+   that tests it (a decision, a print, a guide, a rate notice; its date or window when a source gives one), and what
+   changes if it breaks ("a yes is upside: re-forecast the volume ramp"). Every scenario or event the plan left out
+   of the base case on purpose belongs here.
 4. `## What the checks prove`: in a few lines: revenue traces to the drivers, the balance sheet balances, cash ties,
    guidance hit or deliberately missed (and why), and any research recommendation left out on purpose
    (`coverage.json` items marked explained).

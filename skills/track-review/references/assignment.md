@@ -11,7 +11,9 @@ call: the pitch analyst does, after the valuation refresh.** Your plan has no ca
 2. `{BRAIN}/thesis.md`: the position block, the latest version (v{SINCE_VERSION}) and the one before it, if any. The
    latest version's numbered thesis points, key drivers, pre-mortem and tripwires are what you judge.
 3. The key-driver pages in `{BRAIN}/drivers/` (the key drivers by the filings research's names: {DRIVERS}), then
-   `{BRAIN}/debate.md`, `{BRAIN}/guidance.md`, `{BRAIN}/management.md` and `{BRAIN}/catalysts.md`.
+   `{BRAIN}/debate.md`, `{BRAIN}/guidance.md`, `{BRAIN}/management.md`, `{BRAIN}/catalysts.md` and
+   `{BRAIN}/assumptions.md` (the forecast's own assumptions and the catalysts that test them: what our numbers assume
+   is settled there, not argued; R-909).
 4. The weekly monitor notes since v{SINCE_VERSION}:
 {MONITOR_NOTES}
 5. The source summaries filed since v{SINCE_VERSION} (each names its raw source):

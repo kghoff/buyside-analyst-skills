@@ -14,7 +14,8 @@ with a proposal but set a different number when the evidence puts it there; say 
 ## Read first, in this order
 1. The thesis reviewer's plan `{REVIEW_PLAN}` (its thesis points, key drivers and the `roll` proposals above, with
    their anchors). Anchors are relative to the ticker folder `{ROOT}`, or model cells (`Tab!Cell`).
-2. The brain's guidance page `{BRAIN}/guidance.md` (hard and soft guidance, with anchors).
+2. The brain's guidance page `{BRAIN}/guidance.md` (hard and soft guidance, with anchors) and its assumptions page
+   `{BRAIN}/assumptions.md` (each forecast assumption, the catalyst that tests it and whether it held, R-909).
 3. The current plan `{PLAN}` and its write-up `{WRITEUP}`.
 4. The row map `{ROWMAP}`.
 

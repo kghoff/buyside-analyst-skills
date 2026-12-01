@@ -1,6 +1,6 @@
 ---
 name: track-monitor
-description: The weekly upkeep for one or more tickers, run on demand - what happened since we last looked. Catches up the company's documents (new filings, releases, calls) and the sell-side PDFs the user dropped in; measures the week through lib/marketdata (the price against the S&P 500 and the GICS sub-industry basket, model-momentum's equal-weighted members ex-stock; idiosyncratic days in daily sigmas; the group's quadrant); the Street (consensus EPS revisions, rating and target changes, short interest and days to cover, the next earnings date); the distance to the thesis's buy, no-brainer and trim levels; a web read of the period (headlines, analyst and investor views, short reports, trade press); the librarian files it all into the ticker's brain; tripwires that only suggest a next step (/track-review, /model-earnings-before); a Markdown note and a CSV row in Monitor/. Never writes the model and never trades. Use when the user runs /track-monitor TICKER [TICKER ...] or asks what happened on a name since we last looked.
+description: The weekly upkeep for one or more tickers, run on demand - what happened since we last looked. Catches up the company's documents (new filings, releases, calls) and the sell-side PDFs the user dropped in; measures the week through lib/marketdata (the price against the S&P 500 and the GICS sub-industry basket, model-momentum's equal-weighted members ex-stock; idiosyncratic days in daily sigmas; the group's quadrant); the Street (consensus EPS revisions, rating and target changes, short interest and days to cover, the next earnings date); the distance to the thesis's buy, no-brainer and trim levels; a web read of the period (headlines, analyst and investor views, short reports, trade press); the librarian files it all into the ticker's brain; tripwires that only suggest a next step (/track-review, /model-earnings-before, /write-pitch); a Markdown note and a CSV row in Monitor/. Never writes the model and never trades. Use when the user runs /track-monitor TICKER [TICKER ...] or asks what happened on a name since we last looked.
 ---
 
 # /track-monitor
@@ -124,9 +124,11 @@ source this period"), not a failure.
 `python3 "$SK/tripwires.py" --row "$W/row.json" --previous "$TD/Monitor/monitor.csv" --status $STATUS
 --last-version-date "$VDATE" --ticker-dir "$TD" --flags "$W/brain/flags.json" --out "$W/trips.json"`.
 Each trip only suggests a step: `/track-review` (a print since the last thesis version, a key driver turning, a
+forecast assumption tested (R-909: the librarian found a source that settles the catalyst behind one), a
 version 90+ days old; watch at the buy or no-brainer price; long at the trim level, an idio drop beyond 2.5 sigma, a
 group flip; short in a group turning confirmed, days to cover rising, short interest past 10% of float) or
-`/model-earnings-before` (a print within 14 days).
+`/model-earnings-before` (a print within 14 days) or `/write-pitch` (R-909: the librarian found the latest thesis
+version resting on a misread assumption, `premise_wrong`).
 A librarian flag counts as a key driver turning only when at least one of its entries is dated after `VDATE`: the
 backfill files history the thesis already knew, and that is no reason for a review. A flag whose entries carry no date
 still counts (the trip says "undated"). The note still lists every flag, and marks the old ones "(known at the last

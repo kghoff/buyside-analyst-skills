@@ -32,6 +32,7 @@ folder as its vault resolves the links into the raw sources too. Nothing needs i
 | `guidance.md` | Hard and soft guidance, breadcrumbs, long-term targets and their run-rate (R-150, R-151, R-107, R-279) |
 | `management.md` | Management's language baseline across calls and its shifts (R-106) |
 | `catalysts.md` | The dated calendar of events that can move the stock |
+| `assumptions.md` | The team's own forecast assumptions, each with the catalyst that tests it and its status as the catalysts play out (R-909): the base case's choices ("no CMS decision in the base") that a print, a decision or a guide will prove or break |
 | `sources/` | One short summary per ingested document or article |
 | `index.md` | The catalog: one line per page with its link, a one-line summary and the date |
 | `log.md` | Append-only: `## [YYYY-MM-DD] <kind> \| <title>` with kind `ingest`, `backfill`, `review`, `lint` or `monitor` (a /track-monitor run) |
@@ -41,7 +42,7 @@ ledger of what the sweep has offered, written by `lib/brain/sweep.py`).
 
 ## 3. Entry format
 
-**Timeline pages** (`drivers/*.md`, `debate.md`, `guidance.md`, `management.md`, `catalysts.md`) hold one bullet per
+**Timeline pages** (`drivers/*.md`, `debate.md`, `guidance.md`, `management.md`, `catalysts.md`, `assumptions.md`) hold one bullet per
 fact:
 
 ```
@@ -82,6 +83,13 @@ through the pitch plan by write-pitch's own anchor check, and its prose sections
 replies to the PM) cannot all carry anchors. Cite in it with the anchors above all the same. `check.py` holds the plate
 only to the permissions in section 5.
 
+An **`assumptions.md`** entry carries its tags right after the date:
+`<the assumption, as the forecast states it> · status: {open|holds|broken|changed} · test: <the catalyst that tests it,
+dated when known>`, then the detail and the anchors. `open` when filed from the forecast write-up or a model-update
+note; `holds` or `broken` when a source settles its catalyst (and the librarian flags `assumption_tested`); `changed`
+when a later forecast or roll replaces it. Sources: the forecast write-up (`Forecast/`), the model-update notes
+(`Model Updates/`) and the review notes; any source that settles a catalyst behind an open assumption.
+
 ## 4. Page headings the code relies on
 
 - `plate.md` starts `# <TICKER> plate` and its first section is `## Current conclusions`.
@@ -102,7 +110,7 @@ writer ran, and checks the entry rules above on the bullets the writer added or 
 
 | Writer | May change |
 |---|---|
-| Librarian (judgment) | `sources/`, `drivers/`, `debate.md`, `guidance.md`, `management.md`, `catalysts.md`, `index.md`, and `plate.md`'s `## Links` section only (it keeps the links current). **Never** the rest of `plate.md`, **never** `thesis.md`. Never deletes a page or an entry (section 4) |
+| Librarian (judgment) | `sources/`, `drivers/`, `debate.md`, `guidance.md`, `management.md`, `catalysts.md`, `assumptions.md`, `index.md`, and `plate.md`'s `## Links` section only (it keeps the links current). **Never** the rest of `plate.md`, **never** `thesis.md`. Never deletes a page or an entry (section 4) |
 | Pitch analyst (the one caller) | `plate.md` (its conclusions and the notes under them), never its `## Links` section. Never writes `thesis.md`: write-pitch's code adds the version from the analyst's plan (`lib/brain/thesis.py`) after the brain check, and a failed check is repaired by code (`pages.py restore`) |
 | Thesis reviewer | Nothing in the brain. Its review note goes to `<TICKER>/Reviews/` (the raw layer), where the librarian ingests it; its per-point statuses reach the thesis version through the pitch analyst |
 | The user | The position block in `thesis.md`; `Analyst Notes/` (raw) |
@@ -160,7 +168,8 @@ trim: <price, blank when none>
 - **Query.** Any agent, or the user in a chat, reads `plate.md` and `index.md` first, then drills into the pages, then
   follows the anchors to the raw sources for any number it uses.
 - **Lint** (the librarian with `lint_prompt.md`, at the start of each review): contradictions between pages; claims
-  superseded by a newer source (marked `(superseded <date> by <anchor>)`, never deleted); key drivers with no entry in
+  superseded by a newer source or shown wrong by one that settles them (R-909; marked `(superseded <date> by <anchor>)`,
+  dated the day it is marked, never deleted); key drivers with no entry in
   180 days; pages over length.
 - **Backfill** (the first run on a name with no brain): the librarian ingests the latest research reports and notes,
   the pitch, the last four releases and calls, the newest 10-K and 10-Q, and the last twelve months of events,

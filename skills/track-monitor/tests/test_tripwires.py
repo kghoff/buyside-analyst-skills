@@ -241,3 +241,32 @@ def test_flag_dates_read_the_first_date_in_each_entry():
     assert tw.flag_is_new(SFM_BACKFILL_FLAG, "2026-10-27") == (True, False)
     assert tw.flag_is_new(SFM_BACKFILL_FLAG, "2026-10-28") == (False, False)
     assert tw.flag_is_new({"entries": ["management.md: no date here"]}, "2026-10-28") == (True, True)
+
+
+def test_r909_a_tested_assumption_suggests_a_review_once_it_is_news():
+    """R-909: when a source settles the catalyst behind a forecast assumption (a CMS decision against a base case that
+    assumed none), the model and the call rest on something that is no longer true: suggest the re-underwrite. A
+    backfill flag on history the thesis already knew is not news (the same rule as a turning driver)."""
+    new = {"kind": "assumption_tested", "driver": None, "what": "CMS decided: base case assumed no decision",
+           "entries": ["assumptions.md: 2026-12-20 CMS proposes coverage"]}
+    old = {**new, "entries": ["assumptions.md: 2026-10-01 something the thesis knew"]}
+    for s in ("long", "short", "watch"):
+        assert "assumption_tested" in fire(s, flags=[new]), s
+        assert "assumption_tested" not in fire(s, flags=[old]), s
+    trip = [t for t in tw.check(BASE, None, {"status": "watch", "today": "2026-12-21", "last_version_date": "2026-11-19",
+                                             "prints_since": 0, "flags": [new]}) if t["id"] == "assumption_tested"][0]
+    assert trip["rule"] == "R-909" and trip["suggests"] == "/track-review"
+
+
+def test_r909_a_thesis_resting_on_a_misread_assumption_suggests_a_new_pitch():
+    """R-909: when the librarian finds the current thesis version states our base wrong (DXCM v2: 'a measured CMS ramp
+    is already in our base' against a forecast that assumed no decision), the call and its levels rest on a premise our
+    own files contradict. That is the pitch's to fix, not a re-underwrite: suggest /write-pitch. It counts whatever the
+    entries' dates: the source that settles it (the forecast write-up) is usually older than the thesis it corrects."""
+    f = {"kind": "premise_wrong", "driver": None, "what": "v2 point 1 says a CMS ramp is in the base; the forecast "
+         "assumes no decision", "entries": ["debate.md: 2026-11-11 Settled: no CMS decision in the base"]}
+    for s in ("long", "short", "watch"):
+        assert "premise_wrong" in fire(s, flags=[f]), s
+    trip = [t for t in tw.check(BASE, None, {"status": "watch", "today": "2026-12-07", "last_version_date": "2026-11-30",
+                                             "prints_since": 0, "flags": [f]}) if t["id"] == "premise_wrong"][0]
+    assert trip["rule"] == "R-909" and trip["suggests"] == "/write-pitch"

@@ -171,6 +171,14 @@ render it (the contents page is on by default; the user wants one in every repor
 ```bash
 python3 "$SKILLS/research-filings/scripts/render.py" "$MW/forecast_writeup.md" "$MW/<T> Forecast Write-up.pdf" --footer "<T> forecast write-up · <Mon YYYY>"
 ```
+Then put a copy in the research folder, where the brain files it (R-909: every judgment agent's output reaches the
+brain; the librarian turns its "Assumptions and what tests them" table into the brain's assumptions page):
+```bash
+FD="$RD/<T>/Forecast"; mkdir -p "$FD"
+cp "$MW/forecast_writeup.md" "$FD/$(date +%F) <T> Forecast Write-up.md"
+cp "$MW/<T> Forecast Write-up.pdf" "$FD/$(date +%F) <T> Forecast Write-up.pdf"
+```
+A same-day rerun overwrites that day's copy (the same forecast, rewritten).
 
 ## 6. Look
 `python3 -c "import sys; sys.path.insert(0,'$R/scripts'); import lo; print(lo.render_pdf('$MODEL', '$MW/preview'))"`,
@@ -191,7 +199,8 @@ Tell the user, in plain English:
 - judgment calls: the assumptions with the weakest sources (the agent's list), anything marked `assumption:`,
   rows left blank under `keep` and why
 - stale cells: typed numbers in forecast columns the plan didn't touch (`stale_cells`), by row, so they can clear them
-- the write-up PDF path (`$MW/<T> Forecast Write-up.pdf`) and the three assumptions the agent says to look at first
+- the write-up PDF path (`$MW/<T> Forecast Write-up.pdf`), its copy in `$RD/<T>/Forecast/` (the brain files it on the
+  next /track-monitor), and the three assumptions the agent says to look at first
 - where the plan lives (`$MW/forecast_plan.md` and `.json`) so they can change an assumption and rerun
 - next: offer to run /model-dcf (a 30-year key-driver DCF with yellow inputs they own, 2027-2030 tied to this
   forecast, and a reverse DCF: what the price implies)

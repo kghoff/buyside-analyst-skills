@@ -203,6 +203,10 @@ their file was never touched). Then:
    (cd "$FW" && find . -type f | while read -r f; do cmp -s "$f" "$FRW/$f" || { mkdir -p "$FRW/$(dirname "$f")"; cp "$f" "$FRW/$f"; }; done)
    ```
 4. `rm -rf "$TMP"`.
+5. The update note, where the brain files it (R-909: every judgment agent's output reaches the brain; the roll is
+   forecast-planner's judgment and the user's approval). Write every judgment call step 8 will report (item 4's list,
+   the restatement answer, the planner's rejected proposals and why) as a JSON list of strings to `$QW/calls.json`, then
+   `python3 "$SK/note.py" --work "$QW" --ticker <T> --quarter "$QN" --day $(date +%F) --out-dir "$RD/<T>/Model Updates" --calls "$QW/calls.json"`.
 
 ## 8. Report
 Tell the user, in plain English:
@@ -276,4 +280,5 @@ tieout or verify exit 1: show the problems in plain English and stop (`rm -rf "$
 touched). Then step 7's checksum and copy with `$TMP/a.xlsx` as the finished copy (`cp "$TMP/a.xlsx" "$TMP/f.xlsx"`
 first), and report: cells filled, formulas restored (`restored`), differences and the user's answer, placeholders
 still waiting (and why: `driver` / `manual` never come from a filing). If a filled or changed line feeds the forecast
-plan, say so: the next print's roll or /model-forecast picks it up.
+plan, say so: the next print's roll or /model-forecast picks it up. Then the 10-Q note, as step 7.5 with the calls in
+`$QW/calls_10q.json` and `--tenq` (the brain sees what the filing changed).

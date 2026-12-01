@@ -124,3 +124,11 @@ Why things are the way they are. Read before changing scripts.
   byte-identical is the parts check (another tab's part).
 - **One write.** Actuals, the forecast build and the Q4 charts all go into one temp copy; verify runs on it; the user's
   file is replaced once, after a checksum shows it didn't change meanwhile.
+
+## The update note (R-909), 2026-11-30
+- Every judgment agent's output reaches the brain (user, 2026-11-30). The roll's files (approval.md, changes.json,
+  actual_vs_frozen.md) live in the model's work folder, which the brain never reads, so step 7.5 writes
+  `<research>/<T>/Model Updates/<day> <T> <Q> update.md` from them (`note.py`, code only: it copies the run's own
+  checked tables) plus the run's judgment calls. The 10-Q pass writes its own `(10-Q)` note. A roll with no change
+  says so: a held forecast is a decision too.
+
