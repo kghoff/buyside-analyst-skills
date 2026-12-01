@@ -93,8 +93,8 @@ reviewer covers each missed print's checkpoint from the documents.
 ## Step 4: **review**
 1. The model as it stands, recalculated (read only; the copy is deleted at once, house rule):
    ```bash
-   V=$(python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import lo; print(lo.recalc(sys.argv[2], sys.argv[3]))' "$SKILLS/write-pitch/scripts" "$MODEL" "$W/values")
-   python3 -I "$SKILLS/write-pitch/scripts/digest.py" --values "$V" --out "$W/digest.md"
+   V=$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import lo; print(lo.recalc(sys.argv[2], sys.argv[3]))' "$SKILLS/write-pitch/scripts" "$MODEL" "$W/values")
+   python3 "$SKILLS/write-pitch/scripts/digest.py" --values "$V" --out "$W/digest.md"
    python3 "$SK/values.py" --values "$V" --brain "$BR" --version $VN > "$W/before.json"
    rm -rf "$W/values"
    ```
@@ -213,7 +213,7 @@ prints `True`; otherwise say it was not run), `/model-summary $T`. A sub-skill t
 ## Step 8: **note**
 1. The "after" column, from the refreshed model and the new version (read only; the copy is deleted):
    ```bash
-   V=$(python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import lo; print(lo.recalc(sys.argv[2], sys.argv[3]))' "$SKILLS/write-pitch/scripts" "$MODEL" "$W/values")
+   V=$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import lo; print(lo.recalc(sys.argv[2], sys.argv[3]))' "$SKILLS/write-pitch/scripts" "$MODEL" "$W/values")
    python3 "$SK/values.py" --values "$V" --brain "$BR" --version $NV > "$W/after.json"
    rm -rf "$W/values"
    ```

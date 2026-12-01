@@ -21,7 +21,7 @@ import os
 import re
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # run with python3 -I
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import aftermath as am  # noqa: E402
 import callnotes  # noqa: E402
 import earnings_tab as et  # noqa: E402

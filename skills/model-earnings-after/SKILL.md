@@ -42,21 +42,21 @@ Step 3): the agent decides, the code checks every quote and number, and the repo
 4. With `--rebuild` (see the section at the end): skip Steps 3, 4, 6 and 7 and reuse `$W/after_plan.json`.
 
 ## Step 2: Quarter
-`python3 -I "$SK/context.py" --model "$M" --work "$W" --ticker <T> --quarter-only` prints
+`python3 "$SK/context.py" --model "$M" --work "$W" --ticker <T> --quarter-only` prints
 `{"quarter": "Q3 26", "quarter_e": "Q3 26E", "reaction_day": "2026-10-31"}` from the model itself (no
 recalculation). Keep `Q` (the quarter) and the reaction day. It stops, naming the skill to run, when band 7 is
 missing or froze another quarter (/model-earnings-before), the quarter's actuals are not in (/model-update), or Px
 Events has no release or reaction for it (/model-price-history): pass the message on.
 
 ## Step 3: Transcript
-1. `python3 -I "$SK/transcript.py" find --root "$RD/<T>" --ticker <T> --quarter "<Q>"` prints the transcript's path
+1. `python3 "$SK/transcript.py" find --root "$RD/<T>" --ticker <T> --quarter "<Q>"` prints the transcript's path
    (exit 0) or nothing (exit 1).
 2. Missing: run /collect-documents <T>, then `find` again.
 3. Still missing: **ask the user** (AskUserQuestion): "Alpha Vantage hasn't posted the <Q> call transcript yet. Can
    you get it from FactSet, Koyfin, Bloomberg or similar and save it in `<RD>/<T>/Earnings Calls/`?" Options: "I
    saved it" / "Stop; I'll rerun later". Stop → stop the run; the model is untouched.
 4. Saved: find the new file in `$RD/<T>/Earnings Calls/` (PDF or Markdown) and file it:
-   `python3 -I "$SK/transcript.py" ingest --root "$RD/<T>" --ticker <T> --quarter "<Q>" --file "<the new file>"`.
+   `python3 "$SK/transcript.py" ingest --root "$RD/<T>" --ticker <T> --quarter "<Q>" --file "<the new file>"`.
    It writes `Earnings Calls/_md/<FY> Q<n> <T> call.md` (and, for a PDF, `Earnings Calls/<FY> Q<n> <T> call.pdf`),
    never overwriting one already there. Then register it in collect-documents' manifest so a later
    /collect-documents run counts it as found (`<FY>` is the 4-digit year, e.g. `2026`):
@@ -77,7 +77,7 @@ means Yahoo failed: carry on and tell the user the gap at the open and open-to-c
 closes only).
 
 ## Step 5: Context
-`python3 -I "$SK/context.py" --model "$M" --work "$W" --ticker <T>`. It recalculates a copy of the model in
+`python3 "$SK/context.py" --model "$M" --work "$W" --ticker <T>`. It recalculates a copy of the model in
 LibreOffice into `$W/values/` (a minute or two), then writes `$W/context.json` and `$W/context.md`: actual against
 frozen, the move, estimates before (model-update's pre-print snapshot) and now, valuation before and after, the IRR
 now and the fade table, the Call Notes history (up to 12 quarters), the thesis documents (newest pitch, plate, latest
@@ -99,8 +99,8 @@ answers "played out?" and changes the react call only if the drift changes it.
 
 ## Step 7: Check (at most 2 rounds back to the agent)
 ```bash
-python3 -I "$SK/plan.py" --plan "$W/after_plan.json" --context "$W/context.json"
-python3 -I "$SK/anchors.py" --plan "$W/after_plan.json" --context "$W/context.json" --research "$RD/<T>" \
+python3 "$SK/plan.py" --plan "$W/after_plan.json" --context "$W/context.json"
+python3 "$SK/anchors.py" --plan "$W/after_plan.json" --context "$W/context.json" --research "$RD/<T>" \
   --unverified "$W/unverified.json"
 ```
 (anchors.py reads the recalculated copy from context.json `values`; run it only on a plan that passed plan.py.) Each
@@ -115,8 +115,8 @@ same agent; run both again. After round 2:
 
 ## Step 8: Build and verify
 ```bash
-python3 -I "$SK/build.py" --model "$M" --work "$W" --ticker <T> --out "$W/out.xlsx"      # add --rebuild for a rebuild
-python3 -I "$SK/verify.py" --out "$W/out.xlsx" --work "$W"
+python3 "$SK/build.py" --model "$M" --work "$W" --ticker <T> --out "$W/out.xlsx"      # add --rebuild for a rebuild
+python3 "$SK/verify.py" --out "$W/out.xlsx" --work "$W"
 ```
 build.py never touches `M`: it splices bands 9-15 under band 8 of a copy (bands 1-8 byte for byte), rebuilds the
 Call Notes tab, and stops if any other part of the workbook changed. It prints JSON; keep for the report:
@@ -140,7 +140,7 @@ On a stop, delete every copy of the model the run made: `rm -rf "$W/out.xlsx" "$
 
 ## Step 10: Note and report
 ```bash
-python3 -I "$SK/note.py" --work "$W" --ticker <T> --out-dir "$RD/<T>/Earnings Reviews" --values "<verify's recalculated>"
+python3 "$SK/note.py" --work "$W" --ticker <T> --out-dir "$RD/<T>/Earnings Reviews" --values "<verify's recalculated>"
 rm -rf "$W/values_out"
 ```
 It writes `<T> <Q> after-print note <date>.md` and `.pdf` in `Earnings Reviews` and prints their paths (the date is

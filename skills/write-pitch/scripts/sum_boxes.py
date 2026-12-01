@@ -21,7 +21,7 @@ import os
 import re
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # run with python3 -I
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import openpyxl  # noqa: E402
 
 import common  # noqa: E402

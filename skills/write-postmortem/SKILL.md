@@ -90,8 +90,8 @@ An agent id from an earlier session can no longer be reached: the plan and chall
    beside the model by `evidence.py` itself; none is a caveat in the pack.
 2. The model digest (read only; the recalculated copy is deleted at once, house rule), only when `MODEL` is set:
    ```bash
-   V=$(python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import lo; print(lo.recalc(sys.argv[2], sys.argv[3]))' "$SKILLS/write-pitch/scripts" "$MODEL" "$W/values")
-   python3 -I "$SKILLS/write-pitch/scripts/digest.py" --values "$V" --out "$W/digest.md"
+   V=$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import lo; print(lo.recalc(sys.argv[2], sys.argv[3]))' "$SKILLS/write-pitch/scripts" "$MODEL" "$W/values")
+   python3 "$SKILLS/write-pitch/scripts/digest.py" --values "$V" --out "$W/digest.md"
    rm -rf "${W:?}/values"
    ```
    `DIGEST` = `$W/digest.md`. No model, or the recalculation fails (`rm -rf "${W:?}/values"` all the same): `DIGEST` =

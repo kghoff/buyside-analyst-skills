@@ -212,7 +212,7 @@ def test_nm_when_metric_missing():
 def test_cli(tmp_path):
     ctx = tmp_path / "context.json"
     ctx.write_text(json.dumps({"metrics": {"eps": {"ntm": {"value": 2.8856}}, "ebitda": {"ntm": {"value": 1672.5}}}}))
-    run = lambda pp: subprocess.run([sys.executable, "-I", os.path.join(SCRIPTS, "plan.py"), "--plan", str(pp),
+    run = lambda pp: subprocess.run([sys.executable, os.path.join(SCRIPTS, "plan.py"), "--plan", str(pp),
                                      "--context", str(ctx)], capture_output=True, text=True)
     ok = run(os.path.join(FIX, "plan_example.json"))
     assert ok.returncode == 0, ok.stdout + ok.stderr

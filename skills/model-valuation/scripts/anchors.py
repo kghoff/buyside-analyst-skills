@@ -20,7 +20,7 @@ import os
 import re
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # run with python3 -I
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
 CELL = re.compile(r"^(?P<sheet>[A-Za-z' &]+)!\$?(?P<col>[A-Z]{1,3})\$?(?P<row>\d+)$")
 LINE = re.compile(r"^(?P<path>.+\.md):(?P<n>\d+)$")

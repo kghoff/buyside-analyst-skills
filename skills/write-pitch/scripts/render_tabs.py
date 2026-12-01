@@ -23,7 +23,7 @@ import time
 import zipfile
 from xml.etree import ElementTree as ET
 
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # run with python3 -I
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import lo  # noqa: E402
 
 TILE_RATIO = 1.3

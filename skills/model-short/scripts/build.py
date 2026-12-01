@@ -16,7 +16,7 @@ import re
 import sys
 import zipfile
 
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # run with python3 -I
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import shortmath as sm  # noqa: E402
 from xlsx import CT, Package, Sheet, Styles, comments_parts, esc, relpath_of, resolve  # noqa: E402
 

@@ -23,7 +23,7 @@ import re
 import statistics
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # run with python3 -I
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import openpyxl  # noqa: E402
 from openpyxl.utils import column_index_from_string as ci  # noqa: E402
 

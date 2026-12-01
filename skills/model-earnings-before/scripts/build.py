@@ -22,7 +22,7 @@ import os
 import re
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # run with python3 -I
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import earnmath as em  # noqa: E402
 import variance as va  # noqa: E402
 from tabkit import BLACK, BLUE, GEN, RED, W, _move_after, _n, changed_parts, resolve_values, sheet_part, tab_parts  # noqa: E402,F401

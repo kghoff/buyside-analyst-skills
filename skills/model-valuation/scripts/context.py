@@ -14,7 +14,7 @@ import sys
 
 import openpyxl
 
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # run with python3 -I
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import brief  # noqa: E402
 import crosscheck  # noqa: E402
 import lo  # noqa: E402
@@ -231,7 +231,7 @@ def run(model, work, ticker, research_dir=None):
     values = lo.recalc(model, os.path.join(work, "values"))
 
     dcf_json = os.path.join(work, "dcf_ctx.json")
-    cmd = [sys.executable, "-I", SCENARIO_EVAL, "context", "--model", model, "--out", dcf_json, "--work", work]
+    cmd = [sys.executable, SCENARIO_EVAL, "context", "--model", model, "--out", dcf_json, "--work", work]
     fplan = os.path.join(os.path.dirname(model), "_model_work", "forecast", "forecast_plan.json")
     if os.path.exists(fplan):
         cmd += ["--plan", fplan]

@@ -8,8 +8,7 @@ Prints JSON {"status": "ok"|"stop", "model", "research", "pitch_dir", "work",
 `stale` is set when Px Events shows full results already released for a quarter MOD still forecasts (fix: run
 /model-update, then /model-valuation and /model-summary), or when MOD's newest quarter was released after the newest
 Valuation note or the last finished /model-summary (its inputs_written.json, promoted only on copy-over).
-First it checks that the Python packages the run needs import in this interpreter (the skill runs every script with
-python3 -I, which hides the user site-packages, so a `pip install --user` package counts as missing)."""
+First it checks that the Python packages the run needs import in this interpreter."""
 import argparse
 import datetime
 import glob

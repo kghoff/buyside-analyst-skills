@@ -43,7 +43,7 @@ def plan(call, buy):
 def run(tmp, brain, p, *extra):
     f = tmp / "pitch_plan.json"
     f.write_text(json.dumps(p))
-    out = subprocess.run([sys.executable, "-I", str(DR), "--brain", brain, "--plan", str(f), *extra],
+    out = subprocess.run([sys.executable, str(DR), "--brain", brain, "--plan", str(f), *extra],
                          capture_output=True, text=True, check=True)
     return json.loads(out.stdout)
 

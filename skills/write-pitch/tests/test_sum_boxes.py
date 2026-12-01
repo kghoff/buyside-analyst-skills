@@ -77,14 +77,14 @@ def run_sum_boxes(tmp_path, model, record=None, plan=PLAN):
     if record:
         shutil.copyfile(tmp_path / record, rec)
     out = work / "out.xlsx"
-    p = subprocess.run([sys.executable, "-I", str(SCRIPTS / "sum_boxes.py"), "--model", model, "--plan", str(plan),
+    p = subprocess.run([sys.executable, str(SCRIPTS / "sum_boxes.py"), "--model", model, "--plan", str(plan),
                         "--record", str(rec), "--out", str(out)], capture_output=True, text=True)
     assert p.returncode == 0, p.stderr
     return str(out), json.loads(p.stdout)
 
 
 def run_verify(before, after, expect=None):
-    cmd = [sys.executable, "-I", str(SCRIPTS / "verify.py"), "--before", before, "--after", after]
+    cmd = [sys.executable, str(SCRIPTS / "verify.py"), "--before", before, "--after", after]
     return subprocess.run(cmd + (["--expect", expect] if expect else []), capture_output=True, text=True).returncode
 
 
@@ -209,7 +209,7 @@ def test_rerun_on_own_output_refreshes_ours_and_keeps_users(tmp_path, sum_model)
     shutil.copyfile(out, model2)
     nxt = json.loads((work / "sum_written.json").read_text())
     assert set(nxt) == {"Thesis Summary", "Valuation Thoughts", "Buy price", "No-brainer price"}
-    p = subprocess.run([sys.executable, "-I", str(SCRIPTS / "sum_boxes.py"), "--model", str(model2), "--plan",
+    p = subprocess.run([sys.executable, str(SCRIPTS / "sum_boxes.py"), "--model", str(model2), "--plan",
                         str(PLAN), "--record", str(work / "sum_written.json"), "--out", str(work / "out2.xlsx")],
                        capture_output=True, text=True)
     rep = json.loads(p.stdout)

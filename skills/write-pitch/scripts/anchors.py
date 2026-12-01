@@ -25,7 +25,7 @@ import os
 import re
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # run with python3 -I
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
 CALC = re.compile(r"^\s*calc:\s*(?P<expr>.+?)\s*$", re.I)
 CELL = re.compile(r"^\s*(?:'(?P<q>[^']+)'|(?P<u>[^!']+))!\$?(?P<col>[A-Za-z]{1,3})\$?(?P<row>\d+)\s*$")

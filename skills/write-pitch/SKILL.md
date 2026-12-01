@@ -32,15 +32,15 @@ verify problem, a changed checksum, the user calling it off, a look-step fault y
 `rm -rf "$MW/values" "$MW/out.xlsx" "$W/build"`, then tell the user.
 
 ## Requirements
-- Python 3 with openpyxl, python-pptx, python-docx, PyMuPDF and Pillow, installed for the system `python3` (every
-  script runs with `python3 -I`, which ignores `pip install --user` packages); pytest to run the tests.
+- Python 3 with openpyxl, python-pptx, python-docx, PyMuPDF and Pillow, installed for the `python3` the scripts run
+  with; pytest to run the tests.
 - LibreOffice (see the README's setup for your platform) for the recalculation, the tab pictures and the PDFs.
 - The model needs MOD with a forecast, DCF, Multiples, Valuation and SUM; the research folder needs the filings and
   street research reports. Short Check (needed for a short call), Earnings, Consensus, the industry tabs, Filings
   Charts, Idio Chart and the valuation / short / preview / after-print notes are used when present.
 
 ## Step 1: Preflight
-`python3 -I "$SK/preflight.py" --ticker <T>` (add `--model <path>` if the user names a model, `--research <dir>` if
+`python3 "$SK/preflight.py" --ticker <T>` (add `--model <path>` if the user names a model, `--research <dir>` if
 the research folder is not `research_dir/<T>` from the settings file). It prints JSON. Set
 `M` = `model`, `MD` = the model's folder, `R` = `research`, `P` = `pitch_dir`, `W` = `work`, `MODE` = `mode`
 (`first`, or `rerun` when an earlier plate exists), `PLATE` = `plate` (always `$R/Brain/plate.md`: the plate is the
@@ -49,7 +49,7 @@ brain's front page), `OLD_PLATE` = `old_plate` (`$R/Brain/plate.md` once a pitch
 `MW="$MD/_model_work/write-pitch"` (the model copies and the SUM record go here, per the house rule; the research
 artefacts stay in `$W`). `mkdir -p "$W" "$MW"`.
 - `status` = `stop`: tell the user, in plain English, each `missing` item and its `fix` (the skill to run, or the
-  `python3 -m pip install ...` line for a Python package that does not import under `-I`), and the
+  `python3 -m pip install ...` line for a Python package that does not import), and the
   `stale` quarter and its `fix` if set: either Px Events shows a quarter already reported that MOD still forecasts
   (run /model-update, then /model-valuation and /model-summary), or MOD's newest quarter was reported after the last
   valuation note or the last finished SUM build (rerun /model-valuation, then /model-summary). Stop.
@@ -68,9 +68,9 @@ conversations, an angle to test)?" Write what they say, as they said it, to `$W/
 ## Step 4: Digest and tab pictures
 Clear what an earlier run left: `rm -rf "$MW/values" "$MW/out.xlsx" "$W/look" "$W/build" "$W/unverified.json" "$W/anchor_problems.json"`.
 ```bash
-V=$(python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import lo; print(lo.recalc(sys.argv[2], sys.argv[3]))' "$SK" "$M" "$MW/values")
-python3 -I "$SK/digest.py" --values "$V" --out "$W/digest.md"
-python3 -I "$SK/render_tabs.py" --values "$V" --out "$W/tabs"
+V=$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import lo; print(lo.recalc(sys.argv[2], sys.argv[3]))' "$SK" "$M" "$MW/values")
+python3 "$SK/digest.py" --values "$V" --out "$W/digest.md"
+python3 "$SK/render_tabs.py" --values "$V" --out "$W/tabs"
 ```
 `lo.recalc` makes a recalculated copy of the model in `$MW/values/` (a minute or two; the model is only read).
 `digest.py` writes every tab's text, notes and numbers with their cells; `render_tabs.py` writes PNG tiles of every tab
@@ -85,7 +85,7 @@ and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it i
       (`-p` keeps its date for 5.1). From here on a rerun's `OLD_PLATE` is `$PLATE`.
    3. `python3 "$LIBB/pages.py" snapshot --brain "$R/Brain" --out "$W/brain_snap"` (the brain as it was before the
       analyst ran; Step 9b checks against it).
-1. Reading list: `python3 -I "$SK/reading_list.py" --research "$R" --model-dir "$MD" --work "$W"`; on `rerun` add
+1. Reading list: `python3 "$SK/reading_list.py" --research "$R" --model-dir "$MD" --work "$W"`; on `rerun` add
    `--since <SINCE> --plate "$OLD_PLATE"` (the old plate is listed first, then only what changed since it). `SINCE`
    is the date of the newest thesis version (the first `date` that `python3 "$LIBB/pages.py" versions --brain
    "$R/Brain"` prints: the last decision, whatever touched the plate since); only when there is no version, the old
@@ -126,15 +126,15 @@ and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it i
    in your assignment." Wait for `PLAN REVISED`; tell the user the call now and the challenges left standing.
 
 ## Step 7: Checks (at most 2 rounds back to the analyst)
-1. The verdicts and hurdles: `python3 -I "$SK/labels.py" --values "$V"`. It reads, by their labels in column A
+1. The verdicts and hurdles: `python3 "$SK/labels.py" --values "$V"`. It reads, by their labels in column A
    (values in B), Valuation's "Overall verdict (the agent's call: Buy / Hold / Sell)" (empty = Hold), Short Check's
    "Verdict (agent's call)" (else "Verdict (the rule)"; no tab = none), and Valuation's "IRR hurdle", "Buy at R/R"
    and "Table-pound at R/R", and its "IRR: years" (the IRR horizon). It prints JSON whose keys are plan.py's flags;
    pass each non-null one. Keep its `notes` for the report (each is a fallback the user must hear).
 2. Run both, anchors.py first:
    ```bash
-   python3 -I "$SK/anchors.py" --plan "$W/pitch_plan.json" --values "$V" --research "$R" --json "$W/anchor_problems.json"
-   python3 -I "$SK/plan.py" --plan "$W/pitch_plan.json" --valuation-verdict "<valuation_verdict>" \
+   python3 "$SK/anchors.py" --plan "$W/pitch_plan.json" --values "$V" --research "$R" --json "$W/anchor_problems.json"
+   python3 "$SK/plan.py" --plan "$W/pitch_plan.json" --valuation-verdict "<valuation_verdict>" \
        --short-verdict "<short_verdict>" --irr-hurdle <irr_hurdle> --buy-rr <buy_rr> --pound-rr <pound_rr> \
        --irr-years <irr_years> --anchor-problems "$W/anchor_problems.json"
        # with a review: add --review-note "$RN" --brain "$R/Brain", and --review-plan "$RP" if set
@@ -160,25 +160,25 @@ and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it i
      `rm -f "$W/unverified.json" "$W/anchor_problems.json"`.
 
 ## Step 8: Build
-0. The deck rule (U-12): `python3 -I "$SK/deck_rule.py" --brain "$R/Brain" --plan "$W/pitch_plan.json" > "$W/deck_rule.json"`
+0. The deck rule (U-12): `python3 "$SK/deck_rule.py" --brain "$R/Brain" --plan "$W/pitch_plan.json" > "$W/deck_rule.json"`
    (add `--deck` if the user passed it). It compares the plan with the last thesis version: decks are built on the
    first pitch, when the call changed, when the buy price moved more than 10%, or on `--deck`. `build` false: run
    only 8.1 and the `build_md.py` line of 8.2 (the Markdown copy, into `$B`), skip the decks, the sheet, the PDFs and
    Step 9.1-9.2, and move the Markdown copy into `$P` as in Step 9.3. The SUM boxes (Step 10) and the thesis version
    (Step 10b) always run.
-1. Names: `python3 -I "$SK/names.py" --pitch-dir "$P" --ticker <T>` prints `long`, `core`, `sheet`, `md` as bare
+1. Names: `python3 "$SK/names.py" --pitch-dir "$P" --ticker <T>` prints `long`, `core`, `sheet`, `md` as bare
    file names (no folder): `<date> <T> Pitch.pptx`, `<date> <T> Pitch (core).pptx`, `<date> <T> Pitch Sheet.docx`,
    `<date> <T> Pitch.md`. If any file of that set exists in `$P` it adds ` (2)`, ` (3)`… to every name: never
    overwrite an earlier pitch. Build into `$B` under those file names; Step 9 moves them into `$P`.
 2. Build:
    ```bash
    B="$W/build"; mkdir -p "$B"
-   python3 -I "$SK/build_deck.py" --plan "$W/pitch_plan.json" --template "$SKILL/assets/pitch_template.pptx" \
+   python3 "$SK/build_deck.py" --plan "$W/pitch_plan.json" --template "$SKILL/assets/pitch_template.pptx" \
        --values "$V" --research "$R" --tabs "$W/tabs" --out-long "$B/<long name>" --out-core "$B/<core name>" \
        --sum-record "$MD/_model_work/write-pitch/sum_written.json"     # add --unverified "$W/unverified.json" if it exists
-   python3 -I "$SK/build_sheet.py" --plan "$W/pitch_plan.json" --out "$B/<sheet name>"
-   python3 -I "$SK/build_md.py" --plan "$W/pitch_plan.json" --pm-review "$W/pm_review.md" --out "$B/<md name>"
-   python3 -I "$SK/export_pdf.py" "$B/<long name>" --out-dir "$B"      # and the same for the core deck and the sheet
+   python3 "$SK/build_sheet.py" --plan "$W/pitch_plan.json" --out "$B/<sheet name>"
+   python3 "$SK/build_md.py" --plan "$W/pitch_plan.json" --pm-review "$W/pm_review.md" --out "$B/<md name>"
+   python3 "$SK/export_pdf.py" "$B/<long name>" --out-dir "$B"      # and the same for the core deck and the sheet
    ```
    Each PDF lands next to its source with the same name. Code adds, from the plan: the ways to win under slide 4's
    thesis points; the catalyst calendar table on slide 10 (date, event, up, down, R/R = up ÷ |down|, up and down
@@ -188,7 +188,7 @@ and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it i
    speaker notes say so ("SUM's Buy price box holds ... (typed by you); the pitch uses ...").
 
 ## Step 9: Look
-1. `python3 -I "$SK/export_pdf.py" --pngs "$B/<long name>.pdf" --out-dir "$W/look/deck"` and the same for the
+1. `python3 "$SK/export_pdf.py" --pngs "$B/<long name>.pdf" --out-dir "$W/look/deck"` and the same for the
    sheet's PDF into `$W/look/sheet`. Read every PNG. Check the core deck's PDF has 10 pages (slides 1-10).
 2. Look for text running out of its box, tables cut off, empty or unreadable charts, a picture in the wrong place, a
    sheet longer than 2 pages. Fix the cause: text too long goes back to the analyst (SendMessage the slide and what
@@ -215,9 +215,9 @@ and `$W/tabs/index.md`. `$V` stays until Step 10 (the checks read it); then it i
 
 ## Step 10: SUM boxes
 ```bash
-python3 -I "$SK/sum_boxes.py" --model "$M" --plan "$W/pitch_plan.json" \
+python3 "$SK/sum_boxes.py" --model "$M" --plan "$W/pitch_plan.json" \
     --record "$MW/sum_written.json" --out "$MW/out.xlsx" > "$W/sum_boxes.json"
-python3 -I "$SK/verify.py" --before "$M" --after "$MW/out.xlsx" --expect "$W/sum_boxes.json"
+python3 "$SK/verify.py" --before "$M" --after "$MW/out.xlsx" --expect "$W/sum_boxes.json"
 ```
 sum_boxes.py edits the XML of a copy (never openpyxl's save): a box is written only if empty or still equal to what
 the last run wrote; anything else is the user's and stays. verify.py must print `verify OK` and exit 0: it proves

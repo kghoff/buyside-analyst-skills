@@ -1,7 +1,14 @@
 """The settings file is the only place a user's email, folders and keys live; defaults must work without one."""
 import json, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "lib"))
+import pytest
 import settings
+
+
+@pytest.fixture(autouse=True)
+def _no_onedrive(monkeypatch):
+    for v in ("OneDrive", "OneDriveConsumer", "OneDriveCommercial"):   # this machine's OneDrive must not leak in
+        monkeypatch.delenv(v, raising=False)
 
 
 def test_defaults_without_a_file(tmp_path, monkeypatch):
@@ -47,3 +54,19 @@ def test_chrome_default_by_platform():
     assert settings.chrome_default("win32", env, lambda p: False) == pf       # none found: the usual place
     assert settings.chrome_default("win32", env, lambda p: p == la) == la     # the one that exists
     assert settings.chrome_default("linux", {}, lambda p: False).endswith(("google-chrome", "chromium"))
+
+
+# why: Windows 11 often moves the Desktop into OneDrive and leaves no C:\Users\<you>\Desktop; the default research folder
+# must land on the Desktop the user sees, not in a folder Windows never shows
+def test_desktop_follows_onedrive_on_windows_only(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    home_desk, od_desk = str(tmp_path / "Desktop"), os.path.join(r"C:\OD", "Desktop")
+    env = {"OneDrive": r"C:\OD"}
+    assert settings.desktop("win32", env, lambda p: p == od_desk) == od_desk            # moved into OneDrive
+    assert settings.desktop("win32", env, lambda p: True) == home_desk                 # a real ~/Desktop wins
+    assert settings.desktop("win32", {}, lambda p: False) == home_desk                 # neither: the usual place
+    assert settings.desktop("darwin", env, lambda p: p == od_desk) == home_desk        # never on a Mac
+    got = settings.expand("~/Desktop/Research", "win32", env, lambda p: p == od_desk)
+    assert got == os.path.normpath(os.path.join(od_desk, "Research"))
+    assert settings.expand("~/DesktopX/R", "win32", env, lambda p: p == od_desk) == os.path.normpath(str(tmp_path / "DesktopX" / "R"))

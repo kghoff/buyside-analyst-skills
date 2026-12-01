@@ -171,8 +171,8 @@ def test_newest_note_by_date_decides(tmp_path):
     assert j["status"] == "ok" and j["stale"] is None
 
 
-# why: the skill runs every script with python3 -I, which hides `pip install --user` packages; without this check the
-# run would get through the agents (an hour of work) and die at the deck build on a missing python-pptx
+# why: without this check a run missing a package would get through the agents (an hour of work) and die at the deck
+# build on a missing python-pptx
 def test_missing_package_stops_before_anything_else(tmp_path):
     import preflight
     m = mk(tmp_path, ALL, REQ)

@@ -27,7 +27,7 @@ import subprocess
 import sys
 import zipfile
 
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # run with python3 -I
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
 import openpyxl  # noqa: E402
 
@@ -156,7 +156,7 @@ def pairing(work):
 
 def dcf_retype(out, work):
     """scenario_eval typecheck (model-dcf's own process): problems, [] when every final case's value holds."""
-    cmd = [sys.executable, "-I", os.path.join(HERE, "scenario_eval.py"), "typecheck", "--after", out,
+    cmd = [sys.executable, os.path.join(HERE, "scenario_eval.py"), "typecheck", "--after", out,
            "--dcf", os.path.join(work, "dcf_ctx.json"), "--plan", os.path.join(work, "valuation_plan.json"),
            "--work", os.path.join(work, "verify")]
     r = subprocess.run(cmd, capture_output=True, text=True)

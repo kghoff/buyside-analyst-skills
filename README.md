@@ -155,8 +155,7 @@ Windows Git Bash (which Claude Code itself requires).
 **macOS**
 
 1. `brew install --cask libreoffice google-chrome` and `brew install python node poppler tesseract pango`
-2. `pip install -r requirements.txt` for the system `python3` (not `--user`: the scripts run with `python3 -I`, which
-   ignores user site-packages)
+2. `python3 -m pip install -r requirements.txt` (the `python3` the skills run)
 3. The skills' Node packages, in the installed plugin folder (`/plugin` shows where it is):
    `for d in skills/*/; do [ -f "$d/package.json" ] && (cd "$d" && npm install); done`
 4. The settings file: copy `settings.example.json` to `~/.config/buyside-analyst/settings.json` and fill it in.
