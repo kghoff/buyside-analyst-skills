@@ -1,0 +1,16 @@
+# Every text file is LF in the working tree on every platform. Git for Windows (and GitHub Desktop) default to
+# core.autocrlf=true, which would check the scripts out with CRLF: bash then fails on them ($'\r': command not found),
+# and the tests' byte-for-byte fixtures differ. Python and Node read LF on Windows.
+* text=auto eol=lf
+
+*.xlsx binary
+*.xlsm binary
+*.pptx binary
+*.docx binary
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.zip binary
