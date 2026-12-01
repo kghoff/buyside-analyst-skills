@@ -24,6 +24,7 @@ plugin `buyside`. Explain everything in plain English.
 | 15 | model-earnings-after | judgment | after-print wrap: actual vs frozen forecast, SFOT, move vs expected and implied, estimates and valuation before / after, IRR now, guidance and long-term pace, checkpoint and react call (Earnings bands 9-15), Call Notes tab, after-print note; rerun at T+7 |
 | 16 | model-summary | mechanical | SUM tab, the first sheet: the PM's one-page view. Cap table with 3M ADV, NTM FCF yield, 3-year target and IRR, 12-month base and risk on the primary multiple, internal estimates vs Street on the Street's own basis (GAAP or non-GAAP by evidence, margins in bps) with Expected Delta and multiples per year, the probability tree, multiple ranges, the tactical R/R ladder. Every number links to its home tab; empty yellow boxes for write-pitch; conditional formatting on returns, IRR, R/R and Street variance |
 | 17 | write-pitch | judgment | the pitch: an Opus analyst reads everything and makes the call, a PM attacks it; long PowerPoint deck, core deck (slides 1-10), 2-page pitch sheet, Markdown copy in Pitch/, SUM's write-pitch boxes |
+| – | write-postmortem | judgment | the post-mortem on a closed position or a pass, from its brain and track-monitor's weekly record: market / group / idiosyncratic attribution compounded from the monitor rows (exposure-weighted from the trade log), the thesis scorecard, business or stock, a luck-or-process verdict per decision judged on what was known then, an analyst and a separate challenger; one PDF per name in Post-mortems/, tagged lessons in Brain/lessons.md, a ## Closed section on the plate; run every 6-12 months |
 | – | model-industry | mechanical | optional: industry P&L and peer comparison tabs |
 | – | model-resegment | mechanical | rare: carries a finished model across a segment change: old rows kept as "(old)" with where they end, new segment rows layered below from the recast (each number checked on its line), tie to revenue, plans kept in step; hands the re-plan to model-forecast |
 | – | model-consensus | mechanical | optional: broker ratings, targets, estimates, rating history, consensus snapshots; rerun each print |
@@ -71,9 +72,9 @@ The agents are one mind, not a panel of independent thinkers: every one reasons 
 **Two kinds of skill.**
 - **Judgment skills** dispatch an agent that makes calls the user must hear about (drivers, assumptions, multiples,
   verdicts, set-ups, the pitch). Today: research-filings, research-street, model-forecast, model-update,
-  model-valuation, model-short, model-earnings-before, model-earnings-after, write-pitch, track-monitor, track-review. Their agents: filings-analyst,
+  model-valuation, model-short, model-earnings-before, model-earnings-after, write-pitch, track-monitor, track-review, write-postmortem. Their agents: filings-analyst,
   street-analyst, street-researcher, forecast-planner, valuation-analyst, short-analyst, earnings-analyst,
-  pitch-analyst, librarian, thesis-reviewer. All were wired to the doctrine on 2026-11-28.
+  pitch-analyst, librarian, thesis-reviewer, postmortem-analyst. All were wired to the doctrine on 2026-11-28 (postmortem-analyst on 2026-12-01).
 - **Mechanical skills** are code: they compute, build and check; any helper agent only transcribes numbers or converts
   pages. Today: collect-documents, model-historicals, model-ratios, model-kpis, model-price-history, model-dcf,
   model-multiples, model-summary, model-industry, model-resegment, model-consensus, model-momentum, market-momentum, market-model. Their house rules live in code and are audited
@@ -119,7 +120,7 @@ README skills table and this file's table (with its type). Then, for the doctrin
 
 ## Layout and testing
 - `skills/<name>/`: SKILL.md (what Claude follows), scripts/, tests/, references/ (prompts and briefs), NOTES.md (why things are the way they are; read it before changing scripts)
-- `agents/`: the judgment skills' agents (filings-analyst, street-analyst, street-researcher, forecast-planner, valuation-analyst, short-analyst, earnings-analyst, pitch-analyst, librarian, thesis-reviewer)
+- `agents/`: the judgment skills' agents (filings-analyst, street-analyst, street-researcher, forecast-planner, valuation-analyst, short-analyst, earnings-analyst, pitch-analyst, librarian, thesis-reviewer, postmortem-analyst)
 - `manual/`: the house doctrine (`core.md`, `rules.md`) every judgment agent reads first; `manual/brain.md` is the per-ticker brain's schema
 - `lib/brain/`: the per-ticker brain's code (pages, sweep, thesis, checks) and the librarian's brief and prompts; track-monitor and track-review use it; track-monitor imports model-momentum's math live, so a change there reaches it
 - `lib/settings.py|mjs`: the settings file reader
