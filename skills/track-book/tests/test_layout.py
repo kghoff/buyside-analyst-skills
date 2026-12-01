@@ -1,0 +1,86 @@
+"""The tabs' formulas must equal the book's math (bookmath) at the price written, and the user's cells must land on
+their own ticker's row. verify.py checks the same expected values after LibreOffice recalculates."""
+import pytest
+
+import bookmath as bm
+import layout
+from tabkit import W
+from xlsx import Styles
+
+STYLES = '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="0"/><fonts count="1"><font/></fonts><fills count="2"><fill/><fill/></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="1"><xf/></cellXfs><dxfs count="0"/></styleSheet>'
+
+
+def nm(t="LNG", status="long", **kw):
+    n = {"ticker": t, "status": status, "version": {"n": 1, "date": "2026-11-28", "kind": "pitch", "call": "Long",
+                                                    "action": "Buy"},
+         "levels": {"buy": 52.0, "no_brainer": 45.0, "trim": 70.0}, "catalysts": [],
+         "position": {"shares": 200, "avg_cost": 49.0},
+         "sum": {"price_then": 50.0, "price_date": "2026-11-28", "target3": 100.0, "reward_px": 75.0, "risk_px": 40.0,
+                 "blended_rr": 2.1, "adv_m": 300.0, "fcf_ps": 2.5, "fcf_after_sbc": True},
+         "short": None, "monitor": {"as_of": "2026-11-30", "quadrant": "early", "next_earnings": "2026-12-15",
+                                    "eps_fy1": 4.0, "eps_fy2": 4.5, "short_pct_float": 0.05},
+         "gics": {"industry_group": "IG", "sub_industry": "SI"}, "valuation_old": False, "problems": []}
+    n.update(kw)
+    return n
+
+
+def lay(rows, prices, user=None):
+    w = W(Styles(STYLES))
+    layout.name_table(w, "Book", rows, prices, user or {}, "2026-12-01")
+    return w
+
+
+def test_long_row_formulas_equal_bookmath():
+    w = lay([nm()], {"LNG": {"price": 60.0, "date": "2026-12-01", "source": "Yahoo"}})
+    e = w.expected
+    up, down, rr = bm.reward_risk(60.0, 75.0, 40.0)
+    assert e["H5"] == pytest.approx(bm.irr(60.0, 100.0))
+    assert (e["K5"], e["L5"], e["M5"]) == pytest.approx((up, down, rr))
+    assert e["Q5"] == "hold" and e["R5"] == pytest.approx(52 / 60 - 1)
+    assert e["U5"] == pytest.approx(15.0) and e["X5"] == pytest.approx(2.5 / 60)
+    assert e["Y5"] == pytest.approx(bm.max_size(down)) and e["AA5"] == ""          # no conviction typed
+    assert e["AD5"] == pytest.approx(60 / 49 - 1) and e["AL5"] == "stale"            # 20% above the valuation price
+
+
+def test_short_row_uses_short_check_and_the_short_budget():
+    s = nm("SHT", "short", short={"price_then": 30.0, "reward_px": 21.0, "risk_case": 0.25, "irr": 0.03},
+           position={"shares": -50, "avg_cost": 30.0})
+    w = lay([s], {"SHT": {"price": 30.0, "date": "2026-12-01", "source": "Yahoo"}})
+    e = w.expected
+    assert e["J5"] == pytest.approx(37.5) and e["H5"] == 0.03
+    assert (e["K5"], e["L5"]) == pytest.approx((0.30, 0.25)) and e["Y5"] == pytest.approx(0.02)
+    assert e["Q5"] == "" and e["AD5"] == pytest.approx(0.0)
+
+
+def test_conviction_and_notes_follow_the_ticker():
+    w = lay([nm("AAA"), nm("LNG")], {}, {"LNG": {"conviction": "B", "notes": "mine"}})
+    assert w.inputs["Conviction LNG"] == "Z6" and w.inputs["Notes LNG"] == "AP6"
+    assert w.sh.cells[(6, 26)][1] == "B"
+
+
+def test_failed_price_leaves_formulas_blank():
+    w = lay([nm()], {})
+    assert all(w.expected[c] == "" for c in ("H5", "K5", "L5", "M5", "Q5", "U5", "X5", "Y5", "AD5"))
+    assert "no price" in w.notes["E5"]
+
+
+def test_wedge_averages_longs_and_shorts():
+    w = W(Styles(STYLES))
+    layout.wedge(w, long_irrs=[0.25, 0.15], short_irrs=[0.03], book_rows=(5, 6))
+    assert w.expected["B5"] == pytest.approx(0.20) and w.expected["B6"] == pytest.approx(0.03)
+    assert w.expected["B7"] == pytest.approx(0.17)
+
+
+def test_exposure_counts_by_sub_industry_and_flags_a_long_in_a_bad_group():
+    w = W(Styles(STYLES))
+    rows = [nm("A1", gics={"industry_group": "IG", "sub_industry": "SI"},
+               monitor={**nm()["monitor"], "quadrant": "peak on peak"}),
+            nm("S1", "short", gics={"industry_group": "IG", "sub_industry": "SI"})]
+    layout.exposure(w, rows, book_rows=(5, 6))
+    assert (w.expected["C5"], w.expected["D5"], w.expected["F5"]) == (1, 1, "long in peak on peak")
+
+
+def test_calendar_is_the_next_ninety_days_sorted():
+    rows = [nm(catalysts=[{"date": "2026-12-10", "text": "Investor day"}, {"date": "2027-06-30", "text": "far"}])]
+    got = layout.calendar_rows(rows, "2026-12-01")
+    assert got == [("2026-12-10", "LNG", "Investor day", "thesis v1"), ("2026-12-15", "LNG", "Earnings", "monitor row")]
