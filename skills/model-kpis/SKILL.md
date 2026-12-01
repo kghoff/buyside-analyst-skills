@@ -246,7 +246,8 @@ The final message gives:
 
 ## Judgment policy (the user's rule)
 
-- **Business segment changes:** stop and ask before building segment-level rows.
+- **Business segment changes:** stop and ask before building segment-level rows. On a finished model (forecast,
+  links), never rebuild with `--replace` for a re-segment: /model-resegment layers the new rows without touching the rest.
 - **Everything else:** make the call and **say what you did**. A call the user disagrees with is fine; one they never
   hears about is not.
 - **Source priority:**

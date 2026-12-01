@@ -3,7 +3,7 @@
 usage: python3 sync.py stage --plan <W>/resegment_plan.json --values <W>/kpi_values.json --out-dir <TMP>/sync
                              [--forecast-plan <model dir>/_model_work/forecast/forecast_plan.json]
                              [--kpi-plan <model dir>/_model_work/nongaap/kpi_plan.json]
-       python3 sync.py record --work <W> --effective Q1 27 [--recast <file name> ...] [--quarter Q1 27 ...]
+       python3 sync.py record --work <W> --plan <W>/resegment_plan.json --values <W>/kpi_values.json [--quarter Q1 27 ...]
 stage writes staged copies (forecast_plan.json: the old row keys renamed "<label> (old)"; kpi_plan.json and
 kpi_values.json next to the kpi plan: new metrics appended once, old labels marked) into --out-dir and prints which;
 the skill copies them back only together with the model. record appends to <W>/handled.json, which track-review's
@@ -64,6 +64,14 @@ def append_kpi(kplan, kvals, plan, values):
     return kplan, kvals
 
 
+def cited_recasts(plan, values):
+    """Stems of the Segment Recasts files the plan or the accepted values cite (a PDF and its _md twin share one)."""
+    files = [c.get("file") for c in (plan.get("evidence") or []) + (plan.get("old_rows") or [])]
+    files += [e.get("file") for v in values.values() for e in v.values() if isinstance(e, dict)]
+    return sorted({os.path.splitext(os.path.basename(f))[0] for f in files
+                   if f and f.replace("\\", "/").startswith("Segment Recasts/")})
+
+
 def record(work, entry):
     path = os.path.join(work, "handled.json")
     h = json.load(open(path)) if os.path.isfile(path) else []
@@ -87,12 +95,14 @@ def main():
     s.add_argument("--kpi-plan")
     r = sub.add_parser("record")
     r.add_argument("--work", required=True)
-    r.add_argument("--effective", required=True)
-    r.add_argument("--recast", action="append", default=[])
+    r.add_argument("--plan", required=True)
+    r.add_argument("--values", required=True)
     r.add_argument("--quarter", action="append", default=[])
     a = ap.parse_args()
     if a.cmd == "record":
-        print(record(a.work, {"recasts": a.recast, "quarters": a.quarter, "effective": a.effective}))
+        plan, values = _load(a.plan), _load(a.values)
+        print(record(a.work, {"recasts": cited_recasts(plan, values), "quarters": a.quarter,
+                              "effective": plan.get("effective")}))
         return 0
     plan, values = _load(a.plan), _load(a.values)
     os.makedirs(a.out_dir, exist_ok=True)

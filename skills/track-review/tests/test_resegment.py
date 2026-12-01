@@ -209,3 +209,13 @@ def test_an_unhandled_new_recast_still_stops(tmp_path):
     uw.mkdir(parents=True)
     handled(uw, recasts=["2026-12-10 DXCM segment recast.pdf"])
     assert resegment.detect(str(td), since="2026-11-19", update_work=str(uw))["stop"]
+
+
+def test_a_handled_stem_covers_the_pdf_and_its_markdown_twin(tmp_path):
+    td = tmp_path / "DXCM"
+    (td / "Segment Recasts").mkdir(parents=True)
+    (td / "Segment Recasts" / "2026-12-10 DXCM segment recast.pdf").write_text("x")
+    uw = tmp_path / "model" / "_model_work" / "update"
+    uw.mkdir(parents=True)
+    handled(uw, recasts=["2026-12-10 DXCM segment recast"])
+    assert not resegment.detect(str(td), since="2026-11-19", update_work=str(uw))["stop"]

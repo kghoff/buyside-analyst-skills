@@ -1,6 +1,6 @@
 """Has the company re-segmented since the last thesis version? (spec 5 step 2) A forecast rolled on segments the model
-no longer matches is wrong in a way no later check catches, so a re-segment stops the review before the roll (the
-re-segment work, N9, is not built).
+no longer matches is wrong in a way no later check catches, so a re-segment stops the review before the roll until
+/model-resegment has carried it into the model.
 
 usage: python3 resegment.py --ticker-dir <research_dir>/<T> --since YYYY-MM-DD [--update-work <model dir>/_model_work/update]
        python3 resegment.py --match <update work>/<Q>/match.json --update-work <model dir>/_model_work/update
@@ -85,7 +85,9 @@ def _baseline(path, update_work):
 
 
 def handled(update_work):
-    """(recast file names, quarters) /model-resegment has carried into the model, from its handled.json."""
+    """(recast file names or stems, quarters) /model-resegment has carried into the model, from its handled.json.
+    It records the stems of the recast files its plan and values cite (their Markdown copies under _md/), so a PDF
+    and its Markdown twin count as one file."""
     if not update_work:
         return set(), set()
     p = os.path.join(os.path.dirname(os.path.abspath(update_work)), "resegment", "handled.json")
@@ -140,7 +142,7 @@ def detect(td, since, update_work=None):
         for p in sorted(glob.glob(os.path.join(rd, "*"))):
             if not os.path.isfile(p) or os.path.basename(p).startswith(".") or _file_date(p) < since_d:
                 continue
-            if os.path.basename(p) in done:
+            if os.path.basename(p) in done or os.path.splitext(os.path.basename(p))[0] in done:
                 warnings.append(f"Segment Recasts/{os.path.basename(p)}: already carried into the model by "
                                 f"/model-resegment; not a stop")
                 continue

@@ -67,8 +67,9 @@ Loop, oldest print first:
 1. `python3 "$SK/resegment.py" --ticker-dir "$TD" --since $VDATE --update-work "$UW"` (the second guard: a recast
    file /collect-documents brought in, or a re-segment an earlier /model-update run let through). `"stop": true`:
    `state.py stop --step prints --why "<the why lines>"`; tell the user, in plain English, each `why` line and that
-   the model needs the re-segment work (N9, not built yet), so nothing downstream runs: no review, roll, valuation or
-   pitch on segments the model no longer matches. End the run. Tell the user every `warnings` line (lines
+   the model needs the re-segment work first (`/model-resegment $T`, then `/model-forecast $T`, then rerun this
+   review), so nothing downstream runs: no review, roll, valuation or pitch on segments the model no longer matches.
+   End the run. A re-segment /model-resegment already carried into the model (its `handled.json`) only warns. Tell the user every `warnings` line (lines
    model-update could not place, with no earlier quarter to compare them with) and go on.
 2. `python3 "$SKILLS/model-update/scripts/locate.py" --model "$MODEL" --src "$TD" --ticker $T --work "$UW"` (as
    /model-update's Step 0.4):
@@ -77,7 +78,8 @@ Loop, oldest print first:
      quarter's match for a re-segment right after matching and stops before writing anything (the first guard). Note
      the quarter and the mode; then go to 1 again. If /model-update stops (a re-segment or any other stop), stop here
      too (`state.py stop --step prints --why "<its reason>"`), saying where it stopped; on a re-segment, tell the user
-     the model needs the re-segment work (N9, not built yet) and that nothing downstream runs. If `locate.py` names the same
+     the model needs `/model-resegment $T` (then `/model-forecast $T`, then rerun this review) and that nothing
+     downstream runs. If `locate.py` names the same
      quarter and mode right after a finished /model-update, stop: it did not take, and looping would not help.
    - `none`: the model is current. `state.py done --step prints --facts '{"quarters": [<each quarter and mode run>]}'`.
 
@@ -235,5 +237,5 @@ the forecast write-up (`forecast_writeup.md`) predates it; the note's path.
 ## Failures (spec 8)
 - A sub-skill stops: the review stops (`state.py stop`), says where, and resumes there on a rerun.
 - The checker fails twice for the same agent (librarian or reviewer): stop and show the user.
-- A re-segment: stop before anything downstream; N9 is not built.
+- A re-segment: stop before anything downstream; the user runs /model-resegment, /model-forecast, then this review again.
 - A step this skill cannot finish is reported as not done, never skipped silently.

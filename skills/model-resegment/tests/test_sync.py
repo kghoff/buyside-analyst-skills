@@ -49,3 +49,9 @@ def test_record_appends(tmp_path):
     sync.record(str(tmp_path), {"recasts": [], "quarters": ["Q2 27"], "effective": "Q1 27"})
     h = json.load(open(tmp_path / "handled.json"))
     assert [e["quarters"] for e in h] == [["Q1 27"], ["Q2 27"]] and all(e.get("date") for e in h)
+
+
+def test_cited_recasts_are_stems_of_segment_recast_files():
+    p = plan()
+    p["evidence"].append({"file": "Press Releases/_md/2027 Q1 TEST release.md", "line": 1, "quote": "x"})
+    assert sync.cited_recasts(p, values()) == ["2026-12-01 TEST segment recast"]
