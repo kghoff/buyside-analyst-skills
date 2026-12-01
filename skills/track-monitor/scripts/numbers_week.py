@@ -3,6 +3,8 @@ model-momentum's (live import, so the two never disagree; P-4: members from the 
 fresh this week). Named numbers_week, not numbers: `numbers` is a standard-library module.
 
 Conventions (NOTES.md):
+- The row is measured to row_end(): the latest of the stock's last 5 closes that the benchmark and at least 90% of the
+  priced members have posted (house line), else the stock's last close.
 - The since-period starts at the close on or before the last completed run's CSV row (dated on or before SINCE);
   with no such row (a first run, or no --csv) at the last close before SINCE, and idio days are then flagged only
   for the last 7 calendar days. The since-thesis and year-to-date returns run from the last close before their dates.
@@ -18,6 +20,7 @@ Step 5 (compute; never writes the CSV; without --csv a run behaves as a first ru
 Step 9 (append, beside the brain's monitor log entry, so the CSV and the log never disagree):
   python3 numbers_week.py --append-only WORK/row.json --append-csv Monitor/monitor.csv"""
 import argparse
+import bisect
 import csv
 import datetime as dt
 import json
@@ -96,6 +99,31 @@ def revisions(trend):
 
 FIRST_RUN_DAYS = 7         # house: a first run flags idio days only in the last week (the period may be months)
 AFTER_ALL = "9999-12-31"   # a start after every close: nothing in the period
+END_SHARE = 0.9            # house: the row ends on a day at least 90% of the priced members have posted
+END_LOOKBACK = 5           # ... looked for in the stock's last 5 closes
+
+
+def _members(w):
+    return [v for k, v in w["prices"].items() if k not in (w["ticker"], w["benchmark"], *BENCHMARKS)]
+
+
+def row_end(stock, bench, members):
+    """The day the row is measured to: the latest of the stock's last END_LOOKBACK closes that the benchmark has and at
+    least END_SHARE of the priced members have. In the evening Yahoo posts some members' bars later than the stock's;
+    ending at the stock's last close would leave them out of every short window. A share, not all, so one halted or
+    stale member cannot hold the whole row back. None qualifies: the stock's last close."""
+    have = [set(m["dates"]) for m in members if m.get("dates")]
+    bench_days = set(bench["dates"])
+    for d in reversed(stock["dates"][-END_LOOKBACK:]):
+        if d in bench_days and sum(d in h for h in have) >= END_SHARE * len(have):
+            return d
+    return stock["dates"][-1]
+
+
+def _cut(series, end):
+    """The series up to and including `end`."""
+    k = bisect.bisect_right(series["dates"], end)
+    return {key: v[:k] if isinstance(v, list) else v for key, v in series.items()}
 
 
 def row(w, levels, thesis_date, group=None, prev_as_of=None):
@@ -104,8 +132,10 @@ def row(w, levels, thesis_date, group=None, prev_as_of=None):
     at that row's close, so no day is counted in two weeks; with no row, at the last close before SINCE."""
     t = w["ticker"]
     s, b = w["prices"][t], w["prices"][w["benchmark"]]
-    members = [v for k, v in w["prices"].items() if k not in (t, w["benchmark"], *BENCHMARKS)]
-    end = s["dates"][-1]
+    members = _members(w)
+    last = s["dates"][-1]
+    end = row_end(s, b, members)
+    s = _cut(s, end)              # everything in the row (price, windows, levels, idio days) is measured to `end`
     since = w["since"]
 
     def last_before(d):
@@ -126,7 +156,7 @@ def row(w, levels, thesis_date, group=None, prev_as_of=None):
         r[f"rel_spx_{key}"] = mm.relative(rs, rb)
         r[f"rel_group_{key}"] = mm.relative(rs, rg)
         r[f"group_{key}"] = rg
-    win = mm.windows([d for d in b["dates"] if d <= end])      # the index can post a day before the stocks
+    win = mm.windows([d for d in b["dates"] if d <= end])      # the row's end, not the index's last bar
     g3, used["m3"], left["m3"] = mm.group_return(members, *win["m3"]) if members else (None, 0, 0)
     g12, used["m12_1"], left["m12_1"] = mm.group_return(members, *win["m12_1"]) if members else (None, 0, 0)
     r["group_rel_3m"] = mm.relative(g3, _ret(b, *win["m3"]))
@@ -155,6 +185,8 @@ def row(w, levels, thesis_date, group=None, prev_as_of=None):
     r["members_used"] = used
     r["member_problems"] = w["member_problems"]
     notes = [f"{m} left out of the group basket: {why}" for m, why in w["member_problems"].items()]
+    if end < last:
+        notes.append(f"measured to {end}, the last close most of the group has posted (the stock has {last})")
     if not members:
         notes.append("no group members with prices: no relative-to-group or idio measures")
     labels = {"since": "since-the-last-look", "thesis": "since-thesis", "ytd": "year-to-date", "m3": "3-month",
@@ -271,7 +303,8 @@ def main():
                 grp = json.load(f) or {"error": "the members file is empty", "members": []}
         except json.JSONDecodeError:
             grp = {"error": "the members file is not JSON (members.py crashed)", "members": []}
-    end = w["prices"][w["ticker"]]["dates"][-1]
+    p = w["prices"]
+    end = row_end(p[w["ticker"]], p[w["benchmark"]], _members(w))
     # The previous row is the last completed run's: dated on or before SINCE (its log day), never after it, so a row
     # left by a run that stopped before logging cannot start the period.
     cap = (dt.date.fromisoformat(w["since"]) + dt.timedelta(days=1)).isoformat()

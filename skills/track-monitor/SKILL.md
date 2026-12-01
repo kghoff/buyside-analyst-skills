@@ -80,7 +80,9 @@ run's row, where this week's period starts); the row is appended in Step 9, besi
 that stops before the note leaves neither and the next run covers its days.
 
 Run the monitor after the close or at the weekend: during the session the last bar is partial, and its idio reading
-is not redone the next week (the next period starts after that day).
+is not redone the next week (the next period starts after that day). Early in the evening some group members may not
+have posted the day's bar yet: the row then ends at the last close at least 90% of the group has posted, one day
+behind the stock, and its data notes say so; that day is measured next week.
 
 ## Step 6: Web researcher (all tickers at once)
 For each ticker, write the headlines (an empty list when the fetch failed):

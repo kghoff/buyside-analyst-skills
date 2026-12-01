@@ -34,6 +34,18 @@ The Group Overlay, Signal or Noise?
   next week's period starts after that day, so its idio reading is never redone with the full close. With no
   earlier row (a first run) it starts at the last close before SINCE (the last monitor log entry, else the thesis
   date). The since-thesis and year-to-date returns run from the last close before their start dates.
+- **The row's end date: the last close most of the group has posted** (house line, user, 2026-11-30). On DXCM's first
+  live run (the evening of 2026-11-30) 10 of 33 members had no bar for the day while the stock and the S&P 500 did;
+  the windows ended at the stock's last close, so those 10 were left out of every short window (since, since-thesis,
+  year to date, 3-month) and the group return rested on 23 names. Now the row ends at the latest of the stock's last 5
+  closes that the benchmark has and at least 90% of the priced members have; with none, at the stock's last close.
+  90%, not all, so one halted or stale member (DXCM's ITGR, last bar 2026-11-16) cannot hold the whole row back; it is
+  left out and named as before. Everything in the row is measured to that day: as_of, the price, the windows, the
+  distances to the levels, the idio days, and the 3-month and 12-1 group windows (this replaces the earlier cut at the
+  stock's last close, which handled only the index posting a day early). When the end is before the stock's last bar
+  the data notes say "measured to <end>, the last close most of the group has posted (the stock has <last>)". The
+  next period starts after the row's as_of, so the stock's late day is counted next week, not lost. The two numbers
+  are `END_SHARE` and `END_LOOKBACK` in numbers_week.py.
 - **A first run flags idio days only in the last 7 calendar days** (house line): its period may run back months to the
   thesis, and flagging every old drop would set off the long tripwire for moves the thesis already knew. The note's
   data notes say so. A run whose period has no close yet (SINCE after the last bar) flags nothing.
