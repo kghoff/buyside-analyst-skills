@@ -20,7 +20,7 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-003 | A 20x stock holds about 14% of value in years 0–5, 26% in 5–15, 60% beyond 15 | Philosophy › Equity Duration | dcf, val | N |
 | R-004 | Before every position ask who is on the other side and why; test a variant view with "who doesn't know that?" | Philosophy › Four Kinds of Inefficiency; The Analyst's Creed | str, val, eb, pit | J |
 | R-005 | Situational efficiency: about 90 of 100 stocks are fairly priced; find the 10 with a meaningful gap | Philosophy › Dispersion and Situational Efficiency | all | J |
-| R-006 | Analyze the business and the stock separately; a moral victory (right business, wrong stock) is a lost investment | Philosophy › The Four Outcomes | fil, str, val, pit | J |
+| R-006 | Analyze the business and the stock separately; a moral victory (right business, wrong stock) is a lost investment | Philosophy › The Four Outcomes | fil, str, val, pit, pm | J |
 | R-007 | Every risk case carries a multiple-compression leg as large as the earnings leg | Philosophy › Earnings or the Multiple? | val, sh, eb, pit | P |
 | R-008 | Alpha = stock return − β × market return; expectations gap = expected fair value − market price | Philosophy › Alpha and the Expectations Gap | val, pit | N |
 | R-009 | The method is MIC: market view, internal view, convergence catalyst | Philosophy › Alpha and the Expectations Gap; Owning › The Expectations-Gap Process | all | P |
@@ -39,9 +39,9 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-020 | Start with what can go wrong; if the downside is modest the upside is free | Philosophy › Ten Working Principles | all | P |
 | R-021 | Seek contradictory views; listen more than talk | Philosophy › Ten Working Principles | str, pit | P |
 | R-022 | Conviction is data-dependent; when the research nuggets turn, change your mind | Philosophy › Ten Working Principles | ea, upd, pit, trv | J |
-| R-023 | Don't compound mistakes; the best sale can be the first; thesis creep is a killer | Philosophy › Ten Working Principles; Thesis › Trading Plan and Thesis Creep | ea, pit, trv | P |
+| R-023 | Don't compound mistakes; the best sale can be the first; thesis creep is a killer | Philosophy › Ten Working Principles; Thesis › Trading Plan and Thesis Creep | ea, pit, trv, pm | P |
 | R-024 | Adaptive conviction: a stock can be more attractive at a higher price and less attractive at a lower one | Philosophy › The Mindset; Owning › Tactical and Adaptive Risk/Reward | ea, val, eb, trv | J |
-| R-025 | Pattern recognition is a hunch, never a thesis | Finding Ideas › Pattern Recognition | all | J |
+| R-025 | Pattern recognition is a hunch, never a thesis | Finding Ideas › Pattern Recognition | all, pm | J |
 | R-026 | Positive expected value, repeated, is the edge; size bets to survive a losing run | Philosophy › The Analyst's Creed; Owning › The 51% Coin | val, sh | J |
 
 ## 3. Finding ideas and triage
@@ -275,7 +275,7 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-242 | Risk checklist: business model, revenue, margin, balance sheet, capital deployment, management, equity market; what takes it down 25% and 50% and how likely | Thesis › Kill Your Own Ideas; Checklists › The Risk Checklist | pit | P |
 | R-243 | Inversion protocol on every reason to own; a weak rebuttal means smaller size or no investment | Thesis › The Inversion Protocol | pit | P |
 | R-244 | P.E.S.T. risks with rebuttals; no rebuttal weakens the thesis | Thesis › Finding the Risks | pit | P |
-| R-245 | Pre-mortem written before the position: "if this doesn't work, why?" | Thesis › The Pre-Mortem | pit, trv | P |
+| R-245 | Pre-mortem written before the position: "if this doesn't work, why?" | Thesis › The Pre-Mortem | pit, trv, pm | P |
 | R-246 | Growth stage placement and the ceiling check before trusting the valuation | Thesis › The Backtest and the Growth Stage | pit, val | P |
 | R-247 | Six elements: 30-second summary, company overview, situation, three thesis points, two risks with mitigants, estimates vs Street and the asymmetry | Thesis › The Goals and the Six Elements | pit | P |
 | R-248 | Fifteen-page deck order; the first eight or nine pages are the core | Thesis › The Goals and the Six Elements | pit | P |
@@ -285,9 +285,11 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-252 | Story and math; spoon-feed the payoff (right is +x%, wrong is −y%) | Thesis › Story and Math; How to Pitch Well | pit | P |
 | R-253 | Pound the table only when highly confident and highly asymmetric | Thesis › How to Pitch Well | pit | J |
 | R-254 | The 15-question stock-selection checklist | Thesis › A Sample Pitch Deck | pit | P |
-| R-255 | The thesis document becomes the trading plan; materially off course, sell first | Thesis › The Trading Plan and Thesis Creep | pit, ea, trv | P |
+| R-255 | The thesis document becomes the trading plan; materially off course, sell first | Thesis › The Trading Plan and Thesis Creep | pit, ea, trv, pm | P |
 | R-256 | Post-mortem every loss: bad luck or bad process (roster: pre-mortem / post-mortem) | Thesis › The Post-Mortem | pit, pm | P |
 | R-257 | "Not good enough" usually means price: record the price that would work | Thesis › In the Room and After | pit, val | P |
+| R-258 | The post-mortem pulls the original thesis document off the shelf (the pre-mortem's document becomes the post-mortem) and asks where we were wrong and why: estimates, valuation, quality, management, industry; the lessons go into the process and the alpha-bucket toolkit | Thesis › The Post-Mortem; Thesis › The Pre-Mortem | pm | P |
+| R-259 | A −40, −50 or −60% position is almost never one bad decision: look for the compounded ones (water the flowers, pull the weeds); slugging (won when right against lost when wrong) matters as much as batting average | Owning › The 51% Coin, Batting Average and Slugging | pm | J |
 
 ## 11. Earnings season
 
@@ -331,9 +333,9 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-296 | Idiosyncratic risk floor about 65% at a factor-neutral fund | Owning › Gross, Net, Factors and Volatility | (book) | N |
 | R-297 | Liquidity: position under one day's ADV; trade 1–3% of volume; impact climbs above 3–5% | Owning › Taking Cover, Liquidity; Checklists › Thresholds | sum, (book) | N |
 | R-298 | Take cover on three straight days of moves above twice daily VaR | Owning › Taking Cover | (book) | N |
-| R-299 | Never double down into a broken thesis; re-underwrite from scratch | Owning › Doubling Down and Changing One's Mind | ea, pit, trv | P |
-| R-300 | Three sell signals: thesis invalid; views converged; story over | Owning › When to Sell | ea, pit, trv | P |
-| R-301 | Written exit plan: trim at R/R ≤ about 0.5x; exit on convergence; sell first below 1:1 after a key driver turns; exit on second miss / pulled LT guide / changed company / loss of the person the moat depends on; group flip re-underwrite; cut at the 2% loss limit | Owning › When to Sell; Checklists › The Exit | pit, ea, trm, trv | N |
+| R-299 | Never double down into a broken thesis; re-underwrite from scratch | Owning › Doubling Down and Changing One's Mind | ea, pit, trv, pm | P |
+| R-300 | Three sell signals: thesis invalid; views converged; story over | Owning › When to Sell | ea, pit, trv, pm | P |
+| R-301 | Written exit plan: trim at R/R ≤ about 0.5x; exit on convergence; sell first below 1:1 after a key driver turns; exit on second miss / pulled LT guide / changed company / loss of the person the moat depends on; group flip re-underwrite; cut at the 2% loss limit | Owning › When to Sell; Checklists › The Exit | pit, ea, trm, trv, pm | N |
 | R-302 | Why is it down 6% today: systematic first, then idiosyncratic, then the model | Owning › Why Is This Stock Down 6% Today? | ea, trv | P |
 
 ## 13. The short side
