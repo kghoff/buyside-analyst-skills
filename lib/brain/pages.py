@@ -22,7 +22,7 @@ import re
 import shutil
 
 PAGES = ["plate.md", "thesis.md", "debate.md", "guidance.md", "management.md", "catalysts.md", "assumptions.md",
-         "index.md", "log.md"]
+         "lessons.md", "index.md", "log.md"]
 DIRS = ["drivers", "sources"]
 STATUSES = ("long", "short", "watch", "closed")
 LOG_KINDS = ("ingest", "backfill", "review", "lint", "monitor", "postmortem")
