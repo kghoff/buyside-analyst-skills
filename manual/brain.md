@@ -26,7 +26,7 @@ folder as its vault resolves the links into the raw sources too. Nothing needs i
 | Page | Holds |
 |---|---|
 | `plate.md` | The plate file (R-062): current conclusions on top (the call, the buy / no-brainer / trim prices, risk / reward, the catalyst path, sentiment, open questions), then links to everything below. Kept to about three pages |
-| `thesis.md` | The **position block** (the user's: status, since, entry price), then the **dated thesis versions**, newest first. Versions are only ever added |
+| `thesis.md` | The **position block** (the user's: status, since, and the trade log of every fill), then the **dated thesis versions**, newest first. Versions are only ever added |
 | `drivers/<driver>.md` | One page per key driver, titled with the filings research's name (R-904) and filed under the slug `lib/brain/pages.py drivers` prints: a dated evidence timeline (company, Street, numbers) |
 | `debate.md` | Each bull and bear point: first seen, last seen, who holds it, status (rising / fading / resolved), the narrative stage (R-165) |
 | `guidance.md` | Hard and soft guidance, breadcrumbs, long-term targets and their run-rate (R-150, R-151, R-107, R-279) |
@@ -35,15 +35,16 @@ folder as its vault resolves the links into the raw sources too. Nothing needs i
 | `assumptions.md` | The team's own forecast assumptions, each with the catalyst that tests it and its status as the catalysts play out (R-909): the base case's choices ("no CMS decision in the base") that a print, a decision or a guide will prove or break |
 | `sources/` | One short summary per ingested document or article |
 | `index.md` | The catalog: one line per page with its link, a one-line summary and the date |
-| `log.md` | Append-only: `## [YYYY-MM-DD] <kind> \| <title>` with kind `ingest`, `backfill`, `review`, `lint` or `monitor` (a /track-monitor run) |
+| `lessons.md` | The post-mortems' lessons, one tagged entry each (keep / stop / start, the decision it is about, the rules written out, the alpha bucket, the key driver, the narrative stage), kept for the portfolio-level review across names. Append only |
+| `log.md` | Append-only: `## [YYYY-MM-DD] <kind> \| <title>` with kind `ingest`, `backfill`, `review`, `lint`, `monitor` (a /track-monitor run) or `postmortem` (a /write-postmortem run) |
 
 Two files belong to code, not to any agent: `log.md` (written by `lib/brain/pages.py`) and `_ingested.json` (the
 ledger of what the sweep has offered, written by `lib/brain/sweep.py`).
 
 ## 3. Entry format
 
-**Timeline pages** (`drivers/*.md`, `debate.md`, `guidance.md`, `management.md`, `catalysts.md`, `assumptions.md`) hold one bullet per
-fact:
+**Timeline pages** (`drivers/*.md`, `debate.md`, `guidance.md`, `management.md`, `catalysts.md`, `assumptions.md`,
+`lessons.md`) hold one bullet per fact:
 
 ```
 - [YYYY-MM-DD] <text> [<anchor>] [<anchor>]
@@ -90,9 +91,19 @@ note; `holds` or `broken` when a source settles its catalyst (and the librarian 
 when a later forecast or roll replaces it. Sources: the forecast write-up (`Forecast/`), the model-update notes
 (`Model Updates/`) and the review notes; any source that settles a catalyst behind an open assumption.
 
+A **`lessons.md`** entry is written by code from the checked post-mortem plan, one line per lesson, with its tags right
+after the date:
+`{keep|stop|start} · decision: <the decision it is about> · rules: <R-### (the rule written out)>, ... · bucket: <the alpha bucket> ·
+driver: <the key driver> · stage: <the narrative stage> · <the lesson>`, then the anchors. The date is the post-mortem's,
+not the decision's. The rules' own words are the book's, not a claim about the cited line, so `check.py` does not check
+that part of the line for numbers or quotes; the lesson's own text is held to its anchors like any entry. A later
+round trip's post-mortem adds its own dated entries; nothing is rewritten.
+
 ## 4. Page headings the code relies on
 
-- `plate.md` starts `# <TICKER> plate` and its first section is `## Current conclusions`.
+- `plate.md` starts `# <TICKER> plate` and its first section is `## Current conclusions`, except that after a post-mortem
+  code adds a `## Closed` section above it (the closing date, the verdict line and links to the note and `lessons.md`).
+  The pitch analyst's conclusions below it stay as the record.
 - Every timeline page has a `## Timeline` section, newest entries last, and may have an `## Earlier` section: older
   entries condensed at lint into dated summary paragraphs that keep their anchors. Nothing is deleted: an entry
   leaves its place only by moving into `## Earlier` with every anchor it carried, and is changed only by appending
@@ -112,6 +123,7 @@ writer ran, and checks the entry rules above on the bullets the writer added or 
 |---|---|
 | Librarian (judgment) | `sources/`, `drivers/`, `debate.md`, `guidance.md`, `management.md`, `catalysts.md`, `assumptions.md`, `index.md`, and `plate.md`'s `## Links` section only (it keeps the links current). **Never** the rest of `plate.md`, **never** `thesis.md`. Never deletes a page or an entry (section 4) |
 | Pitch analyst (the one caller) | `plate.md` (its conclusions and the notes under them), never its `## Links` section. Never writes `thesis.md`: write-pitch's code adds the version from the analyst's plan (`lib/brain/thesis.py`) after the brain check, and a failed check is repaired by code (`pages.py restore`) |
+| Code (post-mortem) | `lessons.md` (appended) and `plate.md`'s `## Closed` section only. **Never** `thesis.md`, never the position block, never another page. Never removes a lesson (section 4) |
 | Thesis reviewer | Nothing in the brain. Its review note goes to `<TICKER>/Reviews/` (the raw layer), where the librarian ingests it; its per-point statuses reach the thesis version through the pitch analyst |
 | The user | The position block in `thesis.md`; `Analyst Notes/` (raw) |
 | Code | `log.md`, `_ingested.json`, the skeleton, thesis versions (rendered from the pitch plan) |
@@ -122,13 +134,30 @@ writer ran, and checks the entry rules above on the bullets the writer added or 
 
 ```
 ## Position (yours)
-status: long | short | watch
+status: long | short | watch | closed
 since: YYYY-MM-DD
-entry price: <number, for long or short; blank for watch>
+trades:
+- YYYY-MM-DD buy 200 @ 64.20
+- YYYY-MM-DD buy 100 @ 58.90
+- YYYY-MM-DD sell 150 @ 96.10
+- YYYY-MM-DD sell 150 @ 104.75
 ```
 
-It defaults from the pitch's call (Long → long, Short → short, Watch → watch) and the user confirms it once. No agent
-changes it.
+- One line per fill, oldest first. The sides are `buy` / `sell` for a long and `short` / `cover` for a short; a long
+  and a short do not overlap in one log, and a sale or cover never exceeds the shares held. The user adds a fill with
+  `python3 lib/brain/pages.py trade --brain B --date D --side S --shares N --price P` or types the line by hand; code
+  rejects a malformed line and names its line in `thesis.md`. The shares and price are kept exactly as typed.
+- Code works out shares held on any date, average cost and exit, the round trips (a round trip ends where the shares
+  net to zero), realized profit per share and in dollars, and the money-weighted return
+  (`pages.py summary --brain B`). Nobody types those.
+- `closed` means the position is over, or that a name was passed on: the trade log must net to zero, and an empty log
+  is a pass. For `closed`, `since:` is the closing date (a pass's end; a position's last trade unless the user gives
+  another).
+- The old `entry price:` line (DXCM and SFM were written with it) is read and ignored, never an error; a typed one is
+  kept as the user's own note. Code now computes the average cost from the log.
+
+The block defaults from the pitch's call (Long → long, Short → short, Watch → watch) and the user confirms it once.
+The first fill and every later one are the user's. No agent changes it.
 
 **A thesis version** is rendered by code from the pitch plan (and, after a review, the reviewer's per-point statuses);
 no agent writes `thesis.md` by hand. Versions sit below the position block, newest first, and are **never edited**:
@@ -180,4 +209,5 @@ trim: <price, blank when none>
 
 `plate.md` stays at about three pages: conclusions on top, links below, detail on the pages it links. A timeline page
 over 150 bullets is condensed at lint: the oldest entries move into `## Earlier` as dated summary paragraphs that keep
-their anchors. `sources/` summaries hold at most 15 bullets.
+their anchors. `lessons.md` is the exception: it is append-only and read whole by the portfolio-level review, so it is
+never condensed (no `## Earlier`, no superseding). `sources/` summaries hold at most 15 bullets.

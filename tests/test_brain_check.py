@@ -390,3 +390,102 @@ def test_the_librarian_files_assumptions_and_each_entry_is_checked(tmp_path):
     write(b, "assumptions.md", "- [2026-10-29] gross margin 65% · status: open · test: Q4 [Earnings Calls/_md/call.md:2]")
     assert any("assumptions.md" in p and "65" in p for p in check.entries(root))
     assert any("assumptions.md" in p for p in check.permissions(snap, b, "pitch"))
+
+
+# --- the post-mortem writer (2026-12-01) ---
+LESSON_LINE = ("- [2028-01-25] stop · decision: entry · rules: {rules} · bucket: none · driver: none · stage: unknown "
+               "· Read the source first. [Earnings Calls/_md/call.md:2]")
+
+
+def test_postmortem_writer_may_add_lessons_and_the_closed_section_only(tmp_path):
+    """The post-mortem writes lessons.md and the plate's ## Closed; anything else is a permissions problem, so a
+    bug in lessons.py cannot rewrite the record it judges."""
+    import lessons
+    root, b = world(tmp_path)
+    snap = str(tmp_path / "snap")
+    pages.snapshot(b, snap)
+    write(b, "lessons.md", LESSON_LINE.format(rules="none"))
+    lessons.closed_section(b, "2028-01-25", "Verdict (R-909, " + "a rule written out in full words " * 12 + ").", [])
+    assert check.permissions(snap, b, "postmortem") == []
+    write(b, "debate.md", "- [2028-01-25] bull · new · rising · stage: formation · x [y.md:1]")
+    assert any("debate.md" in p for p in check.permissions(snap, b, "postmortem"))
+
+
+def test_postmortem_may_not_touch_the_thesis_or_the_plates_conclusions(tmp_path):
+    root, b = world(tmp_path)
+    open(os.path.join(b, "plate.md"), "w").write("# T plate\n\n## Current conclusions\n- Call: LONG.\n\n## Links\n")
+    snap = str(tmp_path / "snap")
+    pages.snapshot(b, snap)
+    open(os.path.join(b, "plate.md"), "a").write("- sneaked in\n")
+    pages.add_trade(b, "2028-01-01", "buy", 1, 1.0)
+    probs = check.permissions(snap, b, "postmortem")
+    assert any("plate.md" in p for p in probs) and any("thesis.md" in p for p in probs)
+
+
+def test_lessons_entries_are_entry_checked(tmp_path):
+    root, b = world(tmp_path)
+    write(b, "lessons.md", "- [2028-01-25] keep · decision: entry · rules: none · bucket: none · driver: none · "
+                           "stage: unknown · No anchor here.")
+    assert any("lessons.md" in p and "no anchor" in p for p in check.entries(root))
+
+
+def test_a_lessons_entry_may_write_its_rule_out_without_the_rule_text_being_checked_as_a_claim(tmp_path):
+    """PM-9 writes each rule's words into the lesson; those words (with their numbers) are the book's, not a claim
+    about the cited line, but the lesson's own text is still held to it."""
+    root, b = world(tmp_path)
+    write(b, "lessons.md", LESSON_LINE.format(rules="R-023 (Cut at 15% below cost, never average down)"))
+    assert [p for p in check.entries(root) if "lessons.md" in p] == []
+    write(b, "lessons.md", LESSON_LINE.format(rules="none").replace("Read the source first.", "Margin was 71%."))
+    assert any("71" in p for p in check.entries(root))
+
+
+def test_lessons_are_never_removed(tmp_path):
+    root, b = world(tmp_path)
+    write(b, "lessons.md", LESSON_LINE.format(rules="none"))
+    snap = str(tmp_path / "snap")
+    pages.snapshot(b, snap)
+    open(os.path.join(b, "lessons.md"), "w").write("# DXCM Lessons\n\n## Timeline\n")
+    assert any("lessons.md" in p for p in check.permissions(snap, b, "postmortem"))
+
+
+def test_postmortem_may_not_supersede_or_reorder_an_earlier_lesson(tmp_path):
+    """lessons.md is read whole by the portfolio review: for this writer it only grows at the end."""
+    root, b = world(tmp_path)
+    line = LESSON_LINE.format(rules="none")
+    write(b, "lessons.md", line)
+    snap = str(tmp_path / "snap")
+    pages.snapshot(b, snap)
+    t = open(os.path.join(b, "lessons.md")).read().replace(line, line + " (superseded 2029-01-01 by [x.md:1])")
+    open(os.path.join(b, "lessons.md"), "w").write(t)
+    probs = check.permissions(snap, b, "postmortem")
+    assert probs and any("postmortem" in p for p in probs)
+
+
+def test_the_rules_segment_is_only_skipped_where_a_lesson_puts_it(tmp_path):
+    """A 'rules:' typed into the lesson's own text is not a way past the number check."""
+    root, b = world(tmp_path)
+    write(b, "lessons.md", LESSON_LINE.format(rules="R-002 (Multiple ~ 1 / (r - g), always)").replace(
+        "Read the source first.", "Then rules: R-023 (we said 99%) \u00b7 bucket: x."))
+    assert any("99" in p for p in check.entries(root))
+
+
+def test_pitch_check_reports_an_unreadable_position_block_instead_of_a_traceback(tmp_path):
+    root, b = world(tmp_path)
+    snap = str(tmp_path / "snap")
+    pages.snapshot(b, snap)
+    tp = os.path.join(b, "thesis.md")
+    t = open(tp).read().replace("trades:", "trades:\n- 2027-01-10 purchase 5 @ 1")
+    open(tp, "w").write(t)
+    assert any("position block could not be read" in p and "purchase" in p for p in check.permissions(snap, b, "pitch"))
+
+
+def test_an_anchor_cannot_reach_the_brain_or_leave_the_ticker_folder(tmp_path):
+    """Anchors must cite the raw layer under the ticker folder: './Brain/...', 'x/../Brain/...', a lower-case
+    'brain/' on a case-blind disk, an absolute path or '../' would let the brain (or any file) vouch for itself."""
+    for rel in ("./Brain/thesis.md", "Press Releases/../Brain/thesis.md", "brain/thesis.md", "/etc/hosts.md",
+                "../OTHER/Press Releases/_md/a.md"):
+        assert check._raw_source(rel) is False, rel
+    (tmp_path / "a.md").write_text("one\n")
+    assert check._lines(str(tmp_path / "sub"), "../a.md", 1, None) is None
+    assert check._lines(str(tmp_path), "./a.md", 1, None) == ["one"]
+    assert check._raw_source("Press Releases/_md/./a.md") is True

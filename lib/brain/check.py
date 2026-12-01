@@ -1,5 +1,5 @@
 """Checks the brain (manual/brain.md › Entry format; Who may write what).
-  python3 lib/brain/check.py --ticker-dir DIR [--model M.xlsx] [--before SNAPSHOT --writer librarian|pitch]
+  python3 lib/brain/check.py --ticker-dir DIR [--model M.xlsx] [--before SNAPSHOT --writer librarian|pitch|postmortem]
 Entries are checked on the timeline, driver and source pages. plate.md is checked for permissions only, not
 entry by entry: it is the pitch analyst's front page, its numbers checked through the pitch plan by write-pitch's
 anchors.py. With --before, only the bullets the writer added or changed are checked (the full check, at lint,
@@ -16,6 +16,7 @@ from collections import Counter
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lessons  # noqa: E402
 import pages  # noqa: E402
 import sweep  # noqa: E402
 
@@ -41,10 +42,11 @@ NOT_NUMBERS = [re.compile(r"\d{4}-\d{2}-\d{2}"), re.compile(r"\bR-\d{3}\b"), re.
 # Constants a calc may use without an anchor: halves (a midpoint), quarters, months, three years, percent and units.
 CALC_CONSTANTS = {Decimal(x) for x in ("1", "2", "3", "4", "12", "100", "1000", "1000000")}
 SUPERSEDED = re.compile(r"^\s*\(superseded \d{4}-\d{2}-\d{2} by .*\)\s*$")
-TIMELINE = ["debate.md", "guidance.md", "management.md", "catalysts.md", "assumptions.md"]
+TIMELINE = ["debate.md", "guidance.md", "management.md", "catalysts.md", "assumptions.md", "lessons.md"]
 LIBRARIAN_PAGES = {"debate.md", "guidance.md", "management.md", "catalysts.md", "assumptions.md", "index.md", "plate.md"}
 LIBRARIAN_DIRS = ("drivers" + os.sep, "sources" + os.sep)
 PITCH_PAGES = {"plate.md", "thesis.md"}
+POSTMORTEM_PAGES = {"lessons.md", "plate.md"}
 CODE_FILES = {"_ingested.json"}
 
 
@@ -84,7 +86,18 @@ def _show(d):
     return format(d.normalize(), "f")
 
 
+def _inside(rel):
+    """The path as cited, normalised; None when it is absolute or climbs out of the ticker folder ('..')."""
+    if not rel or os.path.isabs(rel) or rel.startswith(("/", "\\")):
+        return None
+    n = os.path.normpath(rel).replace(os.sep, "/")
+    return None if n == ".." or n.startswith("../") else n
+
+
 def _lines(root, rel, a, b):
+    rel = _inside(rel)
+    if rel is None:
+        return None
     p = os.path.join(root, rel)
     if not os.path.isfile(p):
         return None
@@ -96,8 +109,11 @@ def _lines(root, rel, a, b):
 def _raw_source(rel):
     """An anchor must point at the raw layer: not into the brain, not into a work file (a folder starting with '_'
     other than _md and _web, or a file starting with '_')."""
+    rel = _inside(rel)
+    if rel is None:
+        return False                     # absolute, or outside the ticker folder: not the raw layer
     parts = rel.split("/")
-    if parts[0] == "Brain" or parts[-1].startswith("_"):
+    if parts[0].lower() == "brain" or parts[-1].startswith("_"):   # lower: a case-blind disk finds Brain/
         return False
     return not any(x.startswith("_") and x not in sweep.KEEP_UNDERSCORE for x in parts[:-1])
 
@@ -158,6 +174,8 @@ def _matches_calc(n, results):
 def _entry_problems(root, page, text, sheets, timeline):
     probs = []
     where = f"{page}: {text[:60]}"
+    if page == "lessons.md":
+        text = lessons.RULES_SEG.sub(r"\1", text)      # the book's words, not a claim about the cited line
     if timeline and not DATED.match(text):
         probs.append(f"{where}: no [YYYY-MM-DD] date")
     files = FILE_ANCHOR.findall(text)
@@ -283,7 +301,7 @@ def _anchors(bullet):
     return [m.group(0) for m in FILE_ANCHOR.finditer(bullet)] + [m.group(0) for m in CELL_ANCHOR.finditer(bullet)]
 
 
-def _lost_entries(before, after):
+def _lost_entries(before, after, writer="librarian"):
     """Bullets the librarian removed or rewrote on its timeline and source pages. Allowed: appending
     '(superseded <date> by [anchor])' to an entry, and moving an entry into '## Earlier' as prose that keeps every one
     of its anchors (lint's condensing). Nothing else: the trail is what a post-mortem reads."""
@@ -303,7 +321,7 @@ def _lost_entries(before, after):
                 continue
             anchors = _anchors(r)
             if not (earlier and anchors and all(x in earlier for x in anchors)):
-                probs.append(f"librarian removed or rewrote an entry on {page} (only superseding or condensing into "
+                probs.append(f"{writer} removed or rewrote an entry on {page} (only superseding or condensing into "
                              f"## Earlier with its anchors is allowed): {r[:60]}")
     return probs
 
@@ -351,11 +369,33 @@ def permissions(before, after, writer):
         if os.path.isfile(pa) and _nonblank(_section(_read(pb), "## Links"))[1:] != \
                 _nonblank(_section(_read(pa), "## Links"))[1:]:
             probs.append("pitch changed plate.md's ## Links section (the librarian keeps it)")
-        if pages.read_position(before) != pages.read_position(after):
-            probs.append("the position block is the user's: the pitch may not change it")
+        try:
+            if pages.read_position(before) != pages.read_position(after):
+                probs.append("the position block is the user's: the pitch may not change it")
+        except ValueError as e:
+            probs.append(f"the position block could not be read: {e}")
         for rel in changed:
             if rel not in PITCH_PAGES:
                 probs.append(f"pitch changed {rel}, which is the librarian's or code's")
+    elif writer == "postmortem":
+        pb, pa = os.path.join(before, "plate.md"), os.path.join(after, "plate.md")
+        if os.path.isfile(pa) and _nonblank(_without_section(_read(pb), "## Closed")) != \
+                _nonblank(_without_section(_read(pa), "## Closed")):
+            probs.append("postmortem changed plate.md outside ## Closed (the plate is the pitch analyst's)")
+        if old.get("thesis.md") != new.get("thesis.md"):
+            probs.append("the position block and thesis are not the post-mortem's: it may not change thesis.md")
+        for rel in changed:
+            if rel not in POSTMORTEM_PAGES:
+                probs.append(f"postmortem changed {rel}, which is not its page")
+        probs += _lost_entries(before, after, "postmortem")
+        # lessons.md is strictly append-only for this writer: the old lessons stay first, in order, unchanged
+        ob, nb = _bullets(os.path.join(before, "lessons.md")), _bullets(os.path.join(after, "lessons.md"))
+        if nb[:len(ob)] != ob:
+            probs.append("postmortem changed an earlier lesson on lessons.md (lessons are only ever appended: no "
+                         "superseding, no condensing)")
+        lp = os.path.join(after, "lessons.md")
+        if os.path.isfile(lp) and "## Earlier" in _read(lp):
+            probs.append("lessons.md has no ## Earlier section (it is never condensed)")
     return probs
 
 
@@ -364,7 +404,7 @@ def main():
     ap.add_argument("--ticker-dir", required=True)
     ap.add_argument("--model")
     ap.add_argument("--before")
-    ap.add_argument("--writer", choices=["librarian", "pitch"])
+    ap.add_argument("--writer", choices=["librarian", "pitch", "postmortem"])
     a = ap.parse_args()
     if a.before and not a.writer:
         ap.error("--before needs --writer")

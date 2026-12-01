@@ -57,9 +57,10 @@ only reads sources and writes brain pages. Run it from the calling skill's SKILL
      No pitch plan: say so; the first `/write-pitch` adds version 1.
    - **The position block (the user's):** when `pages.py position --brain "$BR"` shows no status, ask the user with
      AskUserQuestion. The default comes from the pitch plan's `call`: Long → `long`, Short → `short`, Watch → `watch`;
-     `since` = the plan's `as_of`; ask for the entry price only for long or short. Write the answer with
-     `python3 "$LIBB/pages.py" position --brain "$BR" --set-status <s> --since <date> [--entry-price <p>]`. Never
-     write it without the user's answer.
+     `since` = the plan's `as_of`; for long or short ask for the first fill (date, shares, price). Write the answer with
+     `python3 "$LIBB/pages.py" position --brain "$BR" --set-status <s> --since <date>`, then record the first fill with
+     `python3 "$LIBB/pages.py" trade --brain "$BR" --date <d> --side buy|short --shares <n> --price <p>`; later fills
+     the user adds the same way. Never write it without the user's answer.
 7. **Report** to the caller: sources filed (per batch), sources parked (backfill), every flag in one line, anything the
    librarian could not anchor, and the checker rounds it took.
 

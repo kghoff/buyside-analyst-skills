@@ -1,5 +1,9 @@
 """Each tripwire only suggests a step (spec 4 step 6). Every test names the rule it encodes; a tripwire that fires for
 the wrong status (a trim alert on a watch name) teaches the user to ignore them."""
+import json
+import os
+
+import pages
 import tripwires as tw
 
 BASE = {"price": 80.0, "to_buy": None, "to_no_brainer": None, "to_trim": None, "idio_days": [], "group_rel_3m": 0.02,
@@ -270,3 +274,100 @@ def test_r909_a_thesis_resting_on_a_misread_assumption_suggests_a_new_pitch():
     trip = [t for t in tw.check(BASE, None, {"status": "watch", "today": "2026-12-07", "last_version_date": "2026-11-30",
                                              "prints_since": 0, "flags": [f]}) if t["id"] == "premise_wrong"][0]
     assert trip["rule"] == "R-909" and trip["suggests"] == "/write-pitch"
+
+
+def test_closing_run_fires_only_the_way_on_to_the_postmortem():
+    """The run on the day of the last sale only records the closing row (PM-5): any trim, buy, print or review
+    suggestion on a position we no longer hold is noise; the one useful thing to say is to run the post-mortem."""
+    r = {"as_of": "2028-01-22", "price": 120.0, "to_trim": -0.1, "to_buy": 0.2, "to_no_brainer": 0.1,
+         "next_earnings": "2028-01-25", "idio_days": [{"date": "2028-01-20", "sigmas": -3.0}], "group_rel_3m": -0.01}
+    flags = [{"kind": "driver_turning", "driver": "x", "what": "w", "entries": ["a: 2028-01-10 x"]},
+             {"kind": "premise_wrong", "what": "w"},
+             {"kind": "assumption_tested", "what": "w", "entries": ["a: 2028-01-10 x"]}]
+    trips = tw.check(r, {"group_rel_3m": 0.02}, {"status": "closed", "today": "2028-01-22", "flags": flags,
+                                                 "prints_since": 2, "last_version_date": "2027-01-01"})
+    assert trips == [{"id": "postmortem_due", "rule": "R-256", "suggests": "/write-postmortem",
+                      "says": "the position is closed: the closing row is recorded; run the post-mortem"}]
+
+
+def test_closed_is_a_valid_cli_status():
+    """A closing run must not crash the CLI on its own status."""
+    import subprocess, sys, tempfile, os
+    d = tempfile.mkdtemp()
+    out = os.path.join(d, "t.json")
+    p = subprocess.run([sys.executable, tw.__file__, "--previous", os.path.join(d, "none.csv"), "--status", "closed",
+                        "--ticker-dir", d, "--today", "2028-01-22", "--out", out], capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+
+
+def test_monitor_plan_follows_the_trade_log():
+    """Why each case: a name sold out gets one last row (the post-mortem reads its price path), then stops; a pass
+    is never monitored; an open log is monitored on the side it holds, whatever the typed status."""
+    trades = [{"date": "2027-01-10", "side": "buy", "shares": 10, "price": 5.0},
+              {"date": "2027-03-01", "side": "sell", "shares": 10, "price": 6.0}]
+    assert tw.monitor_plan("long", trades, last_row="2027-02-20") == {"run": True, "status": "closed",
+                                                                     "why": "closing run"}
+    assert tw.monitor_plan("long", trades, last_row="2027-03-01")["run"] is False
+    assert tw.monitor_plan("closed", [], last_row="2027-03-01")["run"] is False
+    assert tw.monitor_plan("long", trades[:1], last_row="2027-02-20") == {"run": True, "status": "long", "why": ""}
+    assert tw.monitor_plan("long", [], last_row=None) == {"run": True, "status": "long", "why": ""}
+    short = [{"date": "2027-01-10", "side": "short", "shares": 10, "price": 5.0}]
+    assert tw.monitor_plan("watch", short, last_row=None)["status"] == "short"
+
+
+def test_monitor_plan_share_math_is_exact():
+    """Fractional fills that net to zero in Decimal but not in floats (0.1 + 0.2 - 0.3) are still a closed name."""
+    t = [{"date": "2027-01-01", "side": "buy", "shares": 0.1, "price": 1, "shares_text": "0.1"},
+         {"date": "2027-01-02", "side": "buy", "shares": 0.2, "price": 1, "shares_text": "0.2"},
+         {"date": "2027-01-03", "side": "sell", "shares": 0.3, "price": 1, "shares_text": "0.3"}]
+    assert tw.monitor_plan("long", t, last_row=None)["status"] == "closed"
+
+
+def test_watch_after_a_close_keeps_being_monitored():
+    """After the exit the user may keep watching the name (since on or after the last sale): it must not be skipped as
+    closed forever, but it still gets the one closing row if no row covers the exit yet."""
+    trades = [{"date": "2027-01-10", "side": "buy", "shares": 10, "price": 5.0},
+              {"date": "2027-03-01", "side": "sell", "shares": 10, "price": 6.0}]
+    assert tw.monitor_plan("watch", trades, "2027-03-01", since="2027-03-05") == {"run": True, "status": "watch",
+                                                                                 "why": ""}
+    assert tw.monitor_plan("watch", trades, "2027-02-20", since="2027-03-05")["status"] == "closed"
+    assert tw.monitor_plan("watch", trades, None, since="2027-03-05")["why"] == "closing run"
+
+
+def _plan_cli(tmp, csv_text="as_of,price\n2027-03-01,6\n"):
+    import subprocess, sys
+    (tmp / "m.csv").write_text(csv_text)
+    p = subprocess.run([sys.executable, tw.__file__, "plan", "--brain", str(tmp / "Brain"), "--csv", str(tmp / "m.csv")],
+                       capture_output=True, text=True)
+    assert p.returncode == 0, p.stderr
+    return json.loads(p.stdout)
+
+
+def test_plan_cli_reads_the_brain(tmp_path):
+    """The skill acts on this JSON, so the CLI must agree with monitor_plan on a real brain."""
+    import pages
+    pages.ensure(str(tmp_path), "XYZ")
+    b = str(tmp_path / "Brain")
+    pages.add_trade(b, "2027-01-10", "buy", "10", "5")
+    assert _plan_cli(tmp_path) == {"run": True, "status": "long", "why": ""}
+    pages.add_trade(b, "2027-03-01", "sell", "10", "6")
+    assert _plan_cli(tmp_path)["run"] is False        # the closing row of 2027-03-01 is recorded
+
+
+def test_plan_cli_unreadable_block_skips_the_name_and_says_why(tmp_path):
+    """A broken position block must skip the name with a reason, not crash the weekly run for every other ticker."""
+    import pages
+    pages.ensure(str(tmp_path), "XYZ")
+    b = str(tmp_path / "Brain")
+    t = open(os.path.join(b, "thesis.md")).read().replace("trades:", "trades:\n- garbage line")
+    open(os.path.join(b, "thesis.md"), "w").write(t)
+    r = _plan_cli(tmp_path)
+    assert r["run"] is False and r["why"].startswith("position block unreadable")
+
+
+def test_plan_cli_no_status_no_trades_waits_for_the_question(tmp_path):
+    """An empty block means the position question was not answered yet; skip and say so."""
+    import pages
+    pages.ensure(str(tmp_path), "XYZ")
+    r = _plan_cli(tmp_path)
+    assert r == {"run": False, "status": None, "why": "no position status: answer the position question first"}
