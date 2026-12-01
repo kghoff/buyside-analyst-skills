@@ -318,6 +318,23 @@ def test_manifest_found_in_the_research_folder_when_the_model_lives_elsewhere(mo
     assert str(research / "TEST") in c["valuation_date"]["source"] or "research" in c["valuation_date"]["source"]
 
 
+def test_manifest_found_for_a_model_named_with_a_suffix_and_lowercase_ticker(model, tmp_path, monkeypatch):
+    """The user's own copies are named like 'dxcm_model_mine.xlsx' (lowercase ticker, a suffix after _model); the
+    house name is only one of the names locate_model accepts. The ticker must still be read from the name, upper-cased
+    like the research folder, or a valid run stops with 'run /collect-documents' (seen on DXCM, 2026-11-30)."""
+    import shutil
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    moved = elsewhere / "test_model_mine.xlsx"
+    shutil.copy(model, moved)
+    research = tmp_path / "research"
+    (research / "TEST").mkdir(parents=True)
+    _manifest(research / "TEST", {"2025-12-31": "TEST 2025 10-K"})
+    monkeypatch.setattr(context, "_research_dir", lambda: str(research))
+    c = context.build(str(moved))
+    assert c["valuation_date"]["date"] == "2026-12-31"
+
+
 # ---------------------------------------------------------------- G4.5: capital that grows with revenue (R-168)
 def _add_rows(model, rows):
     """rows: {row: (section or None, label, {col: value})} added to the synthetic MOD (a test file, never a user's)."""
