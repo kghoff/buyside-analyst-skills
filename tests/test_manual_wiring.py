@@ -59,6 +59,7 @@ NOT_PROMPTS = {
     "write-pitch/references/pitch_brief.md", "write-pitch/references/pm_brief.md",
     "write-pitch/references/plan_schema.md",
     "track-review/references/review_brief.md", "track-review/references/review_schema.md",
+    "model-resegment/references/reader_prompt.md",      # a mechanical skill's transcriber: no doctrine
 }
 BRIEFS = [f for f in NOT_PROMPTS if "brief" in f or f.endswith("framework.md")]
 

@@ -68,8 +68,8 @@ python3 "$SK/modmap.py" rowmap "$MODEL" "$QW/rowmap.md"
 ```
 - **Re-segment stop** (only with `--stop-on-resegment`):
   `python3 "$SKILLS/track-review/scripts/resegment.py" --match "$QW/match.json" --update-work "$UW"`. `"stop": true`:
-  `rm -rf "$TMP"`, tell the user each `why` line and that the model needs the re-segment work (not built yet), and
-  stop: nothing has been written. `warnings` (no earlier quarter, or one with no unplaceable line, to compare with):
+  `rm -rf "$TMP"`, tell the user each `why` line and that the model needs `/model-resegment <T>` (then
+  `/model-forecast <T>`, then rerun this update), and stop: nothing has been written. `warnings` (no earlier quarter, or one with no unplaceable line, to compare with):
   tell the user and go on.
 - release.py: any table with `scale_known` false (1.0 assumed) or `bad` rows → tell the user which table and file.
 - match.json buckets: `matched` (by value, or by label for a zero; `sign` -1 = the model keeps the line negative; a

@@ -38,7 +38,9 @@ the user hears, not a stop: a first unplaceable table is not evidence of a re-se
 (`match.json`) can stop: a 10-Q / 10-K pass (`match_10q.json`) only warns, because a filing's tables (dated
 rollforwards, buyback months, exhibits; a 10-K has over a hundred such lines) change every quarter, and a stopped
 10-Q match would block every later review. Full-year lines parked before a Q4 (`annual`) never count. The
-re-segment work itself (N9) is a later build; until then the user is told and the review ends.
+re-segment work itself is /model-resegment (built 2026-11-30); the review ends and names it. Once it has carried a
+re-segment into the model, its `_model_work/resegment/handled.json` lists the recast files (by stem) and quarters
+absorbed, and `resegment.py` skips them (a warning, not a stop).
 
 ## Why the earnings skills are not rerun
 /model-earnings-before and /model-earnings-after belong to a print: the preview is frozen before it, the wrap reads

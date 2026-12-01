@@ -82,7 +82,8 @@ every judgment visible to the user.
 ## Judgment policy (house rule; this matters more than anything else in this file)
 
 - **Business segment change** (diagnostics section A says a change, or the "Segment Recasts" folder has files):
-  **STOP and ask the user before building.** No exceptions.
+  **STOP and ask the user before building.** No exceptions. (A change after the model is built is
+  /model-resegment's job.)
 - **Accounting changes, restatements, reclassifications, stock splits, odd line items:** use your best judgment
   and keep going, **but log every call**. The worst outcome is a call the user never hears about. A call they disagree
   with is fine, because they can see it and reverse it.

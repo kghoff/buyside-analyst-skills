@@ -1,6 +1,6 @@
 """Has the company re-segmented since the last thesis version? (spec 5 step 2) A forecast rolled on segments the model
-no longer matches is wrong in a way no later check catches, so a re-segment stops the review before the roll (the
-re-segment work, N9, is not built).
+no longer matches is wrong in a way no later check catches, so a re-segment stops the review before the roll until
+/model-resegment has carried it into the model.
 
 usage: python3 resegment.py --ticker-dir <research_dir>/<T> --since YYYY-MM-DD [--update-work <model dir>/_model_work/update]
        python3 resegment.py --match <update work>/<Q>/match.json --update-work <model dir>/_model_work/update
@@ -15,7 +15,9 @@ Prints {"stop": bool, "why": [...], "warnings": [...]}. Signals:
   all: a warning, not a stop (a first unplaceable table is not evidence of a re-segment).
 - a 10-Q / 10-K pass (match_10q.json) only ever warns: filings' tables (rollforwards, buyback months, exhibits) carry
   the period in their labels and change every quarter, and a stopped 10-Q match would block every later review.
-The --match form checks one quarter (model-update --stop-on-resegment, before it writes)."""
+The --match form checks one quarter (model-update --stop-on-resegment, before it writes).
+A re-segment /model-resegment has already carried into the model is not a stop: recast files and quarters listed in
+<model dir>/_model_work/resegment/handled.json (next to --update-work) are skipped, with a warning naming them."""
 import argparse
 import datetime as dt
 import glob
@@ -82,12 +84,32 @@ def _baseline(path, update_work):
     return os.path.join(update_work, earlier[-1][1], name) if earlier else None
 
 
+def handled(update_work):
+    """(recast file names or stems, quarters) /model-resegment has carried into the model, from its handled.json.
+    It records the stems of the recast files its plan and values cite (their Markdown copies under _md/), so a PDF
+    and its Markdown twin count as one file."""
+    if not update_work:
+        return set(), set()
+    p = os.path.join(os.path.dirname(os.path.abspath(update_work)), "resegment", "handled.json")
+    try:
+        entries = json.load(open(p, encoding="utf-8"))
+    except (OSError, ValueError):
+        return set(), set()
+    entries = entries if isinstance(entries, list) else []
+    return ({f for e in entries if isinstance(e, dict) for f in e.get("recasts") or []},
+            {q for e in entries if isinstance(e, dict) for q in e.get("quarters") or []})
+
+
 def check_match(path, update_work):
     """One quarter's match file against its baseline: {"stop", "why", "warnings"}."""
     labels = _labels(path)
     q, name = os.path.basename(os.path.dirname(path)), os.path.basename(path)
     out = {"stop": False, "why": [], "warnings": []}
     if not labels:
+        return out
+    if q in handled(update_work)[1]:
+        out["warnings"].append(f"/model-update {q} ({name}): a re-segment /model-resegment has already carried into "
+                               f"the model; not a stop")
         return out
     base = _baseline(path, update_work)
     seen = {norm(x) for x in (_labels(base) or [])} - {""} if base else set()
@@ -114,12 +136,18 @@ def check_match(path, update_work):
 def detect(td, since, update_work=None):
     since_d = dt.date.fromisoformat(since)
     why, warnings = [], []
+    done = handled(update_work)[0]
     rd = os.path.join(td, "Segment Recasts")
     if os.path.isdir(rd):
         for p in sorted(glob.glob(os.path.join(rd, "*"))):
-            if os.path.isfile(p) and not os.path.basename(p).startswith(".") and _file_date(p) >= since_d:
-                why.append(f"Segment Recasts/{os.path.basename(p)} is dated {_file_date(p)}, on or after the last "
-                           f"thesis version ({since}): the company has recast its segments")
+            if not os.path.isfile(p) or os.path.basename(p).startswith(".") or _file_date(p) < since_d:
+                continue
+            if os.path.basename(p) in done or os.path.splitext(os.path.basename(p))[0] in done:
+                warnings.append(f"Segment Recasts/{os.path.basename(p)}: already carried into the model by "
+                                f"/model-resegment; not a stop")
+                continue
+            why.append(f"Segment Recasts/{os.path.basename(p)} is dated {_file_date(p)}, on or after the last "
+                       f"thesis version ({since}): the company has recast its segments")
     if update_work and os.path.isdir(update_work):
         for p in sorted(glob.glob(os.path.join(update_work, "*", "match*.json"))):
             if os.path.basename(p) not in ("match.json", "match_10q.json") or _mdate(p) < since_d:

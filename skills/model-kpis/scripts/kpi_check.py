@@ -60,12 +60,46 @@ def check_entry(e, src, model_periods):
     return None
 
 
-def choose(es, prefer_restated):
+DATE = re.compile(r"\b(20\d\d-\d\d-\d\d)\b")
+
+
+def release_calendar(src):
+    """[(publication date, fiscal period)] from the release file names ("2026 Q4 MDT release 2026-06-03"), oldest
+    first: the calendar a document named only by its date (a segment recast, an event) is placed on."""
+    out = set()
+    for p in glob.glob(os.path.join(src, "**", "*.md"), recursive=True):
+        d, per = DATE.search(os.path.basename(p)), period_of(p)
+        if d and per and classify_doc(p) == "release":
+            out.add((d.group(1), per))
+    return sorted(out)
+
+
+def newness(e, cal):
+    """How new a document is, for prefer_restated. A document with a fiscal period ranks by it. One named only by its
+    date ranks just after the newest release published on or before that date (after the whole year when that release
+    is a Q4: a recast in July beats June's Q4 release and the year's 10-K, and loses to September's Q1 release). With
+    no release dates to place it by, a recast counts as newest (restating is what it is for); anything else ranks
+    last, as before."""
+    if e["_docper"]:
+        return order(e["_docper"]) + (0,)
+    d = DATE.search(os.path.basename(e.get("file", "")))
+    if d and cal:
+        prior = [per for day, per in cal if day <= d.group(1)]
+        if not prior:
+            return (0, 0, 1)
+        o = order(prior[-1])
+        return (o[0], 5 if prior[-1].startswith("Q4") else o[1], 1)
+    return (99, 9, 0) if e.get("_type") == "recast" else (0, 0, 0)
+
+
+def choose(es, prefer_restated, cal=None):
     """prefer_restated: true (every year) or a list of fiscal years, e.g. [2017], where a later definition replaced the
-    original and the quarters must follow one definition to add up to the year"""
+    original and the quarters must follow one definition to add up to the year; then the newest document wins
+    (`newness`, placed on `cal` = release_calendar). Otherwise the period's own document wins (as first reported)."""
     own = [e for e in es if e["_docper"] == e["period"] or (e["_docper"] or "").replace("Q4", "FY") == e["period"]]
     yr = 2000 + int(es[0]["period"][3:])
-    if prefer_restated is True or (isinstance(prefer_restated, list) and yr in prefer_restated): return sorted(es, key=lambda e: (order(e["_docper"]) if e["_docper"] else (0, 0)), reverse=True)[0]
+    if prefer_restated is True or (isinstance(prefer_restated, list) and yr in prefer_restated):
+        return sorted(es, key=lambda e: newness(e, cal), reverse=True)[0]
     return sorted(own or es, key=lambda e: (TYPE_RANK.get(e["_type"], 9), order(e["_docper"]) if e["_docper"] else (99, 9)))[0]
 
 
@@ -80,6 +114,7 @@ def main():
         wb = openpyxl.load_workbook(a.model); ws = mod_sheet(wb); pm = PeriodMap(ws)
     model_periods = {pm.key(c) for c in pm.per if c not in pm.estimate} if pm else None
     accepted, rejected, conflicts, signed = {}, [], [], []
+    cal = release_calendar(a.src)
     for path in sorted(glob.glob(os.path.join(a.work, "values", "*.json"))):
         key = os.path.splitext(os.path.basename(path))[0]
         if key not in metrics: rejected.append((key, "-", "no such metric in kpi_plan.json")); continue
@@ -92,7 +127,7 @@ def main():
         out = {}
         for per, es in by.items():
             vals = sorted({round(e["value"], 9) for e in es})
-            best = choose(es, metrics[key].get("prefer_restated", False))
+            best = choose(es, metrics[key].get("prefer_restated", False), cal)
             if len(vals) > 1:
                 best["conflict"] = [f"{e['value']} ({e['file']} line {e['line']})" for e in es if round(e["value"], 9) != round(best["value"], 9)]
                 conflicts.append((key, per, best["value"], best["conflict"]))

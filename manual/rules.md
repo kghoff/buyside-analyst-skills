@@ -9,7 +9,7 @@ the code does not yet follow it, the agent follows the rule and says the code la
 explains. **Skills:** col collect-documents, hist model-historicals, rat model-ratios, kpi model-kpis, px
 model-price-history, fil research-filings, str research-street, fc model-forecast, dcf model-dcf, mul model-multiples,
 val model-valuation, sh model-short, eb model-earnings-before, upd model-update, ea model-earnings-after, sum
-model-summary, pit write-pitch, ind model-industry, con model-consensus, mom model-momentum, mkm market-momentum, mkt market-model, trm track-monitor, trv track-review, all = every agent.
+model-summary, pit write-pitch, ind model-industry, con model-consensus, mom model-momentum, mkm market-momentum, mkt market-model, trm track-monitor, trv track-review, rsg model-resegment, all = every agent.
 
 ## 1. Philosophy, horizon and the house seat
 
@@ -154,7 +154,7 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-122 | Collect everything into one folder first (ten years of 10-Ks, 10-Qs, every call, event and deck) | The Model › Collect, Set Conventions, Key In | col | P |
 | R-123 | Conventions: expenses negative; millions; blue inputs, green links, black formulas; reported vs unreported periods distinguishable | The Model › Collect, Set Conventions, Key In | hist, all | P |
 | R-124 | Analysis rows: % yoy, two-year stack (compounded), % 3-year, % qoq vs seasonality, growth breakdown, % of sales, bps yoy, incremental margin | The Model › Step 5: The Analysis Rows | rat | P |
-| R-125 | Reporting changes: keep the old, mark where it ends, layer the new below, drive off the new | The Model › Step 6 and the Rest | hist, kpi | P |
+| R-125 | Reporting changes: keep the old, mark where it ends, layer the new below, drive off the new | The Model › Step 6 and the Rest | hist, kpi, rsg | P |
 | R-126 | Carry GAAP and non-GAAP, each add-back on its own line | The Model › Step 6 and the Rest | kpi | P |
 | R-127 | Summary tab: size and liquidity; the risk / reward; growth and margin trajectory; the EPS algorithm; variance vs Street in the out-years; valuation on every year | The Model › The Summary Tab | sum | P |
 | R-128 | First cut ignores consensus | The Model › Orientation | fc | P |
