@@ -182,6 +182,9 @@ def _rows(td):
     return [r for r in _all_rows(td) if _f(r.get("ret_since")) is not None]
 
 
+# Adjusted vs plain close and dividends make small gaps between the price move and a row's ret_since normal;
+# a bigger gap means the row's period did not start at the previous row's close.
+CHAIN_TOLERANCE = 0.005
 CLOSE_DAYS = 7   # a closing run at most this many days after the exit is counted (its week holds the exit)
 
 
@@ -520,6 +523,18 @@ def build(td, as_of, events_path=None):
                                   "why": "monitor row with no return (that week's numbers were missing): not measured"})
                 caveats.append(f"The monitor row of {r['as_of']} has no return: {prev} to {r['as_of']} is not in the "
                                f"attribution, the three R's or the chart.")
+        ordered = sorted(rows, key=lambda r: r["as_of"])
+        for a, r in zip(ordered, ordered[1:]):    # rows must chain: a row's period starts at the previous close
+            pa, pr, rs = _f(a.get("price")), _f(r.get("price")), _f(r["ret_since"])
+            if not pa or pr is None:
+                continue
+            implied = pr / pa - 1
+            if abs((1 + implied) / (1 + rs) - 1) > CHAIN_TOLERANCE:
+                uncovered.append({"from": a["as_of"], "to": r["as_of"],
+                                  "why": f"monitor rows do not chain: the price moved {implied:+.1%} but the row "
+                                         f"measured {rs:+.1%} (its period did not start at the previous row's close)"})
+                caveats.append(f"The monitor row of {r['as_of']} does not chain from {a['as_of']} (price {implied:+.1%}, "
+                               f"row {rs:+.1%}): the attribution misses that move.")
         uncovered.sort(key=lambda u: u["from"])
         if rows[0] is all_rows[0]:
             caveats.append(f"The first monitor row ({rows[0]['as_of']}) is the first run: its period starts at its "

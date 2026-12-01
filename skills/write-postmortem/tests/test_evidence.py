@@ -291,3 +291,30 @@ def test_a_pass_has_fires_but_no_execution(tmp_path):
     _trips(td, "2027-01-15", [{"id": "watch_buy", "rule": "R-214", "says": "at buy", "suggests": "/write-pitch"}])
     d = ev.build(td, "2028-01-25", events_path="")["discipline"]
     assert d["fired"][0]["held_after"] is None and d["execution"] == [] and d["ladder_vs_first_fill"] is None
+
+
+def _chain(tmp_path, rows):
+    base = {"rel_spx_since": 0.0, "rel_group_since": 0.0, "beta": 1.0, "eps_fy1": 4.0, "eps_fy2": 5.0}
+    rs = [{**base, "as_of": d, "price": p, "ret_since": r} for d, p, r in rows]
+    td = _ticker(tmp_path, trades=ROUND_TRIP, status="closed", rows=rs)
+    return ev.build(td, "2028-01-25", events_path="")
+
+
+def test_a_move_missing_from_the_chain_is_flagged_never_a_measured_zero(tmp_path):
+    """A row whose ret_since started somewhere other than the previous close drops that move from the attribution
+    while the price-based three R's still show it: it must be named as uncovered, not read as a flat week."""
+    e = _chain(tmp_path, [("2027-01-15", 85.15, 0.0), ("2027-01-22", 82.51, -0.00012)])
+    gaps = [u for u in e["attribution"]["uncovered"] if "do not chain" in u["why"]]
+    assert len(gaps) == 1 and gaps[0]["from"] == "2027-01-15" and gaps[0]["to"] == "2027-01-22"
+    assert "-3.1%" in gaps[0]["why"] and any("does not chain" in c for c in e["caveats"])
+    assert e["attribution"]["rows"] == 2          # the row is kept: it measured its own period truthfully
+
+
+def test_rows_that_chain_are_not_flagged(tmp_path):
+    e = _chain(tmp_path, [("2027-01-15", 100.0, 0.0), ("2027-01-22", 105.0, 0.05)])
+    assert not [u for u in e["attribution"]["uncovered"] if "do not chain" in u["why"]]
+
+
+def test_a_small_gap_from_dividends_or_adjusted_closes_is_normal(tmp_path):
+    e = _chain(tmp_path, [("2027-01-15", 100.0, 0.0), ("2027-01-22", 105.0, 0.0521)])   # 0.2% off
+    assert not [u for u in e["attribution"]["uncovered"] if "do not chain" in u["why"]]

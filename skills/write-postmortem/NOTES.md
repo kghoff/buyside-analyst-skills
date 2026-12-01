@@ -119,3 +119,4 @@ not the run's date: it records when the position closed.
 `state.py` keeps one step log per run day (`Post-mortems/_work/<day>/state.json`); the three agent rounds are the
 expensive part and are never redone. An agent id does not survive a session, so a resumed plan or challenge step
 dispatches a new analyst pointed at the same assignment and the files already written.
+Monitor rows are checked to chain (price move vs `ret_since`, 0.5% tolerance): a row measured from some other start leaves its move out of the attribution, so the stretch goes into `uncovered` and the caveats, never read as a measured zero.
