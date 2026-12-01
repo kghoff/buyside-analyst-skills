@@ -7,7 +7,7 @@ plugin `buyside`. Explain everything in plain English.
 ## The skills, in run order
 | # | Skill | Type | Adds |
 |---|---|---|---|
-| 1 | collect-documents | mechanical | 10-Ks, 10-Qs, releases, calls, decks, events, proxies, sell-side and investor letters → `<research_dir>/<TICKER>/` as PDF + Markdown |
+| 1 | collect-documents | mechanical | 10-Ks, 10-Qs, earnings releases, every other company 8-K (News Releases), calls, decks, events, proxies, sell-side and investor letters → `<research_dir>/<TICKER>/` as PDF + Markdown |
 | 2 | model-historicals | mechanical | 10-year quarterly + annual income statement, balance sheet, cash flow (MOD tab) |
 | 3 | model-ratios | mechanical | growth, margins, ROIC / ROE / ROA, leverage, cash conversion, FCF inside MOD |
 | 4 | model-kpis | mechanical | non-GAAP reconciliations and company-specific operating metrics |

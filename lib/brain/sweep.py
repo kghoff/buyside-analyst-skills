@@ -24,12 +24,12 @@ FISCAL_Q = re.compile(r"\b(\d{4}) Q([1-4])\b")
 FISCAL_Y = re.compile(r"\b(\d{4}) 10-K\b")
 RELEASE = re.compile(r"^(\d{4}) Q([1-4]) .*\brelease (\d{4}-\d{2}-\d{2})\.md$")
 # Backfill (P-2): the latest one of each research product; the last N of each document kind; the last 12 months of
-# events, decks, sell-side, recasts and the user's notes. Everything else is parked.
+# events, decks, sell-side, recasts, the company's other news and the user's notes. Everything else is parked.
 LATEST_ONE = ["Filings Research", "Street Research", "Valuation", "Short Check", "Earnings Previews",
               "Earnings Reviews", "Pitch", "Momentum", "10-Ks/_md", "10-Qs/_md"]
 LAST_N = {"Earnings Calls/_md": 4, "Press Releases/_md": 4}
 LAST_12M = ["Investor Events", "Investor Decks", "Sellside Research", "Analyst Notes", "Segment Recasts",
-            "Investor Letters", "SEC Correspondence"]
+            "Investor Letters", "SEC Correspondence", "News Releases"]
 
 
 def _ledger_path(root):

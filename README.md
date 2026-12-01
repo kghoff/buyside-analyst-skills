@@ -35,7 +35,7 @@ report.
 
 | # | Skill | What it does | Needs first | Adds |
 |---|---|---|---|---|
-| 1 | collect-documents | Collects every raw document for the company | Nothing | 10-Ks, 10-Qs, releases, calls, decks, events, proxies, and the sell-side PDFs you drop in, as PDF + Markdown |
+| 1 | collect-documents | Collects every raw document for the company | Nothing | 10-Ks, 10-Qs, earnings releases, every other company 8-K (news), calls, decks, events, proxies, and the sell-side PDFs you drop in, as PDF + Markdown |
 | 2 | model-historicals | Builds the historical model | collect-documents (runs it if missing) | 10-year quarterly + annual income statement, balance sheet, cash flow (MOD tab) |
 | 3 | model-ratios | Analyzes the historicals | model-historicals | Growth, margins, ROIC / ROE / ROA, leverage, cash conversion, FCF inside MOD |
 | 4 | model-kpis | Backfills non-GAAP and company KPIs | model-ratios | Non-GAAP reconciliations and company-specific operating metrics |

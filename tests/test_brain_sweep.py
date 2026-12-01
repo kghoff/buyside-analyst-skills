@@ -114,6 +114,17 @@ def test_backfill_reads_a_year_of_investor_letters_and_sec_correspondence(tmp_pa
     assert sorted(s["path"] for s in picked) == sorted(keep) and parked == [old]
 
 
+def test_backfill_reads_a_year_of_the_company_s_other_news(tmp_path):
+    """Being informed on a name means every release, not only the earnings ones: a payer decision, a management
+    change or a deal filed on an 8-K lands in News Releases (collect-documents). The first filling of a brain must
+    read the last twelve months of them, like the decks and events, or the brain starts blind to them."""
+    root = setup(tmp_path)
+    keep = touch(root, "News Releases/_md/2026-11-19 X 8-K 8.01 EX-99.1.md")
+    old = touch(root, "News Releases/_md/2024-02-01 X 8-K 5.02.md")
+    picked, parked = sweep.backfill(root, today="2026-11-30")
+    assert [s["path"] for s in picked] == [keep] and parked == [old]
+
+
 def test_fiscal_labels_are_dated_by_the_company_s_own_calendar(tmp_path):
     """B: a May fiscal year makes '2027 Q1' a summer-2026 quarter. Reading it as calendar Q1 2027 would file it after
     sources published months later, and the librarian would call the older point 'returning'. The quarter's release

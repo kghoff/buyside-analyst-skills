@@ -78,7 +78,7 @@ export function selectFilings({ filings, fiscalTags, fiscalYearEnd }) {
     })
     .sort((a, b) => b.reportDate.localeCompare(a.reportDate));
   const skippedFrom = (since) => filings.filter((f) => TRANSITION_OR_AMENDED.has(f.form) && f.filingDate >= since);
-  if (periodic.length === 0) return { tenKs: [], tenQs: [], proxies: [], releases: [], regFd: [], window: [], releaseWindow: [], skipped: [], correspondence: [] };
+  if (periodic.length === 0) return { tenKs: [], tenQs: [], proxies: [], releases: [], regFd: [], news: [], window: [], releaseWindow: [], skipped: [], correspondence: [] };
 
   const latest = periodic[0];
   const periods = periodic.map((f) => ({ end: f.reportDate, fy: f.fy, fq: f.fq }));
@@ -98,6 +98,13 @@ export function selectFilings({ filings, fiscalTags, fiscalYearEnd }) {
   const regFd = filings
     .filter((f) => is8K(f, '7.01') && !is8K(f, '2.02') && f.filingDate >= cutoff)
     .sort((a, b) => b.filingDate.localeCompare(a.filingDate));
+  // The company's other news: every 8-K of the same 3 years but the earnings ones (a payer or FDA decision, a
+  // management change, a deal, a Reg FD release), dated to the fiscal quarter it follows so a targeted run can ask
+  // for the last quarters. Being informed on a name means every release, not only the earnings ones.
+  const news = filings
+    .filter((f) => f.form === '8-K' && !is8K(f, '2.02') && f.filingDate >= cutoff)
+    .map((f) => ({ ...f, ...(quarterForRelease(f.filingDate, periods) || {}) }))
+    .sort((a, b) => b.filingDate.localeCompare(a.filingDate));
 
   // Dedupe on period end, not the XBRL fiscal label, so a mis-tagged fy can't drop a real filing.
   const tenKs = uniqBy(periodic.filter((f) => f.form === '10-K'), (f) => f.reportDate).slice(0, ANNUALS);
@@ -115,7 +122,7 @@ export function selectFilings({ filings, fiscalTags, fiscalYearEnd }) {
     .sort((a, b) => b.filingDate.localeCompare(a.filingDate));
 
   return {
-    tenKs, tenQs, proxies: selectProxies(filings, tenKs), releases, regFd, window, releaseWindow, skipped,
+    tenKs, tenQs, proxies: selectProxies(filings, tenKs), releases, regFd, news, window, releaseWindow, skipped,
     correspondence: selectCorrespondence(filings, tenKs.length ? tenKs[tenKs.length - 1] : latest),
   };
 }
@@ -166,6 +173,13 @@ export function parseExhibitIndex(html) {
 export async function fetchExhibits(cik, accn) {
   const url = `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${accn.replace(/-/g, '')}/${accn}-index.htm`;
   return parseExhibitIndex(await (await secFetch(url)).text());
+}
+
+// A news 8-K's file name: date, ticker, its items (9.01 is only the exhibit list) and the exhibit, if any. Never
+// "<FY> Q<n> ... release", so the print counter, model-update and model-earnings-after never take it for earnings.
+export function newsLabel(f, ticker, ex) {
+  const items = String(f.items || '').split(',').map((x) => x.trim()).filter((x) => x && x !== '9.01').join(' ');
+  return `${f.filingDate} ${ticker} 8-K ${items}${ex ? ` ${ex.type}` : ''}`;
 }
 
 const DECK_RE = /presentation|slides|deck|investor\s*day/i;
