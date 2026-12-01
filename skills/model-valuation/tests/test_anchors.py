@@ -131,7 +131,9 @@ def test_ntm_anchor_checked_against_context_metrics(ctx):
     p["inputs"] = {"risk_metric.pe": dict(OK["inputs"]["risk_metric.pe"])}
     p["tree"], p["normalization"] = [], None
     assert p["inputs"]["risk_metric.pe"]["anchor"] == "ntm:eps"
-    assert p["inputs"]["risk_metric.pe"]["anchor_value"] == m["eps"]["ntm"]["value"]
+    # approx: the fixture plan was written from one LibreOffice's recalculation; another version (or platform) differs
+    # in the 16th digit, which the anchor check's own rounding rule ignores
+    assert p["inputs"]["risk_metric.pe"]["anchor_value"] == pytest.approx(m["eps"]["ntm"]["value"], rel=1e-12)
     assert anchors.check(p, "unused.xlsx", "unused", ctx) == []
     p["inputs"]["risk_metric.pe"].update(anchor="ntm1:ebitda", anchor_value=round(m["ebitda"]["ntm1"]["value"], 1))
     assert anchors.check(p, "unused.xlsx", "unused", ctx) == []

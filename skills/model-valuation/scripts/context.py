@@ -75,7 +75,7 @@ def _brief(work, ticker, research_dir):
         json.dump(s, open(summary_path, "w"), indent=1)
         s["reused"] = False
     s["path"] = path
-    return s, [os.path.relpath(p, base) for p in reps]
+    return s, [os.path.relpath(p, base).replace(os.sep, "/") for p in reps]
 
 
 def _dcf_summary(dcf):

@@ -48,7 +48,7 @@ def test_order_and_newest(tmp_path):
     r, m, w = tree(tmp_path)
     paths = numbered(reading_list.build(r, m, w))
     assert all(os.path.isabs(p) for p in paths)
-    names = [os.path.relpath(p, tmp_path) for p in paths]
+    names = [os.path.relpath(p, tmp_path).replace(os.sep, "/") for p in paths]
     assert names == [
         "R/Pitch/_work/user_notes.md",
         "R/Filings Research/2026-02-09 XYZ Filings Research Report.md",
@@ -99,7 +99,7 @@ def test_since(tmp_path):
     os.utime(tmp_path / "R/Pitch/_work/user_notes.md")
     since = datetime.date.today() - datetime.timedelta(days=10)
     out = reading_list.build(r, m, w, since)
-    names = [os.path.relpath(p, tmp_path) for p in numbered(out)]
+    names = [os.path.relpath(p, tmp_path).replace(os.sep, "/") for p in numbered(out)]
     assert names == ["R/Pitch/_work/plate.md", "R/Pitch/_work/user_notes.md",
                      "R/Valuation/2026-02-18 XYZ Valuation Note.md",
                      "R/Pitch/_work/digest.md", "R/Pitch/_work/tabs/index.md"]
@@ -125,7 +125,7 @@ def test_plate_path_and_review_note(tmp_path):
     age(note, 30)                                           # an old file still makes the list: it is this run's input
     since = datetime.date.today() - datetime.timedelta(days=10)
     out = reading_list.build(r, m, w, since, plate=str(brain_plate), review_note=str(note))
-    names = [os.path.relpath(p, tmp_path) for p in numbered(out)]
+    names = [os.path.relpath(p, tmp_path).replace(os.sep, "/") for p in numbered(out)]
     assert names[:2] == ["R/Brain/plate.md", "R/Reviews/2027-01-05 XYZ review.md"]
     assert "read it right after the plate" in out.splitlines()[1]
     # the CLI takes the same two
@@ -167,7 +167,7 @@ def test_the_brain_s_assumptions_page_is_read_every_run(tmp_path):
     age(page, 30)
     since = datetime.date.today() - datetime.timedelta(days=10)
     out = reading_list.build(r, m, w, since)
-    assert os.path.relpath(numbered(out)[0], tmp_path) == "R/Brain/assumptions.md"
+    assert os.path.relpath(numbered(out)[0], tmp_path).replace(os.sep, "/") == "R/Brain/assumptions.md"
     assert "what our numbers assume" in out
     page.write_text("# XYZ Assumptions\n\n## Timeline\n")       # an empty page is not worth a read
     assert "assumptions.md" not in reading_list.build(r, m, w, since)

@@ -64,6 +64,7 @@ def expected(research, model_dir, work):
 
 
 ALWAYS = {"Model digest (every tab's text, notes and numbers with their cells)", "Tab pictures index"}
+fwd = lambda p: p.replace(os.sep, "/")   # noqa: E731  paths handed to the agent use '/' on every platform (house rule)
 
 
 def build(research, model_dir, work, since=None, plate=None, review_note=None):
@@ -95,14 +96,14 @@ def build(research, model_dir, work, since=None, plate=None, review_note=None):
             if what == "Filings research report":
                 long_v = newest(os.path.join(research, "Filings Research", "*Filings Research Report (long version).md"))
                 if long_v:
-                    extra = f" (the long version, `{long_v}`, is optional: open it only for the sections you need)"
+                    extra = f" (the long version, `{fwd(long_v)}`, is optional: open it only for the sections you need)"
             items.append((what, path, extra))
-    lines = [f"{i}. {what}: `{path}`{extra}" for i, (what, path, extra) in enumerate(items, 1)]
+    lines = [f"{i}. {what}: `{fwd(path)}`{extra}" for i, (what, path, extra) in enumerate(items, 1)]
     if unchanged:
         lines += ["", f"Unchanged since {since.isoformat()} (read on the last run; open one only to check a point):"]
-        lines += [f"- {what}: `{path}`" for what, path in unchanged]
+        lines += [f"- {what}: `{fwd(path)}`" for what, path in unchanged]
     lines += ["", "Missing (optional; work without them and say so in `notes`):"]
-    lines += [f"- {what} (looked for `{looked}`)" for what, looked in missing] or ["- none"]
+    lines += [f"- {what} (looked for `{fwd(looked)}`)" for what, looked in missing] or ["- none"]
     return "\n".join(lines) + "\n"
 
 

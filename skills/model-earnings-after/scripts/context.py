@@ -371,7 +371,7 @@ def valuation(root, ticker, release_day, reaction_day, values, warnings):
     elif before["problem"]:
         warnings.append(f"The Valuation Note {os.path.basename(p)}: {before['problem']}; its values show '?'.")
     if before:
-        before["path"] = os.path.relpath(p, root)
+        before["path"] = os.path.relpath(p, root).replace(os.sep, "/")
     aft = valnote.after(values)
     if aft is None:
         warnings.append("The model has no Valuation tab: band 13's 'after' column shows '?'. Run /model-valuation.")
@@ -409,7 +409,7 @@ def docs(root, ticker, q, warnings):
 
     def newest(pat):
         got = sorted(glob.glob(os.path.join(glob.escape(root), pat)))
-        return os.path.relpath(got[-1], root) if got else None
+        return os.path.relpath(got[-1], root).replace(os.sep, "/") if got else None
     d = {"transcript": transcript.find(root, ticker, q),
          "release": newest(f"Press Releases/_md/{fy} {n} {ticker} release *.md"),
          "preview": newest(f"Earnings Previews/{ticker} {q} earnings preview *.md")}   # model-earnings-before note.py
@@ -436,7 +436,7 @@ def _newest(root, pattern):
     def key(p):
         m, mt = DATED.search(os.path.basename(p)), os.path.getmtime(p)
         return (m.group(0) if m else dt.date.fromtimestamp(mt).isoformat(), mt)
-    return os.path.relpath(max(hits, key=key), root) if hits else None
+    return os.path.relpath(max(hits, key=key), root).replace(os.sep, "/") if hits else None
 
 
 def orientation(ev, refs, warnings):
