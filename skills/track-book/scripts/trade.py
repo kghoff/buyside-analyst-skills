@@ -13,7 +13,7 @@ import sys
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-sys.path.insert(0, os.path.join(REPO, "lib", "brain"))
+sys.path.append(os.path.join(REPO, "lib", "brain"))
 sys.path.insert(0, os.path.join(REPO, "lib"))
 import pages  # noqa: E402
 

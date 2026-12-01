@@ -32,6 +32,7 @@ plugin `buyside`. Explain everything in plain English.
 | – | track-monitor | judgment | weekly upkeep, run on demand: catches up documents and sell-side PDFs, measures the week through `lib/marketdata` (price vs S&P 500 and the GICS sub-industry basket, idiosyncratic days in sigmas, the group's quadrant, imports model-momentum's math live), Street revisions, short interest, distance to the thesis's buy / no-brainer / trim levels, a web read; the librarian files it into the ticker's brain; tripwires only suggest a next step; note + CSV row in Monitor/; never writes the model |
 | – | track-review | judgment | the re-underwrite: catches up the brain, runs model-update per missed print, refreshes consensus and price history, a thesis reviewer judges every thesis point, key driver, the three sell signals, the pre-mortem and the exit plan (never the call), a user-approved forecast roll, the valuation refresh, then write-pitch makes the call and adds the new thesis version; review note in Reviews/; resumes where it stopped |
 | – | market-model | mechanical | optional, monthly: the market's own model in the shared `<research_dir>/_market.xlsx`: Market (bottom-up S&P 500 NTM / trailing EPS and P/E, implied WACC on a fixed median company and ERP, P/E and ERP reads, regime, revisions, history since 1991), Market DCF (the user's 30-year sandbox, written once), Earnings vs Multiple (the yearly earnings / multiple split since 1991 as live formulas); feeds the valuation agent's context (`_market/market_now.json`); the monthly job runs it after market-momentum |
+| – | track-book | mechanical | optional, run any time: the book and coverage tracker in <research_dir>/_book.xlsx (every pitched name live on today's price: IRR, R/R, ladder rung, P/E, FCF yield, max size, exposure counts, wedge, calendar, history; no capital base) and logging a trade into a name's trade log |
 
 Type: **judgment** skills dispatch an agent that makes calls the user must hear about; **mechanical** skills are
 code (any helper agent only transcribes or converts). See "The house doctrine" below.
@@ -76,7 +77,7 @@ The agents are one mind, not a panel of independent thinkers: every one reasons 
   pitch-analyst, librarian, thesis-reviewer. All were wired to the doctrine on 2026-11-28.
 - **Mechanical skills** are code: they compute, build and check; any helper agent only transcribes numbers or converts
   pages. Today: collect-documents, model-historicals, model-ratios, model-kpis, model-price-history, model-dcf,
-  model-multiples, model-summary, model-industry, model-resegment, model-consensus, model-momentum, market-momentum, market-model. Their house rules live in code and are audited
+  model-multiples, model-summary, model-industry, model-resegment, model-consensus, model-momentum, market-momentum, market-model, track-book. Their house rules live in code and are audited
   against `rules.md`; their helper agents do not read the doctrine.
 - Within a judgment skill, each agent role is either a **judgment role** (reads `core.md` in full, then its brief) or a
   **mechanical role** (reading documents, digesting, checking citations, visuals, fetching pages: reads only the
