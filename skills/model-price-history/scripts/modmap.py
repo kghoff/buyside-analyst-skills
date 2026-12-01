@@ -90,9 +90,11 @@ def read(model, values=None):
     rows = find_rows(ws)
     vb = valbasis.choose(valbasis.lines(ws))      # which EPS keeps SBC as a cost (R-110)
     wf.close()
-    wv = openpyxl.load_workbook(values or model, read_only=True, data_only=True)["MOD"]
+    wb = openpyxl.load_workbook(values or model, read_only=True, data_only=True)
+    wv = wb["MOD"]
     grid = {r: row for r, row in enumerate(wv.iter_rows(min_row=1, max_row=max(x["row"] for x in rows.values()),
                                                          values_only=True), 1)}
+    wb.close()                                    # read-only keeps the file open (Windows locks it)
     from openpyxl.utils import column_index_from_string as ci
     vals = {}
     for role, x in rows.items():
