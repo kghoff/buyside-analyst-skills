@@ -198,3 +198,12 @@ def test_events_before_the_first_monitor_window_are_listed(tmp_path):
         {"date": "2027-01-10", "type": "Investor event", "name": "Day", "source": "b.md"}]}))
     e = ev.build(td, "2028-01-25", events_path=str(p))
     assert [x["date"] for x in e["events_before_monitor"]] == ["2027-01-06"]
+
+
+def test_three_rs_start_at_the_last_look_before_the_period(tmp_path):
+    """The three R's must explain the whole period's price change: when a monitor row precedes the first trade, the
+    split starts there, not a week into the holding."""
+    rows = [dict(ROWS[0], as_of="2027-01-08", price=100.0, eps_fy1=4.0, eps_fy2=5.0)] + ROWS
+    td = _ticker(tmp_path, trades=ROUND_TRIP, status="closed", rows=rows)
+    r = ev.build(td, "2028-01-25", events_path="")["three_rs"]
+    assert r["start"]["as_of"] == "2027-01-08" and math.isclose(r["price_change"], -0.0025, abs_tol=1e-9)

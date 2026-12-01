@@ -371,10 +371,12 @@ def build(td, as_of, events_path=None):
         caveats.append("No price-history events file: the stretch before the first monitor run is not itemised.")
     entries = _entries(b)
     first_ever = all_rows[0]["as_of"] if all_rows else None
+    before = [r for r in all_rows if r["as_of"] <= start]
+    base = before[-1] if before else None       # the three R's start at the last look before the period, when any
     return {"ticker": ticker, "as_of": as_of, "kind": kind,
             "side": side if kind == "position" else None, "period": {"start": start, "end": end},
             "trip": summ, "trades": trades, "versions": versions, "decisions": decisions, "attribution": att,
-            "three_rs": three_rs(rows[0], rows[-1], _fye(td)) if rows else None,
+            "three_rs": three_rs(base or rows[0], rows[-1], _fye(td)) if rows else None,
             "path": _path(rows, trades, side),
             "idio_days": _idio_days(td, start, end, entries),
             "events_before_monitor": _events_before(events_path, start, end, first_ever),
