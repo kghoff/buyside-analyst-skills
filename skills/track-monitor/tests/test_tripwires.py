@@ -201,3 +201,43 @@ def test_r274_idio_line_is_two_and_a_half_sigma():
     nine weeks per long; at 2.5 about every thirty. A -2.2 sigma day must not fire; a -2.6 sigma day must."""
     assert "long_idio_drop" not in fire("long", {"idio_days": [{"date": "2026-12-04", "sigmas": -2.2}]})
     assert "long_idio_drop" in fire("long", {"idio_days": [{"date": "2026-12-04", "sigmas": -2.6}]})
+
+
+SFM_BACKFILL_FLAG = {"kind": "driver_turning", "driver": "Comparable store sales",
+                     "what": "4Q26 is guided at -2% to -4%",
+                     "entries": ["drivers/comparable-store-sales.md: 2026-10-28 4Q26 comps guided -2% to -4%",
+                                 "guidance.md: 2026-10-28 Walk-down of the 4Q26 breadcrumb"]}
+
+
+def test_r301_a_driver_turn_the_thesis_already_knew_suggests_no_review():
+    """SFM's first live run: the librarian, filling an empty brain from history, flagged guide changes from October;
+    the thesis version (2026-11-29) was written after them. Suggesting a review for news the thesis already priced
+    teaches the user to ignore the tripwire. A flag counts only when one of its entries is dated after the version."""
+    assert "driver_turning" not in fire("long", last_version_date="2026-11-29", flags=[SFM_BACKFILL_FLAG])
+    later = {**SFM_BACKFILL_FLAG, "entries": SFM_BACKFILL_FLAG["entries"] + ["guidance.md: 2026-12-03 Guide cut"]}
+    assert "driver_turning" in fire("long", last_version_date="2026-11-29", flags=[later])
+    same_day = {**SFM_BACKFILL_FLAG, "entries": ["guidance.md: 2026-11-29 Guide cut"]}
+    assert "driver_turning" not in fire("long", last_version_date="2026-11-29", flags=[same_day])
+
+
+def test_r301_an_undated_driver_flag_still_counts_and_says_so():
+    """Fail open: a flag whose entries carry no date cannot be shown to be old news, so it still suggests a review, and
+    the trip says it was undated so the user knows why."""
+    undated = {**SFM_BACKFILL_FLAG, "entries": ["guidance.md: the walk-down of the breadcrumb"]}
+    trips = tw.check({**BASE}, None, {"status": "long", "today": "2026-12-07", "last_version_date": "2026-11-29",
+                                      "prints_since": 0, "flags": [undated]})
+    t = [x for x in trips if x["id"] == "driver_turning"]
+    assert t and "undated" in t[0]["says"]
+    assert "driver_turning" in fire("long", last_version_date="2026-11-29", flags=[{**SFM_BACKFILL_FLAG,
+                                                                                    "entries": []}])
+
+
+def test_r301_without_a_thesis_version_every_driver_flag_counts():
+    """No version to compare with: nothing is known yet, so every driver flag counts."""
+    assert "driver_turning" in fire("long", last_version_date=None, flags=[SFM_BACKFILL_FLAG])
+
+
+def test_flag_dates_read_the_first_date_in_each_entry():
+    assert tw.flag_is_new(SFM_BACKFILL_FLAG, "2026-10-27") == (True, False)
+    assert tw.flag_is_new(SFM_BACKFILL_FLAG, "2026-10-28") == (False, False)
+    assert tw.flag_is_new({"entries": ["management.md: no date here"]}, "2026-10-28") == (True, True)

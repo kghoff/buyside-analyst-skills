@@ -76,6 +76,14 @@ line)"; added in the chunk review).
   (collect-documents saves one file per 8-K exhibit, so `... release 2026-01-12.pdf` and `... 2026-01-12 EX-99.2.pdf`
   are one print). **Decided by the user (2026-11-30):** a preliminary-revenue release (DXCM's January one) counts as a
   print.
+- **A key driver turning counts only when it is news to the thesis** (user, 2026-11-30, after SFM's first live run):
+  a librarian flag sets off R-301 only when at least one of its entries is dated after the latest thesis version
+  (`--last-version-date`). On SFM the backfill, filling an empty brain from history, flagged four guide changes from
+  before the 2026-11-29 version, and each suggested a review of something the thesis already knew. The date is the
+  first YYYY-MM-DD in each entry (flags.json entries read "<page>: <date and first words>"). A flag with an entry that
+  carries no date still counts (fail open), and the trip says "undated". With no thesis version every flag counts.
+  The note's Flags section still lists every flag (it is the librarian's reading) and marks the old ones "(known at
+  the last thesis version)", so the reader sees why they did not make the conclusion suggest a review.
 - Without numbers (the fetch failed) only the print, driver and review-age tripwires run.
 
 ## The note (`note.py`)
