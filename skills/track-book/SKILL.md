@@ -36,23 +36,35 @@ gathering anything and says how to install it.
 1. `~$_book.xlsx` in `$RD`: ask the user to close Excel.
 2. `python3 "$SK/build.py" --work "$W" --out "$W/out.xlsx"` (it creates `_book.xlsx` with a README on the first run; one bad name never stops the run: its cells go blank and
    a problem line names why).
-   Keep its `sha`. It recalculates each name's model once in LibreOffice (about a minute a name).
+   Keep its `sha`. It stops, writing nothing, when Book, Pipeline or History has content but no header row (the row
+   with `Ticker`, and `Date` on History, in the first 15 rows), or when `$RD/_book/archive.json` is not valid JSON:
+   say the message and let the user fix it. A row or column the user inserted is fine. It recalculates each name's model once in LibreOffice (about a minute a name).
 3. `python3 "$SK/verify.py" --workbook "$P" --out "$W/out.xlsx" --work "$W"` must exit 0 (every formula equals the
    Python value, no errors, every other part identical). Look at the PNG of the Book tab.
-4. `python3 "$SK/copyover.py" --workbook "$P" --built "$W/out.xlsx" --sha <sha>`.
+4. `python3 "$SK/copyover.py" --workbook "$P" --built "$W/out.xlsx" --sha <sha> --archive "$W/archive_pending.json" --to "$RD/_book/archive.json"`.
+   It refuses while Excel has the workbook open or when it changed since the build; only after the copy succeeds does
+   it move the departed names' cells into `archive.json` (a name already there is never re-dated).
 5. Report from `$W/report.json` (keys `book`, `pipeline`, `closed`, `left_out_no_pitch`, `models`, `failed_prices`,
-   `problems`, `stale`, `archived`), in plain English:
+   `stale_prices`, `problems`, `stale`, `archived`, `restored`, `renamed_tabs`), in plain English:
    - the names on Book (longs, shorts) and Pipeline (watch), closed names, and names with a brain but no pitch
      (`left_out_no_pitch`: no thesis version yet);
    - the model each name used and how it was found. `$RD/_book/models.json` (`{"DXCM": "/path/model.xlsx"}`, the
      user's, ticker in any case) wins; else `locate_model.py` picked it. Confirm any located path the user has not
      seen before (it has picked the wrong file: an example model in a worktree); a wrong one goes in `models.json`;
-   - every `problems` line (a missing level, price at the call, status, monitor row, model), each ticker by name;
+   - every `problems` line (a missing level, price at the call, status, monitor row, model), each ticker by name.
+     Among them: a status that is not one of long / short / watch / closed (shown on Pipeline, never matched loosely:
+     the user fixes `Brain/thesis.md`); a watch whose call is Short (shown with the long formulas, P-6); a
+     `models.json` path that does not exist; `could not gather (...)` (an unexpected error: the row is blank);
    - every failed price (`failed_prices`): that name's price-driven cells are blank. Prices are the last price: during
      market hours that is intraday, and the note on the price says so;
+   - every old price (`stale_prices`, ticker: date): the last price is more than 3 calendar days old (a halted,
+     delisted or renamed ticker); its cells use it, so say so;
    - the stale names (`stale`): the price moved more than 10% since the call, or the call is over 90 days old;
      suggest `/track-review`. The call's price and date come from the newest thesis version, not from SUM;
-   - `archived`: tickers that left the book, whose conviction and notes went to `$RD/_book/archive.json`;
+   - `archived`: tickers that left the book, whose conviction and notes go to `$RD/_book/archive.json` at the
+     copy-over; `restored`: tickers back in the book whose archived conviction and notes were written back;
+   - `renamed_tabs`: tabs with the Book headers under another name (a renamed Book or Pipeline). Tell the user their
+     conviction and notes there were not carried (only the Book and Pipeline tabs are read), and a new tab was built;
    - a reminder to open the workbook in Excel (formulas recalculate on open).
 
 ## Not built (say so when asked)

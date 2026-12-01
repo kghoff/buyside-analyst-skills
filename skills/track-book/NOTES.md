@@ -37,10 +37,15 @@ model-multiples / model-earnings-before (each file's header line names its sourc
 - P-6 Watch names go on Pipeline with the long formulas. Reason: a watch has been a prospective long every time so
   far. A watch on a short will read wrong.
 - P-7 A departed name's conviction and notes go to `<research_dir>/_book/archive.json`. Reason: the house XML writer
-  has no hidden-range support; a JSON file is readable.
+  has no hidden-range support; a JSON file is readable. The build only writes `W/archive_pending.json`; `copyover.py
+  --archive --to` applies it after the workbook copy succeeds, so a refused copy-over leaves no archive entry for cells
+  still in the workbook. An archived name is never re-dated. A name that returns with no cells of its own gets the
+  archived ones back (report `restored`) and leaves the archive at the copy-over, so leaving again archives its newer
+  cells. A corrupt `archive.json` stops the build, like `models.json`.
 - P-8 Model path: `<research_dir>/_book/models.json` (the user's, ticker in any case) wins; else
   `model-ratios/scripts/locate_model.py`. Every path used is in the report. A broken models.json stops the run with
-  the file named. Reason: see the open finding below.
+  the file named; a path in it that does not exist is a problem line ("models.json path does not exist: ..."), never
+  opened in LibreOffice and never replaced by the locator's pick. Reason: see the open finding below.
 - P-9 Catalysts come from the newest thesis version's `### Catalysts` lines plus the monitor row's next earnings date.
   `catalysts.md` is not read: its entries are dated by publication, not by the event.
 - P-10 The stale flag's age half is fixed at build time (a literal in the formula); the price half is live. Reason:
@@ -68,6 +73,27 @@ model-multiples / model-earnings-before (each file's header line names its sourc
 - verify: only the tabs written this run are checked; the PNG is of the Book tab; the chart check stays and passes
   with no charts. copyover has no publish step.
 - Exactly 10% is not stale (rounded in Python and in the formula).
+
+## Review fixes (2026-12-01)
+- keep.py finds each tab's header row by text in the first 15 rows (`Ticker`; History `Date` and `Ticker`) and
+  matches columns by header text, so a row or column the user inserts is fine. Rows with an empty Ticker (or Date) are
+  skipped. One of our tabs with content but no header row stops the build before any work: rebuilding over it would
+  drop the user's cells without a word. A tab not ours whose header row holds every Book header is reported
+  (`renamed_tabs`): its cells are not carried.
+- The user's values are kept as typed: 0 is a value; a formula (`=...`) is written back as a formula and the
+  Conviction size it drives has no expected value (Python cannot know what the formula returns; verify skips it).
+- History is sorted by (date, ticker); a date the user typed as a real date reads back as ISO text.
+- A status outside long / short / watch / closed is a problem line and the row goes on Pipeline (never matched
+  case-blind). A watch whose newest call is Short is a problem line (P-6).
+- A name gather.name cannot handle (any unexpected exception) is a skeleton row (ticker only, version fields None)
+  with "could not gather (<type>: <e>)"; every tab writer handles it.
+- A last price more than 3 calendar days old is in `stale_prices` and a problem line.
+- Calendar lists Book and Pipeline names only (not closed ones).
+- The 3-year IRR hurdle colours (20% green, under 15% red) are for long and watch rows only: a short's IRR is the
+  stock's own. Formulas and conditional-format ranges take column letters from `layout.C`.
+- Exposure's COUNTIFS matches the industry group as well as the sub-industry: two "unclassified" sub-industries in
+  different groups are two rows, each counted once.
+- `lib/brain` is appended to `sys.path` (repo rule: a skill's own modules always win).
 
 ## Cost
 Each pitched name costs one LibreOffice recalculation of its model (about a minute). Fine at a handful; revisit near
