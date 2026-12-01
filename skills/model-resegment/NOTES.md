@@ -25,7 +25,8 @@ Why things are the way they are. Read before changing scripts.
 - Kept with history and forecast; only the label gains " (old)" and a note ("Re-segment: reported through <last> ...").
   Their forecast still drives revenue until /model-forecast re-plans, so the model balances in between.
 - Renaming a label renames its row key, so `sync.py stage` renames the key everywhere the forecast plan names it
-  (exact strings and `{x:<key>}` template references; a longer key that starts the same is another row). Without it,
+  (exact strings and `{<key>}` / `{x:<key>}` template references, as model-forecast's methods.TOKEN reads them; a
+  longer key that starts the same is another row). Without it,
   the next /model-update roll or /model-forecast run fails on a missing key.
 - model-kpis' `kpi_plan.json` gets the old labels marked and the new metrics appended (with their values), so a
   later model-kpis rerun keeps the rows.
@@ -36,8 +37,19 @@ Why things are the way they are. Read before changing scripts.
 - Values go through model-kpis' own snippet / reader / check path, called from its folder: the same number-on-line
   gate as every KPI. `prefer_restated: true` on every new metric: for a re-segment the newest basis is the point,
   and a segment name that existed before with another scope (MDT's Specialty Therapies) must not take its old figure.
+- **The old-basis gate (review, 2026-11-30).** `prefer_restated` alone is not enough: model-kpis' `choose()` ranks a
+  document with no period in its name (a recast, "2026-12-01 X segment recast") BELOW every dated one, so in a
+  conflict the quarter's own old-basis release would win. layer.py's `old_basis` refuses any accepted value whose
+  document (`_docper`) reports a period before `effective`; the skill removes those periods and reruns kpi_check.
+  model-kpis' ranking is left alone (its build-time behaviour is not this skill's to change).
 - `kpi_check.py --built` is not used: it looks only inside KEY OPERATING METRICS, and the new rows may sit in REVENUE
   BUILD. verify.py's `typed` does the after-build check wherever the rows are.
+- An old key with a duplicate number ("Label #2") is refused by plan_check: renaming it would hand the other row the
+  plain key, and the forecast plan's references would point at the wrong row.
+- With no old rows, the plan must name an existing section (a missing one is an error, never a silent switch); the
+  new rows take their look from the section's last ordinary line and the growth rows get a % format.
+- R-143 growth shading: when the model carries model-ratios' shading, layer.py re-applies it (`cf.plan` / `cf.fix`
+  by row label, model-ratios' own rules only) in a subprocess, since model-ratios' `xlsx` is not model-forecast's.
 - Growth rows copy the old block's pattern (the growth labels under its first row); with no old block, all three.
   Formulas only where both periods hold something (model-kpis' HasData rule).
 
@@ -48,6 +60,7 @@ Why things are the way they are. Read before changing scripts.
   a full year). Only revenue must tie; profit rows have corporate and eliminations no plan can promise.
 
 ## track-review
-- `handled.json` (`_model_work/resegment/`) lists the stems of the Segment Recasts files the plan and values cite and
-  the quarters whose /model-update stop led here; track-review's `resegment.py` skips them, so a re-segment carried
+- `handled.json` (`_model_work/resegment/`) lists the stems of every file in Segment Recasts/ at the run (the reader
+  was shown them all; an uncited second copy must not stop every later review) plus those the plan cites, and the
+  quarters whose /model-update stop led here; track-review's `resegment.py` skips them, so a re-segment carried
   into the model no longer ends every later review. A new recast file still stops it.

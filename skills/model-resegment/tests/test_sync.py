@@ -55,3 +55,20 @@ def test_cited_recasts_are_stems_of_segment_recast_files():
     p = plan()
     p["evidence"].append({"file": "Press Releases/_md/2027 Q1 TEST release.md", "line": 1, "quote": "x"})
     assert sync.cited_recasts(p, values()) == ["2026-12-01 TEST segment recast"]
+
+
+def test_rename_keys_catches_a_bare_reference():
+    """model-forecast's templates also name a row as {<SECTION> | <label>} with no prefix (methods.TOKEN)."""
+    fp = {"rows": [{"key": "X", "template": "{" + OLD + "}+{pyq:" + OLD + "}"}]}
+    out, n = sync.rename_keys(fp, {OLD: sync.old_name(OLD)})
+    new = sync.old_name(OLD)
+    assert out["rows"][0]["template"] == "{" + new + "}+{pyq:" + new + "}" and n == 2
+
+
+def test_record_covers_every_recast_file_the_run_saw(tmp_path):
+    """An uncited second copy (an .xlsx beside the PDF) must not stop every later review."""
+    d = tmp_path / "src" / "Segment Recasts"
+    (d / "_md").mkdir(parents=True)
+    (d / "2026-12-01 TEST segment recast.pdf").write_text("x")
+    (d / "2026-12-01 TEST recast tables.xlsx").write_text("x")
+    assert sync.recast_files(str(tmp_path / "src")) == ["2026-12-01 TEST recast tables", "2026-12-01 TEST segment recast"]

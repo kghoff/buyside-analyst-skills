@@ -6,7 +6,7 @@ write is checked by code against the cited line, and the user approves the resul
 
 ## Inputs
 - Source documents (Markdown, read these, never the PDFs): `{SRC}`. Start with `Segment Recasts/_md/`, then the newest
-  earnings releases (`Press Releases/_md/`), 10-Qs / 10-Ks (`10-Q/_md/`, `10-K/_md/`) and decks after the change.
+  earnings releases (`Press Releases/_md/`), 10-Qs / 10-Ks (`10-Qs/_md/`, `10-Ks/_md/`) and decks after the change.
 - What sent the user here: {TRIGGERS}
 - The model's rows, one key per line (`<SECTION> | <label>`): `{ROWMAP}`. The model's last reported quarter: {LAST}.
 

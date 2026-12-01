@@ -9,7 +9,7 @@ Prints {"problems": [...], ...}; exit 1 on any problem.
    cells layer.py wrote (model-forecast's xlverify.compare).
 3. The tie: in every reported period where every segment_revenue row (and every reconciling row) holds a number, their
    sum equals MOD's Revenue within rounding (half a unit of the printed precision per term, plus one for Revenue).
-4. Every typed cell in the new rows is an accepted value, blue, with a note; formulas black or green; no error values.
+4. Every typed cell in the new rows is an accepted value, blue, with a note; sums black, links green; no error values.
 5. MOD's fill convention and readable note boxes (modfill / notebox checks)."""
 import argparse
 import json
@@ -26,7 +26,7 @@ from openpyxl.utils.cell import column_index_from_string, coordinate_from_string
 from layer import _kpi_period  # noqa: E402
 
 REVENUE = re.compile(r"^(total\s+)?(net\s+)?(revenues?|sales)\b", re.I)
-BLUE = "FF0000FF"
+BLUE, BLACK, GREEN = "FF0000FF", "FF000000", "FF008000"
 DEFAULT_UNIT = 0.1
 
 
@@ -85,8 +85,9 @@ def typed(after, plan, values, rep):
             cell = ws.cell(r, c)
             val, color = cell.value, (cell.font.color.rgb if cell.font and cell.font.color else None)
             if isinstance(val, str) and val.startswith("="):
-                if color == BLUE:
-                    probs.append(f"{x['label']} {p}: a formula in blue ({cell.coordinate})")
+                want = GREEN if re.fullmatch(r"=\$?[A-Z]+\$?\d+", val) else BLACK     # a link is green, a sum black
+                if color != want:
+                    probs.append(f"{x['label']} {p}: formula {cell.coordinate} is {color}, should be {want}")
                 continue
             if val is None:
                 continue

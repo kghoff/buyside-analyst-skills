@@ -79,3 +79,13 @@ def test_to_kpi_plan_keeps_only_kpi_fields_and_prefers_the_newest_basis():
                       "prefer_restated"}
     assert m["prefer_restated"] is True and m["group"] == "Re-segment Q1 27"
     assert k["notes"] == plan()["notes"]
+
+
+def test_a_repeated_label_cannot_be_renamed(tmp_path):
+    """Renaming 'Label #2' to 'Label (old) #2' would hand the other row the plain key: refuse."""
+    model, src = _ctx(tmp_path)
+    keys = {"KEY OPERATING METRICS | Seg A Revenue", "KEY OPERATING METRICS | Seg A Revenue #2",
+            "KEY OPERATING METRICS | Seg B Revenue", "INCOME STATEMENT | Revenue"}
+    p = copy.deepcopy(plan())
+    p["old_rows"][0]["key"] = "KEY OPERATING METRICS | Seg A Revenue #2"
+    assert any("repeats" in x for x in plan_check.check(p, keys, ["Q4 26"], src))

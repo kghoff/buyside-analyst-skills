@@ -84,8 +84,14 @@ Read `$W/kpi_check.md`. Rejected values go back to a reader once; whatever is st
 ```bash
 python3 "$SK/layer.py" --model "$MODEL" --plan "$W/resegment_plan.json" --values "$W/kpi_values.json" --out "$TMP/r.xlsx" > "$W/layer_report.json"
 ```
-A ValueError (a new label already in the section: this re-segment was built before; an old key gone): stop
-(`rm -rf "$TMP"`) and show it.
+A ValueError stops the step (`rm -rf "$TMP"`); what to do depends on its message:
+- **values from documents printed before the new basis**: those figures are old-basis (a release from before the
+  change printed the old segment under the same name). Remove each listed period from the reader's
+  `$W/values/<key>.json`, rerun `kpi_check.py` (step 3) and this step. model-kpis' checker ranks an undated recast
+  below dated documents, so this gate is what keeps the old basis out.
+- **already in <section>**: this re-segment was built before. If the user's model already shows the new rows (a run
+  that finished but whose record step didn't), only record it: step 7.3, then report; otherwise show the message.
+- **old rows not in MOD** / **no section**: back to step 1's agent with the message, then step 2.
 
 ## 5. Verify
 ```bash
@@ -110,8 +116,9 @@ python3 "$SK/sync.py" stage --plan "$W/resegment_plan.json" --values "$W/kpi_val
    `$MD/_model_work/forecast/forecast_plan.json`; `$TMP/sync/kpi_plan.json` and `kpi_values.json` →
    `$MD/_model_work/nongaap/`.
 3. Record what was absorbed (track-review's re-segment guard reads it):
-   `python3 "$SK/sync.py" record --work "$W" --plan "$W/resegment_plan.json" --values "$W/kpi_values.json" [--quarter <Q> ...]`
+   `python3 "$SK/sync.py" record --work "$W" --plan "$W/resegment_plan.json" --values "$W/kpi_values.json" --src "$SRC" [--quarter <Q> ...]`
    with `--quarter` for each quarter whose /model-update stop sent the user here (none when the run started otherwise).
+   It records every file now in `Segment Recasts/` (the reader was shown them all) and the ones the plan cites.
 4. `rm -rf "$TMP"`.
 
 ## 8. Report
@@ -119,7 +126,8 @@ Tell the user, in plain English:
 1. What ended and what started: each old row (now "(old)", reporting ends <last>) and each new row, with its periods
    filled (from the layer report's `rows` and `blank`: blanks after the first printed period are gaps the documents
    don't print; earlier periods are blank on purpose, never spliced).
-2. The verify result: values compared, the tie (periods checked, all within rounding).
+2. The verify result: values compared, the tie (periods checked, all within rounding); whether model-ratios'
+   growth shading was re-applied (the layer report's `shading`).
 3. Every judgment call: the reader's `notes`, value conflicts and which figure won, rejected values, the section
    chosen, plans renamed (the forecast plan's renamed key count).
 4. **Next, in order:** `/model-forecast <T>` (until it runs, the old rows still drive revenue; its planner revises the

@@ -5,7 +5,8 @@ usage: python3 plan_check.py --plan <W>/resegment_plan.json --model MODEL.xlsx -
 Prints {"problems": [...], "kpi_plan": path}; exit 1 on any problem (kpi_plan.json is then not written).
 
 Refused: an old row or reconciling row that is not a MOD row key (see rowmap.md); old rows in more than one section;
-a `last` that is not a reported quarter in the model, or not before `effective`; a cited file that doesn't exist or
+a `last` that is not a reported quarter in the model, or not before `effective`; an old row whose label repeats in its
+section (a '#2' key: renaming it would move the other row's key); a cited file that doesn't exist or
 whose line doesn't contain its quote; a new label already used by a row in the target section; a new metric missing
 key / label / units / kind (flow, stock, rate) / patterns; no new metric marked segment_revenue (the tie needs one)."""
 import argparse
@@ -68,6 +69,9 @@ def check(plan, keys, reported, src):
         k = o.get("key")
         if k not in keys:
             probs.append(f"old row '{k}': no MOD row with that key (see rowmap.md)")
+        elif re.search(r" #\d+$", k or ""):
+            probs.append(f"old row '{k}': its label repeats in the section, so renaming it would move the other "
+                         f"row's key; ask the user to give the rows distinct labels first")
         if o.get("last") not in reported:
             probs.append(f"old row '{k}': last '{o.get('last')}' is not a reported period in the model")
         elif eff and qkey(o["last"]) >= eff:

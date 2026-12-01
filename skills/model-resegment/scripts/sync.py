@@ -3,7 +3,8 @@
 usage: python3 sync.py stage --plan <W>/resegment_plan.json --values <W>/kpi_values.json --out-dir <TMP>/sync
                              [--forecast-plan <model dir>/_model_work/forecast/forecast_plan.json]
                              [--kpi-plan <model dir>/_model_work/nongaap/kpi_plan.json]
-       python3 sync.py record --work <W> --plan <W>/resegment_plan.json --values <W>/kpi_values.json [--quarter Q1 27 ...]
+       python3 sync.py record --work <W> --plan <W>/resegment_plan.json --values <W>/kpi_values.json --src <source folder>
+                              [--quarter Q1 27 ...]
 stage writes staged copies (forecast_plan.json: the old row keys renamed "<label> (old)"; kpi_plan.json and
 kpi_values.json next to the kpi plan: new metrics appended once, old labels marked) into --out-dir and prints which;
 the skill copies them back only together with the model. record appends to <W>/handled.json, which track-review's
@@ -30,7 +31,7 @@ def old_name(key):
 def rename_keys(obj, mapping):
     """Every string equal to an old key, and every template reference '{x:<old key>}', renamed. Returns (copy, count)."""
     n = [0]
-    refs = {k: re.compile(r"(\{[a-z0-9_]+:)" + re.escape(k) + r"\}") for k in mapping}
+    refs = {k: re.compile(r"(\{(?:[a-z0-9_]+:)?)" + re.escape(k) + r"\}") for k in mapping}   # methods.TOKEN
 
     def walk(o):
         if isinstance(o, dict):
@@ -72,6 +73,16 @@ def cited_recasts(plan, values):
                    if f and f.replace("\\", "/").startswith("Segment Recasts/")})
 
 
+def recast_files(src):
+    """Stems of every file in <src>/Segment Recasts/ now: the reader was shown them all, so all are absorbed (an
+    uncited second copy or spreadsheet must not stop every later review)."""
+    d = os.path.join(src or "", "Segment Recasts")
+    if not src or not os.path.isdir(d):
+        return []
+    return sorted({os.path.splitext(f)[0] for f in os.listdir(d)
+                   if not f.startswith(".") and os.path.isfile(os.path.join(d, f))})
+
+
 def record(work, entry):
     path = os.path.join(work, "handled.json")
     h = json.load(open(path)) if os.path.isfile(path) else []
@@ -97,11 +108,13 @@ def main():
     r.add_argument("--work", required=True)
     r.add_argument("--plan", required=True)
     r.add_argument("--values", required=True)
+    r.add_argument("--src")
     r.add_argument("--quarter", action="append", default=[])
     a = ap.parse_args()
     if a.cmd == "record":
         plan, values = _load(a.plan), _load(a.values)
-        print(record(a.work, {"recasts": cited_recasts(plan, values), "quarters": a.quarter,
+        recasts = sorted(set(cited_recasts(plan, values)) | set(recast_files(a.src)))
+        print(record(a.work, {"recasts": recasts, "quarters": a.quarter,
                               "effective": plan.get("effective")}))
         return 0
     plan, values = _load(a.plan), _load(a.values)

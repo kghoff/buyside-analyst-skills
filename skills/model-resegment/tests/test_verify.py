@@ -84,3 +84,12 @@ def test_cli_passes_then_catches_a_moved_value(built, tmp_path):
     wb.save(out)
     r = subprocess.run(cmd, capture_output=True, text=True)
     assert r.returncode == 1 and "G5" in r.stdout
+
+
+def test_a_full_year_sum_must_be_black(built):
+    _, out, rep = built
+    wb = openpyxl.load_workbook(out)
+    from openpyxl.styles import Font
+    wb["MOD"]["N10"].font = Font(color="FF0000FF")
+    wb.save(out)
+    assert any("N10" in p for p in verify.typed(out, plan(), values(), rep))
