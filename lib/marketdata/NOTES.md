@@ -121,5 +121,5 @@ band 6 already has D-c for one ticker). Spec: `docs/superpowers/specs/2026-11-29
 ## News headlines (2026-11-30)
 - **news(ticker, n):** Yahoo search's news list (`title`, `link`, `publisher`, `providerPublishTime`), asked with
   `quotesCount: 0`; headlines only. The article is fetched by an agent (track-monitor's web researcher), never here.
-  No recorded replay case yet: recording one needs a live Yahoo call (`tests/marketdata/record.mjs`), so it waits for
-  the user's OK; `tests/marketdata.test.mjs` pins the call and the shape with a fake client.
+  Replay cases `week-dxcm` and `week-bad` (recorded 2026-11-30) run track-monitor's `fetch_week.mjs` through it; the
+  record / replay clients log and serve `search` like the other calls.

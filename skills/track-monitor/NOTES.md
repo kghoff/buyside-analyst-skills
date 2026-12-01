@@ -74,8 +74,8 @@ line)"; added in the chunk review).
 - "Days to cover rising" compares Yahoo's `shortRatio` with the previous row's.
 - Prints since the version are the distinct dates of the release PDFs in `Press Releases/` after the version's date
   (collect-documents saves one file per 8-K exhibit, so `... release 2026-01-12.pdf` and `... 2026-01-12 EX-99.2.pdf`
-  are one print). **Open question for the user:** a preliminary-revenue release (DXCM's January one) counts as a
-  print today; whether it should is the user's call.
+  are one print). **Decided by the user (2026-11-30):** a preliminary-revenue release (DXCM's January one) counts as a
+  print.
 - Without numbers (the fetch failed) only the print, driver and review-age tripwires run.
 
 ## The note (`note.py`)

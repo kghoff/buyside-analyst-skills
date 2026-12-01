@@ -1,0 +1,11 @@
+{
+ "status": 0,
+ "stdout": "ok: DXCM, 4 series, 6 headlines\n",
+ "stderr": "",
+ "files": {
+  "week.json": {
+   "sha256": "326c45c7782e6459fe52af8218c40ef9815b90014f3c9ffec5aaba86245339d2",
+   "bytes": 109547
+  }
+ }
+}

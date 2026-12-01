@@ -7,4 +7,5 @@ export default class ReplayYahoo {
   async quoteSummary(...a) { return tape.next('quoteSummary', a); }
   async chart(...a) { return tape.next('chart', a); }
   async options(...a) { return tape.next('options', a); }
+  async search(...a) { return tape.next('search', a); }
 }
