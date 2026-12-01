@@ -54,6 +54,8 @@ only reads sources and writes brain pages. Run it from the calling skill's SKILL
    - **Thesis version 1:** when `python3 "$LIBB/pages.py" versions --brain "$BR"` prints `[]` and
      `$TD/Pitch/_work/pitch_plan.json` exists, seed it from the pitch plan:
      `python3 "$LIBB/thesis.py" from-plan --brain "$BR" --plan "$TD/Pitch/_work/pitch_plan.json" --kind pitch`.
+     It prints `{"version": n, "notes": [...]}`: relay the `notes` to the user (a pre-mortem or catalysts taken from an
+     older plan's slides, or none in the plan).
      No pitch plan: say so; the first `/write-pitch` adds version 1.
    - **The position block (the user's):** when `pages.py position --brain "$BR"` shows no status, ask the user with
      AskUserQuestion. The default comes from the pitch plan's `call`: Long → `long`, Short → `short`, Watch → `watch`;
