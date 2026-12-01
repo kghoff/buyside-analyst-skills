@@ -81,6 +81,11 @@ def _fill(text, ev, led):
     return ledger.expand_text(HOLDER.sub(one, " ".join(str(text or "").split())), led)
 
 
+def _bare(kind, text):
+    """A lesson's text without a leading '<kind>:' (the note prints the kind itself)."""
+    return re.sub(rf"^\s*{re.escape(str(kind))}\s*:\s*", "", str(text or ""), flags=re.I)
+
+
 def _cell(x):
     return str(x).replace("|", "\\|")
 
@@ -127,7 +132,7 @@ def write(plan, ev, ticker, day, out_dir, led, chart=None, calls=()):
     les = plan.get("lessons") or []
     for i in v.get("top_lessons") or []:
         if isinstance(i, int) and 1 <= i <= len(les):
-            L.append(f"- {les[i - 1].get('kind')}: {f(les[i - 1].get('text'))} {n.ref(les[i - 1].get('anchor'))}")
+            L.append(f"- {les[i - 1].get('kind')}: {f(_bare(les[i - 1].get('kind'), les[i - 1].get('text')))} {n.ref(les[i - 1].get('anchor'))}")
     # the rest
     if chart:
         L += ["", "## The period", "", f"![{ticker} over the period]({_image(chart)})"]
@@ -221,7 +226,7 @@ def write(plan, ev, ticker, day, out_dir, led, chart=None, calls=()):
                   f"{_money(lad['difference'])})."]
     L += ["", "## All lessons", ""]
     L += [f"- **{x.get('kind')}** ({x.get('decision')}; {f(', '.join(x.get('rules') or [])) or 'no rule'}; bucket "
-          f"{f(x.get('bucket'))}; driver {f(x.get('driver'))}; stage {x.get('stage')}): {f(x.get('text'))} "
+          f"{f(x.get('bucket'))}; driver {f(x.get('driver'))}; stage {x.get('stage')}): {f(_bare(x.get('kind'), x.get('text')))} "
           f"{n.ref(x.get('anchor'))}" for x in les] or ["- None."]
     L += ["", "### Proposed process changes (yours to decide)", ""]
     L += [f"- {f(x.get('rule'))}: {f(x.get('proposal'))} Why: {f(x.get('why'))} {n.ref(x.get('anchor'))}"

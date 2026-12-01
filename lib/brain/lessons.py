@@ -2,7 +2,7 @@
 only: the plan is checked by write-postmortem's pm_check.py before this runs, and lib/brain/check.py --writer
 postmortem gates the result.
   python3 lib/brain/lessons.py append --brain B --plan postmortem_plan.json --day D --rules manual/rules.md
-  python3 lib/brain/lessons.py closed --brain B --day D --verdict TEXT --link MD [--link MD ...]"""
+  python3 lib/brain/lessons.py closed --brain B --day D --verdict TEXT [--rules manual/rules.md] --link MD [--link MD ...]"""
 import argparse
 import json
 import os
@@ -85,11 +85,15 @@ def closed_section(brain, day, verdict, links):
         f.write(t)
 
 
-def _expander(rules_md):
+def _ledger(rules_md):
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(rules_md)), "..", "skills", "write-postmortem",
                                     "scripts"))
     import rules  # noqa: E402  (the skill's ledger reader; one copy, called with the ledger path)
-    led = rules.load(rules_md)
+    return rules.load(rules_md)
+
+
+def _expander(rules_md):
+    led = _ledger(rules_md)
     return lambda rid: led[rid]["rule"]
 
 
@@ -108,7 +112,12 @@ def main():
             plan = json.load(f)
         print(json.dumps({"added": append(a.brain, plan.get("lessons") or [], a.day, _expander(a.rules))}))
     else:
-        closed_section(a.brain, a.day, a.verdict, a.link)
+        verdict = a.verdict
+        if a.rules:     # the plate is read by the user: rule ids are written out, as in append
+            led = _ledger(a.rules)
+            import rules  # noqa: E402  (on the path after _ledger)
+            verdict = rules.expand_text(_one(verdict), led)
+        closed_section(a.brain, a.day, verdict, a.link)
         print(json.dumps({"ok": True}))
 
 

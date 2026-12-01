@@ -112,3 +112,18 @@ def test_closed_section_on_a_plate_that_starts_at_a_heading_has_no_double_blank(
     lessons.closed_section(b, "2028-01-25", "V.", [])
     t = open(p).read()
     assert t.startswith("## Closed\n") and "\n\n\n" not in t
+
+
+def test_closed_verdict_writes_rules_out_when_given_the_ledger(tmp_path):
+    """The plate is read by the user, who never reads a bare R-###: the Closed verdict gets the rule's words, as the
+    lessons do."""
+    import subprocess
+    b = pages.ensure(str(tmp_path / "T"), "T")
+    rules_md = os.path.join(os.path.dirname(__file__), "..", "manual", "rules.md")
+    led = lessons._ledger(rules_md)
+    rid = next(r for r in led if r != "R-909")
+    r = subprocess.run([sys.executable, lessons.__file__, "closed", "--brain", b, "--day", "2028-01-25", "--verdict",
+                        f"Earned (R-909, {rid}).", "--rules", rules_md], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    t = open(os.path.join(b, "plate.md")).read()
+    assert f"{rid} ({led[rid]['rule']})" in t

@@ -405,7 +405,7 @@ def test_postmortem_writer_may_add_lessons_and_the_closed_section_only(tmp_path)
     snap = str(tmp_path / "snap")
     pages.snapshot(b, snap)
     write(b, "lessons.md", LESSON_LINE.format(rules="none"))
-    lessons.closed_section(b, "2028-01-25", "Verdict.", [])
+    lessons.closed_section(b, "2028-01-25", "Verdict (R-909, " + "a rule written out in full words " * 12 + ").", [])
     assert check.permissions(snap, b, "postmortem") == []
     write(b, "debate.md", "- [2028-01-25] bull · new · rising · stage: formation · x [y.md:1]")
     assert any("debate.md" in p for p in check.permissions(snap, b, "postmortem"))

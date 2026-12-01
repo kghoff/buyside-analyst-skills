@@ -92,9 +92,9 @@ An agent id from an earlier session can no longer be reached: the plan and chall
    ```bash
    V=$(python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import lo; print(lo.recalc(sys.argv[2], sys.argv[3]))' "$SKILLS/write-pitch/scripts" "$MODEL" "$W/values")
    python3 -I "$SKILLS/write-pitch/scripts/digest.py" --values "$V" --out "$W/digest.md"
-   rm -rf "$W/values"
+   rm -rf "${W:?}/values"
    ```
-   `DIGEST` = `$W/digest.md`. No model, or the recalculation fails (`rm -rf "$W/values"` all the same): `DIGEST` =
+   `DIGEST` = `$W/digest.md`. No model, or the recalculation fails (`rm -rf "${W:?}/values"` all the same): `DIGEST` =
    `none`, and say so in the report (the analyst then anchors actuals to the releases, and price-history's events
    before the first monitor run have no idio moves to cite).
 3. The chart: `python3 "$SK/chart.py" --evidence "$W/evidence.json" --monitor "$TD/Monitor/monitor.csv" --out
@@ -212,7 +212,7 @@ The note is written in the work folder and moves into `Post-mortems/` only after
 4. Only then the plate's `## Closed` section, checked again:
    ```bash
    VERDICT=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['verdict']['line'])" "$W/postmortem_plan.json")
-   python3 "$LIBB/lessons.py" closed --brain "$BR" --day $END --verdict "$VERDICT" --link "[$PDFN](<../Post-mortems/$PDFN>)" --link "[$MDN](<../Post-mortems/$MDN>)" --link "[lessons](<lessons.md>)"
+   python3 "$LIBB/lessons.py" closed --brain "$BR" --day $END --verdict "$VERDICT" --rules "$MANUAL/rules.md" --link "[$PDFN](<../Post-mortems/$PDFN>)" --link "[$MDN](<../Post-mortems/$MDN>)" --link "[lessons](<lessons.md>)"
    python3 "$LIBB/check.py" --ticker-dir "$TD" --before "$W/snap" --writer postmortem
    ```
    The section's date is the closing date (`$END`); its links are relative to `Brain/` and name the files' final place
@@ -222,7 +222,7 @@ The note is written in the work folder and moves into `Post-mortems/` only after
    ```bash
    mv "$W/note/$MDN" "$W/note/$PDFN" "$W/note/$PNGN" "$PM/"      # only the files that exist
    python3 "$LIBB/pages.py" log --brain "$BR" --kind postmortem --title "$DAY $KIND $START to $END: <verdict.overall>" --day $DAY
-   rm -rf "$W/snap"
+   rm -rf "${W:?}/snap"
    open "$PM/$PDFN"      # macOS; with no PDF, give the Markdown path instead
    ```
    Skip the log line when `python3 "$LIBB/pages.py" last-log --brain "$BR" --kinds postmortem` already prints `$DAY`

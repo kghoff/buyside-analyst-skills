@@ -104,3 +104,12 @@ def test_discipline_shows_each_fire_with_what_followed_and_the_execution(case, t
     sec = text.split("## Discipline and execution", 1)[1].split("\n## ", 1)[0]
     assert "at trim" in sec and "v2 2027-01-17 Watch" in sec and "100 / 0" in sec and "sold late" in sec
     assert "| t1 |" in sec and "Ladder" in sec
+
+
+def test_a_lesson_text_that_starts_with_its_kind_prints_the_kind_once(case, tmp_path):
+    """'start: start: ...' reads as a typo on page one: the note prints the kind, so the text's own copy is dropped."""
+    td, e, plan = case
+    les = [dict(x, text="Start: " + x["text"]) for x in plan["lessons"]]
+    text = _write(case, tmp_path, lessons=les)
+    assert "keep: Keep:" not in text.lower().replace("**keep**", "keep") and "keep: keep:" not in text.lower()
+    assert "**keep** (" in text

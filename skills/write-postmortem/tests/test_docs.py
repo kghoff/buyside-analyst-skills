@@ -55,7 +55,7 @@ def test_render_order_note_then_gated_brain_write():
     later day still finds its own log line."""
     r = SKILL[SKILL.index("## Step 8: **render**"):SKILL.index("## Report")]
     order = ['--out-dir "$W/note"', '[ -d "$W/snap" ] ||', 'lessons.py" append', "--writer postmortem",
-             'lessons.py" closed', "--writer postmortem", 'mv "$W/note/', 'pages.py" log', 'rm -rf "$W/snap"', "open "]
+             'lessons.py" closed', "--writer postmortem", 'mv "$W/note/', 'pages.py" log', 'rm -rf "${W:?}/snap"', "open "]
     pos, at = [], 0
     for x in order:
         at = r.index(x, at)
@@ -83,10 +83,17 @@ def test_the_report_writes_rules_out_and_names_the_yardstick():
 
 def test_the_digest_is_track_reviews_read_only_copy():
     """The model is read from a recalculated copy deleted at once (house rule); no model is said, not hidden."""
-    assert "lo.recalc" in SKILL and "digest.py" in SKILL and 'rm -rf "$W/values"' in SKILL
+    assert "lo.recalc" in SKILL and "digest.py" in SKILL and 'rm -rf "${W:?}/values"' in SKILL
     assert "`none`" in SKILL
 
 
 def test_notes_say_why():
     for x in ("PM-1", "PM-12", "P-1", "P-7", "hindsight", "fresh", "weekly", "evidence:", "verdict line"):
         assert x in NOTES, x
+
+
+def test_removals_cannot_expand_to_the_root():
+    """Claude Code blocks `rm -rf "$W/snap"` (an empty W would delete /snap): every removal that starts with a
+    variable uses the "${VAR:?}/..." form, which stops instead."""
+    assert not re.findall(r'rm -rf \$|rm -rf "\$(?!\{\w+:\?)', SKILL)
+    assert 'rm -rf "${W:?}/snap"' in SKILL
