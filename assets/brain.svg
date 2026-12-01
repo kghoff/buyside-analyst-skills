@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="710" viewBox="0 0 1200 710" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>buyside skills: the brain, each ticker's memory</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8A94A6"/>
+    </marker>
+    <marker id="g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#15803D"/>
+    </marker>
+    <style>
+      .panel { fill: #F4F6FA; stroke: #D5DAE3; }
+      .band { fill: #FBFCFE; stroke: #D5DAE3; stroke-dasharray: 6 4; }
+      .brain { fill: #F1F8F4; stroke: #B9DCC8; }
+      .box { fill: #FFFFFF; stroke: #D5DAE3; }
+      .head { fill: #111827; font-size: 17px; font-weight: 700; }
+      .sub { fill: #111827; font-size: 15px; font-weight: 700; }
+      .req { fill: #FFFFFF; stroke: #1F4E9A; stroke-width: 1.4; }
+      .rec { fill: #FFFFFF; stroke: #1F4E9A; stroke-width: 1.4; stroke-dasharray: 5 4; }
+      .cyc { fill: #FFFFFF; stroke: #8A94A6; stroke-width: 1.4; }
+      .lib { fill: #FFFFFF; stroke: #D97706; stroke-width: 1.6; }
+      .num { fill: #1F4E9A; }
+      .numt { fill: #FFFFFF; font-size: 12px; font-weight: 700; text-anchor: middle; }
+      .jdot { fill: #D97706; }
+      .skill { fill: #1F2937; font-size: 14px; font-family: ui-monospace, Menlo, Consolas, monospace; text-anchor: middle; }
+      .mono { fill: #1F2937; font-size: 12.5px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+      .out { fill: #4B5563; font-size: 13px; }
+      .small { fill: #4B5563; font-size: 12px; }
+      .chip { fill: #15803D; font-size: 12px; font-weight: 700; letter-spacing: 0.3px; }
+      .flow { stroke: #8A94A6; stroke-width: 1.6; fill: none; }
+      .loop { stroke: #15803D; stroke-width: 1.6; fill: none; stroke-dasharray: 6 4; }
+    </style>
+  </defs>
+  <rect width="1200" height="710" rx="12" fill="#FFFFFF"/>
+  <rect class="panel" x="20" y="20" width="340" height="320" rx="10"/>
+  <text class="head" x="40" y="56">Mechanical skills</text>
+  <text class="out" x="40" y="78">Code computes, builds and checks.</text>
+  <text class="mono" x="36" y="106">collect-documents</text>
+  <text class="mono" x="36" y="123">model-historicals</text>
+  <text class="mono" x="36" y="140">model-ratios</text>
+  <text class="mono" x="36" y="157">model-kpis</text>
+  <text class="mono" x="36" y="174">model-price-history</text>
+  <text class="mono" x="36" y="191">model-dcf</text>
+  <text class="mono" x="36" y="208">model-multiples</text>
+  <text class="mono" x="36" y="225">model-summary</text>
+  <text class="mono" x="194" y="106">model-consensus</text>
+  <text class="mono" x="194" y="123">model-momentum</text>
+  <text class="mono" x="194" y="140">model-industry</text>
+  <text class="mono" x="194" y="157">model-resegment</text>
+  <text class="mono" x="194" y="174">market-momentum</text>
+  <text class="mono" x="194" y="191">market-model</text>
+  <text class="mono" x="194" y="208">track-book</text>
+  <rect class="box" x="40" y="262" width="300" height="56" rx="8"/>
+  <text class="mono" x="56" y="285">TICKER_model.xlsx</text>
+  <text class="small" x="56" y="304">the numbers; yellow cells are yours</text>
+  <rect class="panel" x="20" y="370" width="340" height="230" rx="10"/>
+  <circle class="jdot" cx="47" cy="400" r="5"/>
+  <text class="head" x="60" y="406">Judgment skills</text>
+  <text class="out" x="40" y="428">An agent makes calls you hear about.</text>
+  <text class="mono" x="36" y="456">research-filings</text>
+  <text class="mono" x="36" y="473">research-street</text>
+  <text class="mono" x="36" y="490">model-forecast</text>
+  <text class="mono" x="36" y="507">model-update</text>
+  <text class="mono" x="36" y="524">model-valuation</text>
+  <text class="mono" x="36" y="541">model-short</text>
+  <text class="mono" x="194" y="456">model-earnings-before</text>
+  <text class="mono" x="194" y="473">model-earnings-after</text>
+  <text class="mono" x="194" y="490">write-pitch</text>
+  <text class="mono" x="194" y="507">track-monitor</text>
+  <text class="mono" x="194" y="524">track-review</text>
+  <text class="mono" x="194" y="541">write-postmortem</text>
+  <text class="small" x="40" y="576">Each writes its tabs in the model and a</text>
+  <text class="small" x="40" y="592">note with its calls and assumptions.</text>
+  <path class="flow" d="M190 368 V322" marker-end="url(#a)"/>
+  <rect class="panel" x="400" y="20" width="290" height="580" rx="10"/>
+  <text class="head" x="420" y="56">The ticker folder</text>
+  <text class="out" x="420" y="78">Raw sources. The brain reads them</text>
+  <text class="out" x="420" y="96">and never edits them.</text>
+  <rect class="box" x="416" y="116" width="258" height="77" rx="8"/>
+  <text class="sub" font-size="14" x="430" y="140">Company documents</text>
+  <text class="small" x="430" y="158">filings, releases, calls, decks,</text>
+  <text class="small" x="430" y="175">your sell-side PDFs</text>
+  <rect class="box" x="416" y="210" width="258" height="60" rx="8"/>
+  <text class="sub" font-size="14" x="430" y="234">Analyst Notes/</text>
+  <text class="small" x="430" y="252">your own notes</text>
+  <rect class="box" x="416" y="286" width="258" height="94" rx="8"/>
+  <text class="sub" font-size="14" x="430" y="310">A note from each judgment skill</text>
+  <text class="small" x="430" y="328">Filings and Street Research, Forecast,</text>
+  <text class="small" x="430" y="345">Model Updates, Valuation, Short Check,</text>
+  <text class="small" x="430" y="362">Earnings, Pitch</text>
+  <rect class="box" x="416" y="416" width="258" height="60" rx="8"/>
+  <text class="sub" font-size="14" x="430" y="440">Monitor/ and Reviews/</text>
+  <text class="small" x="430" y="458">track-monitor, track-review</text>
+  <path class="flow" d="M362 140 H414" marker-end="url(#a)"/>
+  <path class="flow" d="M362 556 H384 V340 H414" marker-end="url(#a)"/>
+  <text class="small" x="420" y="520">The brain reads only the Markdown;</text>
+  <text class="small" x="420" y="536">work folders are skipped.</text>
+  <text class="small" x="770" y="232" text-anchor="middle">the sweep</text>
+  <rect class="lib" x="714" y="244" width="112" height="40" rx="20"/>
+  <text class="skill" x="770" y="269">librarian</text>
+  <circle class="jdot" cx="770" cy="300" r="4"/>
+  <text class="small" x="770" y="322" text-anchor="middle">run by</text>
+  <text class="small" x="770" y="338" text-anchor="middle">track-monitor</text>
+  <text class="small" x="770" y="354" text-anchor="middle">and track-review</text>
+  <path class="flow" d="M692 264 H712" marker-end="url(#a)"/>
+  <path class="flow" d="M828 264 H848" marker-end="url(#a)"/>
+  <rect class="brain" x="850" y="20" width="330" height="580" rx="10"/>
+  <text class="head" x="870" y="56">Brain/</text>
+  <text class="out" x="870" y="78">One memory per ticker, in Markdown.</text>
+  <text class="out" x="870" y="96">Every entry anchored to a source line</text>
+  <text class="out" x="870" y="114">or a model cell; never a number of its own.</text>
+  <rect class="box" x="866" y="132" width="298" height="112" rx="8"/>
+  <text class="chip" x="880" y="154">WRITE-PITCH WRITES</text>
+  <text class="mono" x="880" y="178">plate.md</text>
+  <text class="small" x="880" y="195">the call, levels, catalyst path</text>
+  <text class="mono" x="880" y="218">thesis.md</text>
+  <text class="small" x="880" y="235">your trade log + each thesis version</text>
+  <rect class="box" x="866" y="264" width="298" height="202" rx="8"/>
+  <text class="chip" x="880" y="286">THE LIBRARIAN FILES</text>
+  <rect class="box" x="866" y="486" width="298" height="72" rx="8"/>
+  <text class="chip" x="880" y="508">WRITE-POSTMORTEM APPENDS</text>
+  <text class="mono" x="880" y="532">lessons.md</text>
+  <text class="small" x="880" y="549">keep / stop / start, across names</text>
+  <text class="mono" x="880" y="310">sources/</text>
+  <text class="mono" x="880" y="328">drivers/</text>
+  <text class="mono" x="880" y="346">debate.md</text>
+  <text class="mono" x="880" y="364">guidance.md</text>
+  <text class="mono" x="1020" y="310">management.md</text>
+  <text class="mono" x="1020" y="328">catalysts.md</text>
+  <text class="mono" x="1020" y="346">assumptions.md</text>
+  <text class="mono" x="1020" y="364">index.md</text>
+  <text class="small" x="880" y="398">Dated entries: what each source said,</text>
+  <text class="small" x="880" y="414">when we learned it, how a debate moved,</text>
+  <text class="small" x="880" y="430">and each forecast assumption with the</text>
+  <text class="small" x="880" y="446">catalyst that will prove or break it.</text>
+  <text class="small" x="870" y="584">check.py gates every write to the brain.</text>
+  <path class="loop" d="M1015 602 V640 H190 V604" marker-end="url(#g)"/>
+  <text class="out" x="600" y="664" text-anchor="middle">Every judgment agent reads the plate first, then follows the anchors back to the source.</text>
+  <text class="small" x="600" y="688" text-anchor="middle">Thesis versions and lessons are only ever added, so a post-mortem judges each call on what was known that day.</text>
+</svg>

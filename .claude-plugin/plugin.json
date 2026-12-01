@@ -1,6 +1,6 @@
 {
   "name": "buyside",
-  "description": "Claude Code skills for the fundamental buyside analyst: collect filings, build and analyze the model, research the company and the Street, forecast, value and track consensus.",
+  "description": "Claude Code skills for the fundamental buyside analyst: collect filings, build and analyze the model, research the company and the Street, forecast, value and pitch it, then keep the position up to date with a per-ticker memory.",
   "version": "1.0.0",
   "author": { "name": "Kyle Hoff" },
   "license": "MIT",

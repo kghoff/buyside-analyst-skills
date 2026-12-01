@@ -1,45 +1,76 @@
 # buyside-analyst-skills
 
 Claude Code skills for the fundamental buyside analyst: collect a company's documents, build and analyze its model,
-research it from its filings and from the Street, forecast, value and track consensus. Packaged as the Claude Code
+research it from its filings and from the Street, forecast, value and pitch it, then keep the position up to date
+with a memory (the brain) per ticker. Packaged as the Claude Code
 plugin `buyside`. Explain everything in plain English.
 
-## The skills, in run order
+## The skills
+Thirteen skills form a thesis, in order (the workflow diagram's numbered path; write-pitch stops without their
+tabs and reports). Three are recommended before the pitch. The rest run on a calendar or when needed. The README
+tables use the same one-line descriptions; keep the two in step.
+
+**Form the thesis (required)**
 | # | Skill | Type | Adds |
 |---|---|---|---|
-| 1 | collect-documents | mechanical | 10-Ks, 10-Qs, earnings releases, every other company 8-K (News Releases), calls, decks, events, proxies, sell-side and investor letters → `<research_dir>/<TICKER>/` as PDF + Markdown |
-| 2 | model-historicals | mechanical | 10-year quarterly + annual income statement, balance sheet, cash flow (MOD tab) |
-| 3 | model-ratios | mechanical | growth, margins, ROIC / ROE / ROA, leverage, cash conversion, FCF inside MOD |
-| 4 | model-kpis | mechanical | non-GAAP reconciliations and company-specific operating metrics |
-| 5 | model-price-history | mechanical | Px Data, Px Events, Idio Chart tabs; daily prices from Yahoo (plain close for P/E, total return for returns; stooq only as fallback) |
-| 6 | research-filings | judgment | report from the company's own documents; key drivers; forecast structure; Filings Charts tab |
-| 7 | research-street | judgment | where sell-side and investors differ from the company, and why |
-| 8 | model-forecast | judgment | driver-based quarterly 3-statement forecast (user approves the plan first); the write-up, with its assumptions and the catalysts that test them, copied to `Forecast/` for the brain |
-| 9 | model-dcf | mechanical | 30-year key-driver DCF with reverse DCF and the % of EV covered by discounted FCF chart; the user owns the inputs |
-| 10 | model-multiples | mechanical | where the stock trades: history, vs S&P, vs peers, ranges, reverse P/E, forward table, comp sheet with Include? toggles (comps from the GICS sub-industry, pruned with reasons), one SBC basis and quality columns from SEC filings, P/E-vs-growth line through the peers, P/E vs core-peer median chart (Multiples tab) |
-| 11 | model-valuation | judgment | what it's worth and whether the setup is worth owning: the agent's Buy / Hold / Sell verdict, 1-3 multiples with reasons, 12-month R/R per multiple and blended, R/R ladder, 3-year IRR and the 3 R's, DCF bear / base / bull from an agent-run reverse DCF, probability tree, the book's cross-checks (Payback Time, Ten Cap, Equity Bond, bond comparison, normalized FCF), valuation note (Valuation tab) |
-| 12 | model-short | judgment | short check: FEV scorecard, short type and bucket, verdict, IRR wedge, risk case, print move, crowding, borrow, VaR sizing (Short Check tab) + short note |
-| 13 | model-earnings-before | judgment | earnings preview: call and stance by rule, print R/R and implied PSUC, set-up, model checks, base rates, implied move, guidance trail, variance grid, frozen forecast (Earnings tab) + preview note |
-| 14 | model-update | judgment | the reported quarter into MOD from the release (8-K Ex. 99.1), old forecast held in orange placeholders until the 10-Q, the 10-Q gaps on a rerun, restatements on approval, new guidance for Filings Charts, and a thesis-aware targeted forecast roll the user approves, and an update note in `Model Updates/` for the brain; rerun each print |
-| 15 | model-earnings-after | judgment | after-print wrap: actual vs frozen forecast, SFOT, move vs expected and implied, estimates and valuation before / after, IRR now, guidance and long-term pace, checkpoint and react call (Earnings bands 9-15), Call Notes tab, after-print note; rerun at T+7 |
-| 16 | model-summary | mechanical | SUM tab, the first sheet: the PM's one-page view. Cap table with 3M ADV, NTM FCF yield, 3-year target and IRR, 12-month base and risk on the primary multiple, internal estimates vs Street on the Street's own basis (GAAP or non-GAAP by evidence, margins in bps) with Expected Delta and multiples per year, the probability tree, multiple ranges, the tactical R/R ladder. Every number links to its home tab; empty yellow boxes for write-pitch; conditional formatting on returns, IRR, R/R and Street variance |
-| 17 | write-pitch | judgment | the pitch: an Opus analyst reads everything and makes the call, a PM attacks it; long PowerPoint deck, core deck (slides 1-10), 2-page pitch sheet, Markdown copy in Pitch/, SUM's write-pitch boxes |
-| – | write-postmortem | judgment | the post-mortem on a closed position or a pass, from its brain and track-monitor's weekly record: market / group / idiosyncratic attribution compounded from the monitor rows (exposure-weighted from the trade log), the thesis scorecard, business or stock, a luck-or-process verdict per decision judged on what was known then, an analyst and a separate challenger; one PDF per name in Post-mortems/, tagged lessons in Brain/lessons.md, a ## Closed section on the plate; run every 6-12 months |
-| – | model-industry | mechanical | optional: industry P&L and peer comparison tabs |
-| – | model-resegment | mechanical | rare: carries a finished model across a segment change: old rows kept as "(old)" with where they end, new segment rows layered below from the recast (each number checked on its line), tie to revenue, plans kept in step; hands the re-plan to model-forecast |
-| – | model-consensus | mechanical | optional: broker ratings, targets, estimates, rating history, consensus snapshots; rerun each print |
-| – | model-momentum | mechanical | optional, run any time: the neighborhood check (Momentum tab, or a note when there is no model): the stock's GICS group vs the S&P 500 on 12-1, 3-month and estimate revisions, quadrant, overlay size long and short, beta and R² to the group, neighbors' revisions and multiples; feeds Short Check's R-056 |
-| – | market-momentum | mechanical | optional, monthly: the neighborhood screen: every GICS sub-industry and industry group in the S&P 1500 ranked on the book's three measures, grouped by quadrant, leaders and laggards per sub-industry, a tracker of quadrants and forward P/E per snapshot, in the market workbook `<research_dir>/_market.xlsx` (shared with market-model, updated in place, never a company model) + a note; the monthly job runs it after the snapshot |
-| – | track-monitor | judgment | weekly upkeep, run on demand: catches up documents and sell-side PDFs, measures the week through `lib/marketdata` (price vs S&P 500 and the GICS sub-industry basket, idiosyncratic days in sigmas, the group's quadrant, imports model-momentum's math live), Street revisions, short interest, distance to the thesis's buy / no-brainer / trim levels, a web read; the librarian files it into the ticker's brain; tripwires only suggest a next step; note + CSV row in Monitor/; never writes the model |
-| – | track-review | judgment | the re-underwrite: catches up the brain, runs model-update per missed print, refreshes consensus and price history, a thesis reviewer judges every thesis point, key driver, the three sell signals, the pre-mortem and the exit plan (never the call), a user-approved forecast roll, the valuation refresh, then write-pitch makes the call and adds the new thesis version; review note in Reviews/; resumes where it stopped |
-| – | market-model | mechanical | optional, monthly: the market's own model in the shared `<research_dir>/_market.xlsx`: Market (bottom-up S&P 500 NTM / trailing EPS and P/E, implied WACC on a fixed median company and ERP, P/E and ERP reads, regime, revisions, history since 1991), Market DCF (the user's 30-year sandbox, written once), Earnings vs Multiple (the yearly earnings / multiple split since 1991 as live formulas); feeds the valuation agent's context (`_market/market_now.json`); the monthly job runs it after market-momentum |
-| – | track-book | mechanical | optional, run any time: the book and coverage tracker in <research_dir>/_book.xlsx (every pitched name live on today's price: IRR, R/R, ladder rung, P/E, FCF yield, max size, exposure counts, wedge, calendar, history; no capital base) and logging a trade into a name's trade log |
+| 1 | collect-documents | mechanical | Every filing, release, call, deck and proxy, plus your sell-side PDFs, as PDF + Markdown |
+| 2 | model-historicals | mechanical | 10 years of quarterly and annual statements (MOD tab) |
+| 3 | model-ratios | mechanical | Growth, margins, returns, leverage, cash conversion and FCF under each line |
+| 4 | model-kpis | mechanical | Non-GAAP reconciliations and company-specific operating metrics |
+| 5 | model-price-history | mechanical | Daily prices, idiosyncratic moves and earnings reactions (Px Data, Px Events, Idio Chart) |
+| 6 | research-filings | judgment | Report from the company's own documents: key drivers, forecast structure, Filings Charts tab |
+| 7 | research-street | judgment | Report on where the sell side and investors differ from the company, and why |
+| 8 | model-forecast | judgment | Driver-based quarterly 3-statement forecast; you approve the plan first |
+| 9 | model-dcf | mechanical | 30-year key-driver DCF and reverse DCF; you own the inputs |
+| 10 | model-multiples | mechanical | Where the stock trades: own history, the S&P 500, peers, comp sheet |
+| 11 | model-valuation | judgment | Buy / Hold / Sell: 12-month risk / reward, 3-year IRR, bear / base / bull |
+| 12 | model-summary | mechanical | SUM tab: the PM's one-page view, every number linked to its tab |
+| 13 | write-pitch | judgment | The call, attacked by a PM agent; decks, a 2-page sheet, a thesis version in the brain |
+
+**Recommended before the pitch** (write-pitch uses them when present)
+| Skill | Type | Adds |
+|---|---|---|
+| model-consensus | mechanical | Broker ratings, targets, estimates and revisions (Consensus tab) |
+| model-momentum | mechanical | The neighborhood check: the stock's GICS group against the S&P 500 (Momentum tab) |
+| model-short | judgment | The short check: scorecard, short type, verdict, borrow and sizing (Short Check tab) |
+
+**Each print** (then rerun model-valuation, model-summary and write-pitch)
+| Skill | Type | Adds |
+|---|---|---|
+| model-earnings-before | judgment | The preview: the call, print risk / reward, set-up, implied move, frozen forecast |
+| model-update | judgment | The reported quarter in MOD; you approve any forecast roll |
+| model-earnings-after | judgment | The wrap: actual vs forecast, the move vs expected, the thesis checkpoint |
+
+**Owning a position**
+| Skill | Type | Adds |
+|---|---|---|
+| track-monitor | judgment | Weekly: new documents, the week's move, revisions, distance to your levels; files it all into the brain |
+| track-review | judgment | The re-underwrite: each thesis point judged, forecast rolled, valuation refreshed, a new call |
+| track-book | mechanical | Every pitched name on today's price in `_book.xlsx`; logs your trades |
+| write-postmortem | judgment | After a position closes: bad luck or bad process, with lessons filed in the brain |
+
+**Monthly, the market**
+| Skill | Type | Adds |
+|---|---|---|
+| market-momentum | mechanical | Every GICS sub-industry and industry group in the S&P 1500, ranked by momentum (`_market.xlsx`) |
+| market-model | mechanical | The market's own model: S&P 500 P/E, implied risk premium, earnings vs multiple since 1991 |
+
+**As needed**
+| Skill | Type | Adds |
+|---|---|---|
+| model-industry | mechanical | Industry P&L and peer comparison tabs |
+| model-resegment | mechanical | Carries a finished model across a change in reported segments |
+
+Diagrams: `assets/workflow.svg` (the path to a thesis, then the cycles) and `assets/brain.svg` (judgment vs
+mechanical, and how notes reach the brain). Regenerate them by hand when a skill is added or moves group.
 
 Type: **judgment** skills dispatch an agent that makes calls the user must hear about; **mechanical** skills are
 code (any helper agent only transcribes or converts). See "The house doctrine" below.
 
 Naming: `collect-` gathers raw material, `model-` adds to the Excel model, `research-` writes a report, `write-`
-produces a deliverable (write-pitch: the pitch deck), `market-` is whole-market work, never a company (market-momentum, market-model), `track-` keeps a position up to date (track-monitor, track-review). A new skill takes the prefix of what it produces.
+produces a deliverable (write-pitch, write-postmortem), `market-` is whole-market work, never a company (market-momentum,
+market-model), `track-` keeps a position or the book up to date (track-monitor, track-review, track-book). A new skill
+takes the prefix of what it produces.
 
 ## Rules every skill follows
 - Works for any listed company. Nothing company-specific in scripts, prompts or lists; DXCM appears only as an example.
@@ -75,7 +106,7 @@ The agents are one mind, not a panel of independent thinkers: every one reasons 
   verdicts, set-ups, the pitch). Today: research-filings, research-street, model-forecast, model-update,
   model-valuation, model-short, model-earnings-before, model-earnings-after, write-pitch, track-monitor, track-review, write-postmortem. Their agents: filings-analyst,
   street-analyst, street-researcher, forecast-planner, valuation-analyst, short-analyst, earnings-analyst,
-  pitch-analyst, librarian, thesis-reviewer, postmortem-analyst. All were wired to the doctrine on 2026-11-28 (postmortem-analyst on 2026-12-01).
+  pitch-analyst, librarian, thesis-reviewer, postmortem-analyst.
 - **Mechanical skills** are code: they compute, build and check; any helper agent only transcribes numbers or converts
   pages. Today: collect-documents, model-historicals, model-ratios, model-kpis, model-price-history, model-dcf,
   model-multiples, model-summary, model-industry, model-resegment, model-consensus, model-momentum, market-momentum, market-model, track-book. Their house rules live in code and are audited
@@ -107,7 +138,8 @@ files must not cite chapter or section numbers of the book (`tests/test_no_chapt
 
 ## Adding or changing a skill
 Brainstorm → spec and plan in `docs/` (git-ignored, local only) → build with tests → `bash run-tests.sh --full` → update the
-README skills table and this file's table (with its type). Then, for the doctrine:
+README skills tables and this file's tables (in the right group, with its type, one short line) and the two diagrams
+in `assets/`. Then, for the doctrine:
 - **Decide its type.** Judgment if any agent makes a call the user must hear about; otherwise mechanical.
 - **Judgment skill:** give it the shared structure above. Before writing its brief, **re-read the book sections the
   skill covers** (the Markdown copy of the house book lives outside the repo; ask the user for its path if it is not
@@ -122,6 +154,8 @@ README skills table and this file's table (with its type). Then, for the doctrin
 ## Layout and testing
 - `skills/<name>/`: SKILL.md (what Claude follows), scripts/, tests/, references/ (prompts and briefs), NOTES.md (why things are the way they are; read it before changing scripts)
 - `agents/`: the judgment skills' agents (filings-analyst, street-analyst, street-researcher, forecast-planner, valuation-analyst, short-analyst, earnings-analyst, pitch-analyst, librarian, thesis-reviewer, postmortem-analyst)
+- `assets/`: the README's two diagrams (`workflow.svg`, `brain.svg`)
+- `examples/DXCM/`: a run on DXCM through the forecast, DCF, industry and consensus tabs, for the README
 - `manual/`: the house doctrine (`core.md`, `rules.md`) every judgment agent reads first; `manual/brain.md` is the per-ticker brain's schema
 - `lib/brain/`: the per-ticker brain's code (pages, sweep, thesis, checks, lessons.py for the post-mortem's lessons and the plate's ## Closed section) and the librarian's brief and prompts; track-monitor, track-review and write-postmortem use it; track-monitor imports model-momentum's math live, so a change there reaches it
 - `lib/settings.py|mjs`: the settings file reader
@@ -192,6 +226,7 @@ If you genuinely think a convention is harmful, surface it. Don't fork silently.
 "Completed" is wrong if anything was skipped silently.
 "Tests pass" is wrong if any were skipped.
 Default to surfacing uncertainty, not hiding it.
+
 ## Bug-Fixing Strategy
 
 1. **Diagnose with `/investigate`** (gstack, if installed). Four-phase root cause analysis.

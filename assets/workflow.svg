@@ -1,119 +1,184 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="740" viewBox="0 0 1200 740" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
-  <title>buyside skills: order of operations</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1010" viewBox="0 0 1200 1010" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>buyside skills: the path to a thesis, then the cycles</title>
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M0,0 L10,5 L0,10 z" fill="#8A94A6"/>
     </marker>
+    <marker id="g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#15803D"/>
+    </marker>
     <style>
       .panel { fill: #F4F6FA; stroke: #D5DAE3; }
-      .num { fill: #1F4E9A; }
-      .numt { fill: #FFFFFF; font-size: 15px; font-weight: 700; text-anchor: middle; }
+      .band { fill: #FBFCFE; stroke: #D5DAE3; stroke-dasharray: 6 4; }
+      .brain { fill: #F1F8F4; stroke: #B9DCC8; }
+      .box { fill: #FFFFFF; stroke: #D5DAE3; }
       .head { fill: #111827; font-size: 17px; font-weight: 700; }
-      .pill { fill: #FFFFFF; stroke: #1F4E9A; stroke-width: 1.4; }
-      .opt { fill: #FFFFFF; stroke: #8A94A6; stroke-width: 1.4; stroke-dasharray: 5 4; }
+      .sub { fill: #111827; font-size: 15px; font-weight: 700; }
+      .req { fill: #FFFFFF; stroke: #1F4E9A; stroke-width: 1.4; }
+      .rec { fill: #FFFFFF; stroke: #1F4E9A; stroke-width: 1.4; stroke-dasharray: 5 4; }
+      .cyc { fill: #FFFFFF; stroke: #8A94A6; stroke-width: 1.4; }
+      .lib { fill: #FFFFFF; stroke: #D97706; stroke-width: 1.6; }
+      .num { fill: #1F4E9A; }
+      .numt { fill: #FFFFFF; font-size: 12px; font-weight: 700; text-anchor: middle; }
+      .jdot { fill: #D97706; }
       .skill { fill: #1F2937; font-size: 14px; font-family: ui-monospace, Menlo, Consolas, monospace; text-anchor: middle; }
+      .mono { fill: #1F2937; font-size: 12.5px; font-family: ui-monospace, Menlo, Consolas, monospace; }
       .out { fill: #4B5563; font-size: 13px; }
+      .small { fill: #4B5563; font-size: 12px; }
+      .chip { fill: #15803D; font-size: 12px; font-weight: 700; letter-spacing: 0.3px; }
       .flow { stroke: #8A94A6; stroke-width: 1.6; fill: none; }
+      .loop { stroke: #15803D; stroke-width: 1.6; fill: none; stroke-dasharray: 6 4; }
     </style>
   </defs>
-  <rect width="1200" height="740" rx="12" fill="#FFFFFF"/>
-
-  <!-- 1 Collect -->
-  <rect class="panel" x="20" y="20" width="260" height="380" rx="10"/>
-  <circle class="num" cx="48" cy="52" r="14"/><text class="numt" x="48" y="57">1</text>
-  <text class="head" x="72" y="58">Collect</text>
-  <rect class="pill" x="40" y="96" width="220" height="40" rx="20"/><text class="skill" x="150" y="121">collect-documents</text>
-  <text class="out" x="40" y="340">Filings, releases, calls, decks,</text>
-  <text class="out" x="40" y="358">proxies and your sell-side PDFs,</text>
-  <text class="out" x="40" y="376">as PDF + Markdown</text>
-
-  <!-- 2 Build the model -->
-  <rect class="panel" x="320" y="20" width="260" height="380" rx="10"/>
-  <circle class="num" cx="348" cy="52" r="14"/><text class="numt" x="348" y="57">2</text>
-  <text class="head" x="372" y="58">Build the model</text>
-  <rect class="pill" x="340" y="96" width="220" height="40" rx="20"/><text class="skill" x="450" y="121">model-historicals</text>
-  <rect class="pill" x="340" y="156" width="220" height="40" rx="20"/><text class="skill" x="450" y="181">model-ratios</text>
-  <rect class="pill" x="340" y="216" width="220" height="40" rx="20"/><text class="skill" x="450" y="241">model-kpis</text>
-  <rect class="pill" x="340" y="276" width="220" height="40" rx="20"/><text class="skill" x="450" y="301">model-price-history</text>
-  <path class="flow" d="M450 136 V154" marker-end="url(#a)"/>
-  <path class="flow" d="M450 196 V214" marker-end="url(#a)"/>
-  <path class="flow" d="M450 256 V274" marker-end="url(#a)"/>
-  <text class="out" x="340" y="358">10-year statements, ratios, KPIs;</text>
-  <text class="out" x="340" y="376">Px Data and Idio Chart tabs</text>
-
-  <!-- 3 Research -->
-  <rect class="panel" x="620" y="20" width="260" height="380" rx="10"/>
-  <circle class="num" cx="648" cy="52" r="14"/><text class="numt" x="648" y="57">3</text>
-  <text class="head" x="672" y="58">Research</text>
-  <rect class="pill" x="640" y="96" width="220" height="40" rx="20"/><text class="skill" x="750" y="121">research-filings</text>
-  <rect class="pill" x="640" y="156" width="220" height="40" rx="20"/><text class="skill" x="750" y="181">research-street</text>
-  <path class="flow" d="M750 136 V154" marker-end="url(#a)"/>
-  <text class="out" x="640" y="340">Filings report: key drivers and</text>
-  <text class="out" x="640" y="358">forecast structure. Street report:</text>
-  <text class="out" x="640" y="376">where outside views differ</text>
-
-  <!-- 4 Forecast and value -->
-  <rect class="panel" x="920" y="20" width="260" height="380" rx="10"/>
-  <circle class="num" cx="948" cy="52" r="14"/><text class="numt" x="948" y="57">4</text>
-  <text class="head" x="972" y="58">Forecast and value</text>
-  <rect class="pill" x="940" y="96" width="220" height="40" rx="20"/><text class="skill" x="1050" y="121">model-forecast</text>
-  <rect class="pill" x="940" y="156" width="220" height="40" rx="20"/><text class="skill" x="1050" y="181">model-dcf</text>
-  <rect class="pill" x="940" y="216" width="220" height="40" rx="20"/><text class="skill" x="1050" y="241">model-multiples</text>
-  <rect class="pill" x="940" y="276" width="220" height="40" rx="20"/><text class="skill" x="1050" y="301">model-valuation</text>
-  <path class="flow" d="M1050 136 V154" marker-end="url(#a)"/>
-  <path class="flow" d="M1050 196 V214" marker-end="url(#a)"/>
-  <path class="flow" d="M1050 256 V274" marker-end="url(#a)"/>
-  <text class="out" x="940" y="358">Driver forecast, DCF, multiples;</text>
-  <text class="out" x="940" y="376">valuation tab and note</text>
-
-  <!-- between stages -->
-  <path class="flow" d="M282 210 H316" marker-end="url(#a)"/>
-  <path class="flow" d="M582 210 H616" marker-end="url(#a)"/>
-  <path class="flow" d="M882 210 H916" marker-end="url(#a)"/>
-
-  <!-- 5 Short check -->
-  <rect class="panel" x="20" y="420" width="260" height="300" rx="10"/>
-  <circle class="num" cx="48" cy="452" r="14"/><text class="numt" x="48" y="457">5</text>
-  <text class="head" x="72" y="458">Short check</text>
-  <rect class="pill" x="40" y="496" width="220" height="40" rx="20"/><text class="skill" x="150" y="521">model-short</text>
-  <text class="out" x="40" y="676">FEV scorecard, short type,</text>
-  <text class="out" x="40" y="694">verdict, borrow and sizing</text>
-
-  <!-- 6 Earnings season -->
-  <rect class="panel" x="320" y="420" width="260" height="300" rx="10"/>
-  <circle class="num" cx="348" cy="452" r="14"/><text class="numt" x="348" y="457">6</text>
-  <text class="head" x="372" y="458">Earnings season</text>
-  <rect class="pill" x="340" y="496" width="220" height="40" rx="20"/><text class="skill" x="450" y="521">model-earnings-before</text>
-  <rect class="pill" x="340" y="556" width="220" height="40" rx="20"/><text class="skill" x="450" y="581">model-update</text>
-  <rect class="pill" x="340" y="616" width="220" height="40" rx="20"/><text class="skill" x="450" y="641">model-earnings-after</text>
-  <path class="flow" d="M450 536 V554" marker-end="url(#a)"/>
-  <path class="flow" d="M450 596 V614" marker-end="url(#a)"/>
-  <text class="out" x="340" y="680">Preview, roll in the actuals,</text>
-  <text class="out" x="340" y="698">wrap the print; every quarter</text>
-
-  <!-- 7 Summarize -->
-  <rect class="panel" x="620" y="420" width="260" height="300" rx="10"/>
-  <circle class="num" cx="648" cy="452" r="14"/><text class="numt" x="648" y="457">7</text>
-  <text class="head" x="672" y="458">Summarize and pitch</text>
-  <rect class="pill" x="640" y="496" width="220" height="40" rx="20"/><text class="skill" x="750" y="521">model-summary</text>
-  <rect class="pill" x="640" y="556" width="220" height="40" rx="20"/><text class="skill" x="750" y="581">write-pitch</text>
-  <path class="flow" d="M750 536 V554" marker-end="url(#a)"/>
-  <text class="out" x="640" y="640">SUM tab, then the pitch: long</text>
-  <text class="out" x="640" y="658">and core decks, 2-page sheet.</text>
-  <text class="out" x="640" y="676">Rerun 6 and 7 each print;</text>
-  <text class="out" x="640" y="694">pitch when you are ready.</text>
-
-  <!-- between stages, row 2 -->
-  <path class="flow" d="M1050 402 V410 H230 V494" marker-end="url(#a)"/>
-  <path class="flow" d="M282 570 H316" marker-end="url(#a)"/>
-  <path class="flow" d="M582 570 H616" marker-end="url(#a)"/>
-
-  <!-- optional -->
-  <rect class="panel" x="920" y="420" width="260" height="300" rx="10"/>
-  <text class="head" x="940" y="458">Optional</text>
-  <rect class="opt" x="940" y="496" width="220" height="40" rx="20"/><text class="skill" x="1050" y="521">model-industry</text>
-  <rect class="opt" x="940" y="556" width="220" height="40" rx="20"/><text class="skill" x="1050" y="581">model-consensus</text>
-  <text class="out" x="940" y="658">Industry P&amp;L and peers;</text>
-  <text class="out" x="940" y="676">Street estimates. Once the</text>
-  <text class="out" x="940" y="694">model exists; rerun each print</text>
+  <rect width="1200" height="1010" rx="12" fill="#FFFFFF"/>
+  <rect class="panel" x="20" y="20" width="260" height="350" rx="10"/>
+  <text class="head" x="40" y="58">Collect</text>
+  <rect class="req" x="40" y="84" width="220" height="40" rx="20"/>
+  <circle class="num" cx="62" cy="104.0" r="11"/><text class="numt" x="62" y="108.5">1</text>
+  <text class="skill" x="162" y="109.0">collect-documents</text>
+  <text class="out" x="40" y="318">Filings, releases, calls, decks,</text>
+  <text class="out" x="40" y="336">proxies and your sell-side PDFs,</text>
+  <text class="out" x="40" y="354">as PDF + Markdown</text>
+  <rect class="panel" x="320" y="20" width="260" height="350" rx="10"/>
+  <text class="head" x="340" y="58">Build the model</text>
+  <rect class="req" x="340" y="84" width="220" height="40" rx="20"/>
+  <circle class="num" cx="362" cy="104.0" r="11"/><text class="numt" x="362" y="108.5">2</text>
+  <text class="skill" x="462" y="109.0">model-historicals</text>
+  <rect class="req" x="340" y="144" width="220" height="40" rx="20"/>
+  <circle class="num" cx="362" cy="164.0" r="11"/><text class="numt" x="362" y="168.5">3</text>
+  <text class="skill" x="462" y="169.0">model-ratios</text>
+  <path class="flow" d="M450 124 V142" marker-end="url(#a)"/>
+  <rect class="req" x="340" y="204" width="220" height="40" rx="20"/>
+  <circle class="num" cx="362" cy="224.0" r="11"/><text class="numt" x="362" y="228.5">4</text>
+  <text class="skill" x="462" y="229.0">model-kpis</text>
+  <path class="flow" d="M450 184 V202" marker-end="url(#a)"/>
+  <rect class="req" x="340" y="264" width="220" height="40" rx="20"/>
+  <circle class="num" cx="362" cy="284.0" r="11"/><text class="numt" x="362" y="288.5">5</text>
+  <text class="skill" x="462" y="289.0">model-price-history</text>
+  <path class="flow" d="M450 244 V262" marker-end="url(#a)"/>
+  <text class="out" x="340" y="336">10-year statements, ratios, KPIs;</text>
+  <text class="out" x="340" y="354">price history and the Idio Chart</text>
+  <rect class="panel" x="620" y="20" width="260" height="350" rx="10"/>
+  <text class="head" x="640" y="58">Research</text>
+  <rect class="req" x="640" y="84" width="220" height="40" rx="20"/>
+  <circle class="num" cx="662" cy="104.0" r="11"/><text class="numt" x="662" y="108.5">6</text>
+  <text class="skill" x="762" y="109.0">research-filings</text>
+  <circle class="jdot" cx="845" cy="104.0" r="4.5"/>
+  <rect class="req" x="640" y="144" width="220" height="40" rx="20"/>
+  <circle class="num" cx="662" cy="164.0" r="11"/><text class="numt" x="662" y="168.5">7</text>
+  <text class="skill" x="762" y="169.0">research-street</text>
+  <circle class="jdot" cx="845" cy="164.0" r="4.5"/>
+  <path class="flow" d="M750 124 V142" marker-end="url(#a)"/>
+  <text class="out" x="640" y="318">Filings report: key drivers and</text>
+  <text class="out" x="640" y="336">forecast structure. Street report:</text>
+  <text class="out" x="640" y="354">where outside views differ</text>
+  <rect class="panel" x="920" y="20" width="260" height="350" rx="10"/>
+  <text class="head" x="940" y="58">Forecast and value</text>
+  <rect class="req" x="940" y="84" width="220" height="40" rx="20"/>
+  <circle class="num" cx="962" cy="104.0" r="11"/><text class="numt" x="962" y="108.5">8</text>
+  <text class="skill" x="1062" y="109.0">model-forecast</text>
+  <circle class="jdot" cx="1145" cy="104.0" r="4.5"/>
+  <rect class="req" x="940" y="144" width="220" height="40" rx="20"/>
+  <circle class="num" cx="962" cy="164.0" r="11"/><text class="numt" x="962" y="168.5">9</text>
+  <text class="skill" x="1062" y="169.0">model-dcf</text>
+  <path class="flow" d="M1050 124 V142" marker-end="url(#a)"/>
+  <rect class="req" x="940" y="204" width="220" height="40" rx="20"/>
+  <circle class="num" cx="962" cy="224.0" r="11"/><text class="numt" x="962" y="228.5">10</text>
+  <text class="skill" x="1062" y="229.0">model-multiples</text>
+  <path class="flow" d="M1050 184 V202" marker-end="url(#a)"/>
+  <rect class="req" x="940" y="264" width="220" height="40" rx="20"/>
+  <circle class="num" cx="962" cy="284.0" r="11"/><text class="numt" x="962" y="288.5">11</text>
+  <text class="skill" x="1062" y="289.0">model-valuation</text>
+  <circle class="jdot" cx="1145" cy="284.0" r="4.5"/>
+  <path class="flow" d="M1050 244 V262" marker-end="url(#a)"/>
+  <text class="out" x="940" y="336">Driver forecast, DCF, multiples;</text>
+  <text class="out" x="940" y="354">the Buy / Hold / Sell verdict</text>
+  <path class="flow" d="M282 190 H316" marker-end="url(#a)"/>
+  <path class="flow" d="M582 190 H616" marker-end="url(#a)"/>
+  <path class="flow" d="M882 190 H916" marker-end="url(#a)"/>
+  <rect class="panel" x="20" y="400" width="560" height="230" rx="10"/>
+  <text class="head" x="40" y="438">How to read this</text>
+  <rect class="req" x="40" y="458" width="72" height="28" rx="14"/>
+  <text class="out" x="128" y="477">Required to form a thesis, numbered in run order</text>
+  <rect class="rec" x="40" y="498" width="72" height="28" rx="14"/>
+  <text class="out" x="128" y="517">Recommended before the pitch; the pitch uses them when present</text>
+  <rect class="cyc" x="40" y="538" width="72" height="28" rx="14"/>
+  <text class="out" x="128" y="557">Cycles and as-needed skills, once there is a thesis</text>
+  <circle class="jdot" cx="76" cy="592" r="5"/>
+  <text class="out" x="128" y="597">Judgment skill: an agent makes calls you hear about,</text>
+  <text class="out" x="128" y="615">and its note feeds the ticker's brain. No dot = code.</text>
+  <rect class="panel" x="620" y="400" width="260" height="230" rx="10"/>
+  <text class="head" x="640" y="438">Recommended</text>
+  <rect class="rec" x="640" y="462" width="220" height="40" rx="20"/>
+  <text class="skill" x="750.0" y="487.0">model-consensus</text>
+  <rect class="rec" x="640" y="516" width="220" height="40" rx="20"/>
+  <text class="skill" x="750.0" y="541.0">model-momentum</text>
+  <rect class="rec" x="640" y="570" width="220" height="40" rx="20"/>
+  <text class="skill" x="743.0" y="595.0">model-short</text>
+  <circle class="jdot" cx="845" cy="590.0" r="4.5"/>
+  <rect class="panel" x="920" y="400" width="260" height="230" rx="10"/>
+  <text class="head" x="940" y="438">Summarize and pitch</text>
+  <rect class="req" x="940" y="462" width="220" height="40" rx="20"/>
+  <circle class="num" cx="962" cy="482.0" r="11"/><text class="numt" x="962" y="486.5">12</text>
+  <text class="skill" x="1062" y="487.0">model-summary</text>
+  <rect class="req" x="940" y="522" width="220" height="40" rx="20"/>
+  <circle class="num" cx="962" cy="542.0" r="11"/><text class="numt" x="962" y="546.5">13</text>
+  <text class="skill" x="1062" y="547.0">write-pitch</text>
+  <circle class="jdot" cx="1145" cy="542.0" r="4.5"/>
+  <path class="flow" d="M1050 502 V520" marker-end="url(#a)"/>
+  <text class="out" x="940" y="594">SUM tab, then the call and decks;</text>
+  <text class="out" x="940" y="612">the thesis goes into the brain</text>
+  <path class="flow" d="M1050 372 V396" marker-end="url(#a)"/>
+  <path class="flow" d="M882 515 H916" marker-end="url(#a)"/>
+  <rect class="band" x="20" y="660" width="1160" height="330" rx="10"/>
+  <path class="flow" d="M1050 632 V656" marker-end="url(#a)"/>
+  <text class="head" x="40" y="694">Once there is a thesis</text>
+  <text class="out" x="236" y="694">run these when the calendar calls for them; none is needed to form the thesis</text>
+  <rect class="panel" x="40" y="712" width="265" height="262" rx="10"/>
+  <text class="sub" x="60" y="740">Each print</text>
+  <rect class="cyc" x="60" y="756" width="225" height="36" rx="18"/>
+  <text class="skill" x="165.5" y="779.0">model-earnings-before</text>
+  <circle class="jdot" cx="270" cy="774.0" r="4.5"/>
+  <rect class="cyc" x="60" y="802" width="225" height="36" rx="18"/>
+  <text class="skill" x="165.5" y="825.0">model-update</text>
+  <circle class="jdot" cx="270" cy="820.0" r="4.5"/>
+  <rect class="cyc" x="60" y="848" width="225" height="36" rx="18"/>
+  <text class="skill" x="165.5" y="871.0">model-earnings-after</text>
+  <circle class="jdot" cx="270" cy="866.0" r="4.5"/>
+  <path class="flow" d="M172.5 792 V800" marker-end="url(#a)"/>
+  <path class="flow" d="M172.5 838 V846" marker-end="url(#a)"/>
+  <text class="small" x="60" y="948">Preview, roll in the quarter, wrap;</text>
+  <text class="small" x="60" y="964">then rerun 11-13</text>
+  <rect class="panel" x="325" y="712" width="265" height="262" rx="10"/>
+  <text class="sub" x="345" y="740">Owning a position</text>
+  <rect class="cyc" x="345" y="756" width="225" height="36" rx="18"/>
+  <text class="skill" x="450.5" y="779.0">track-monitor</text>
+  <circle class="jdot" cx="555" cy="774.0" r="4.5"/>
+  <rect class="cyc" x="345" y="802" width="225" height="36" rx="18"/>
+  <text class="skill" x="450.5" y="825.0">track-review</text>
+  <circle class="jdot" cx="555" cy="820.0" r="4.5"/>
+  <rect class="cyc" x="345" y="848" width="225" height="36" rx="18"/>
+  <text class="skill" x="457.5" y="871.0">track-book</text>
+  <rect class="cyc" x="345" y="894" width="225" height="36" rx="18"/>
+  <text class="skill" x="450.5" y="917.0">write-postmortem</text>
+  <circle class="jdot" cx="555" cy="912.0" r="4.5"/>
+  <path class="flow" d="M457.5 792 V800" marker-end="url(#a)"/>
+  <text class="small" x="345" y="948">Weekly upkeep, the re-underwrite,</text>
+  <text class="small" x="345" y="964">the book, the post-mortem on exit</text>
+  <rect class="panel" x="610" y="712" width="265" height="262" rx="10"/>
+  <text class="sub" x="630" y="740">Monthly, the market</text>
+  <rect class="cyc" x="630" y="756" width="225" height="36" rx="18"/>
+  <text class="skill" x="742.5" y="779.0">market-momentum</text>
+  <rect class="cyc" x="630" y="802" width="225" height="36" rx="18"/>
+  <text class="skill" x="742.5" y="825.0">market-model</text>
+  <text class="small" x="630" y="948">Every neighborhood ranked;</text>
+  <text class="small" x="630" y="964">the market's own model</text>
+  <rect class="panel" x="895" y="712" width="265" height="262" rx="10"/>
+  <text class="sub" x="915" y="740">As needed</text>
+  <rect class="cyc" x="915" y="756" width="225" height="36" rx="18"/>
+  <text class="skill" x="1027.5" y="779.0">model-industry</text>
+  <rect class="cyc" x="915" y="802" width="225" height="36" rx="18"/>
+  <text class="skill" x="1027.5" y="825.0">model-resegment</text>
+  <text class="small" x="915" y="948">Industry P&amp;L and peers;</text>
+  <text class="small" x="915" y="964">carrying a model across a segment change</text>
 </svg>

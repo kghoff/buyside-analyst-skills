@@ -1,6 +1,7 @@
 # DXCM example
 
-A full run of the skills on DexCom (DXCM), as of the Q3 2026 results.
+A run of the skills on DexCom (DXCM), as of the Q3 2026 results, from collect-documents through the forecast, DCF,
+industry and consensus tabs. The later skills (valuation, short check, summary, pitch) were built after it.
 
 | File | What it is |
 |---|---|
