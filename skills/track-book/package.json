@@ -1,0 +1,7 @@
+{
+  "name": "track-book",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test tests/*.test.mjs" },
+  "dependencies": { "yahoo-finance2": "3.13.2" }
+}
