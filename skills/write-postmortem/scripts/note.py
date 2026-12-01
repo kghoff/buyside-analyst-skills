@@ -176,8 +176,40 @@ def write(plan, ev, ticker, day, out_dir, led, chart=None, calls=()):
           f"sign {x.get('first_tell') or 'n/a'}; we {f(x.get('what_we_did'))} {n.ref(x.get('anchor'))}"
           for x in plan.get("premortem") or []] or ["- The thesis had no pre-mortem."]
     L += ["", "## Discipline and execution", ""]
+    disc = ev.get("discipline") or {}
+    judged = {x.get("fired_id"): x for x in plan.get("discipline") or [] if x.get("fired_id")}
+    if disc.get("fired"):
+        L += ["| Date | Fired | Rule | Next version | Held +7d / +30d | Our read |", "|---|---|---|---|---|---|"]
+        for x in disc["fired"]:
+            nc = x.get("next_call")
+            nxt = f"v{nc['n']} {nc['date']} {nc.get('call') or ''}".strip() if nc else "none"
+            ha = x.get("held_after")
+            held = f"{ha['7d']:g} / {ha['30d']:g}" if ha else "n/a"
+            j = judged.get(x["fired_id"], {})
+            read = (f"{f(j.get('what'))} ({'followed' if j.get('followed') else 'not followed'}) "
+                    f"{n.ref(j.get('anchor'))}") if j else ""
+            L.append(f"| {x['date']} | {f(x.get('says'))} | {f(x.get('rule'))} | {nxt} | {held} | {read} |")
+    else:
+        L.append("No tripwire, exit-plan row or sell signal fired in the period.")
+    other = [x for x in plan.get("discipline") or [] if not x.get("fired_id")]
+    if other:
+        L.append("")
     L += [f"- {x.get('date', '')}: {f(x['what'])} ({'followed' if x.get('followed') else 'not followed'}) "
-          f"{n.ref(x.get('anchor'))}" for x in plan.get("discipline") or []] or ["- No tripwire or exit row fired."]
+          f"{n.ref(x.get('anchor'))}" for x in other]
+    yn = lambda b: "n/a" if b is None else ("yes" if b else "no")       # noqa: E731
+    if disc.get("execution"):
+        L += ["", "| Fill | Date | Side @ price | Version | At or below buy | At or below no-brainer | "
+                  "At or above trim | After fires (30 days) |", "|---|---|---|---|---|---|---|---|"]
+        for x in disc["execution"]:
+            L.append(f"| {x['id']} | {x['date']} | {x['side']} @ {_money(x['price'])} | v{x.get('version')} | "
+                     f"{yn(x.get('at_or_below_buy'))} | {yn(x.get('at_or_below_no_brainer'))} | "
+                     f"{yn(x.get('at_or_above_trim'))} | {', '.join(x.get('after_fired') or []) or 'none'} |")
+    lad = disc.get("ladder_vs_first_fill")
+    if lad:
+        L += ["", f"Ladder against the first fill: the actual fills made {_money(lad['actual'])}; the same "
+                  f"{lad['shares']:g} shares opened at the first fill ({_money(lad['first_fill_price'])}) and closed "
+                  f"at the actual exits would have made {_money(lad['first_fill'])} (difference "
+                  f"{_money(lad['difference'])})."]
     L += ["", "## All lessons", ""]
     L += [f"- **{x['kind']}** ({x['decision']}; {f(', '.join(x.get('rules') or [])) or 'no rule'}; bucket "
           f"{x.get('bucket')}; driver {x.get('driver')}; stage {x.get('stage')}): {f(x['text'])} "

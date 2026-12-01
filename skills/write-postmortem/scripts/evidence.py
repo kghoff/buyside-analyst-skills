@@ -21,7 +21,7 @@ import pages  # noqa: E402
 import sweep  # noqa: E402
 
 PARTS = ("market", "group", "idio")
-VERSION_FIELD = re.compile(r"^(Call|Price|buy|no-brainer|trim):[ \t]*(.*)$", re.M)
+VERSION_FIELD = re.compile(r"^(Call|Action|Price|buy|no-brainer|trim):[ \t]*(.*)$", re.M)
 IDIO_HEAD = "| Date | Stock | Group | Idio | Sigmas |"
 NOTE_ROW = re.compile(r"^\| (\d{4}-\d{2}-\d{2}) \| ([^|]+) \| ([^|]+) \| ([^|]+) \| ([+-]?\d+(?:\.\d+)?) \|\s*$")
 DATED = re.compile(r"^\s*- \[(\d{4}-\d{2}-\d{2})\] (.*)$")
@@ -138,6 +138,7 @@ def _versions(b):
     for v in sorted(pages.versions(b), key=lambda x: x["n"]):
         f = {k: val.strip() for k, val in VERSION_FIELD.findall(v["text"])}
         out.append({"n": v["n"], "date": v["date"], "kind": v["kind"], "call": f.get("Call") or None,
+                    "action": f.get("Action") or None,
                     "price": _num(f, "Price"), "buy": _num(f, "buy"), "no_brainer": _num(f, "no-brainer"),
                     "trim": _num(f, "trim"),
                     "points": [{"point": int(m.group(1)), "head": pages.STATUS_TAIL.sub("", m.group(2))}
@@ -304,6 +305,128 @@ def _files(td, dirs):
     return out
 
 
+# ---------------------------------------------------------------- discipline and execution (spec 5.7)
+
+FIRED_WINDOW = 30          # days before a fill in which a fire counts as "after_fired"
+HELD_AFTER = (7, 30)       # days after a fire at which the shares held are shown
+
+
+def _plus(day, n):
+    return (dt.date.fromisoformat(day) + dt.timedelta(days=n)).isoformat()
+
+
+def _note_trips(text):
+    """The weekly note's conclusion lines (track-monitor's note.conclusion): '**Review suggested:** <says> (<rule>);
+    ... Running `/track-review` is your call.' and 'Also: `<step>`: <says> (<rule>); ...'. The rule may hold its own
+    parentheses ('house (90-day review)'), so each item's rule is its last balanced bracket. No ids in the note."""
+    out = []
+    for ln in text.splitlines():
+        if ln.startswith("**Review suggested:** "):
+            body = ln[len("**Review suggested:** "):]
+            body = re.sub(r"\. Running `[^`]+` is your call\.\s*$", "", body)
+            items = [(x, "/track-review") for x in body.split("; ")]
+        elif ln.startswith("Also: "):
+            items = []
+            for x in ln[len("Also: "):].rstrip(".").split("; "):
+                m = re.match(r"^`([^`]+)`: (.*)$", x)
+                items.append((m.group(2), m.group(1)) if m else (x, None))
+        else:
+            continue
+        for x, sug in items:
+            x = x.strip()
+            if not x.endswith(")"):
+                continue
+            depth, i = 0, len(x) - 1
+            while i >= 0:
+                depth += {")": 1, "(": -1}.get(x[i], 0)
+                if depth == 0:
+                    break
+                i -= 1
+            out.append({"says": x[:i].strip(), "rule": x[i + 1:-1], "suggests": sug})
+    return out
+
+
+def _fired(td, start, end):
+    """Every tripwire, exit-plan hit and sell signal dated in the period: track-monitor's trips.json per run (else
+    the weekly note's conclusion lines, when the work file is gone) and track-review's review_plan.json."""
+    out, have_work = [], set()
+    for p in sorted(glob.glob(os.path.join(td, "Monitor", "_work", "*", "trips.json"))):
+        day = os.path.basename(os.path.dirname(p))
+        have_work.add(day)
+        if not start <= day <= end:
+            continue
+        with open(p, encoding="utf-8") as f:
+            trips = json.load(f)
+        out += [{"id": x.get("id"), "date": day, "source": os.path.relpath(p, td).replace(os.sep, "/"),
+                 "says": x.get("says"), "rule": x.get("rule")} for x in trips]
+    for p in sorted(glob.glob(os.path.join(td, "Monitor", "* monitor.md"))):
+        day = os.path.basename(p)[:10]
+        if day in have_work or not start <= day <= end:
+            continue
+        with open(p, encoding="utf-8") as f:
+            trips = _note_trips(f.read())
+        out += [{"id": f"note_{i}", "date": day, "source": os.path.relpath(p, td).replace(os.sep, "/"),
+                 "says": x["says"], "rule": x["rule"]} for i, x in enumerate(trips, 1)]
+    for p in sorted(glob.glob(os.path.join(td, "Reviews", "_work", "*", "review_plan.json"))):
+        day = os.path.basename(os.path.dirname(p))
+        if not start <= day <= end:
+            continue
+        with open(p, encoding="utf-8") as f:
+            plan = json.load(f)
+        src = os.path.relpath(p, td).replace(os.sep, "/")
+        for i, x in enumerate(plan.get("exit_plan") or [], 1):
+            if x.get("hit") is True:
+                out.append({"id": f"exit_{i}", "date": day, "source": src,
+                            "says": f"exit plan: {x.get('trigger')}: {x.get('why')}", "rule": "R-301"})
+        for k, x in (plan.get("sell_signals") or {}).items():
+            if isinstance(x, dict) and x.get("fires") is True:
+                out.append({"id": k, "date": day, "source": src, "says": f"sell signal {k.replace('_', ' ')}: "
+                            f"{x.get('why')}", "rule": "R-300"})
+    for x in out:
+        x["fired_id"] = f"{x['id']}@{x['date']}"
+    return sorted(out, key=lambda x: x["date"])
+
+
+def discipline(td, versions, trades, side, start, end):
+    fired = _fired(td, start, end)
+    for x in fired:
+        nxt = [v for v in versions if v["date"] >= x["date"]]
+        v = min(nxt, key=lambda v: (v["date"], v["n"])) if nxt else None
+        x["next_call"] = {k: v[k] for k in ("n", "date", "call", "action")} if v else None
+        x["held_after"] = ({f"{n}d": float(pages.shares_held(trades, _plus(x["date"], n))) for n in HELD_AFTER}
+                           if trades else None)
+    byn = {v["n"]: v for v in versions}
+    execution = []
+    for i, t in enumerate(trades, 1):
+        v = byn.get(_version_at(versions, t["date"])) or {}
+        opening = t["side"] in ("buy", "short")
+        lv = {k: v.get(k) for k in ("buy", "no_brainer", "trim")}
+
+        def cmp(level, below):
+            if level is None:
+                return None
+            return t["price"] <= level if below else t["price"] >= level
+        execution.append({"id": f"t{i}", "date": t["date"], "side": t["side"], "price": t["price"],
+                          "version": v.get("n"), **lv,
+                          "at_or_below_buy": cmp(lv["buy"], True) if opening else None,
+                          "at_or_below_no_brainer": cmp(lv["no_brainer"], True) if opening else None,
+                          "at_or_above_trim": cmp(lv["trim"], False) if not opening else None,
+                          "after_fired": [x["fired_id"] for x in fired
+                                          if _plus(t["date"], -FIRED_WINDOW) <= x["date"] <= t["date"]]})
+    ladder = None
+    if trades:
+        opens = [t for t in trades if t["side"] in ("buy", "short")]
+        closes = [t for t in trades if t["side"] in ("sell", "cover")]
+        n_open = sum(t["shares"] for t in opens)
+        proceeds = sum(t["shares"] * t["price"] for t in closes)
+        cost = sum(t["shares"] * t["price"] for t in opens)
+        sign = -1 if side == "short" else 1
+        actual, first = sign * (proceeds - cost), sign * (proceeds - n_open * opens[0]["price"])
+        ladder = {"actual": actual, "first_fill": first, "difference": actual - first,
+                  "first_fill_price": opens[0]["price"], "shares": n_open}
+    return {"fired": fired, "execution": execution, "ladder_vs_first_fill": ladder}
+
+
 def _fye(td):
     return sweep._calendar(td)["fye"]
 
@@ -370,6 +493,10 @@ def build(td, as_of, events_path=None):
     if not events_path:
         caveats.append("No price-history events file: the stretch before the first monitor run is not itemised.")
     entries = _entries(b)
+    disc = discipline(td, versions, trades, side, start, end)
+    if kind == "position" and side == "short":
+        caveats.append("The buy, no-brainer and trim levels are written for a long: for this short the execution "
+                       "flags (at or below buy, at or above trim) read the other way round.")
     first_ever = all_rows[0]["as_of"] if all_rows else None
     before = [r for r in all_rows if r["as_of"] <= start]
     base = before[-1] if before else None       # the three R's start at the last look before the period, when any
@@ -383,7 +510,8 @@ def build(td, as_of, events_path=None):
             "monitor_notes": [p for p in _files(td, ["Monitor"]) if start <= p.split("/")[-1][:10] <= max(
                 end, rows[-1]["as_of"] if rows else end)],
             "reviews": [p for p in _files(td, ["Reviews"]) if start <= p.split("/")[-1][:10] <= end],
-            "prediction_files": _files(td, PRED_DIRS), "entries": entries, "caveats": caveats}
+            "prediction_files": _files(td, PRED_DIRS), "entries": entries, "discipline": disc,
+            "caveats": caveats}
 
 
 def main():

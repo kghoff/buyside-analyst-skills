@@ -185,3 +185,22 @@ def test_top_lessons_point_at_real_lessons(case):
     def m(p):
         p["verdict"]["top_lessons"] = [1, 4]
     assert any("top_lessons" in x for x in problems(case, m))
+
+
+FIRE = {"id": "long_trim", "date": "2027-01-15", "fired_id": "long_trim@2027-01-15", "source": "x", "says": "at trim",
+        "rule": "R-301", "next_call": None, "held_after": {"7d": 0.0, "30d": 0.0}}
+
+
+def test_every_fired_tripwire_is_judged(case):
+    """Spec 6 coverage: each fire in the period (discipline.fired) needs a discipline entry naming it by fired_id;
+    a fired_id that is not in the pack is refused (no inventing a fire)."""
+    td, e, plan = case
+    e = dict(e, discipline=dict(e["discipline"], fired=[FIRE]))
+    assert any("long_trim@2027-01-15" in x for x in pm_check.check(plan, e, td))
+    p = copy.deepcopy(plan)
+    p["discipline"] = [{"fired_id": "long_trim@2027-01-15", "what": "trim hit", "date": "2027-01-15",
+                        "followed": True, "anchor": EARLY}]
+    assert pm_check.check(p, e, td) == []
+    p["discipline"].append({"fired_id": "nope@2027-01-01", "what": "x", "date": "2027-01-01", "followed": True,
+                            "anchor": EARLY})
+    assert any("nope@2027-01-01" in x for x in pm_check.check(p, e, td))

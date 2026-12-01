@@ -207,3 +207,84 @@ def test_three_rs_start_at_the_last_look_before_the_period(tmp_path):
     td = _ticker(tmp_path, trades=ROUND_TRIP, status="closed", rows=rows)
     r = ev.build(td, "2028-01-25", events_path="")["three_rs"]
     assert r["start"]["as_of"] == "2027-01-08" and math.isclose(r["price_change"], -0.0025, abs_tol=1e-9)
+
+
+# ---------------------------------------------------------------- discipline (spec 5.7)
+
+def _trips(td, day, trips):
+    d = os.path.join(td, "Monitor", "_work", day)
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "trips.json"), "w") as f:
+        json.dump(trips, f)
+
+
+LADDER = [("2027-01-08", "buy", 100, 100.0), ("2027-01-12", "buy", 100, 88.0), ("2027-01-20", "sell", 100, 131.0),
+          ("2027-01-22", "sell", 100, 99.75)]
+
+
+def test_fired_tripwires_come_from_the_monitor_and_review_work_files(tmp_path):
+    """Spec 5.7: discipline is judged against what actually fired; code lists every fire in the period with its
+    source, so the analyst cannot skip one."""
+    td = _ticker(tmp_path, trades=ROUND_TRIP, status="closed")
+    _trips(td, "2027-01-09", [{"id": "long_trim", "rule": "R-301", "says": "at trim", "suggests": "/track-review"}])
+    _trips(td, "2026-12-01", [{"id": "review_due", "rule": "house", "says": "old", "suggests": "/track-review"}])
+    rw = os.path.join(td, "Reviews", "_work", "2027-01-18")
+    os.makedirs(rw)
+    with open(os.path.join(rw, "review_plan.json"), "w") as f:
+        json.dump({"exit_plan": [{"trigger": "second miss", "hit": True, "why": "Q4 missed"},
+                                 {"trigger": "CEO leaves", "hit": False, "why": "no"}],
+                   "sell_signals": {"thesis_invalid": {"fires": False, "why": "x"},
+                                    "views_converged": {"fires": True, "why": "gap under 5%"}}}, f)
+    fired = ev.build(td, "2028-01-25", events_path="")["discipline"]["fired"]
+    assert [(x["id"], x["date"], x["rule"]) for x in fired] == [
+        ("long_trim", "2027-01-09", "R-301"), ("exit_1", "2027-01-18", "R-301"),
+        ("views_converged", "2027-01-18", "R-300")]
+    assert fired[0]["source"] == "Monitor/_work/2027-01-09/trips.json"
+    assert fired[0]["fired_id"] == "long_trim@2027-01-09"
+    assert fired[0]["held_after"] == {"7d": 100.0, "30d": 0.0}     # sold on 2027-01-22
+
+
+def test_a_fire_from_the_weekly_note_when_the_work_file_is_gone(tmp_path):
+    td = _ticker(tmp_path, trades=ROUND_TRIP, status="closed")
+    with open(os.path.join(td, "Monitor", "2027-01-15 T monitor.md"), "w") as f:
+        f.write("# T monitor, 2027-01-15\n\n**Review suggested:** the price 105.00 is at or above the trim level "
+                "(R-301); the last thesis version is from x, 90+ days ago (house (90-day review)). Running "
+                "`/track-review` is your call.\nAlso: `/model-earnings-before`: the print is on 2027-01-25 (R-269).\n")
+    fired = ev.build(td, "2028-01-25", events_path="")["discipline"]["fired"]
+    assert [(x["rule"], x["says"]) for x in fired] == [
+        ("R-301", "the price 105.00 is at or above the trim level"),
+        ("house (90-day review)", "the last thesis version is from x, 90+ days ago"),
+        ("R-269", "the print is on 2027-01-25")]
+    assert fired[0]["source"] == "Monitor/2027-01-15 T monitor.md"
+
+
+def test_what_followed_a_fire_is_the_next_thesis_version(tmp_path):
+    td = _ticker(tmp_path, trades=ROUND_TRIP, status="closed",
+                 versions=(("2027-01-05", "Long"), ("2027-01-17", "Watch")))
+    _trips(td, "2027-01-15", [{"id": "long_trim", "rule": "R-301", "says": "at trim", "suggests": "/track-review"}])
+    f = ev.build(td, "2028-01-25", events_path="")["discipline"]["fired"][0]
+    assert f["next_call"] == {"n": 2, "date": "2027-01-17", "call": "Watch", "action": "x"}
+
+
+def test_execution_against_the_standing_levels_and_the_first_fill(tmp_path):
+    """Each fill against the version's buy / no-brainer / trim; the ladder against putting it all on at the first
+    fill: 200 shares at 100 would have made 200 x 100 less than the ladder's cost of 100 + 88."""
+    td = _ticker(tmp_path, trades=LADDER, status="closed")
+    _trips(td, "2027-01-15", [{"id": "long_trim", "rule": "R-301", "says": "at trim", "suggests": "/track-review"}])
+    d = ev.build(td, "2028-01-25", events_path="")["discipline"]
+    ex = {x["id"]: x for x in d["execution"]}
+    assert ex["t1"]["at_or_below_buy"] is False and ex["t2"]["at_or_below_buy"] is True
+    assert ex["t2"]["at_or_below_no_brainer"] is False
+    assert ex["t3"]["at_or_above_trim"] is True and ex["t4"]["at_or_above_trim"] is False
+    assert ex["t1"]["at_or_above_trim"] is None and ex["t3"]["at_or_below_buy"] is None
+    assert ex["t3"]["after_fired"] == ["long_trim@2027-01-15"] and ex["t1"]["after_fired"] == []
+    lad = d["ladder_vs_first_fill"]
+    assert math.isclose(lad["actual"], 100 * 131.0 + 100 * 99.75 - 100 * 100.0 - 100 * 88.0)
+    assert math.isclose(lad["first_fill"], 100 * 131.0 + 100 * 99.75 - 200 * 100.0)
+
+
+def test_a_pass_has_fires_but_no_execution(tmp_path):
+    td = _ticker(tmp_path, status="closed", versions=(("2027-01-05", "Watch"),))
+    _trips(td, "2027-01-15", [{"id": "watch_buy", "rule": "R-214", "says": "at buy", "suggests": "/write-pitch"}])
+    d = ev.build(td, "2028-01-25", events_path="")["discipline"]
+    assert d["fired"][0]["held_after"] is None and d["execution"] == [] and d["ladder_vs_first_fill"] is None

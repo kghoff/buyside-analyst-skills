@@ -87,3 +87,20 @@ def test_main_writes_the_note_and_says_why_a_pdf_is_missing(case, tmp_path, monk
     md = out_dir / "2028-01-25 T post-mortem.md"
     assert md.exists() and (out_dir / "c.png").exists()
     assert "![T over the period](c.png)" in md.read_text()
+
+
+def test_discipline_shows_each_fire_with_what_followed_and_the_execution(case, tmp_path):
+    """Spec 7: the reader sees each fired tripwire, the next call, the shares still held, and each fill against
+    the levels, from the pack, beside the analyst's judgment."""
+    td, e, plan = case
+    fire = {"id": "long_trim", "date": "2027-01-15", "fired_id": "long_trim@2027-01-15", "source": "x",
+            "says": "at trim", "rule": "R-301", "next_call": {"n": 2, "date": "2027-01-17", "call": "Watch",
+                                                              "action": "Sell"},
+            "held_after": {"7d": 100.0, "30d": 0.0}}
+    e = dict(e, discipline=dict(e["discipline"], fired=[fire]))
+    plan = dict(plan, discipline=[{"fired_id": "long_trim@2027-01-15", "what": "sold late", "date": "2027-01-15",
+                                   "followed": False, "anchor": EARLY}])
+    text = open(note.write(plan, e, "T", "2028-01-25", str(tmp_path), rules.load(LEDGER), chart=None)).read()
+    sec = text.split("## Discipline and execution", 1)[1].split("\n## ", 1)[0]
+    assert "at trim" in sec and "v2 2027-01-17 Watch" in sec and "100 / 0" in sec and "sold late" in sec
+    assert "| t1 |" in sec and "Ladder" in sec

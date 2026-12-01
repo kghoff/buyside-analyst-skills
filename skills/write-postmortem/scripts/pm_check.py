@@ -247,6 +247,16 @@ def check(plan, ev, td, model=None, challenge=None, ledger_path=LEDGER):
         if x.get("label") not in LABELS:
             out.append(f"idio_days {i}: label must be one of {LABELS}")
     _items(plan, "idio_days", td, sheets, versions, out)
+    # discipline: every fire in the period (evidence discipline.fired) judged by a plan entry whose fired_id is
+    # "<id>@<date>" (the pack's fired_id); entries without fired_id (thesis creep, execution) are allowed
+    fired = {x["fired_id"]: x for x in (ev.get("discipline") or {}).get("fired") or []}
+    named = [x.get("fired_id") for x in plan.get("discipline") or [] if x.get("fired_id")]
+    for fid, x in fired.items():
+        if fid not in named:
+            out.append(f"discipline: fired {fid} ({x.get('says')}) is not judged: what followed it")
+    for fid in named:
+        if fid not in fired:
+            out.append(f"discipline: fired_id {fid} is not a fire in the evidence pack")
     for k in ("where_wrong", "discipline", "lessons", "process_changes"):
         _items(plan, k, td, sheets, versions, out)
     for i, x in enumerate(plan.get("where_wrong") or [], 1):
