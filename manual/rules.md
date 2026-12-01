@@ -9,7 +9,7 @@ the code does not yet follow it, the agent follows the rule and says the code la
 explains. **Skills:** col collect-documents, hist model-historicals, rat model-ratios, kpi model-kpis, px
 model-price-history, fil research-filings, str research-street, fc model-forecast, dcf model-dcf, mul model-multiples,
 val model-valuation, sh model-short, eb model-earnings-before, upd model-update, ea model-earnings-after, sum
-model-summary, pit write-pitch, ind model-industry, con model-consensus, mom model-momentum, mkm market-momentum, mkt market-model, trm track-monitor, trv track-review, rsg model-resegment, all = every agent.
+model-summary, pit write-pitch, ind model-industry, con model-consensus, mom model-momentum, mkm market-momentum, mkt market-model, trm track-monitor, trv track-review, rsg model-resegment, pm write-postmortem, all = every agent.
 
 ## 1. Philosophy, horizon and the house seat
 
@@ -286,7 +286,7 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-253 | Pound the table only when highly confident and highly asymmetric | Thesis › How to Pitch Well | pit | J |
 | R-254 | The 15-question stock-selection checklist | Thesis › A Sample Pitch Deck | pit | P |
 | R-255 | The thesis document becomes the trading plan; materially off course, sell first | Thesis › The Trading Plan and Thesis Creep | pit, ea, trv | P |
-| R-256 | Post-mortem every loss: bad luck or bad process (roster: pre-mortem / post-mortem) | Thesis › The Post-Mortem | pit, (roster) | P |
+| R-256 | Post-mortem every loss: bad luck or bad process (roster: pre-mortem / post-mortem) | Thesis › The Post-Mortem | pit, pm | P |
 | R-257 | "Not good enough" usually means price: record the price that would work | Thesis › In the Room and After | pit, val | P |
 
 ## 11. Earnings season
