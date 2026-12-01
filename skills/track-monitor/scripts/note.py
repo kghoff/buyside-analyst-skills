@@ -4,13 +4,16 @@ row.json (numbers_week.py) and trips.json (tripwires.py); nothing is retyped.
 
   python3 note.py --row row.json --trips trips.json --flags flags.json --debate debate_new.md --week week.json
                   --status S --out-dir "<TD>/Monitor" [--members members.json]
-  python3 note.py --ticker T --day D --problem "why" --status S --out-dir DIR    (the fetch failed: numbers missing)
+  python3 note.py --ticker T --day D --problem "why" [--thesis-date D] --status S --out-dir DIR
+                  (the fetch failed: numbers missing)
+A flag none of whose entries is dated after the thesis version is listed with "(known at the last thesis version)".
 Prints {"md": ..., "chart": ...}."""
 import argparse
 import json
 import os
 
 from numbers_week import BENCHMARKS, DAILY_DIVISOR, FLAG_SIGMAS
+from tripwires import flag_is_new
 
 REVIEW = "/track-review"
 PERIODS = (("0q", "this quarter"), ("+1q", "next quarter"), ("0y", "this fiscal year"), ("+1y", "next fiscal year"))
@@ -99,8 +102,15 @@ def _levels(r):
     return L + [""]
 
 
-def write(out_dir, r, trips, flags, debate, chart, status, ticker=None, day=None, problem=None, members=None):
+def _flag(f, version):
+    old = "" if flag_is_new(f, version)[0] else " (known at the last thesis version)"
+    return f"- {f.get('kind')}" + (f" ({f['driver']})" if f.get("driver") else "") + f": {f.get('what')}{old}"
+
+
+def write(out_dir, r, trips, flags, debate, chart, status, ticker=None, day=None, problem=None, members=None,
+          thesis_date=None):
     t, d = (r["ticker"], r["as_of"]) if r else (ticker, day)
+    version = (r.get("thesis_date") if r else None) or thesis_date
     os.makedirs(out_dir, exist_ok=True)
     L = [f"# {t} monitor, {d}", "", *conclusion(trips), "",
          f"Position status: {status}. Period: since {r['since'] if r else 'n/a'}. Every move and Street number below is "
@@ -113,8 +123,7 @@ def write(out_dir, r, trips, flags, debate, chart, status, ticker=None, day=None
     L += ["## The debate this week", ""]
     L += [x for x in debate if x.strip()] or ["Nothing new entered `debate.md` this week."]
     L += ["", "## Flags", ""]
-    L += [f"- {f.get('kind')}" + (f" ({f['driver']})" if f.get("driver") else "") + f": {f.get('what')}"
-          for f in flags] or ["The librarian raised no flag."]
+    L += [_flag(f, version) for f in flags] or ["The librarian raised no flag."]
     L += [""]
     if r:
         L += _levels(r)
@@ -210,7 +219,7 @@ def main():
         png = chart(os.path.join(a.out_dir, f"{r['as_of']} {r['ticker']} monitor.png"), _load(a.week, None), r,
                     a.thesis_date or r.get("thesis_date"))
     md = write(a.out_dir, r, _load(a.trips, []), _load(a.flags, []), debate, png, a.status, ticker=a.ticker,
-               day=a.day, problem=a.problem, members=_load(a.members, None))
+               day=a.day, problem=a.problem, members=_load(a.members, None), thesis_date=a.thesis_date or None)
     print(json.dumps({"md": md, "chart": png}))
 
 

@@ -309,3 +309,52 @@ def test_group_problems_become_data_notes():
     r2 = nw.row(week(s, [s] * 3, s, s["dates"][-5]), NO_LEVELS, None,
                 group={"revisions": rev, "members": ["A", "B", "C"], "revisions_counted": 2})
     assert any("revisions count 2 of the 3 group members" in x for x in r2["data_notes"])
+
+
+def _drop_last(m):
+    return {k: v[:-1] for k, v in m.items()}
+
+
+def test_members_yet_to_post_the_last_close_move_the_row_back_a_day():
+    """DXCM, the evening of 2026-11-30: the stock and the S&P had the day, 10 of 33 members did not yet. Ending the
+    windows at the stock's last close left those 10 out of every short window (since, since-thesis, YTD, 3-month), so
+    the group return quietly rested on 23 names. The row ends instead at the last close most of the group has posted,
+    and everything in it (price, windows, idio days) is measured to that day; the stock's late close waits for next
+    week, whose period starts after this row's as_of."""
+    s, g, b = drop_series(drop_at=-1)                  # the stock's 10% drop is on the day most members lack
+    members = [g[0]] * 23 + [_drop_last(g[0])] * 10
+    r = nw.row(week(s, members, b, s["dates"][-3]), NO_LEVELS, s["dates"][-60], prev_as_of=s["dates"][-4])
+    end = s["dates"][-2]
+    assert r["as_of"] == end
+    assert r["price"] == s["close"][-2]
+    assert r["members_used"] == {"since": 33, "thesis": 33, "ytd": 33, "m3": 33, "m12_1": 33}
+    assert not any("left out" in x for x in r["data_notes"])
+    assert f"measured to {end}, the last close most of the group has posted (the stock has {s['dates'][-1]})" \
+        in r["data_notes"]
+    assert all(d["date"] <= end for d in r["idio_days"])      # the late day is next week's, not flagged twice
+    assert math.isclose(r["ret_since"], s["close"][-2] / s["close"][-4] - 1, rel_tol=1e-9)
+
+
+def test_one_stale_member_does_not_drag_the_row_back():
+    """A halted or stale member must not hold the whole row a day behind: 9 of 10 (90%) have the stock's last close, so
+    the row ends there and the stale member is left out and named, as before."""
+    n = 560
+    s = series([100 * 1.001 ** i for i in range(n)])
+    flat = series([100.0] * n)
+    stale = {k: v[:-3] for k, v in flat.items()}
+    r = nw.row(week(s, [flat] * 9 + [stale], flat, s["dates"][-5]), NO_LEVELS, s["dates"][-60])
+    assert r["as_of"] == s["dates"][-1] and r["price"] == s["close"][-1]
+    assert r["members_used"]["since"] == 9
+    assert any("1 of 10 member(s) left out of the since-the-last-look" in x for x in r["data_notes"])
+    assert not any(x.startswith("measured to") for x in r["data_notes"])
+
+
+def test_the_row_falls_back_to_the_stocks_last_close_when_the_group_never_catches_up():
+    """No day in the stock's last 5 has 90% of the group: the row keeps the stock's last close (the shortfall is
+    reported member by member) rather than reaching back weeks."""
+    n = 560
+    s = series([100.0] * n)
+    flat = series([100.0] * n)
+    old = {k: v[:-10] for k, v in flat.items()}
+    r = nw.row(week(s, [flat] * 2 + [old] * 8, flat, s["dates"][-5]), NO_LEVELS, s["dates"][-60])
+    assert r["as_of"] == s["dates"][-1]

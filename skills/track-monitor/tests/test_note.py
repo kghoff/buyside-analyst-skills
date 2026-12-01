@@ -117,3 +117,19 @@ def test_since_row_shows_the_close_the_period_starts_from(tmp_path):
     """The period starts at last week's close (since_base), not at SINCE; the table says which close."""
     t = open(note.write(str(tmp_path), {**ROW, "since_base": "2026-11-27"}, [], [], [], None, "watch")).read()
     assert "| Since the last look | close of 2026-11-27 |" in t
+
+
+def test_flags_the_thesis_already_knew_are_shown_and_labelled(tmp_path):
+    """The Flags section is the librarian's reading, so an old flag still appears, but labelled: the reader must see why
+    it did not make the conclusion suggest a review."""
+    old = {"kind": "driver_turning", "driver": "gross margin", "what": "Q3 guide walked down",
+           "entries": ["guidance.md: 2026-10-28 Walk-down"]}
+    new = {"kind": "tone_shift", "driver": None, "what": "CEO stopped saying record",
+           "entries": ["management.md: 2026-12-03 Tone"]}
+    t = open(note.write(str(tmp_path), ROW, [], [old, new], [], None, "long")).read()
+    assert "Q3 guide walked down (known at the last thesis version)" in t
+    assert "CEO stopped saying record" in t and "record (known" not in t
+    assert t.splitlines()[2].startswith("**Nothing to do this week.**")
+    m = open(note.write(str(tmp_path / "b"), None, [], [old], [], None, "long", ticker="DXCM", day="2026-12-07",
+                        problem="fetch failed", thesis_date="2026-11-19")).read()
+    assert "(known at the last thesis version)" in m

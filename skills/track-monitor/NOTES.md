@@ -34,6 +34,18 @@ The Group Overlay, Signal or Noise?
   next week's period starts after that day, so its idio reading is never redone with the full close. With no
   earlier row (a first run) it starts at the last close before SINCE (the last monitor log entry, else the thesis
   date). The since-thesis and year-to-date returns run from the last close before their start dates.
+- **The row's end date: the last close most of the group has posted** (house line, user, 2026-11-30). On DXCM's first
+  live run (the evening of 2026-11-30) 10 of 33 members had no bar for the day while the stock and the S&P 500 did;
+  the windows ended at the stock's last close, so those 10 were left out of every short window (since, since-thesis,
+  year to date, 3-month) and the group return rested on 23 names. Now the row ends at the latest of the stock's last 5
+  closes that the benchmark has and at least 90% of the priced members have; with none, at the stock's last close.
+  90%, not all, so one halted or stale member (DXCM's ITGR, last bar 2026-11-16) cannot hold the whole row back; it is
+  left out and named as before. Everything in the row is measured to that day: as_of, the price, the windows, the
+  distances to the levels, the idio days, and the 3-month and 12-1 group windows (this replaces the earlier cut at the
+  stock's last close, which handled only the index posting a day early). When the end is before the stock's last bar
+  the data notes say "measured to <end>, the last close most of the group has posted (the stock has <last>)". The
+  next period starts after the row's as_of, so the stock's late day is counted next week, not lost. The two numbers
+  are `END_SHARE` and `END_LOOKBACK` in numbers_week.py.
 - **A first run flags idio days only in the last 7 calendar days** (house line): its period may run back months to the
   thesis, and flagging every old drop would set off the long tripwire for moves the thesis already knew. The note's
   data notes say so. A run whose period has no close yet (SINCE after the last bar) flags nothing.
@@ -76,6 +88,14 @@ line)"; added in the chunk review).
   (collect-documents saves one file per 8-K exhibit, so `... release 2026-01-12.pdf` and `... 2026-01-12 EX-99.2.pdf`
   are one print). **Decided by the user (2026-11-30):** a preliminary-revenue release (DXCM's January one) counts as a
   print.
+- **A key driver turning counts only when it is news to the thesis** (user, 2026-11-30, after SFM's first live run):
+  a librarian flag sets off R-301 only when at least one of its entries is dated after the latest thesis version
+  (`--last-version-date`). On SFM the backfill, filling an empty brain from history, flagged four guide changes from
+  before the 2026-11-29 version, and each suggested a review of something the thesis already knew. The date is the
+  first YYYY-MM-DD in each entry (flags.json entries read "<page>: <date and first words>"). A flag with an entry that
+  carries no date still counts (fail open), and the trip says "undated". With no thesis version every flag counts.
+  The note's Flags section still lists every flag (it is the librarian's reading) and marks the old ones "(known at
+  the last thesis version)", so the reader sees why they did not make the conclusion suggest a review.
 - Without numbers (the fetch failed) only the print, driver and review-age tripwires run.
 
 ## The note (`note.py`)

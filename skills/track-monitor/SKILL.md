@@ -80,7 +80,9 @@ run's row, where this week's period starts); the row is appended in Step 9, besi
 that stops before the note leaves neither and the next run covers its days.
 
 Run the monitor after the close or at the weekend: during the session the last bar is partial, and its idio reading
-is not redone the next week (the next period starts after that day).
+is not redone the next week (the next period starts after that day). Early in the evening some group members may not
+have posted the day's bar yet: the row then ends at the last close at least 90% of the group has posted, one day
+behind the stock, and its data notes say so; that day is measured next week.
 
 ## Step 6: Web researcher (all tickers at once)
 For each ticker, write the headlines (an empty list when the fetch failed):
@@ -125,12 +127,17 @@ Each trip only suggests a step: `/track-review` (a print since the last thesis v
 version 90+ days old; watch at the buy or no-brainer price; long at the trim level, an idio drop beyond 2.5 sigma, a
 group flip; short in a group turning confirmed, days to cover rising, short interest past 10% of float) or
 `/model-earnings-before` (a print within 14 days).
+A librarian flag counts as a key driver turning only when at least one of its entries is dated after `VDATE`: the
+backfill files history the thesis already knew, and that is no reason for a review. A flag whose entries carry no date
+still counts (the trip says "undated"). The note still lists every flag, and marks the old ones "(known at the last
+thesis version)".
 
 ## Step 9: Note
 `python3 "$SK/note.py" --row "$W/row.json" --trips "$W/trips.json" --flags "$W/brain/flags.json" --debate
 "$W/debate_new.md" --week "$W/week.json" --members "$W/members.json" --status $STATUS --out-dir "$TD/Monitor"`.
 Numbers missing (step 4 failed): `python3 "$SK/note.py" --ticker $T --day $DAY --problem "<the fetch error>" --trips
-"$W/trips.json" --flags "$W/brain/flags.json" --debate "$W/debate_new.md" --status $STATUS --out-dir "$TD/Monitor"`.
+"$W/trips.json" --flags "$W/brain/flags.json" --debate "$W/debate_new.md" --thesis-date "$VDATE" --status $STATUS
+--out-dir "$TD/Monitor"`.
 It prints the note's path (`<as_of> <T> monitor.md`, Markdown only) and the chart's.
 
 Then, only when the numbers came through, append the row and log the run, together (the CSV and the log never

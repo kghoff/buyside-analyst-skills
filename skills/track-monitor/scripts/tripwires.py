@@ -2,7 +2,8 @@
 House lines (not the book's numbers; NOTES.md): the 90-day review age, the 2.5-sigma idio line, the 14-day earnings
 window around the book's "about fourteen days" (R-269), days to cover rising week on week. R-320's 10% of float is the
 book's. The long group flip uses model-momentum's boundary (momentum.flip: previous > 0 >= now); the short side reads
-the quadrant (R-056), not a 3-month flip, so it has no mirror here.
+the quadrant (R-056), not a 3-month flip, so it has no mirror here. A librarian flag sets off the driver tripwire only
+when one of its entries is dated after the last thesis version (flag_is_new; undated entries count).
 
   python3 tripwires.py [--row row.json] --previous Monitor/monitor.csv --status S [--last-version-date D]
                        --ticker-dir TD [--flags flags.json] --out trips.json
@@ -43,8 +44,11 @@ def check(r, prev, ctx):
         add("print_since", "R-299", f"{ctx['prints_since']} earnings release date(s) since the last thesis version: "
             "re-underwrite")
     for f in ctx.get("flags", []):
-        if f.get("kind") == "driver_turning":
-            add("driver_turning", "R-301", f"the librarian flagged {f.get('driver')} turning: {f.get('what')}")
+        new, undated = flag_is_new(f, ctx.get("last_version_date"))
+        if f.get("kind") == "driver_turning" and new:
+            add("driver_turning", "R-301", f"the librarian flagged {f.get('driver')} turning"
+                + (" (undated: no entry date to compare with the thesis version, so it counts)" if undated else "")
+                + f": {f.get('what')}")
     lv = ctx.get("last_version_date")
     if lv and (today - dt.date.fromisoformat(lv)).days >= REVIEW_AGE_DAYS:
         add("review_due", "house (90-day review)", f"the last thesis version is from {lv}, {REVIEW_AGE_DAYS}+ days ago")
@@ -81,6 +85,19 @@ def check(r, prev, ctx):
         if d_now is not None and d_prev is not None and d_now > d_prev:
             add("short_dtc_rising", "R-320 (rising: house line)", f"days to cover rose from {d_prev:g} to {d_now:g}")
     return out
+
+
+def flag_is_new(flag, last_version_date):
+    """(counts, undated) for one librarian flag. It counts only when at least one of its entries is dated after the
+    latest thesis version: a backfill flags history the thesis already knew, and that is no reason for a review. The
+    date is the first YYYY-MM-DD in each entry ("<page>: <date and first words>"). An entry with no date fails open:
+    the flag counts and is marked undated. No thesis version: every flag counts."""
+    entries = flag.get("entries") or []
+    dates = [m.group(1) if m else None for m in (NAME_DATE.search(str(e)) for e in entries)]
+    undated = not entries or None in dates
+    if undated:
+        return True, True
+    return (not last_version_date or any(d > last_version_date for d in dates)), False
 
 
 def prints_since(td, since):
