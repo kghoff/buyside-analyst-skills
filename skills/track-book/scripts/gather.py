@@ -16,7 +16,7 @@ from decimal import Decimal
 HERE = os.path.dirname(os.path.realpath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(REPO, "lib", "brain"))
+sys.path.append(os.path.join(REPO, "lib", "brain"))
 import bookmath  # noqa: E402
 import pages  # noqa: E402
 import reads  # noqa: E402

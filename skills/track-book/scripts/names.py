@@ -7,7 +7,7 @@ import sys
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-sys.path.insert(0, os.path.join(REPO, "lib", "brain"))
+sys.path.append(os.path.join(REPO, "lib", "brain"))
 import pages  # noqa: E402
 
 LOCATE = os.path.join(REPO, "skills", "model-ratios", "scripts", "locate_model.py")
