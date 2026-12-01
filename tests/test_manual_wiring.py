@@ -48,6 +48,9 @@ PROMPTS = {
     "write-pitch/references/pm_assignment.md": ("full", "pm_brief.md"),
     "track-monitor/references/web_prompt.md": ("summary", None),
     "track-review/references/assignment.md": ("full", "review_brief.md"),
+    "write-postmortem/references/analyst_prompt.md": ("full", "postmortem_brief.md"),
+    "write-postmortem/references/challenger_prompt.md": ("full", "postmortem_brief.md"),
+    "write-postmortem/references/web_prompt.md": ("summary", None),
 }
 # Reference files that are not agent prompts: briefs, outlines, schemas.
 NOT_PROMPTS = {
@@ -59,7 +62,7 @@ NOT_PROMPTS = {
     "write-pitch/references/pitch_brief.md", "write-pitch/references/pm_brief.md",
     "write-pitch/references/plan_schema.md",
     "track-review/references/review_brief.md", "track-review/references/review_schema.md",
-    "write-postmortem/references/postmortem_brief.md",
+    "write-postmortem/references/postmortem_brief.md", "write-postmortem/references/plan_schema.md",
     "model-resegment/references/reader_prompt.md",      # a mechanical skill's transcriber: no doctrine
 }
 BRIEFS = [f for f in NOT_PROMPTS if "brief" in f or f.endswith("framework.md")]
