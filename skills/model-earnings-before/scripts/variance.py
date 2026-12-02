@@ -3,8 +3,9 @@
 Earnings tab when the user keeps their own.
 
 inspect(model, written) -> status: 'skeleton' (model-consensus's empty block: fill without asking), 'ours' (every
-cell in B-H is what this skill wrote last time: fill again), 'data' (the user typed something: ask), 'no_block' or
-'missing' (no block / no Consensus tab: the grid goes on the Earnings tab).
+cell in B-H is what this skill wrote last time: fill again), 'linked' (model-consensus filled it with links to MOD, the
+Street Models tab and its own mean row, since 2026-12-02: leave it, the grid goes on the Earnings tab), 'data' (the
+user typed something: ask), 'no_block' or 'missing' (no block / no Consensus tab: the grid goes on the Earnings tab).
 grid_cells(ctx, rows): labels (B), consensus (C-E: revenue and EPS typed from the Consensus mean row, revenue growth
 as a formula; margins, FCF and drivers blank, no free source) and internal (F-H: links to MOD). The variance
 formulas (I-K) on the Consensus tab are model-consensus's and are never touched.
@@ -61,7 +62,15 @@ def inspect(model, written=None):
         return {**info, "status": "skeleton", "filled": []}
     if written and cells and all(ref in written and written[ref] == v for ref, v in cells.items()):
         return {**info, "status": "ours", "filled": filled}
+    if filled and all(_linked(cells[ref]) for ref in filled):
+        return {**info, "status": "linked", "filled": filled}      # model-consensus's own links (since 2026-12-02)
     return {**info, "status": "data", "filled": filled}
+
+
+def _linked(v):
+    """A cell model-consensus linked itself: MOD, the Street Models tab, or a same-tab reference (its mean row)."""
+    return isinstance(v, str) and v.startswith("=") and (
+        "MOD!" in v or "'Street Models'!" in v or re.fullmatch(r"=\$?[A-Z]{1,2}\$?\d+", v) is not None)
 
 
 def grid_rows(ctx):

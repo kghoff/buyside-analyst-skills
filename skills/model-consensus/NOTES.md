@@ -121,3 +121,13 @@
   Yahoo-shaped snapshot. The table compares the two most recent of the newest vendor; periods match MOD labels with
   or without the forecast E (vendors print none).
 - An estimate vendor (a Canalyst-style model) is never a consensus snapshot: it is one house's view (R-163).
+
+## The variance table is filled, not a skeleton (2026-12-02, the user)
+The user asked for Revenue, revenue growth, gross margin, operating margin, FCF and EPS to come from the forecast
+rather than be typed. Internal cells link MOD (street.standard_fill finds the rows by label within section, the
+modrows copy); consensus revenue and EPS link this tab's own Yahoo mean row; consensus growth divides that by last
+year's actual in MOD; consensus margins and FCF exist only on the Street Models tab (Yahoo has none), so they link it
+when present and stay empty otherwise. Basis: non-GAAP where both MOD and the vendor carry it (R-163, apples to
+apples); EPS by evidence when cached values allow (the MOD row closest to the Street's FY mean). A cell the user types
+is theirs: looks_generated() tells a link from a typed value, so reruns regenerate links and keep typed cells.
+model-earnings-before recognises a linked table (status `linked`) and puts its grid on the Earnings tab.

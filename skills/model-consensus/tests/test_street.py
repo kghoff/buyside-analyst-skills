@@ -6,6 +6,8 @@ import json
 import os
 import shutil
 
+import re
+
 import openpyxl
 import pytest
 
@@ -35,6 +37,12 @@ def street_models_sheet(wb, lines):
             c = openpyxl.utils.column_index_from_string(start)
             ws.cell(row=i, column=c, value=v)
             ws.cell(row=i, column=c + 1, value=v * 1.02)
+    ws["B30"] = "Cash flow"                                   # a line the standard rows read (FCF consensus)
+    ws["B31"], ws["C31"] = "Free cash flow", "$M"
+    for start in ("D", "I", "N"):
+        c = openpyxl.utils.column_index_from_string(start)
+        ws.cell(row=31, column=c, value=50)
+        ws.cell(row=31, column=c + 1, value=55)
     ws["A40"] = "2. ACTUALS AUDIT"
     return ws
 
@@ -196,3 +204,35 @@ def test_the_tab_shows_the_vendor_table_when_snapshots_exist(tmp_path):
     assert ws.cell(r + 2, 5).value.startswith("=IF(")
     L = json.load(open(w / "layout.json"))
     assert any(rng.startswith(f"C{r + 2}:D") for rng in L["header_noted"])      # typed vendor numbers are covered by the header note
+
+
+
+def test_standard_rows_take_margins_and_fcf_from_the_street_models_tab(tmp_path):
+    # Why: Yahoo has no consensus for margins or FCF; the Street Models tab does (2026-12-02). FCF's consensus cells
+    # link that tab's consensus column; a margin whose line the tab lacks stays empty rather than guessed; the
+    # Internal side always links MOD.
+    out, rep, _ = run_build(tmp_path, model_with_tab(tmp_path))
+    ws, band = variance_rows(out)
+    rows = {ws.cell(r, 2).value: r for r in range(band + 2, band + 11)}
+    fcf, gm = rows["FCF"], rows["Gross margin"]
+    assert ws.cell(fcf, 3).value == "='Street Models'!$E$31" and ws.cell(fcf, 6).value.startswith("=MOD!$")
+    assert all(ws.cell(gm, c).value is None for c in (3, 4, 5)) and ws.cell(gm, 6).value.startswith("=IFERROR(MOD!$")
+    assert rep["standard_rows"]["street"] == "Visible Alpha consensus"
+    assert "FCF" in rep["standard_rows"]["filled"] and "Gross margin" in rep["standard_rows"]["filled"]
+
+
+def test_a_typed_standard_cell_survives_a_rerun_and_the_rest_relinks(tmp_path):
+    # Why: the table is the user's to override cell by cell; a typed number is theirs, a link is the skill's.
+    out, _, w = run_build(tmp_path, model_with_tab(tmp_path))
+    wb = openpyxl.load_workbook(out)
+    ws = wb["Consensus"]
+    band = next(r for r in range(1, ws.max_row + 1) if str(ws.cell(r, 1).value or "").startswith("2. VARIANCE"))
+    rows = {ws.cell(r, 2).value: r for r in range(band + 2, band + 11)}
+    ws.cell(rows["Revenue"], 4).value = 1234.5                   # typed over the FY consensus revenue link
+    wb.save(out)
+    out2, rep2, _ = run_build(tmp_path, out, name="w2")
+    ws2, band2 = variance_rows(out2)
+    rows2 = {ws2.cell(r, 2).value: r for r in range(band2 + 2, band2 + 11)}
+    assert ws2.cell(rows2["Revenue"], 4).value == 1234.5
+    assert re.fullmatch(r"=[J-O]\d+", ws2.cell(rows2["Revenue"], 3).value)
+    assert any("D: Revenue" in k for k in rep2["standard_rows"]["kept_yours"])

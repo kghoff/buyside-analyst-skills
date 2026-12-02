@@ -29,8 +29,8 @@ AFTER = ("Consensus", "Multiples")           # the tab goes right after the firs
 STREET_DATA = os.path.join("Sellside Research", "_Street Data")
 # R-154: variance vs the Street on levels: under ~5% none, 5-20% the interesting zone, over 20% needs the most backup.
 BAND, FLAG = "Variance band (±)", "Variance flag (±)"
-AUDIT_LVL, AUDIT_BPS = "Audit tolerance (±, levels)", "Audit tolerance (bps, % lines)"
-DEFAULTS = {BAND: 0.05, FLAG: 0.20, AUDIT_LVL: 0.005, AUDIT_BPS: 10}
+AUDIT_LVL, AUDIT_BPS = "Audit tolerance (±, levels)", "Audit tolerance (± points, % lines)"
+DEFAULTS = {BAND: 0.05, FLAG: 0.20, AUDIT_LVL: 0.005, AUDIT_BPS: 0.001}   # 0.001 = 0.1 point = 10 bps
 THRESH_ROW = {BAND: 3, FLAG: 4, AUDIT_LVL: 5, AUDIT_BPS: 6}
 OVR = "Override ("                            # the mapping block's yellow header: "Override (<vendor id>)"
 MNY, PS, PCT, BPS, DATE = '#,##0.0;(#,##0.0)', '0.00;(0.00)', '0.0%;(0.0%)', '#,##0" bps";(#,##0)" bps"', "yyyy-mm-dd"
@@ -160,7 +160,7 @@ def block(w, L, top, title, periods, lines, vendors, deltas, kind):
                     w.typed(vref, val, fmt, vendor_note(v, cell, (vd.get("high") or {}).get(p), (vd.get("low") or {}).get(p)))
                     if has_ours:
                         if unit == "pct":
-                            w.formula(dref, f"({ours}-{vref})*10000", BPS, None, check=False)
+                            w.formula(dref, f"{ours}-{vref}", PCT, None, check=False)   # points, shown as a %
                         else:
                             w.formula(dref, f'IFERROR({ours}/{vref}-1,"n/a")', PCT, None, check=False)
                         deltas.append({"ref": dref, "ours": ours, "vendor": vref, "unit": unit, "vid": v["id"],
@@ -169,7 +169,7 @@ def block(w, L, top, title, periods, lines, vendors, deltas, kind):
                     w.text(vref, "n/a", color=GREY, i=True)
         r += 1
     # shading: levels only on the forecast block (R-154: no margin band); the audit block flags any gap beyond
-    # the tolerance, bps on % lines. The unit column tells a % line apart.
+    # the tolerance, points on % lines (shown as a %). The unit column tells a % line apart.
     first, lastr = h2 + 1, r - 1
     if lastr >= first and k:
         for i in range(len(periods)):
@@ -302,17 +302,17 @@ def lay_out(w, C, used, ticker, today):
     bar(w, "A1:L1")
     w.text("A2", f"As of {today}. Our numbers link to MOD (green); vendor numbers are typed from their files (blue, the "
                  "note names the file and cell); Δ = ours / vendor − 1 on levels and per-share lines, ours − vendor in "
-                 "bps on % lines. A vendor's forecast is its own view: Canalyst-style models are an analyst's estimate, "
+                 "the difference in points on % lines, shown as a %. A vendor's forecast is its own view: Canalyst-style models are an analyst's estimate, "
                  "Visible Alpha-style exports are the consensus mean.", i=True)
     for lab, row in THRESH_ROW.items():
         w.text(f"B{row}", lab)
         fmt = PCT if lab in (BAND, FLAG, AUDIT_LVL) else "0"
         note = {BAND: "R-154: under about 5% there is no variance (don't force one); 5-20% is the interesting zone. "
-                      "Levels only; % lines show bps, unshaded.",
+                      "Levels only; % lines show the difference in points as a %, unshaded.",
                 FLAG: "R-154: beyond 20% the gap needs the most backup (dark fill).",
                 AUDIT_LVL: "Actuals audit: a gap beyond this on a level line is shaded amber (a typo, a restatement or a "
                            "definition to check).",
-                AUDIT_BPS: "Actuals audit: a gap beyond this many bps on a % line is shaded amber."}[lab]
+                AUDIT_BPS: "Actuals audit: a gap beyond this many points (0.001 = 0.1 point) on a % line is shaded amber."}[lab]
         w.input_(f"C{row}", lab, used[lab], fmt, note)
     w.text("B7", "Vendor files read", b=True)
     r = 8

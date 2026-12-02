@@ -108,3 +108,16 @@ def test_merge_keeps_yahoo_target_when_newer_page_row_prints_none():
     supp = [{**_row("UBS", date(2026, 10, 30), None), "to": "Hold", "bucket": "Hold", "source": "g, line 9"}]
     rows, _, used = SP.merge_rows(yahoo, [], supp, asof)
     assert rows[0]["to"] == "Hold" and rows[0]["pt"] == 55.0 and rows[0]["pt_date"] == date(2026, 7, 30)
+
+
+def test_pages_returns_every_page_a_vendor_filed_that_day(tmp_path):
+    # Why: a vendor export is several documents dated the same day (targets, consensus by line, a valuation grid) and
+    # only one holds the broker table; keeping just the first in sort order lost the actions (seen 2026-12-02).
+    import supplement, firms as FM
+    from datetime import date
+    md = tmp_path / "_Street Data" / "_md"
+    md.mkdir(parents=True)
+    for t in ("Analyst targets by broker vs peers", "Analyst targets by broker", "Consensus by line item"):
+        (md / f"2026-12-02 Visible Alpha company report - {t}.md").write_text("| Firm | Rating | Date |\n", encoding="utf-8")
+    got, skipped = supplement.pages(str(tmp_path), FM.Firms(), date(2026, 12, 2))
+    assert len(got) == 3 and {g[0] for g in got} == {"Visible Alpha"} and skipped == []

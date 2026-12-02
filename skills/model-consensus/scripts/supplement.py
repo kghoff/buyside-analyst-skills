@@ -54,8 +54,10 @@ def _cells(line):
 
 
 def pages(sellside, F, asof):
-    """[(firm, date, label, path)]: the newest aggregator page per firm within AGE_DAYS; plus the skipped ones."""
-    newest, skipped = {}, []
+    """[(firm, date, label, path)]: every aggregator page per firm within AGE_DAYS, newest first; plus the skipped
+    ones. All pages, not the newest one: a vendor's export arrives as several documents the same day (a targets
+    table, a consensus by line, a valuation grid) and only one of them holds the broker table (2026-12-02)."""
+    found, skipped = [], []
     for p in sorted(glob.glob(os.path.join(sellside, "**", "_md", "*.md"), recursive=True)):
         label = os.path.basename(p)[:-3]
         m = FILE_RE.match(label)
@@ -68,9 +70,8 @@ def pages(sellside, F, asof):
         if (asof - d).days > AGE_DAYS or d > asof:
             skipped.append({"file": p, "why": f"page dated {d}, more than {AGE_DAYS} days before the snapshot or after it"})
             continue
-        if f["name"] not in newest or d > newest[f["name"]][0]:
-            newest[f["name"]] = (d, label, p)
-    return [(k, d, lab, p) for k, (d, lab, p) in sorted(newest.items())], skipped
+        found.append((f["name"], d, label, p))
+    return sorted(found, key=lambda x: (x[0], -x[1].toordinal(), x[2])), skipped
 
 
 def parse_actions(text, label, F):

@@ -37,13 +37,14 @@ MNY, PCT, MULT, PX, EPS, DATE = '#,##0.0_);\\(#,##0.0\\);"–"', "0.0%", '0.0"x"
 BPS = '#,##0" bps";\\(#,##0\\)" bps"'
 YELLOW, CONS = "FFFFFF99", "FFFFF2CC"
 # Street variance shading on LEVEL rows (the house rule SUM uses): |variance| >= BAND shaded by sign, > FLAG flagged
-# apart (a gap that wide needs the most backup). bps rows (margins, growth, rates) are never shaded.
+# apart (a gap that wide needs the most backup). Difference rows (margins, growth, rates: ours minus consensus in
+# percentage points, shown as a %) are never shaded. They were in bps until 2026-12-02; the user asked for one unit.
 VAR_BAND, VAR_FLAG = 0.05, 0.2
 STREET_EPS = ("EPS on the Street's basis: each analyst's own, usually adjusted (non-GAAP, SBC added back); Yahoo "
               "does not say which.")
 VAR_ROWS = ["Revenue", "Revenue growth", "Gross margin", "Operating margin", "FCF", "EPS",
             "(key driver)", "(key driver)", "(key driver)"]
-BANDS = ["1. BROKER TABLE", "2. VARIANCE TABLE: consensus vs your own numbers (type them in)",
+BANDS = ["1. BROKER TABLE", "2. VARIANCE TABLE: consensus vs our model (linked; type over a cell to override)",
          "3. RATING HISTORY CHART (last 5 years)", "4. RATING HISTORY LOG (last 5 years, newest first)",
          "5. CONSENSUS SNAPSHOTS (rows added on every run)", "6. CONSENSUS REVISIONS (EPS; latest snapshot)"]
 BT = dict(zip(["n", "firm", "type", "rating", "bucket", "pt", "upside", "ldate", "lkind",
@@ -62,14 +63,15 @@ def serial(d):
 
 
 def is_bps(label):
-    """Margins, growth and rates vary in bps (whole words only: "Integrated" is not a rate)."""
+    """Margins, growth and rates vary as a difference in points, not a ratio (whole words only: "Integrated" is not a
+    rate). The name is historical: the difference is shown as a % since 2026-12-02."""
     return bool(re.search(r"\b(margins?|growth|rates?)\b|%", str(label or ""), re.I))
 
 
 def var_formula(label, cc, ic, rv):
     """(formula, bps?) for the variance cell comparing consensus column cc with the user's column ic on row rv."""
     if is_bps(label):
-        return f'IF(OR({cc}{rv}="",{ic}{rv}=""),"",IFERROR(({ic}{rv}-{cc}{rv})*10000,""))', True
+        return f'IF(OR({cc}{rv}="",{ic}{rv}=""),"",IFERROR({ic}{rv}-{cc}{rv},""))', True
     return f'IF(OR({cc}{rv}="",{ic}{rv}=""),"",IFERROR({ic}{rv}/{cc}{rv}-1,""))', False
 
 
@@ -89,7 +91,16 @@ def generated_variants(cc, ic, rv):
     """Every variance formula a build writes (or an earlier build wrote) on row rv: a cell holding one of these is
     the skill's own, not the user's, so it is regenerated (the row label may have changed between bps and %)."""
     return {var_formula("margin", cc, ic, rv)[0], var_formula("", cc, ic, rv)[0],
+            f'IF(OR({cc}{rv}="",{ic}{rv}=""),"",IFERROR(({ic}{rv}-{cc}{rv})*10000,""))',   # bps, until 2026-12-02
             f'IF(OR({cc}{rv}="",{ic}{rv}=""),"",({ic}{rv}-{cc}{rv})*10000)'}    # pre-IFERROR bps formula
+
+
+def looks_generated(v):
+    """A variance-table cell this skill wrote on an earlier build: a link to MOD or the Street Models tab, a formula
+    built on them, or a plain same-tab reference (the mean row). Anything else is the user's."""
+    if not isinstance(v, str) or not v.startswith("="):
+        return False
+    return ("MOD!" in v) or ("'Street Models'!" in v) or bool(re.fullmatch(r"=\$?[A-Z]{1,2}\$?\d+", v))
 
 
 def carry(v):
@@ -620,7 +631,7 @@ def build(model, work, ticker, out, relink=()):
     sh.heights[vh] = 32
     notes[f"I{vh}"] = (f"Level rows: {VAR_BAND:.0%} or more from consensus is shaded green (above) or red (below); "
                        f"beyond {VAR_FLAG:.0%} the fill turns dark: a gap that wide needs the most backup. Margin and "
-                       "growth rows are in bps and unshaded.")
+                       "growth rows show the difference in percentage points (ours minus consensus) and are unshaded.")
     if old:
         cells, ik = dict(old["cells"]), dict(old["ik"])
         n_rows = max([off for off, _ in list(cells) + list(ik)] + [1 + len(VAR_ROWS)]) - 1
@@ -661,6 +672,49 @@ def build(model, work, ticker, out, relink=()):
             warnings.append("Key-driver rows you typed yourself were kept: " + ", ".join(kd_kept)
                             + " (the Street Models tab had the same lines; clear a label to let the skill fill it).")
 
+    # The six standard rows (Revenue, Revenue growth, Gross margin, Operating margin, FCF, EPS): Internal links MOD's
+    # forecast, Consensus links this tab's mean row (revenue, EPS), computes growth off last year's actual, and takes
+    # margins and FCF from the Street Models tab when it exists (street.standard_fill). A cell the user typed stays.
+    std, std_filled, std_kept = None, [], []
+    try:
+        mean_cells = {"eps": {k: f"{BT[c_]}{crow['mean']}" for c_, k in (("eq", "q"), ("efy", "fy"), ("efy1", "fy1"))
+                              if cons["eps"][k].get("mean") is not None},
+                      "rev": {k: f"{BT[c_]}{crow['mean']}" for c_, k in (("rq", "q"), ("rfy", "fy"), ("rfy1", "fy1"))
+                              if cons["rev"][k].get("mean") is not None}}
+        std = ST.standard_fill(model, lab, mean_cells, (cons["eps"].get("fy") or {}).get("mean"))
+    except Exception as e:                                   # a missing MOD or a malformed tab: a warning, never a stop
+        warnings.append(f"The variance table's standard rows were not linked: {e}")
+    if std:
+        offs = {}
+        for off in range(2, 2 + n_rows):
+            offs.setdefault(cells.get((off, 2)), off)
+        rev_off = offs.get("Revenue")
+        for label, row in std["rows"].items():
+            off = offs.get(label)
+            if off is None:
+                continue
+            for c, key in zip((3, 4, 5, 6, 7, 8), ("q", "fy", "fy1", "q", "fy", "fy1")):
+                prev = cells.get((off, c))
+                if prev is not None and not looks_generated(prev):
+                    std_kept.append(f"{colname(c)}: {label}")
+                    continue
+                f = (row["cons"] if c <= 5 else row["internal"]).get(key)
+                if f and "{REV}" in f:
+                    f = f.replace("{REV}", f"{colname(c)}{vb + rev_off}") if rev_off is not None else None
+                if f:
+                    cells[(off, c)] = "=" + f
+                    street_cells[(off, c)] = {"unit": row["unit"]}
+                    if label not in std_filled:
+                        std_filled.append(label)
+                else:
+                    cells.pop((off, c), None)
+            street_cells[(off, 2)] = {"note": row["note"]}
+        if std_kept:
+            warnings.append("Variance-table cells you typed yourself were kept (clear one to let the skill link it): "
+                            + ", ".join(std_kept))
+        if std["missing"]:
+            warnings.append("MOD has no row for " + ", ".join(std["missing"]) + ": those Internal cells stay empty.")
+
     def keep(ref, v, style):
         """Write the user's cell as they left it (formulas re-pointed if the block moved); returns (kind, content)."""
         kind, content = carry(v)
@@ -692,9 +746,10 @@ def build(model, work, ticker, out, relink=()):
                 if c > 2 and label is not None:
                     sh.set(ref, "blank", None, style)
                 continue
-            if (off, c) in street_cells:                        # a link this build generated: green, formula checked
+            if (off, c) in street_cells and not (c == 2 and v is not None and (off, 3) not in street_cells and (off, 6) not in street_cells):
+                                                                 # a link this build generated: green, formula checked
                 if c == 2:
-                    put(ref, "s", v, sty["lab"], note=kd["note"])
+                    put(ref, "s", v, sty["lab"], note=street_cells[(off, c)].get("note") or (kd or {}).get("note"))
                 else:
                     lstyle = {"pct": sty["lnk_pct"], "per_share": sty["lnk_eps"]}.get(street_cells[(off, c)]["unit"], sty["lnk_m"])
                     sh.set(ref, "f", v[1:], lstyle)
@@ -707,7 +762,7 @@ def build(model, work, ticker, out, relink=()):
         for cc, ic, vc in zip("CDE", "FGH", "IJK"):
             ref = f"{vc}{rv}"
             f, bps = var_formula(label, cc, ic, rv)
-            stl = sty["bps"] if bps else sty["pct"]
+            stl = sty["pct"]
             mine = ik.get((off, colnum(vc)))
             if mine is not None:
                 k, content = carry(mine)
@@ -726,7 +781,7 @@ def build(model, work, ticker, out, relink=()):
                 sh.set(ref, "f", f, stl)                         # inputs are the user's formulas: verify skips the value
                 continue
             elif a[0] == "n" and b[0] == "n":
-                want = (b[1] - a[1]) * 10000 if bps else ((b[1] / a[1] - 1) if a[1] else None)
+                want = (b[1] - a[1]) if bps else ((b[1] / a[1] - 1) if a[1] else None)
             else:
                 want = None                                      # text in an input: IFERROR gives ""
             put(ref, "f", f, stl, want)
@@ -998,6 +1053,8 @@ def build(model, work, ticker, out, relink=()):
                "chart": chart_xml is not None, "variance_carried_over": bool(old), "warnings": warnings,
                "revisions": {"periods": len(rv_rows), "chart_points": len(hist["points"]),
                              "skipped_no_trend": hist["skipped"]},
+               "standard_rows": {"filled": std_filled, "kept_yours": std_kept, "basis": (std or {}).get("basis"),
+                                 "street": (std or {}).get("street"), "missing": (std or {}).get("missing")},
                "key_drivers": {"filled": kd_filled, "kept_yours": kd_kept, "vendor": (kd or {}).get("vendor"),
                                "kind": (kd or {}).get("kind"), "source": (kd or {}).get("source")},
                "vendor_consensus": vt_summary,

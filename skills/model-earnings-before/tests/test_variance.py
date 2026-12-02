@@ -126,3 +126,27 @@ def test_force_fill_unshares_the_users_filled_down_formula(tmp_path, work):
     assert children <= masters
     c24 = re.search(r'<c r="C24"[^>]*>.*?</c>', xml, re.S).group(0)
     assert "<f>D24*2</f>" in c24                                  # not written by the fill: same formula, now plain
+
+
+
+def test_a_table_model_consensus_linked_itself_is_not_the_users(tmp_path):
+    # Why: since 2026-12-02 model-consensus fills the table with links (MOD, the Street Models tab, its mean row).
+    # Those are not the user's entries, so the preview must not ask to overwrite them; it leaves the table alone.
+    import openpyxl
+    import variance as va
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Consensus"
+    ws["A5"] = "2. VARIANCE TABLE: consensus vs our model"
+    for i, lab in enumerate(va.DEFAULT):
+        ws.cell(7 + i, 2, lab)
+    ws["C7"], ws["F7"] = "=M3", "=MOD!$BO$104"
+    ws["C8"], ws["F8"] = "=IFERROR(C7/MOD!$BB$104-1,NA())", "=IFERROR(MOD!$BO$104/MOD!$BB$104-1,NA())"
+    ws["C9"], ws["F9"] = "=IFERROR('Street Models'!$F$20/'Street Models'!$F$15,NA())", "=IFERROR(MOD!$BO$114/MOD!$BO$104,NA())"
+    ws["A20"] = "3. RATING HISTORY"
+    p = tmp_path / "m.xlsx"
+    wb.save(p)
+    assert va.inspect(str(p))["status"] == "linked"
+    ws["D7"] = 1234.5                                            # one typed number makes it the user's again
+    wb.save(p)
+    assert va.inspect(str(p))["status"] == "data"

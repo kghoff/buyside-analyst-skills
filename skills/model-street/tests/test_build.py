@@ -69,7 +69,7 @@ def test_pct_lines_compare_in_bps_and_levels_only_are_shaded(built):
     wb, ws = grid(out)
     g = find(ws, "Revenue growth", "B", line=True).row
     assert ws.cell(g, 3).value == "%"
-    assert ws.cell(g, 7).value == f"=(D{g}-E{g})*10000" and "bps" in ws.cell(g, 7).number_format
+    assert ws.cell(g, 7).value == f"=D{g}-E{g}" and ws.cell(g, 7).number_format.startswith("0.0%")   # points, as a %
     # Visible Alpha has no match for the growth line: n/a in grey, no Δ formula
     assert ws.cell(g, 6).value == "n/a" and ws.cell(g, 8).value is None
     # the shading rules test the unit column, so a % row is never shaded on the forecast block
@@ -82,7 +82,7 @@ def test_pct_lines_compare_in_bps_and_levels_only_are_shaded(built):
 def test_thresholds_are_yellow_inputs_with_defaults(built):
     out, rep, work, _ = built
     wb, ws = grid(out)
-    for lab, want in ((build.BAND, 0.05), (build.FLAG, 0.20), (build.AUDIT_LVL, 0.005), (build.AUDIT_BPS, 10)):
+    for lab, want in ((build.BAND, 0.05), (build.FLAG, 0.20), (build.AUDIT_LVL, 0.005), (build.AUDIT_BPS, 0.001)):
         c = find(ws, lab, "B")
         v = ws.cell(c.row, 3)
         assert v.value == want and v.fill.fgColor.rgb == "FFFFFF99", lab

@@ -2,7 +2,7 @@
 """Recalculate the built copy once in LibreOffice and check the Street Models tab before it replaces the user's
 file: every link (=MOD!$C$R) equals the MOD cell it points at; no cell on the tab shows #REF!, #NAME?, #DIV/0!,
 #VALUE! or Err:; every Δ evaluates to a number or "n/a", and where both inputs are numbers it equals ours / vendor - 1
-(levels, per share) or (ours - vendor) x 10000 (% lines).
+(levels, per share) or ours - vendor in points (% lines).
 
 usage: python3 verify.py --out OUT.xlsx --work W     (prints JSON; exit 1 if any problem)"""
 import argparse
@@ -48,7 +48,7 @@ def compare(built, values, lay):
             got, ours, vend = vs[d["ref"]].value, vs[d["ours"]].value, vs[d["vendor"]].value
             num = all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (ours, vend))
             if num and (d["unit"] == "pct" or vend != 0):
-                want = (ours - vend) * 10000 if d["unit"] == "pct" else ours / vend - 1
+                want = (ours - vend) if d["unit"] == "pct" else ours / vend - 1
                 if not close(got, want, 1e-5):
                     problems.append(f"{TAB}!{d['ref']} Δ = {got!r}, expected {want!r} from {d['ours']} and {d['vendor']}")
             elif not (isinstance(got, (int, float)) or str(got).strip() == "n/a"):

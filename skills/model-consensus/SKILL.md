@@ -1,6 +1,6 @@
 ---
 name: model-consensus
-description: Add the Consensus tab to a company model (TICKER_model.xlsx) - every covering sell-side broker's rating, price target and last action (free Yahoo data), each broker's own EPS and revenue estimates for next quarter / this year / next year where its report is in Sellside Research (typed by a reader, every number checked against its line), consensus mean / high / low with P/E on the Street high and low, a 5-year rating-history chart (price, average target, upgrades and downgrades) and log, dated consensus snapshots that build a revision history over reruns, a revisions band (EPS consensus now vs 7 / 30 / 60 / 90 days ago, analysts revising up / down, a revision-history chart), and an empty variance-table skeleton (the user's or model-earnings-before's to fill). Works for any listed company. Run after /research-street; rerun after each earnings print. Use when the user runs /model-consensus TICKER or asks for consensus, analyst ratings, price targets or rating history.
+description: Add the Consensus tab to a company model (TICKER_model.xlsx) - every covering sell-side broker's rating, price target and last action (free Yahoo data), each broker's own EPS and revenue estimates for next quarter / this year / next year where its report is in Sellside Research (typed by a reader, every number checked against its line), consensus mean / high / low with P/E on the Street high and low, a 5-year rating-history chart (price, average target, upgrades and downgrades) and log, dated consensus snapshots that build a revision history over reruns, a revisions band (EPS consensus now vs 7 / 30 / 60 / 90 days ago, analysts revising up / down, a revision-history chart), and a variance table linked to the forecast (consensus vs our model by line: revenue, growth, margins, FCF, EPS, and the key drivers from the Street Models tab). Works for any listed company. Run after /research-street; rerun after each earnings print. Use when the user runs /model-consensus TICKER or asks for consensus, analyst ratings, price targets or rating history.
 ---
 
 # /model-consensus
@@ -105,7 +105,7 @@ here. Tell the user which dates it compares.
 3. `python3 "$SK/verify.py" --before "$M" --built "$W/built.xlsx" --work "$W"`. Must say PASS. On FAIL fix the cause
    and rebuild; never hand-edit the output.
 4. Read `$W/consensus_top.png` (the top section; `consensus.png` is the whole tab and very tall because the chart's
-   helper data runs about 1,250 rows in columns R-V, so don't Read it): broker table filled, consensus rows, empty yellow variance skeleton, chart lines, log and
+   helper data runs about 1,250 rows in columns R-V, so don't Read it): broker table filled, consensus rows, the variance table's green links (yellow only where a cell is still empty), chart lines, log and
    snapshots. The revisions band (6) sits below the snapshots; verify's report gives its row.
 5. `shasum "$M"` again. Changed = the user edited it: stop and rebuild from step 2. If `~$<model file name>` exists next
    to `M` (Excel has it open), ask the user to close Excel and wait. Otherwise `cp "$W/built.xlsx" "$M"`,
@@ -124,8 +124,11 @@ here. Tell the user which dates it compares.
   (`skipped_no_trend`: saved before Yahoo's EPS trend was kept). Revenue has no revision trend from Yahoo
 - warnings (no Px Data, period labels, no consensus, price and estimates in different currencies)
 - the verify result, and a reminder to open the file in Excel, where it recalculates
-- that the variance table is the user's to fill (consensus vs their numbers), or model-earnings-before's preview grid;
-  entries survive reruns
+- the variance table's six standard rows (`standard_rows`): which were linked (`filled`), the basis of gross margin,
+  operating margin and EPS (`basis`: GAAP or non-GAAP on both sides, and `eps_why`, the evidence), where the
+  consensus margins and FCF came from (`street`: the Street Models tab's vendor; without that tab those consensus
+  cells stay empty: suggest /model-street), cells the user typed over and the skill kept (`kept_yours`) and MOD rows
+  it could not find (`missing`). A typed cell survives reruns; clearing it lets the skill link it again
 
 - The **key-driver rows** of the variance table (`key_drivers`): with a Street Models tab in the model (/model-street),
   the three "(key driver)" rows are the first three revenue-identity lines, Consensus linking that tab's consensus
@@ -139,8 +142,11 @@ here. Tell the user which dates it compares.
 ## Judgment policy
 - Decide, keep going, and tell the user. A call they never hear about is the worst outcome.
 - Fixed (house defaults): banks and independent research firms only in the broker table; 5 years of history;
-  estimates are EPS and revenue for next quarter, this year and next year; model-consensus writes the variance table as a skeleton
-  only and never fills it or links it to MOD; model-earnings-before fills it (asking first if the user typed in it).
+  estimates are EPS and revenue for next quarter, this year and next year. Since 2026-12-02 the variance table comes
+  filled with links (the user asked): Internal links MOD's forecast, Consensus links this tab's mean row (revenue,
+  EPS), growth is consensus revenue over last year's actual, and margins and FCF come from the Street Models tab when
+  it exists. Any cell the user types over stays theirs on a rerun; model-earnings-before leaves a linked table alone
+  and puts its grid on the Earnings tab.
 - Plain English always. Never run on the user's live model without the shasum guard (Step 5). Keep no old model versions.
   Working files stay in `_model_work/consensus`.
 - The snapshot block's Buy / Hold / Sell counts (Yahoo recommendation trend, all contributors) differ from the broker

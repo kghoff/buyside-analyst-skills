@@ -52,14 +52,26 @@ def test_layout_has_expected_values_and_every_typed_number_has_a_note(built):
     assert summary["analysts"] >= 5 and summary["chart"] is True
 
 
-def test_variance_skeleton_is_empty_inputs_with_formulas(built):
+def test_variance_standard_rows_link_mod_and_the_mean_row(built):
+    # Why: the user asked (2026-12-02) for the variance table to come filled from the forecast: Internal links MOD,
+    # consensus revenue and EPS link this tab's own mean row, growth divides by last year's actual; margins and FCF
+    # consensus come only from a Street Models tab, so they stay empty here (the fixture has none). The variance
+    # formulas sit in I-K as before, and the key-driver rows wait for /model-street.
     _, out, _ = built
     ws = openpyxl.load_workbook(out)["Consensus"]
     band = find(ws, "2. VARIANCE")
-    assert ws.cell(band + 2, 2).value == "Revenue"
-    assert all(ws.cell(band + 2, c).value is None for c in range(3, 9))        # no data, no links
-    assert ws.cell(band + 2, 9).value.startswith("=IF(OR(")
-    assert "10000" in ws.cell(band + 4, 9).value                                # gross margin row: bps
+    rows = {ws.cell(r, 2).value: r for r in range(band + 2, band + 11)}
+    rev, eps, gm, fcf, g = rows["Revenue"], rows["EPS"], rows["Gross margin"], rows["FCF"], rows["Revenue growth"]
+    assert re.fullmatch(r"=[J-O]\d+", ws.cell(rev, 3).value) and ws.cell(rev, 6).value.startswith("=MOD!$")
+    assert re.fullmatch(r"=[J-O]\d+", ws.cell(eps, 3).value) and ws.cell(eps, 6).value.startswith("=MOD!$")
+    assert ws.cell(g, 3).value == f"=IFERROR(C{rev}/MOD!$" + ws.cell(g, 3).value.split("MOD!$")[1]      # consensus growth off MOD's prior year
+    assert ws.cell(g, 6).value.startswith("=IFERROR(MOD!$") and "-1,NA())" in ws.cell(g, 6).value
+    assert all(ws.cell(gm, c).value is None for c in (3, 4, 5)) and ws.cell(gm, 6).value.startswith("=IFERROR(MOD!$")
+    assert all(ws.cell(fcf, c).value is None for c in (3, 4, 5)) and ws.cell(fcf, 6).value.startswith("=MOD!$")
+    assert all(ws.cell(r, c).value is None for r in range(band + 8, band + 11) for c in range(3, 9))   # key drivers
+    assert all(str(ws.cell(rev, c).value).startswith("=IF(OR(") for c in (9, 10, 11))
+    for c in (3, 6):                                                                 # links are green, not yellow inputs
+        assert ws.cell(rev, c).font.color.rgb == "FF008000"
 
 
 def test_rerun_keeps_the_users_variance_entries(built, tmp_path):
@@ -248,7 +260,7 @@ def test_rerun_keeps_the_users_own_variance_cells_and_regenerates_untouched_ones
     assert ws.cell(vb + 2, 9).value == 0.05
     assert ws.cell(vb + 3, 10).value == f"=F{vb + 3}-D{vb + 3}"
     r = vb + 4
-    assert ws.cell(r, 11).value == f'=IF(OR(E{r}="",H{r}=""),"",IFERROR((H{r}-E{r})*10000,""))'   # regenerated
+    assert ws.cell(r, 11).value == f'=IF(OR(E{r}="",H{r}=""),"",IFERROR(H{r}-E{r},""))'   # regenerated, in points
     assert ws.cell(vb + 2, 10).value.startswith("=IF(OR(")                                         # untouched: regenerated
     named = " ".join(s["warnings"])
     assert f"{build.TAB}!I{vb + 2}" in named and f"{build.TAB}!J{vb + 3}" in named
@@ -259,7 +271,8 @@ def test_rerun_keeps_the_users_own_variance_cells_and_regenerates_untouched_ones
     assert f"I{vb + 2}" not in L["expected"] and f"J{vb + 3}" not in L["expected"]
 
 
-# 3. a bps row survives text in its inputs (IFERROR), and the expected value agrees
+# 3. a difference row (margin) survives text in its inputs (IFERROR), and the expected value agrees; the difference
+#    is in percentage points shown as a % (the user asked for one unit across the table, 2026-12-02), not bps
 def test_bps_variance_formula_has_iferror_and_expected_is_consistent(built, tmp_path):
     w, out, _ = built
 
@@ -270,9 +283,10 @@ def test_bps_variance_formula_has_iferror_and_expected_is_consistent(built, tmp_
     ws = openpyxl.load_workbook(out2)[build.TAB]
     vb = find(ws, "2. VARIANCE")
     r = vb + 4
-    assert ws.cell(r, 9).value == f'=IF(OR(C{r}="",F{r}=""),"",IFERROR((F{r}-C{r})*10000,""))'
+    assert ws.cell(r, 9).value == f'=IF(OR(C{r}="",F{r}=""),"",IFERROR(F{r}-C{r},""))'
+    assert ws.cell(r, 9).number_format.startswith("0.0%")
     L = json.load(open(w / "layout.json"))
-    assert abs(L["expected"][f"I{r}"] - 200) < 1e-6
+    assert abs(L["expected"][f"I{r}"] - 0.02) < 1e-9
     assert L["expected"][f"I{r + 1}"] is None                             # text input: IFERROR gives ""
 
 

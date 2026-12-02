@@ -93,6 +93,9 @@ any. Problems → SendMessage them all to the same agent; run both again. After 
   "Your Consensus variance table has your own entries (<cells>). Overwrite them with the preview's numbers, or keep
   yours and put the preview's grid on the Earnings tab?" Overwrite → `V="--variance consensus --force-variance"`;
   keep → `V="--variance earnings"`.
+- `linked` (model-consensus filled the table itself: every cell links MOD, the Street Models tab or its own mean row,
+  since 2026-12-02): `V="--variance earnings"`; the Consensus tab's table stays model-consensus's and the preview's
+  grid goes on the Earnings tab. Tell the user.
 - `missing` or `no_block` (no Consensus tab, or no variance block): `V="--variance earnings"`; tell the user.
 
 ## Step 8: Build and verify

@@ -27,7 +27,7 @@ Read before changing the scripts. Why things are the way they are (2026-12-02, w
   where they say so. build.py reads those cells back by header and line id (so a layout change never loses them),
   passes `{line id: {vendor id: label}}` to compare(), and records what it wrote in inputs_written.json
   (resolve_values, as SUM does) so a value that differs from the last build's is the user's and survives.
-- The four thresholds (band 5%, flag 20% from R-154; audit 0.5% / 10 bps, a house choice) are yellow for the same
+- The four thresholds (band 5%, flag 20% from R-154; audit 0.5% / 0.1 point, a house choice) are yellow for the same
   reason. The shading rules point at those cells, so changing one re-shades the tab without a rebuild.
 
 ## Placement
@@ -39,5 +39,5 @@ Read before changing the scripts. Why things are the way they are (2026-12-02, w
   guidance; Visible Alpha-style exports are the consensus mean with a high and low. The tab says which in the
   header and in every note, and the report must say it every time: a gap to Canalyst is a gap to one house, a gap
   to consensus is a gap to the Street.
-- A % line (growth, margin) compares in bps and is never shaded on the forecast block (R-154 has no margin band;
+- A % line (growth, margin) compares as a difference in points shown as a % (bps until 2026-12-02: the user asked for one unit across the table) and is never shaded on the forecast block (R-154 has no margin band;
   decided C11). The unit column is what the shading rule tests, so a % line stays unshaded wherever it sits.

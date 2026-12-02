@@ -741,7 +741,10 @@ def build(model, work, ticker, out, variance="earnings", force_variance=False, r
     var, cons_part, expected_cons, var_written = {"where": "earnings"}, None, {}, None
     if variance == "consensus":
         info = va.inspect(model, vwritten)
-        if info["status"] in ("missing", "no_block"):
+        if info["status"] == "linked":
+            var["reason"] = ("The Consensus tab's variance table is model-consensus's: its cells link MOD, the Street "
+                             "Models tab and its own mean row, so the preview's grid goes on the Earnings tab.")
+        elif info["status"] in ("missing", "no_block"):
             var["reason"] = (f"The Consensus tab has no variance block ({info['status'].replace('_', ' ')}), so the "
                              "grid is here.")
             warnings.append(var["reason"])
