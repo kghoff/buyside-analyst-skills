@@ -269,6 +269,7 @@ def _build(path, orig=None, plan=None):
     for d, v in wb["Px Data"].iter_rows(min_row=5, max_col=2, values_only=True):
         if isinstance(d, dt.datetime) and _num(v) is not None:
             ser.append((d, float(v)))
+    wb.close()
     if not ser:
         raise SystemExit("model-dcf: Px Data has no closes (row 5 down, A = date, B = close).")
     ld, lv = ser[-1]

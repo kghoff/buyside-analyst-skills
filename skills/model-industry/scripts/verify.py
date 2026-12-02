@@ -53,11 +53,12 @@ def main():
     build.set_label(a.label)
     L = json.load(open(os.path.join(a.work, "layout.json")))
     calc = lo.recalc(a.built, os.path.join(a.work, "_recalc"))
-    wb = openpyxl.load_workbook(calc, data_only=True, read_only=True)
+    wb = openpyxl.load_workbook(calc, data_only=True, read_only=True)   # read-only keeps the file open (Windows locks it)
     grids = {}
     for t in build.TABS:
         grids[t] = {(r, c): v for r, row in enumerate(wb[t].iter_rows(values_only=True), 1)
                     for c, v in enumerate(row, 1) if v is not None}
+    wb.close()
     fails = []
     for ref, want in L["expected"].items():
         tab, cell = (build.TABS[1], ref[3:]) if ref.startswith("IC!") else (build.TABS[0], ref)

@@ -123,7 +123,7 @@ class Cells:
     def _sheet(self, sheet, data_only):
         import openpyxl
         if data_only not in self.wbs:
-            self.wbs[data_only] = openpyxl.load_workbook(self.path, read_only=True, data_only=data_only)
+            self.wbs[data_only] = openpyxl.load_workbook(self.path, read_only=True, data_only=data_only)   # closed by close()
         wb = self.wbs[data_only]
         names = {n.lower(): n for n in wb.sheetnames}
         if sheet not in wb.sheetnames and sheet.lower() not in names:
@@ -133,6 +133,11 @@ class Cells:
             self.cache[(real, data_only)] = {c.coordinate: c.value for row in wb[real].iter_rows() for c in row
                                              if c.value is not None}
         return self.cache[(real, data_only)]
+
+    def close(self):   # read-only keeps the file open (Windows locks it); a later read reopens it
+        for wb in self.wbs.values():
+            wb.close()
+        self.wbs = {}
 
     def get(self, sheet, ref):
         return self._sheet(sheet, True).get(ref)
@@ -501,6 +506,7 @@ def check(plan, values_path, research_root):
         if bad:
             out.append((None, qid, "A4", f"{qid}: {bad}", None))
     out.extend(_thesis_items(plan, cells, research_root))
+    cells.close()
     return out
 
 

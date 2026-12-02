@@ -106,8 +106,10 @@ def _num(v, semi=False, where=""):
 def _table(path):
     """(rows, semicolon-delimited?)"""
     if path.lower().endswith((".xlsx", ".xlsm")):
-        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
-        return [list(r) for r in wb.worksheets[0].iter_rows(values_only=True)], False
+        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)   # read-only keeps the file open (Windows locks it)
+        rows = [list(r) for r in wb.worksheets[0].iter_rows(values_only=True)]
+        wb.close()
+        return rows, False
     with open(path, newline="", encoding="utf-8-sig") as f:
         text = f.read()
     try:

@@ -76,11 +76,12 @@ def newest_key(d):
 
 
 def model_labels(path):
-    wb = openpyxl.load_workbook(path, read_only=True); ws = mod_sheet(wb)
+    wb = openpyxl.load_workbook(path, read_only=True); ws = mod_sheet(wb)   # read-only keeps the file open (Windows locks it)
     out = set()
     for row in ws.iter_rows(min_col=2, max_col=2):
         v = norm(row[0].value)
         if v: out.add(re.sub(r"^\(?[-+/ ]*\)?\s*", "", v).strip(": "))
+    wb.close()
     return out
 
 

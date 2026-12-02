@@ -89,7 +89,14 @@ def is_total_return(header):
 
 
 def price_from_tab(path):
-    wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
+    wb = openpyxl.load_workbook(path, data_only=True, read_only=True)   # read-only keeps the file open (Windows locks it)
+    try:
+        return _px_rows(wb)
+    finally:
+        wb.close()
+
+
+def _px_rows(wb):
     if "Px Data" not in wb.sheetnames:
         return None
     out, started, sc = [], False, 1

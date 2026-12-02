@@ -18,11 +18,14 @@ FROZEN_RE = re.compile(r"^7\. FROZEN FORECAST: (.+?), frozen (\d{4}-\d{2}-\d{2})
 
 
 def band7(model):
-    wb = openpyxl.load_workbook(model, read_only=True)
-    if "Earnings" not in wb.sheetnames:
-        return None
-    g = {(c.row, c.column): c.value for row in wb["Earnings"].iter_rows(max_col=3) for c in row
-         if getattr(c, "value", None) is not None}
+    wb = openpyxl.load_workbook(model, read_only=True)   # read-only keeps the file open (Windows locks it)
+    try:
+        if "Earnings" not in wb.sheetnames:
+            return None
+        g = {(c.row, c.column): c.value for row in wb["Earnings"].iter_rows(max_col=3) for c in row
+             if getattr(c, "value", None) is not None}
+    finally:
+        wb.close()
     top = next(((r, mm) for (r, c), v in sorted(g.items()) if c == 1 and isinstance(v, str) and (mm := FROZEN_RE.match(v))), None)
     if not top:
         return None

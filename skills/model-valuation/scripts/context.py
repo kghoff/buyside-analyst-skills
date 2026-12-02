@@ -222,7 +222,9 @@ def clear_tries(work):
 def run(model, work, ticker, research_dir=None):
     model = os.path.abspath(model)
     research_dir = research_dir or settings.research_dir()
-    tabs = openpyxl.load_workbook(model, read_only=True).sheetnames
+    wb = openpyxl.load_workbook(model, read_only=True)   # read-only keeps the file open (Windows locks it)
+    tabs = wb.sheetnames
+    wb.close()
     missing = [f"{t} (run {s})" for t, s in NEEDS.items() if t not in tabs]
     if missing:
         raise SystemExit("model-valuation: the model is missing " + ", ".join(missing) + ".")

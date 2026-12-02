@@ -4,6 +4,7 @@ A reported quarter becomes known the day after its full-results release date (Px
 model-price-history uses, so there's no hindsight. TTM = the last four reported quarters. Each value comes with the
 formula behind it (MOD cells) so build.py writes live formulas. Rows are found by label within their statement
 section, the way model-dcf finds them."""
+import contextlib
 import datetime as dt
 import re
 
@@ -80,17 +81,29 @@ def _wb(x, data_only=True):
     return x if hasattr(x, "worksheets") else openpyxl.load_workbook(x, read_only=True, data_only=data_only)
 
 
+@contextlib.contextmanager
+def _open(x, data_only=True):
+    """_wb, closed after use when it was opened here: read-only keeps the file open (Windows locks it)."""
+    wb = _wb(x, data_only)
+    try:
+        yield wb
+    finally:
+        if wb is not x:
+            wb.close()
+
+
 def eps_basis(model):
     """The GAAP / non-GAAP choice the user made in model-price-history, read from Px Data's P/E header."""
-    ws = _wb(model)["Px Data"]
-    hdr = next(ws.iter_rows(min_row=4, max_row=4, values_only=True))
+    with _open(model) as wb:
+        hdr = next(wb["Px Data"].iter_rows(min_row=4, max_row=4, values_only=True))
     pe = next((str(h) for h in hdr if h and str(h).startswith("P/E")), "")
     return "ng" if "non-gaap" in pe.lower() else "gaap"
 
 
 def val_basis(model):
     """valbasis.choose on MOD: which EPS and EBITDA keep stock compensation as a cost (R-110)."""
-    return valbasis.choose(valbasis.lines(_wb(model)["MOD"]))
+    with _open(model) as wb:
+        return valbasis.choose(valbasis.lines(wb["MOD"]))
 
 
 def eps_pick(R, basis, vb):
@@ -122,8 +135,8 @@ def basis_notes(basis, vb):
 
 
 def grid(values, maxrow):
-    ws = _wb(values)["MOD"]
-    return {i: list(r) for i, r in enumerate(ws.iter_rows(min_row=1, max_row=maxrow, values_only=True), 1)}
+    with _open(values) as wb:
+        return {i: list(r) for i, r in enumerate(wb["MOD"].iter_rows(min_row=1, max_row=maxrow, values_only=True), 1)}
 
 
 def num(g, row, col):
@@ -134,11 +147,11 @@ def num(g, row, col):
 
 
 def release_dates(model):
-    ws = _wb(model)["Px Events"]
     out = {}
-    for r, (a, b) in enumerate(ws.iter_rows(min_row=5, max_col=2, values_only=True), 5):
-        if a and isinstance(b, dt.datetime):
-            out[str(a).strip()] = (b.date(), r)
+    with _open(model) as wb:
+        for r, (a, b) in enumerate(wb["Px Events"].iter_rows(min_row=5, max_col=2, values_only=True), 5):
+            if a and isinstance(b, dt.datetime):
+                out[str(a).strip()] = (b.date(), r)
     return out
 
 
@@ -154,19 +167,19 @@ def quarters(model, values):
     (lo.recalc). notes = plain-English judgment calls. A TTM or net debt with a missing cell is NM (None, and NA() in
     the formula). eps is on Px Data's basis; eps_gaap is always GAAP, because the S&P and XBRL peer P/Es are on
     reported earnings and the relative rows compare GAAP with GAAP."""
-    mwb, vwb = _wb(model), _wb(values)
-    mm = ModMap(model)
-    R = find_rows(mm)
-    basis = eps_basis(mwb)
-    notes = unit_notes(mm, R)
-    vb = val_basis(mwb)                             # R-110: the EPS and EBITDA that keep SBC as a cost
-    eps_row, _ = eps_pick(R, basis, vb)
-    ebitda_rows, _ = ebitda_pick(R, basis, vb)
-    notes += basis_notes(basis, vb)
-    if basis == "ng" and vb["ebitda"]["row"] is None:
-        notes.append("EBITDA = operating income + D&A (no Adjusted EBITDA row in MOD)")
-    g = grid(vwb, max(v for k, v in R.items() if k != "debt") + 5)
-    rel = release_dates(mwb)
+    with _open(model) as mwb, _open(values) as vwb:
+        mm = ModMap(model)
+        R = find_rows(mm)
+        basis = eps_basis(mwb)
+        notes = unit_notes(mm, R)
+        vb = val_basis(mwb)                             # R-110: the EPS and EBITDA that keep SBC as a cost
+        eps_row, _ = eps_pick(R, basis, vb)
+        ebitda_rows, _ = ebitda_pick(R, basis, vb)
+        notes += basis_notes(basis, vb)
+        if basis == "ng" and vb["ebitda"]["row"] is None:
+            notes.append("EBITDA = operating income + D&A (no Adjusted EBITDA row in MOD)")
+        g = grid(vwb, max(v for k, v in R.items() if k != "debt") + 5)
+        rel = release_dates(mwb)
     qs = [p for p in mm.order if mm.is_q(p) and not p.endswith("E")]
     ref = lambda p, row: f"MOD!${mm.col(p)}${row}"
     out = []
@@ -214,13 +227,14 @@ def asof(dates, day, strict=True):
 
 def weekly(model):
     """[(date, close, Px Data row, close column letter)]: the last trading day of each ISO week."""
-    ws = _wb(model)["Px Data"]
-    hdr = next(ws.iter_rows(min_row=4, max_row=4, values_only=True))
-    cc = next(i for i, h in enumerate(hdr) if h and str(h).endswith(" close"))
     from openpyxl.utils import get_column_letter
     out = {}
-    for r, row in enumerate(ws.iter_rows(min_row=5, max_col=cc + 1, values_only=True), 5):
-        d, c = row[0], row[cc]
-        if isinstance(d, dt.datetime) and isinstance(c, (int, float)):
-            out[d.date().isocalendar()[:2]] = (d.date(), c, r, get_column_letter(cc + 1))
+    with _open(model) as wb:
+        ws = wb["Px Data"]
+        hdr = next(ws.iter_rows(min_row=4, max_row=4, values_only=True))
+        cc = next(i for i, h in enumerate(hdr) if h and str(h).endswith(" close"))
+        for r, row in enumerate(ws.iter_rows(min_row=5, max_col=cc + 1, values_only=True), 5):
+            d, c = row[0], row[cc]
+            if isinstance(d, dt.datetime) and isinstance(c, (int, float)):
+                out[d.date().isocalendar()[:2]] = (d.date(), c, r, get_column_letter(cc + 1))
     return [out[k] for k in sorted(out)]

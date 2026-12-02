@@ -389,6 +389,7 @@ def run(model, work, ticker, values=None):
     mm = ModMap(values)
     rows = find_rows(mm)
     vb = valbasis.choose(valbasis.lines(wb["MOD"]))["eps"]   # R-110: the EPS with stock compensation kept as a cost
+    wb.close()                                                 # read-only keeps the file open (Windows locks it)
     rows["eps_gaap"] = rows["eps"]
     if vb["row"] is not None:
         rows["eps"] = vb["row"]
