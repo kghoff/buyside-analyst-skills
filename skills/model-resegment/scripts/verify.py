@@ -113,11 +113,12 @@ def check_tie(after_values_path, after, plan, values, rep):
                        f"{same.get('line')}); no new segment revenue row to tie")
     m, cols = _mod_layout(after)
     grid = {}
-    ws = openpyxl.load_workbook(after_values_path, data_only=True, read_only=True)["MOD"]
-    for row in ws.iter_rows():
+    wb = openpyxl.load_workbook(after_values_path, data_only=True, read_only=True)
+    for row in wb["MOD"].iter_rows():
         for c in row:
             if getattr(c, "value", None) is not None:
                 grid[(c.row, c.column)] = c.value
+    wb.close()                                     # read-only keeps the file open (Windows locks it)
     rev = next((r for k, r in m.keys.items() if k.split(" | ", 1)[0] == "INCOME STATEMENT"
                 and REVENUE.match(k.split(" | ", 1)[1])), None)
     if rev is None:

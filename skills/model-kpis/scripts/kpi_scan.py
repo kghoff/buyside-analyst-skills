@@ -76,11 +76,12 @@ def newest_key(d):
 
 
 def model_labels(path):
-    wb = openpyxl.load_workbook(path, read_only=True); ws = mod_sheet(wb)
+    wb = openpyxl.load_workbook(path, read_only=True); ws = mod_sheet(wb)   # read-only keeps the file open (Windows locks it)
     out = set()
     for row in ws.iter_rows(min_col=2, max_col=2):
         v = norm(row[0].value)
         if v: out.add(re.sub(r"^\(?[-+/ ]*\)?\s*", "", v).strip(": "))
+    wb.close()
     return out
 
 
@@ -89,7 +90,7 @@ def main():
     ap.add_argument("--src", required=True); ap.add_argument("--model", required=True); ap.add_argument("--work", required=True)
     a = ap.parse_args(); os.makedirs(a.work, exist_ok=True)
     docs, _ = discover(a.src)
-    for d in docs: d["date"] = doc_date(d["path"]); d["rel"] = os.path.relpath(d["path"], a.src)
+    for d in docs: d["date"] = doc_date(d["path"]); d["rel"] = os.path.relpath(d["path"], a.src).replace(os.sep, "/")
     json.dump(docs, open(os.path.join(a.work, "kpi_docs.json"), "w"), indent=1)
     texts = {d["path"]: open(d["path"], encoding="utf-8", errors="ignore").read() for d in docs}
     newest = lambda t, n: sorted([d for d in docs if d["type"] == t], key=newest_key, reverse=True)[:n]

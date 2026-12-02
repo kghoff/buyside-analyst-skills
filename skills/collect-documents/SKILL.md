@@ -112,7 +112,7 @@ Report prompt:
 
 ## Step 5: Convert slide decks and reports to Markdown
 
-Earnings decks and investor event slides are PDFs whose charts and tables are often pictures. Claude reads each slide image and writes it as Markdown; a script checks every number against the slide's own text + OCR. Needs poppler (`pdftoppm`, `pdftotext`) and `tesseract` on PATH (the README's setup names the install for each platform).
+Earnings decks and investor event slides are PDFs whose charts and tables are often pictures. Claude reads each slide image and writes it as Markdown; a script checks every number against the slide's own text + OCR. Needs poppler (`pdftoppm`, `pdftotext`) and `tesseract` (on PATH, or on Windows in its install folder; the README's setup names the install for each platform).
 
 1. `node "$SKILLS/collect-documents/scripts/slides.mjs" pending "DIR"` lists the decks without a Markdown copy (reruns skip converted ones). If the list is empty, skip this step.
 2. For each deck: `node "$SKILLS/collect-documents/scripts/slides.mjs" prep "DIR" "<id>"` (renders `page-NNN.png` + `page-NNN.txt` into its `work` folder; prints `pages` and `toRead`, the pages that aren't blank: only those need reading). Use a 600000 ms timeout; rerun if it times out (it resumes).

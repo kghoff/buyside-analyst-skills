@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 export const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 export const FIX = path.join(ROOT, 'tests', 'fixtures', 'marketdata');
 export const CASES = JSON.parse(fs.readFileSync(new URL('./cases.json', import.meta.url), 'utf8'));
-const PRELOAD = fileURLToPath(new URL('./preload.mjs', import.meta.url));
+const PRELOAD = new URL('./preload.mjs', import.meta.url).href;   // --import takes a URL: a bare C:\ path fails on Windows
 
 export function runCase(c, { mode, tape, script = c.script, env = {} }) {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'md-case-'));
@@ -26,11 +26,13 @@ export function runCase(c, { mode, tape, script = c.script, env = {} }) {
     const walk = (d) => {
       for (const n of fs.readdirSync(d).sort()) {
         const p = path.join(d, n);
-        if (fs.statSync(p).isDirectory()) walk(p); else files[path.relative(out, p)] = fs.readFileSync(p);
+        if (fs.statSync(p).isDirectory()) walk(p); else files[path.relative(out, p).split(path.sep).join('/')] = fs.readFileSync(p);
       }
     };
     walk(out);
-    const norm = (s) => s.replaceAll(out, '{OUT}');
+    // Windows: the temp path also appears JSON-escaped (C:\\Users\\...), and its separators are '\': both read as {OUT}/...
+    const norm = (s) => s.replaceAll(JSON.stringify(out).slice(1, -1), '{OUT}').replaceAll(out, '{OUT}')
+      .replace(/\{OUT\}[^"'\s]*/g, (m) => m.replace(/\\\\|\\/g, '/'));
     return { status: r.status, stdout: norm(r.stdout), stderr: norm(r.stderr), files };
   } finally {
     fs.rmSync(out, { recursive: true, force: true });

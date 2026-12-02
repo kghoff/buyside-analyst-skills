@@ -100,7 +100,7 @@ def work_base(fixture_model, tmp_path_factory):
     w.mkdir()
     # fetch_treasury.mjs's answer as recorded (tests/fixtures/marketdata/treasury): no network in tests
     (w / "treasury.json").write_text(json.dumps(TREASURY))
-    subprocess.run([sys.executable, "-I", os.path.join(SCRIPTS, "context.py"), "--model", fixture_model, "--work",
+    subprocess.run([sys.executable, os.path.join(SCRIPTS, "context.py"), "--model", fixture_model, "--work",
                     str(w), "--ticker", "TEST", "--research-dir", str(w.parent / "none")], check=True)
     shutil.copy(os.path.join(FIX, "plan_example.json"), w / "valuation_plan.json")
     # scenario result for round 1 from the example plan's final cases
@@ -109,7 +109,7 @@ def work_base(fixture_model, tmp_path_factory):
                                                           for k, v in plan["scenarios"]["final"].items()}}
     (w / "scenarios_try_1.json").write_text(json.dumps(t))
     c = json.load(open(w / "context.json"))
-    subprocess.run([sys.executable, "-I", os.path.join(SCRIPTS, "scenario_eval.py"), "eval", "--dcf",
+    subprocess.run([sys.executable, os.path.join(SCRIPTS, "scenario_eval.py"), "eval", "--dcf",
                     str(w / "dcf_ctx.json"), "--try", str(w / "scenarios_try_1.json"),
                     "--ntm-eps", str(c["metrics"]["eps"]["ntm"]["value"]),
                     "--ntm1-eps", str(c["metrics"]["eps"]["ntm1"]["value"]),

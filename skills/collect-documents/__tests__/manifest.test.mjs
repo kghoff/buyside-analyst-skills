@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { fileURLToPath } from 'node:url';
 import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,7 +8,7 @@ import {
   loadManifest, saveManifest, setItem, isDone, renderMarkdown, visibleItems, createClaimer, syncPlaceholder, safeName,
 } from '../scripts/manifest.mjs';
 
-const CLI = new URL('../scripts/manifest.mjs', import.meta.url).pathname;
+const CLI = fileURLToPath(new URL('../scripts/manifest.mjs', import.meta.url));
 let dir;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'gather-test-')); });
 afterEach(() => { rmSync(dir, { recursive: true, force: true }); });

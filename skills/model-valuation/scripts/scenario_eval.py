@@ -28,7 +28,12 @@ def _cached_vps(model, row, work):
     work/dcf_stale/ (removed after)."""
     import openpyxl
     import lo
-    read = lambda p: openpyxl.load_workbook(p, read_only=True, data_only=True)[build.TAB].cell(row, 3).value
+    def read(p):   # closed after reading: read-only keeps the file open, and Windows could not delete the recalc copy
+        wb = openpyxl.load_workbook(p, read_only=True, data_only=True)
+        try:
+            return wb[build.TAB].cell(row, 3).value
+        finally:
+            wb.close()
     v = read(model)
     if v is None:
         d = os.path.join(work, "dcf_stale")

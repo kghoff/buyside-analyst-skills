@@ -144,7 +144,9 @@ Why things are the way they are. Read before changing scripts.
 - export_pdf uses a fresh LibreOffice profile per call so the deck and the sheet can convert at the same time.
 - The briefs are the course in our own words with section pointers. The course's example pitches are deliberately
   not shipped and not read at run time.
-- python-pptx and python-docx must be importable under `python3 -I`, because the scripts run with -I.
+- python-pptx and python-docx must be importable by `python3`. The scripts ran with `python3 -I` until 2026-12-01; -I
+  hides the user site-packages and ignores PYTHONUTF8, so on Windows (Store Python installs packages for the user only)
+  no package imported and settings.py refused to run. They now run with plain `python3`, like every other skill.
 
 ## Reviews rerun the pitch agent (2026-11-30)
 - **U-11, the user's decision:** a /track-review always ends by rerunning the pitch agent, with the review note on its

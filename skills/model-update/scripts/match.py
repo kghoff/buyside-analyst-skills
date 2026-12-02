@@ -523,9 +523,12 @@ def apply_answers(res, answers, m, root, grid, q):
 def formulas(model):
     """MOD's formulas {ref: text without '='} (for the house form of this year's cash flow)."""
     import openpyxl
-    ws = openpyxl.load_workbook(model, read_only=True)["MOD"]
-    return {c.coordinate: c.value[1:] for row in ws.iter_rows() for c in row
-            if isinstance(getattr(c, "value", None), str) and c.value.startswith("=")}
+    wb = openpyxl.load_workbook(model, read_only=True)   # read-only keeps the file open (Windows locks it)
+    try:
+        return {c.coordinate: c.value[1:] for row in wb["MOD"].iter_rows() for c in row
+                if isinstance(getattr(c, "value", None), str) and c.value.startswith("=")}
+    finally:
+        wb.close()
 
 
 def main():

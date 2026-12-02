@@ -57,7 +57,7 @@ def test_bad_fade_refused(fade, err):
 
 
 def _run(*args, check=True):
-    return subprocess.run([sys.executable, "-I", EVAL, *args], capture_output=True, text=True, check=check)
+    return subprocess.run([sys.executable, EVAL, *args], capture_output=True, text=True, check=check)
 
 
 @pytest.fixture(scope="module")

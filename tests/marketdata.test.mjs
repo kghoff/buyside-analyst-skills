@@ -1,6 +1,7 @@
 // lib/marketdata: the one market-data layer. These tests pin the behaviour the 8 fetch scripts relied on before the
 // move (retries, ticker spelling, the price CSV) and the provider slot's fallback rules.
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { yahooSymbol, retry, POLICY, toCsv, NOT_FOUND } from '../lib/marketdata/util.mjs';
 
@@ -196,7 +197,7 @@ test('a bad market_data_provider setting leaves no stale output (short.json, pri
   const settings = path.join(dir, 's.json');
   fs.writeFileSync(settings, JSON.stringify({ market_data_provider: 'factset' }));
   const env = { ...process.env, BUYSIDE_SETTINGS: settings };
-  const root = new URL('..', import.meta.url).pathname;
+  const root = fileURLToPath(new URL('..', import.meta.url));
   const work = path.join(dir, 'work');
   fs.mkdirSync(work);
   fs.writeFileSync(path.join(work, 'short.json'), '{"ticker":"DXCM","price":1}');
@@ -234,12 +235,12 @@ test('skill scripts reach Yahoo and Nasdaq only through lib/marketdata', () => {
     'model-consensus/scripts/fetch.mjs', 'model-valuation/scripts/fetch_treasury.mjs',
     'model-momentum/scripts/refresh_universe.mjs', 'market-model/scripts/fetch_market.mjs',
     'track-monitor/scripts/fetch_week.mjs', 'track-book/scripts/fetch_prices.mjs']);
-  const files = fs.globSync('skills/*/scripts/*.mjs', { cwd: root.pathname });
+  const files = fs.globSync('skills/*/scripts/*.mjs', { cwd: fileURLToPath(root) });
   assert.ok(files.length > 20, `found only ${files.length} scripts: wrong folder?`);
   const bad = [];
   for (const f of files) {
     const src = fs.readFileSync(new URL(f, root), 'utf8');
-    const rel = f.replace(/^skills\//, '');
+    const rel = f.split(path.sep).join('/').replace(/^skills\//, '');   // globSync gives '\' on Windows
     if (/from 'yahoo-finance2'/.test(src) && !ALLOWED.has(rel)) bad.push(`${rel} imports yahoo-finance2`);
     if (/\b(yf|YF)\.(quoteSummary|chart|options)\(/.test(src)) bad.push(`${rel} calls Yahoo directly`);
     if (/api\.nasdaq\.com/.test(src)) bad.push(`${rel} calls Nasdaq directly`);

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { fileURLToPath } from 'node:url';
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -37,7 +38,7 @@ describe('convert CLI', () => {
     const dir = mkdtempSync(join(tmpdir(), 'gather-test-'));
     try {
       writeFileSync(join(dir, 'page.html'), '<html><body><h1>Investor Day</h1><p>Hello <b>all</b></p></body></html>');
-      execFileSync('node', [new URL('../scripts/convert.mjs', import.meta.url).pathname, join(dir, 'page.html'), join(dir, 'page.md')]);
+      execFileSync('node', [fileURLToPath(new URL('../scripts/convert.mjs', import.meta.url)), join(dir, 'page.html'), join(dir, 'page.md')]);
       expect(readFileSync(join(dir, 'page.md'), 'utf8')).toBe('<!-- source: local file -->\n\n# Investor Day\n\nHello **all**\n');
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -50,7 +51,7 @@ describe('convert CLI', () => {
     try {
       writeFileSync(join(dir, 'page.html'), '<html><body><p>Hi</p></body></html>');
       const out = join(dir, 'Investor Events', '_md', 'page.md');
-      execFileSync('node', [new URL('../scripts/convert.mjs', import.meta.url).pathname, join(dir, 'page.html'), out]);
+      execFileSync('node', [fileURLToPath(new URL('../scripts/convert.mjs', import.meta.url)), join(dir, 'page.html'), out]);
       expect(readFileSync(out, 'utf8')).toContain('Hi');
     } finally {
       rmSync(dir, { recursive: true, force: true });

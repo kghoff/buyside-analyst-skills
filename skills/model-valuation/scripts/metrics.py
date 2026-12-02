@@ -55,12 +55,13 @@ def _block(mm, g, rows, quarters):
 
 def _vol(model):
     """{"value", "formula"}: annualized volatility of daily log returns over Px Data's last 253 closes."""
-    ws = subject._wb(model)["Px Data"]
-    hdr = next(ws.iter_rows(min_row=4, max_row=4, values_only=True))
-    cc = next(i for i, h in enumerate(hdr) if h and str(h).endswith(" close"))      # subject.weekly's close column
+    with subject._open(model) as wb:                 # closed after reading (Windows locks an open file)
+        ws = wb["Px Data"]
+        hdr = next(ws.iter_rows(min_row=4, max_row=4, values_only=True))
+        cc = next(i for i, h in enumerate(hdr) if h and str(h).endswith(" close"))      # subject.weekly's close column
+        data = [(r, row[cc]) for r, row in enumerate(ws.iter_rows(min_row=5, max_col=cc + 1, values_only=True), 5)
+                if isinstance(row[cc], (int, float)) and not isinstance(row[cc], bool)]
     col = openpyxl.utils.get_column_letter(cc + 1)
-    data = [(r, row[cc]) for r, row in enumerate(ws.iter_rows(min_row=5, max_col=cc + 1, values_only=True), 5)
-            if isinstance(row[cc], (int, float)) and not isinstance(row[cc], bool)]
     if len(data) < 253:
         raise SystemExit(f"model-valuation: Px Data has {len(data)} closes; volatility needs 253. Rerun "
                          "/model-price-history.")

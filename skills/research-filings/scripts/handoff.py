@@ -60,9 +60,10 @@ def load_mod(work):
 
 def check_rows(model, M, metrics):
     """model_series.csv must point at today's MOD rows (it goes stale when rows are inserted)."""
-    wb = openpyxl.load_workbook(model, read_only=True)
+    wb = openpyxl.load_workbook(model, read_only=True)   # read-only keeps the file open (Windows locks it)
     ws = wb["MOD"]
     labels = {i: str(r[1].value or "").strip() for i, r in enumerate(ws.iter_rows(min_col=1, max_col=2), start=1)}
+    wb.close()
     for k in metrics:
         hit = next(((c, r) for (m, y), (c, r, _) in M.items() if m == k), None)
         if hit and labels.get(hit[1], "").rstrip(": ") != k.split(" | ")[-1].strip().rstrip(": "):
@@ -827,6 +828,7 @@ def alpha_series(model, chart_xml):
         return [c[0].value for c in ws[rng.replace("$", "")]]
     D = [d.date() if isinstance(d, dt.datetime) else d for d in col(cat)]
     V = col(val)
+    wb.close()
     pts = [(d, v) for d, v in zip(D, V) if isinstance(d, dt.date) and isinstance(v, (int, float))]
     lo, hi = min(v for _, v in pts), max(v for _, v in pts)
     return ([p[0] for p in pts], [p[1] for p in pts]), _auto_axis(lo, hi)

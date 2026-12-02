@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "BUYSIDE_SETTINGS=${BUYSIDE_SETTINGS:-../../tests/settings.test.json} vitest run"
+    "test": "vitest run"
   },
   "dependencies": {
     "cheerio": "^1.2.0",

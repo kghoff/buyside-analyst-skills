@@ -84,7 +84,7 @@ def current(root, fy, quarter, today):
                 cand = {"key": s.get("key"), "title": s.get("title") or s.get("key"), "metric": name,
                         "unit": s.get("unit", ""), "basis": g["basis"].strip(), "period": period, "kind": kind,
                         "low": lo * k, "high": hi * k, "printed": (lo, hi), "scale": k, "date": date, "hard": hard,
-                        "source": (g.get("source") or "").strip(), "file": os.path.relpath(p, root)}
+                        "source": (g.get("source") or "").strip(), "file": os.path.relpath(p, root).replace(os.sep, "/")}
                 c = _cons(s, cand["unit"])
                 cand["cons"] = f"{c}_{kind}" if c else None
                 old = best.get((s.get("key"), period))
@@ -93,4 +93,4 @@ def current(root, fy, quarter, today):
     guides = sorted(best.values(), key=lambda x: (x["kind"] != "q", x["key"] or ""))
     return {"status": "found" if guides else f"{NONE} (nothing for FY{year} or {quarter.rstrip('E')} in the "
                                              "Filings Research guidance data)",
-            "source": os.path.join("Filings Research", "_work", "readers") if guides else None, "guides": guides}
+            "source": "Filings Research/_work/readers" if guides else None, "guides": guides}

@@ -94,6 +94,7 @@ def _link(path, brain):
         path = os.path.relpath(path, brain)
     elif not path.startswith(".."):
         path = os.path.join("..", path)
+    path = path.replace(os.sep, "/")   # links in the brain use "/" on every platform (Windows' relpath gives "\")
     return f"[{os.path.basename(path)}](<{path}>)"
 
 

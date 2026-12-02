@@ -79,8 +79,11 @@ def find_rows(mm):
 
 
 def _load(path, mm):
-    ws = openpyxl.load_workbook(path, read_only=True, data_only=True)["MOD"]
-    return {i: list(r) for i, r in enumerate(ws.iter_rows(min_row=1, max_row=max(mm.keys.values()) + 1, values_only=True), 1)}
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)   # read-only keeps the file open (Windows locks it)
+    try:
+        return {i: list(r) for i, r in enumerate(wb["MOD"].iter_rows(min_row=1, max_row=max(mm.keys.values()) + 1, values_only=True), 1)}
+    finally:
+        wb.close()
 
 
 def _num(v):
@@ -266,6 +269,7 @@ def _build(path, orig=None, plan=None):
     for d, v in wb["Px Data"].iter_rows(min_row=5, max_col=2, values_only=True):
         if isinstance(d, dt.datetime) and _num(v) is not None:
             ser.append((d, float(v)))
+    wb.close()
     if not ser:
         raise SystemExit("model-dcf: Px Data has no closes (row 5 down, A = date, B = close).")
     ld, lv = ser[-1]

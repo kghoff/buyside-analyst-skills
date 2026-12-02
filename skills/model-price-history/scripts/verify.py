@@ -45,11 +45,12 @@ def main():
     L = json.load(open(os.path.join(a.work, "layout.json")))
     DL, EL, R = L["daily"], L["events"], L["rows"]
     calc = lo.recalc(a.built, os.path.join(a.work, "_recalc"))
-    wb = openpyxl.load_workbook(calc, data_only=True, read_only=True)
+    wb = openpyxl.load_workbook(calc, data_only=True, read_only=True)   # read-only keeps the file open (Windows locks it)
     grids = {}
     for t in build.TABS:
         ws = wb[t]
         grids[t] = {(r, c): v for r, row in enumerate(ws.iter_rows(values_only=True), 1) for c, v in enumerate(row, 1) if v is not None}
+    wb.close()
     from xlsx import colnum
     get = lambda t, col, r: grids[t].get((r, colnum(col)))
     checks, fails = 0, []

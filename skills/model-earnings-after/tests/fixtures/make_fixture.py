@@ -56,7 +56,7 @@ TRANSCRIPT_LINES = [
 
 def _run(args):
     """A sibling-skill step in its own isolated interpreter; its stderr in the error if it fails."""
-    p = subprocess.run([sys.executable, "-I", *args], capture_output=True, text=True)
+    p = subprocess.run([sys.executable, *args], capture_output=True, text=True)
     if p.returncode:
         raise RuntimeError(f"{args[0] if args[0] != '-c' else 'make_fixture'} failed:\n{p.stderr}")
     return p.stdout

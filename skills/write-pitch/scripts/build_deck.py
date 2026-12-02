@@ -58,7 +58,7 @@ from pptx.util import Emu
 from pptx.util import Inches
 from pptx.util import Pt
 
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # run with python3 -I
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from common import PRE_MORTEM  # noqa: E402
 from common import RISK_BUDGET  # noqa: E402
 from common import catalyst_rr  # noqa: E402

@@ -18,7 +18,7 @@ import os
 import re
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # run with python3 -I
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from common import BUDGET  # noqa: E402
 from common import CALENDAR  # noqa: E402
 from common import STRESS_TEST  # noqa: E402

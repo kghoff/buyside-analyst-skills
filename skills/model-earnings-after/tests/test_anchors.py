@@ -128,7 +128,7 @@ def test_cli_reads_research_root_and_context_md(work, tmp_path):
     pp = str(tmp_path / "p.json")
     json.dump(EX, open(pp, "w"))
     s = os.path.join(HERE, "..", "scripts", "anchors.py")
-    cmd = [sys.executable, "-I", s, "--plan", pp, "--context", os.path.join(work, "context.json")]
+    cmd = [sys.executable, s, "--plan", pp, "--context", os.path.join(work, "context.json")]
     r = subprocess.run(cmd, capture_output=True, text=True)
     assert r.returncode == 0 and "anchors OK" in r.stdout, r.stdout + r.stderr
     bad = copy.deepcopy(EX)
@@ -193,7 +193,7 @@ def test_cli_writes_and_clears_unverified(work, tmp_path):
     a plan that now holds leaves no stale file behind to mark cells red."""
     pp, up = str(tmp_path / "p.json"), str(tmp_path / "unverified.json")
     s = os.path.join(HERE, "..", "scripts", "anchors.py")
-    cmd = [sys.executable, "-I", s, "--plan", pp, "--context", os.path.join(work, "context.json"), "--unverified", up]
+    cmd = [sys.executable, s, "--plan", pp, "--context", os.path.join(work, "context.json"), "--unverified", up]
     bad = copy.deepcopy(EX)
     bad["react"]["watch"] = "the drift to the seventh day and 42 other things"
     json.dump(bad, open(pp, "w"))

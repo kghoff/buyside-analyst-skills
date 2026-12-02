@@ -82,8 +82,8 @@ def test_manual_exists_with_the_one_page_summary():
 
 def test_every_reference_file_is_classified():
     """A new prompt must be added to PROMPTS (and wired) or NOT_PROMPTS, so none reaches an agent unwired."""
-    found = {os.path.relpath(p, os.path.join(ROOT, "skills")) for p in glob.glob(os.path.join(ROOT, "skills", "*",
-                                                                                               "references", "*.md"))}
+    found = {os.path.relpath(p, os.path.join(ROOT, "skills")).replace(os.sep, "/")   # the keys use "/" on every platform
+             for p in glob.glob(os.path.join(ROOT, "skills", "*", "references", "*.md"))}
     assert found == set(PROMPTS) | NOT_PROMPTS, sorted(found ^ (set(PROMPTS) | NOT_PROMPTS))
 
 
@@ -151,8 +151,8 @@ LIB_NOT_PROMPTS = {"brain/references/librarian_brief.md"}
 
 
 def test_lib_brain_references_are_classified_and_wired():
-    found = {os.path.relpath(p, os.path.join(ROOT, "lib")) for p in glob.glob(os.path.join(ROOT, "lib", "brain",
-                                                                                         "references", "*.md"))}
+    found = {os.path.relpath(p, os.path.join(ROOT, "lib")).replace(os.sep, "/")   # the keys use "/" on every platform
+             for p in glob.glob(os.path.join(ROOT, "lib", "brain", "references", "*.md"))}
     assert found == set(LIB_PROMPTS) | LIB_NOT_PROMPTS, sorted(found ^ (set(LIB_PROMPTS) | LIB_NOT_PROMPTS))
     for f, (mode, brief) in LIB_PROMPTS.items():
         head = _header(_read("lib", f))

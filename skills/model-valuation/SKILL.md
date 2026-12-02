@@ -42,7 +42,7 @@ First the 10-year Treasury yield for the bond comparison, through the market-dat
 It writes `$W/treasury.json`. If it prints `FAILED`, carry on: the tab's Treasury row says "not fetched" and the
 bond-comparison lens shows n/a. Tell the user.
 
-Then `python3 -I "$SK/context.py" --model "$M" --work "$W" --ticker <T>` (add `--research-dir "$RD"` if the research
+Then `python3 "$SK/context.py" --model "$M" --work "$W" --ticker <T>` (add `--research-dir "$RD"` if the research
 folder is not the setting's). It writes `$W/context.json`, `$W/context.md`, `$W/dcf_ctx.json` and
 `$W/valuation_brief.md` (reused if newer than both reports). It stops, naming the skill to run, when MOD's forecast,
 the DCF, Multiples or Px Data tab is missing, or MOD has fewer than 8 forecast quarters.
@@ -65,7 +65,7 @@ paths: `W`, `$W/context.md`, `$W/context.json`, `$W/valuation_brief.md` and the 
 The agent works the reverse DCF itself. When it replies `TRY <n> WRITTEN`:
 1. Run, always as its own process:
    ```bash
-   python3 -I "$SK/scenario_eval.py" eval --dcf "$W/dcf_ctx.json" --try "$W/scenarios_try_<n>.json" \
+   python3 "$SK/scenario_eval.py" eval --dcf "$W/dcf_ctx.json" --try "$W/scenarios_try_<n>.json" \
      --ntm-eps <context.json metrics.eps.ntm.value> --ntm1-eps <context.json metrics.eps.ntm1.value> \
      --out "$W/scenarios_result_<n>.json"
    ```
@@ -79,8 +79,8 @@ result and let it fix the try; this counts as a round.
 
 ## Step 5: Plan checks
 When the agent replies `PLAN WRITTEN`:
-1. `python3 -I "$SK/plan.py" --plan "$W/valuation_plan.json" --context "$W/context.json"`
-2. `python3 -I "$SK/anchors.py" --plan "$W/valuation_plan.json" --values <context.json values> --context
+1. `python3 "$SK/plan.py" --plan "$W/valuation_plan.json" --context "$W/context.json"`
+2. `python3 "$SK/anchors.py" --plan "$W/valuation_plan.json" --values <context.json values> --context
    "$W/context.json"` (add `--research-dir "$RD"` if not the setting's).
 
 Each prints one problem per line and exits 1 on any. On problems, send them all to the agent once to fix, then run

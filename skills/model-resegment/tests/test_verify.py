@@ -1,7 +1,6 @@
 """The new rows are only trustworthy if they add up to the revenue the model already reports and every typed cell is a
 checked value: a segment table read off the wrong column would still look plausible row by row."""
 import json
-import shutil
 import subprocess
 import sys
 import os
@@ -67,7 +66,8 @@ def test_typed_cells_catch_an_unchecked_number(built):
 
 @pytest.mark.slow
 def test_cli_passes_then_catches_a_moved_value(built, tmp_path):
-    if not shutil.which("soffice") and not os.path.exists("/Applications/LibreOffice.app"):
+    import lo   # the scripts' own finder: the Mac bundle, PATH, Windows' Program Files (not on PATH there)
+    if not lo.SOFFICE:
         pytest.skip("LibreOffice not installed")
     model, out, rep = built
     w = tmp_path / "w"

@@ -49,8 +49,11 @@ def _remap(pkg):
 
 
 def _colab(path):
-    ws = openpyxl.load_workbook(path, read_only=True)[TAB]
-    return [(i, r[0], r[1]) for i, r in enumerate(ws.iter_rows(min_row=1, max_col=2, values_only=True), start=1)]
+    wb = openpyxl.load_workbook(path, read_only=True)   # read-only keeps the file open until closed (Windows locks it)
+    try:
+        return [(i, r[0], r[1]) for i, r in enumerate(wb[TAB].iter_rows(min_row=1, max_col=2, values_only=True), start=1)]
+    finally:
+        wb.close()
 
 
 def _cell_attr(xml, ref, attr):

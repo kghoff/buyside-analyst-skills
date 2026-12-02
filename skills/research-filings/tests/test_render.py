@@ -28,7 +28,7 @@ def test_pdf_has_the_footer_on_its_pages(tmp_path):
     md = tmp_path / "r.md"
     md.write_text("# Report\n\n## One\n\nText.\n\n## Two\n\nMore text.\n")
     out = render(str(md), str(tmp_path / "r.pdf"), "TEST filings research")
-    text = subprocess.run(["pdftotext", out, "-"], capture_output=True, text=True).stdout
+    text = subprocess.run(["pdftotext", "-enc", "UTF-8", out, "-"], capture_output=True, text=True).stdout
     assert "TEST filings research" in text and "Two" in text
 
 
@@ -56,7 +56,8 @@ SECTIONS = "# Report\n\n## Alpha section\n\nText.\n\n### Beta part\n\nMore.\n\n#
 
 
 def _toc_numbers(pdf):
-    text = subprocess.run(["pdftotext", "-layout", pdf, "-"], capture_output=True, text=True).stdout
+    # -enc UTF-8 in every pdftotext call: Git Bash's own pdftotext (xpdf) comes first on Windows and writes Latin-1
+    text = subprocess.run(["pdftotext", "-enc", "UTF-8", "-layout", pdf, "-"], capture_output=True, text=True).stdout
     return {m.group(1): int(m.group(2)) for m in re.finditer(r"^\s*(\w+ (?:section|part))\s+(\d+)\s*$", text, re.M)}, text
 
 
@@ -89,7 +90,7 @@ def test_no_toc_omits_contents(tmp_path):
     md = tmp_path / "r.md"
     md.write_text(SECTIONS)
     out = render(str(md), str(tmp_path / "r.pdf"), "F", toc=False)
-    assert "Contents" not in subprocess.run(["pdftotext", out, "-"], capture_output=True, text=True).stdout
+    assert "Contents" not in subprocess.run(["pdftotext", "-enc", "UTF-8", out, "-"], capture_output=True, text=True).stdout
 
 
 def test_an_indented_list_that_mentions_a_heading_is_not_its_page(tmp_path):
@@ -149,7 +150,7 @@ def test_pdf_footnotes_restart_each_section_and_leave_no_brackets(tmp_path):
     md = tmp_path / "r.md"
     md.write_text("## One\n\nA [DXCM 2025 10-K, Item 1]. B [Calc, drivers_math X].\n\n"
                   "## Two\n\nC [2026 Q3 DXCM call, CFO prepared].\n")
-    text = subprocess.run(["pdftotext", render(str(md), str(tmp_path / "r.pdf"), "F", toc=False), "-"],
+    text = subprocess.run(["pdftotext", "-enc", "UTF-8", render(str(md), str(tmp_path / "r.pdf"), "F", toc=False), "-"],
                           capture_output=True, text=True).stdout
     pages = text.split("\f")
     assert "[" not in text

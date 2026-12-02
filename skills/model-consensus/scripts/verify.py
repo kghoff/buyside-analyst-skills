@@ -121,9 +121,10 @@ def main():
     a = ap.parse_args()
     L = json.load(open(os.path.join(a.work, "layout.json")))
     calc = lo.recalc(a.built, os.path.join(a.work, "_recalc"))
-    wb = openpyxl.load_workbook(calc, data_only=True, read_only=True)
+    wb = openpyxl.load_workbook(calc, data_only=True, read_only=True)   # read-only keeps the file open (Windows locks it)
     grid = {(r, c): v for r, row in enumerate(wb[TAB].iter_rows(values_only=True), 1) for c, v in enumerate(row, 1)
             if v is not None}
+    wb.close()
     fails = []
     for ref, want in L["expected"].items():
         m = re.match(r"([A-Z]+)(\d+)$", ref)

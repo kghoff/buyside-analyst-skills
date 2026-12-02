@@ -62,7 +62,7 @@ export function pendingReports(dir, m, kind = 'sellside') {
   return ['', ...Object.values(TIERS)].flatMap(pdfs).sort().map((file) => {
     const pdf = join(folder, file);
     const info = execFileSync('pdfinfo', [pdf], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-    const text = execFileSync('pdftotext', ['-l', '1', pdf, '-'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    const text = execFileSync('pdftotext', ['-enc', 'UTF-8', '-l', '1', pdf, '-'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });   // xpdf's (Git for Windows) defaults to Latin-1
     return {
       file,
       pages: Number(/^Pages:\s+(\d+)/m.exec(info)?.[1] || 0),

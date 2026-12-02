@@ -46,7 +46,7 @@ def main():
                 if len(got) >= MAX_PER_DOC: break
             if got:
                 hits += len(got); pers.add(d["period"] or d.get("date"))
-                rel = os.path.relpath(d["path"], a.src)
+                rel = os.path.relpath(d["path"], a.src).replace(os.sep, "/")   # paths handed to agents use "/"
                 parts.append(f"## {d['period'] or 'undated'} | {d['type']} | `{rel}`\n\n" + "\n".join(f"- L{n}: {t}" for n, t in got) + "\n")
         with open(os.path.join(out_dir, f"{m['key']}.md"), "w") as f:
             f.write(f"# {m['label']} ({m['units']}, {m['kind']})\n\nDefinition: {m.get('definition', '')}\nPatterns: {m['patterns']}\n"

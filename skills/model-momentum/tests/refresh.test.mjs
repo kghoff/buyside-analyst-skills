@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { main, YF_OPTIONS } from '../scripts/refresh_universe.mjs';
-import { plist, taskXml, findBash, main as schedule, LABEL, findNode, mainCheckoutProblem } from '../scripts/schedule.mjs';
+import { plist, taskXml, taskFile, findBash, main as schedule, LABEL, findNode, mainCheckoutProblem } from '../scripts/schedule.mjs';
 import { universeSupplier } from '../../../lib/marketdata/universe.mjs';
 import { marketData } from '../../../lib/marketdata/index.mjs';
 import YF from 'yahoo-finance2';
@@ -52,29 +52,31 @@ test('refresh_universe: usage errors', async () => {
 test('schedule: the plist runs monthly.sh (the refresh, then the screen) on the 1st at 07:00, logging to the market folder', () => {
   const p = plist({ node: '/usr/local/bin/node', script: '/x/monthly.sh', log: '/r/_market/refresh.log',
     settings: '/s & t.json' });
-  assert.match(plist({ settings: 'rel.json', node: 'n', script: 's', log: 'l' }), new RegExp(`<string>${process.cwd()}/rel\\.json</string>`),
+  assert.ok(plist({ settings: 'rel.json', node: 'n', script: 's', log: 'l' }).includes(`<string>${path.resolve('rel.json')}</string>`),
     'a relative settings path is made absolute: launchd starts the job in /');
   assert.match(p, new RegExp(`<string>${LABEL.replace(/\./g, '\\.')}</string>`));
   assert.match(p, /<array><string>\/bin\/sh<\/string><string>\/x\/monthly\.sh<\/string><\/array>/);
   assert.match(p, /<key>Day<\/key><integer>1<\/integer><key>Hour<\/key><integer>7<\/integer>/);
   assert.match(p, /<key>StandardOutPath<\/key><string>\/r\/_market\/refresh\.log<\/string>/);
-  assert.match(p, /<string>\/s &amp; t\.json<\/string>/, 'XML-escaped');
+  assert.ok(p.includes(`<string>${path.resolve('/s & t.json').replace('&', '&amp;')}</string>`), 'XML-escaped');   // C:\s ... on a Windows host
   assert.doesNotMatch(plist({ settings: null, node: 'n', script: 's', log: 'l' }), /BUYSIDE_SETTINGS/);
 });
 
-// A fake executable node at dir/node.
+// A fake executable node at dir/node (node.exe on a Windows host: findNode looks for the host's name).
 const fakeNode = (dir) => {
+  const f = path.join(dir, process.platform === 'win32' ? 'node.exe' : 'node');
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'node'), '#!/bin/sh\n', { mode: 0o755 });
-  return path.join(dir, 'node');
+  fs.writeFileSync(f, '#!/bin/sh\n', { mode: 0o755 });
+  return f;
 };
+const PATHS = (...dirs) => dirs.join(path.delimiter);   // the host's PATH delimiter (';' on Windows)
 
 test('schedule: node comes from PATH, a stable link before a versioned Cellar one (brew upgrade deletes the Cellar path)', () => {
   const root = tmp();
   const cellar = fakeNode(path.join(root, 'Cellar', 'node', '25.9.0_1', 'bin'));
   const stable = fakeNode(path.join(root, 'bin'));
   fs.mkdirSync(path.join(root, 'empty'));
-  assert.equal(findNode(`${path.join(root, 'empty')}:${path.dirname(cellar)}:${path.dirname(stable)}`), stable);
+  assert.equal(findNode(PATHS(path.join(root, 'empty'), path.dirname(cellar), path.dirname(stable))), stable);
   assert.equal(findNode(path.dirname(cellar)), cellar, 'only a Cellar node on PATH: use it rather than nothing');
   assert.equal(findNode(path.join(root, 'empty')), process.execPath, 'no node on PATH: the running one');
 });
@@ -85,17 +87,19 @@ test('schedule: the default plist uses the PATH node and gives the job a PATH (l
   const stable = fakeNode(path.join(root, 'bin'));
   const saved = process.env.PATH;
   try {
-    process.env.PATH = `${path.dirname(cellar)}:${path.dirname(stable)}`;
+    process.env.PATH = PATHS(path.dirname(cellar), path.dirname(stable));
     const p = plist({ script: '/x/monthly.sh', log: '/r/refresh.log', settings: null });
     assert.doesNotMatch(p, /Cellar/);
-    assert.match(p, new RegExp('<key>PATH</key><string>/Library/Frameworks/Python\\.framework/Versions/Current/bin:'
-      + `/usr/local/bin:${path.dirname(stable)}:/usr/bin:/bin`));
+    assert.ok(p.includes('<key>PATH</key><string>/Library/Frameworks/Python.framework/Versions/Current/bin:'
+      + `/usr/local/bin:${path.dirname(stable)}:/usr/bin:/bin`), p);
   } finally {
     process.env.PATH = saved;
   }
 });
 
-test('schedule: the first python3 on the job\'s PATH is this Mac\'s, with openpyxl (not one beside node, not /usr/bin\'s)', () => {
+test('schedule: the first python3 on the job\'s PATH is this Mac\'s, with openpyxl (not one beside node, not /usr/bin\'s)', {
+  skip: process.platform === 'win32' && 'checks this Mac\'s own python3 through /bin/sh; the Windows task runs in Git Bash\'s login PATH',
+}, () => {
   // the screen's steps run `python3`: Homebrew's python3 sits beside Homebrew's node and /usr/bin's has no openpyxl,
   // so python.org's framework folder and /usr/local/bin must come before node's folder and /usr/bin
   const root = tmp();
@@ -128,7 +132,7 @@ test('schedule: by default the job logs to <research_dir>/_market/refresh.log, b
 });
 
 test('schedule: the job script is monthly.sh in market-momentum', () => {
-  assert.match(plist({ node: 'n', log: 'l', settings: null }), /skills\/market-momentum\/scripts\/monthly\.sh<\/string><\/array>/);
+  assert.match(plist({ node: 'n', log: 'l', settings: null }), /skills[\\/]market-momentum[\\/]scripts[\\/]monthly\.sh<\/string><\/array>/);
 });
 
 test('schedule: install refuses from a git worktree (the job would run a folder that is deleted after the merge)', () => {
@@ -177,6 +181,11 @@ test('schedule (Windows): the task runs monthly.sh in Git Bash on the 1st at 07:
   assert.doesNotMatch(taskXml({ bash: 'b', script: 's', log: 'l', settings: null }), /BUYSIDE_SETTINGS/);
   assert.match(schedule(['show'], { platform: 'win32' }), /<Task version="1\.2"/);
   assert.match(schedule(['plist'], { platform: 'darwin' }), /<plist version="1\.0">/);
+  // why: schtasks /XML refuses a UTF-8 file ("unable to switch the encoding"), so install failed on every Windows machine
+  const f = taskFile(x);
+  assert.deepEqual([...f.subarray(0, 2)], [0xff, 0xfe], 'UTF-16LE with a BOM');
+  assert.equal(f.subarray(2).toString('utf16le'), x);
+  assert.match(x, /^<\?xml version="1\.0" encoding="UTF-16"\?>/, 'the declaration matches the bytes');
 });
 
 test('schedule (Windows): Git Bash comes from CLAUDE_CODE_GIT_BASH_PATH, then PATH (never System32, which is WSL), then Git\'s folders', () => {

@@ -96,8 +96,8 @@ takes the prefix of what it produces.
   plus each platform's install folder (`lo.py`'s `_find_soffice`, `lib/settings`' Chrome default) and names both installs
   in its error, never a Homebrew-only hint; file URIs come from `Path.as_uri()`; text files are UTF-8 (`lib/settings.py`
   refuses to run on Windows without `PYTHONUTF8=1`); paths handed to agents or the brain use `/`. SKILL.md bash uses only
-  what Git Bash ships (`shasum`, `mktemp`, `mkdir -p`, `rm -rf`, `cp`, `pwd -P`) and `python3 -I` (the README gives
-  Windows a `python3`); never `open`, `osascript` or `pbcopy` alone. The monthly job is launchd on macOS and Task
+  what Git Bash ships (`shasum`, `mktemp`, `mkdir -p`, `rm -rf`, `cp`, `pwd -P`) and plain `python3` (the README gives
+  Windows a `python3`; never `-I`, which hides Windows' user-installed packages and ignores PYTHONUTF8); never `open`, `osascript` or `pbcopy` alone. The monthly job is launchd on macOS and Task
   Scheduler on Windows (`model-momentum/scripts/schedule.mjs`). Platform-specific code takes the platform as a parameter
   so a test can run the other platform's branch here.
 

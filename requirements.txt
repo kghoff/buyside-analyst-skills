@@ -2,7 +2,7 @@ openpyxl
 PyMuPDF
 Pillow
 pytest
-weasyprint
+weasyprint<70  # 70.0 raises "min-content width for TextBox not handled yet" on research-filings' reports (69 renders them)
 markdown
 matplotlib
 numpy

@@ -5,6 +5,7 @@ Command line: python3 settings.py research_dir  -> prints the expanded research 
 """
 import json
 import os
+import re
 import shutil
 import sys
 
@@ -30,6 +31,25 @@ DEFAULTS = {"sec_contact": "", "research_dir": "~/Desktop/Research", "alpha_vant
             "market_data_provider": "free"}
 
 
+def desktop(platform=sys.platform, env=os.environ, exists=os.path.isdir):
+    """The user's Desktop. Windows often moves it into OneDrive (<OneDrive>\\Desktop) and leaves no ~/Desktop; the same
+    rule as settings.mjs' desktopDir, so the Python and Node skills always agree on the research folder."""
+    d = os.path.join(os.path.expanduser("~"), "Desktop")
+    if platform == "win32" and not exists(d):
+        for v in ("OneDrive", "OneDriveConsumer", "OneDriveCommercial"):
+            if env.get(v) and exists(os.path.join(env[v], "Desktop")):
+                return os.path.join(env[v], "Desktop")
+    return d
+
+
+def expand(p, platform=sys.platform, env=os.environ, exists=os.path.isdir):
+    """~ expanded, with ~/Desktop as the real Desktop (desktop()); native separators."""
+    m = re.match(r"~[/\\]Desktop(?=[/\\]|$)", p)
+    if m:
+        return os.path.normpath(desktop(platform, env, exists) + p[m.end():])
+    return os.path.normpath(os.path.expanduser(p))
+
+
 def path():
     return os.path.expanduser(os.environ.get("BUYSIDE_SETTINGS", "~/.config/buyside-analyst/settings.json"))
 
@@ -44,11 +64,11 @@ def load():
 
 
 def xbrl_cli():
-    return os.path.expanduser(load()["xbrl_cli"])
+    return expand(load()["xbrl_cli"])
 
 
 def research_dir():
-    return os.path.expanduser(load()["research_dir"])
+    return expand(load()["research_dir"])
 
 
 if __name__ == "__main__":

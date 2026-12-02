@@ -155,8 +155,7 @@ Windows Git Bash (which Claude Code itself requires).
 **macOS**
 
 1. `brew install --cask libreoffice google-chrome` and `brew install python node poppler tesseract pango`
-2. `pip install -r requirements.txt` for the system `python3` (not `--user`: the scripts run with `python3 -I`, which
-   ignores user site-packages)
+2. `python3 -m pip install -r requirements.txt` (the `python3` the skills run)
 3. The skills' Node packages, in the installed plugin folder (`/plugin` shows where it is):
    `for d in skills/*/; do [ -f "$d/package.json" ] && (cd "$d" && npm install); done`
 4. The settings file: copy `settings.example.json` to `~/.config/buyside-analyst/settings.json` and fill it in.
@@ -164,10 +163,14 @@ Windows Git Bash (which Claude Code itself requires).
 **Windows**
 
 1. In PowerShell: `winget install Git.Git OpenJS.NodeJS.LTS TheDocumentFoundation.LibreOffice Google.Chrome
-   oschwartz10612.Poppler UB-Mannheim.TesseractOCR MSYS2.MSYS2`, and Python 3.13 from the Microsoft Store (it provides
-   the `python3` command the skills call; a python.org install needs the shim in step 3). Open a new terminal, then
-   check `where pdftotext tesseract` finds both; if not, add their folders to your PATH (Poppler's `Library\bin`, and
-   `C:\Program Files\Tesseract-OCR`).
+   oschwartz10612.Poppler UB-Mannheim.TesseractOCR MSYS2.MSYS2`, and Python 3.13 from the Microsoft Store
+   (`winget install 9PNRBTZXMB4Z -s msstore`; it provides the `python3` command the skills call; a python.org install
+   needs the shim in step 3). If winget stops Chrome with "Installer hash does not match" (Google updates its
+   installer before winget catches up), run `winget install Google.Chrome.EXE` instead. Open a new terminal, then
+   check `where pdftotext` finds it; if not, add Poppler's `Library\bin` folder to your PATH. (The skills find
+   Tesseract in `C:\Program Files\Tesseract-OCR` and LibreOffice in `C:\Program Files\LibreOffice` themselves. Do
+   not add Tesseract's folder to PATH: it carries an older pango DLL that WeasyPrint would load instead of MSYS2's,
+   and every PDF report would fail.)
 2. Let Windows use long paths (filings have long names): in an administrator PowerShell,
    `New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name LongPathsEnabled -Value 1 -PropertyType DWORD -Force`
 3. In Git Bash, `python3 --version` must print 3.10 or later. If it does not (python.org's installer gives `python`
@@ -177,10 +180,11 @@ Windows Git Bash (which Claude Code itself requires).
 4. In PowerShell: `setx PYTHONUTF8 1` (the documents are UTF-8; without this Python reads them as cp1252) and
    `setx WEASYPRINT_DLL_DIRECTORIES C:\msys64\ucrt64\bin`; then in the "MSYS2 UCRT64" shell from the Start menu:
    `pacman -S mingw-w64-ucrt-x86_64-pango` (WeasyPrint's pango).
-5. In a new Git Bash: `pip install -r requirements.txt`, then the Node packages as on macOS (step 3 there).
+5. In a new Git Bash: `python3 -m pip install -r requirements.txt`, then the Node packages as on macOS (step 3 there).
 6. The settings file: copy `settings.example.json` to `C:\Users\<you>\.config\buyside-analyst\settings.json` and
-   fill it in; the Chrome default is already Windows' (`C:\Program Files\Google\Chrome\Application\chrome.exe`).
-   Keep `research_dir` short (the default `~/Desktop/Research` is fine).
+   fill it in; the Chrome default already finds Windows' install (Program Files or your user folder).
+   Keep `research_dir` short. The default `~/Desktop/Research` is fine: `~/Desktop` means the Desktop you see, also
+   when Windows keeps it in OneDrive (`C:\Users\<you>\OneDrive\Desktop`).
 
 Linux is untested; the macOS steps map to your package manager, and the defaults fall back to `google-chrome` and a
 `soffice` on PATH.

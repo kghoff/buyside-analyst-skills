@@ -47,7 +47,7 @@ It writes `$W/earnings.json`. Exit 1 means Yahoo failed: carry on (the price com
 surprises) and tell the user. "past: will be estimated" means the company hasn't announced the date yet.
 
 ## Step 3: Context
-`python3 -I "$SK/context.py" --model "$M" --work "$W" --ticker <T>`. It recalculates a copy of the model in
+`python3 "$SK/context.py" --model "$M" --work "$W" --ticker <T>`. It recalculates a copy of the model in
 LibreOffice into `$W/values/` (a minute or two), then writes `$W/context.json`, `$W/context.md` and `$W/rowmap.md`.
 It stops, naming the skill to run, when MOD, Px Data, Px Events or Multiples is missing, or MOD has no forecast; then
 delete the copy it made (`rm -rf "$W/out.xlsx" "$W/values" "$W/values_out"`) and pass the message on. It prints the
@@ -69,8 +69,8 @@ the skill's folder). Wait for `PLAN WRITTEN`.
 
 ## Step 6: Check (at most 2 rounds back to the agent)
 ```bash
-python3 -I "$SK/plan.py" --plan "$W/earnings_plan.json" --context "$W/context.json"
-python3 -I "$SK/anchors.py" --plan "$W/earnings_plan.json" --values "$W/values/<model file name>" --context "$W/context.json"
+python3 "$SK/plan.py" --plan "$W/earnings_plan.json" --context "$W/context.json"
+python3 "$SK/anchors.py" --plan "$W/earnings_plan.json" --values "$W/values/<model file name>" --context "$W/context.json"
 ```
 (`--values` is the recalculated copy Step 3 made; context.json's `values` holds its path. anchors.py reads the
 research folder from context.json.) Each prints one problem per line (or `plan OK` / `anchors OK`) and exits 1 on
@@ -83,7 +83,7 @@ any. Problems → SendMessage them all to the same agent; run both again. After 
   `$W/unverified.json` is left (`rm -f "$W/unverified.json"`).
 
 ## Step 7: The variance table
-`python3 -I "$SK/variance.py" inspect --model "$M" --written "$W/variance_written.json"`. By its `status`:
+`python3 "$SK/variance.py" inspect --model "$M" --written "$W/variance_written.json"`. By its `status`:
 - `skeleton` (model-consensus's empty table) or `ours` (only what this skill wrote last time): `V="--variance consensus"`.
 - `"data"` (the user typed in it; `filled` lists the cells): **Ask the user** (AskUserQuestion), naming the cells:
   "Your Consensus variance table has your own entries (<cells>). Overwrite them with the preview's numbers, or keep
@@ -93,8 +93,8 @@ any. Problems → SendMessage them all to the same agent; run both again. After 
 
 ## Step 8: Build and verify
 ```bash
-python3 -I "$SK/build.py" --model "$M" --work "$W" --ticker <T> --out "$W/out.xlsx" $V
-python3 -I "$SK/verify.py" --out "$W/out.xlsx" --work "$W"
+python3 "$SK/build.py" --model "$M" --work "$W" --ticker <T> --out "$W/out.xlsx" $V
+python3 "$SK/verify.py" --out "$W/out.xlsx" --work "$W"
 ```
 Add `--refreeze` only if the user asks to freeze the forecast again for the same quarter. If the tab already holds
 /model-earnings-after's wrap (bands 9-15) for this same quarter, build.py stops (the rebuild would clear it): **ask
@@ -121,7 +121,7 @@ build.py's `warnings` too (they often explain the problem, e.g. a threshold cell
    Keep the plan, context, `layout.json`, `earnings.json` and the written records.
 
 ## Step 10: Note and report
-`python3 -I "$SK/note.py" --work "$W" --ticker <T> --out-dir "$RD/<T>/Earnings Previews"`. It writes
+`python3 "$SK/note.py" --work "$W" --ticker <T> --out-dir "$RD/<T>/Earnings Previews"`. It writes
 `<T> <quarter> earnings preview <date>.md` and `.pdf` and prints their paths; if `"pdf"` is null, tell the user the
 PDF was skipped and why.
 

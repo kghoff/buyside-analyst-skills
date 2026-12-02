@@ -18,7 +18,7 @@ import os
 import re
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # run with python3 -I
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import openpyxl  # noqa: E402
 from openpyxl.utils import column_index_from_string as ci  # noqa: E402
 
@@ -181,6 +181,7 @@ def run(model, work, ticker, values=None, research=None, forecast_plan=None, tod
     mm = ModMap(values)
     rows = checks.find_rows(mm)
     vb = valbasis.choose(valbasis.lines(wb["MOD"]))["eps"]   # the print R/R prices the valuation EPS (R-110)
+    wb.close()                                                 # read-only keeps the file open (Windows locks it)
     if vb["row"] is not None:
         rows["eps_val"] = vb["row"]
     if vb["warning"]:

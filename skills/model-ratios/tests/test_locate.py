@@ -15,11 +15,12 @@ def test_finds_model_and_gather_folder(tmp_path, mod_path):
 
 def test_source_subfolder_layout(tmp_path, mod_path):
     d = tmp_path / "Downloads" / "Models" / "TEST"
-    (d / "Source Data : Reading").mkdir(parents=True)
+    sub = "Source Data - Reading" if os.name == "nt" else "Source Data : Reading"   # Windows forbids ':' in a name
+    (d / sub).mkdir(parents=True)
     os.rename(mod_path, d / "TEST_model.xlsx")
-    (d / "Source Data : Reading" / "_manifest.json").write_text(json.dumps({"ticker": "TEST", "items": {}}))
+    (d / sub / "_manifest.json").write_text(json.dumps({"ticker": "TEST", "items": {}}))
     res = find_model("TEST", home=str(tmp_path))
-    assert res["src"] == str(d / "Source Data : Reading")
+    assert res["src"] == str(d / sub)
 
 
 def test_no_model_means_build_first(tmp_path):

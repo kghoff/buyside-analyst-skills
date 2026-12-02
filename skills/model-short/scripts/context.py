@@ -17,7 +17,7 @@ import re
 import statistics
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # run with python3 -I
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import openpyxl  # noqa: E402
 from openpyxl.utils import column_index_from_string as ci, get_column_letter as L  # noqa: E402
 
@@ -389,6 +389,7 @@ def run(model, work, ticker, values=None):
     mm = ModMap(values)
     rows = find_rows(mm)
     vb = valbasis.choose(valbasis.lines(wb["MOD"]))["eps"]   # R-110: the EPS with stock compensation kept as a cost
+    wb.close()                                                 # read-only keeps the file open (Windows locks it)
     rows["eps_gaap"] = rows["eps"]
     if vb["row"] is not None:
         rows["eps"] = vb["row"]

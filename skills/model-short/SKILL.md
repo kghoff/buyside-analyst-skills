@@ -47,7 +47,7 @@ It writes `$W/short.json` (price, short % of float, days to cover, dividend yiel
 on; tell the user the price and short data will show n/a.
 
 ## Step 3: Context
-`python3 -I "$SK/context.py" --model "$M" --work "$W" --ticker <T>`. It recalculates a copy of the model in
+`python3 "$SK/context.py" --model "$M" --work "$W" --ticker <T>`. It recalculates a copy of the model in
 LibreOffice into `$W/values/` (a minute or two), then writes `$W/context.json`, `$W/context.md` and `$W/rowmap.md`.
 It stops, naming the skill to run, when MOD, Px Data or Multiples is missing; then delete the recalculated copy it
 made (`rm -rf "$W/out.xlsx" "$W/values" "$W/values_out"`). It prints the price, the stale-price
@@ -69,8 +69,8 @@ Wait for `PLAN WRITTEN`.
 
 ## Step 6: Check (at most 2 rounds back to the agent)
 ```bash
-python3 -I "$SK/plan.py" --plan "$W/short_plan.json" --context "$W/context.json"
-python3 -I "$SK/anchors.py" --plan "$W/short_plan.json" --values "$W/values/<model file name>" --research "$RD/<T>" --context "$W/context.json"
+python3 "$SK/plan.py" --plan "$W/short_plan.json" --context "$W/context.json"
+python3 "$SK/anchors.py" --plan "$W/short_plan.json" --values "$W/values/<model file name>" --research "$RD/<T>" --context "$W/context.json"
 ```
 (`--values` is the recalculated copy Step 3 made; context.json's `values` holds its path.) Each prints one problem
 per line (or `plan OK` / `anchors OK`) and exits 1 on any. Problems → SendMessage them all to the same agent; run
@@ -84,8 +84,8 @@ both again. After round 2:
 
 ## Step 7: Build and verify
 ```bash
-python3 -I "$SK/build.py" --model "$M" --work "$W" --ticker <T> --out "$W/out.xlsx"          # add --borrow B if known
-python3 -I "$SK/verify.py" --out "$W/out.xlsx" --work "$W"
+python3 "$SK/build.py" --model "$M" --work "$W" --ticker <T> --out "$W/out.xlsx"          # add --borrow B if known
+python3 "$SK/verify.py" --out "$W/out.xlsx" --work "$W"
 ```
 build.py never touches `M`, and stops if any part of the workbook other than the tab (and the workbook, styles and
 content-type parts it must update) changed. It prints JSON; keep for the report: `verdict_rule` and `verdict_agent`,
@@ -107,7 +107,7 @@ made (keep none): `rm -rf "$W/out.xlsx" "$W/values" "$W/values_out"`.
    Keep the plan, context, `layout.json`, `short.json` and `inputs_written.json`.
 
 ## Step 9: Note and report
-`python3 -I "$SK/note.py" --work "$W" --ticker <T> --out-dir "$RD/<T>/Short Check"` (add `--date YYYY-MM-DD` for
+`python3 "$SK/note.py" --work "$W" --ticker <T> --out-dir "$RD/<T>/Short Check"` (add `--date YYYY-MM-DD` for
 another as-of date). It writes `<T> short check <date>.md` and `.pdf` in that folder and prints their paths; if
 `"pdf"` is null, tell the user the PDF was skipped and why (`pdf_skipped`).
 

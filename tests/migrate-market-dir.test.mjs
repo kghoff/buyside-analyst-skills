@@ -1,6 +1,7 @@
 // The user's research folder is theirs: the move never overwrites, never deletes what it does not recognise, and does
 // nothing at all when it would have to guess. A rerun after success is a no-op.
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -104,7 +105,7 @@ test('the CLI says to reinstall the monthly job after a move', () => {
   const d = rd(OLD);
   const s = path.join(d, 'settings.json');
   fs.writeFileSync(s, JSON.stringify({ research_dir: d }));
-  const cli = new URL('../lib/marketdata/migrate-market-dir.mjs', import.meta.url).pathname;
+  const cli = fileURLToPath(new URL('../lib/marketdata/migrate-market-dir.mjs', import.meta.url));
   const r = spawnSync(process.execPath, [cli], { env: { ...process.env, BUYSIDE_SETTINGS: s }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /now reinstall the monthly job: node skills\/model-momentum\/scripts\/schedule\.mjs install/);

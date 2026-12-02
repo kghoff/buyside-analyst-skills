@@ -1,6 +1,7 @@
 """fetch.mjs helpers, run through node (no network)."""
 import json
 import os
+import pathlib
 import shutil
 import subprocess
 
@@ -11,7 +12,8 @@ NODE = shutil.which("node")
 
 
 def js(expr):
-    code = f"import('{os.path.abspath(FETCH)}').then(m => console.log(JSON.stringify({expr})))"
+    url = pathlib.Path(FETCH).resolve().as_uri()   # import() takes a URL: a bare C:\ path fails on Windows
+    code = f"import('{url}').then(m => console.log(JSON.stringify({expr})))"
     r = subprocess.run([NODE, "--input-type=module", "-e", code], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout.strip().splitlines()[-1])

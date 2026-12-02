@@ -14,7 +14,7 @@ import sys
 
 import openpyxl
 
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # run with python3 -I
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import brief  # noqa: E402
 import crosscheck  # noqa: E402
 import lo  # noqa: E402
@@ -75,7 +75,7 @@ def _brief(work, ticker, research_dir):
         json.dump(s, open(summary_path, "w"), indent=1)
         s["reused"] = False
     s["path"] = path
-    return s, [os.path.relpath(p, base) for p in reps]
+    return s, [os.path.relpath(p, base).replace(os.sep, "/") for p in reps]
 
 
 def _dcf_summary(dcf):
@@ -222,7 +222,9 @@ def clear_tries(work):
 def run(model, work, ticker, research_dir=None):
     model = os.path.abspath(model)
     research_dir = research_dir or settings.research_dir()
-    tabs = openpyxl.load_workbook(model, read_only=True).sheetnames
+    wb = openpyxl.load_workbook(model, read_only=True)   # read-only keeps the file open (Windows locks it)
+    tabs = wb.sheetnames
+    wb.close()
     missing = [f"{t} (run {s})" for t, s in NEEDS.items() if t not in tabs]
     if missing:
         raise SystemExit("model-valuation: the model is missing " + ", ".join(missing) + ".")
@@ -231,7 +233,7 @@ def run(model, work, ticker, research_dir=None):
     values = lo.recalc(model, os.path.join(work, "values"))
 
     dcf_json = os.path.join(work, "dcf_ctx.json")
-    cmd = [sys.executable, "-I", SCENARIO_EVAL, "context", "--model", model, "--out", dcf_json, "--work", work]
+    cmd = [sys.executable, SCENARIO_EVAL, "context", "--model", model, "--out", dcf_json, "--work", work]
     fplan = os.path.join(os.path.dirname(model), "_model_work", "forecast", "forecast_plan.json")
     if os.path.exists(fplan):
         cmd += ["--plan", fplan]

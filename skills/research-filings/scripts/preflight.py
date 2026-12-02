@@ -47,9 +47,12 @@ def find_src(ticker, home):
 
 def has_sheet(path, name):
     try:
-        return name in openpyxl.load_workbook(path, read_only=True).sheetnames
+        wb = openpyxl.load_workbook(path, read_only=True)   # read-only keeps the file open (Windows locks it)
     except Exception:
         return False
+    names = wb.sheetnames
+    wb.close()
+    return name in names
 
 
 def find_model(ticker, src, home):

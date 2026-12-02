@@ -20,7 +20,7 @@ import os
 import re
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # run with python3 -I
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
 CELL = re.compile(r"^(?P<sheet>[A-Za-z' &]+)!\$?(?P<col>[A-Z]{1,3})\$?(?P<row>\d+)$")
 LINE = re.compile(r"^(?P<path>.+\.md):(?P<n>\d+)$")
@@ -66,10 +66,15 @@ class _Cells:
     def get(self, sheet, ref):
         if self.wb is None:
             import openpyxl
-            self.wb = openpyxl.load_workbook(self.path, read_only=True, data_only=True)
+            self.wb = openpyxl.load_workbook(self.path, read_only=True, data_only=True)   # closed by close()
         if sheet not in self.wb.sheetnames:
             raise KeyError(f"there is no {sheet!r} tab")
         return self.wb[sheet][ref].value
+
+    def close(self):   # read-only keeps the file open (Windows locks it)
+        if self.wb is not None:
+            self.wb.close()
+            self.wb = None
 
 
 def _cell(name, a, m, claimed, cells):
@@ -152,6 +157,7 @@ def check(plan, values_path, research_root, context):
             p = f"{name}: anchor {a!r} is not a cell (Sheet!$A$1), a research line (file.md:123) or ntm:<metric>"
         if p:
             out.append(p)
+    cells.close()
     return out
 
 
