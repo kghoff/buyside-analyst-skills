@@ -13,8 +13,9 @@ hits=$(grep -rInE "$PAT" "$R" --exclude-dir=node_modules --exclude-dir=.git --ex
 fail=0
 if [ -n "$hits" ]; then echo "check-refs: $(echo "$hits" | wc -l | tr -d ' ') hits"; echo "$hits" | head -40; fail=1; fi
 # Inside tracked .xlsx files (zip of XML parts): same pattern, absPath, and personal Office user names.
-xl=$(git -C "$R" ls-files '*.xlsx' 2>/dev/null | sed "s|^|$R/|"); [ -z "$xl" ] && xl=$(find "$R" -name '*.xlsx' -not -path '*/.git/*')
-printf '%s\n' "$xl" | PAT="$PAT" python3 -c '
+# Paths relative to the repo, read from inside it: Git Bash's /c/... paths do not open in Windows' Python.
+xl=$(git -C "$R" ls-files '*.xlsx' 2>/dev/null); [ -z "$xl" ] && xl=$(cd "$R" && find . -name '*.xlsx' -not -path './.git/*')
+printf '%s\n' "$xl" | (cd "$R" && PAT="$PAT" python3 -c '
 import os, re, sys, zipfile
 pat = re.compile(os.environ["PAT"])
 bad = 0
@@ -31,6 +32,6 @@ for f in filter(None, (l.strip() for l in sys.stdin)):
                     m = re.search(f"<{tag}[^>]*>([^<]+)</{tag}>", t)
                     if m: print(f"{f}: {n}: non-empty {tag}: {m.group(1)}"); bad += 1
 sys.exit(1 if bad else 0)
-' || fail=1
+') || fail=1
 [ "$fail" = 1 ] && exit 1
 echo "check-refs: clean"
