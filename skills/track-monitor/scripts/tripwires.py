@@ -67,6 +67,9 @@ def check(r, prev, ctx):
             add("assumption_tested", "R-909", "the librarian flagged a forecast assumption tested"
                 + (" (undated: no entry date to compare with the thesis version, so it counts)" if undated else "")
                 + f": {f.get('what')}")
+    if ctx.get("street_data_new"):
+        add("street_data_new", "R-163", f"{ctx['street_data_new']} new vendor export(s) in Sellside Research/_Street Data "
+            f"since {ctx.get('since') or 'the last thesis version'}: refresh the Street Models tab", "/model-street")
     lv = ctx.get("last_version_date")
     if lv and (today - dt.date.fromisoformat(lv)).days >= REVIEW_AGE_DAYS:
         add("review_due", "house (90-day review)", f"the last thesis version is from {lv}, {REVIEW_AGE_DAYS}+ days ago")
@@ -116,6 +119,22 @@ def flag_is_new(flag, last_version_date):
     if undated:
         return True, True
     return (not last_version_date or any(d > last_version_date for d in dates)), False
+
+
+def street_data_since(td, since):
+    """Vendor exports (a Canalyst-style model, a Visible Alpha tear sheet) filed in Sellside Research/_Street Data after
+    `since`, by the file's own modification date: a new one means the Street Models tab is stale (the as-of in the
+    file name is the vendor's date, not when it was filed)."""
+    d = os.path.join(td, "Sellside Research", "_Street Data")
+    if not since or not os.path.isdir(d):
+        return 0
+    n = 0
+    for f in os.listdir(d):
+        p = os.path.join(d, f)
+        if os.path.isfile(p) and not f.startswith(".") and not f.endswith(".md") \
+                and dt.date.fromtimestamp(os.path.getmtime(p)).isoformat() > since:
+            n += 1
+    return n
 
 
 def prints_since(td, since):
@@ -199,9 +218,11 @@ def main():
     if a.flags and os.path.exists(a.flags):
         with open(a.flags) as f:
             flags = json.load(f)
+    since = r.get("since") or a.last_version_date
     ctx = {"status": a.status, "today": today,
            "last_version_date": a.last_version_date or None, "flags": flags,
-           "prints_since": prints_since(a.ticker_dir, a.last_version_date)}
+           "prints_since": prints_since(a.ticker_dir, a.last_version_date),
+           "since": since, "street_data_new": street_data_since(a.ticker_dir, since)}
     before = r["as_of"]
     if r.get("since"):            # the last completed run's row is dated on or before SINCE (its log day)
         before = min(before, (dt.date.fromisoformat(r["since"]) + dt.timedelta(days=1)).isoformat())

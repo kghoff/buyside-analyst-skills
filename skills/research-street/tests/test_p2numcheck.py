@@ -104,3 +104,17 @@ def test_peer_documents_confirm_numbers_and_quotes(tmp_path):
     assert r["bad_quotes"] == [] and r["bad_citations"] == [] and r["unconfirmed"] == []
     r = p2numcheck.run_check(src, 'The peer said "we haven\'t seen any erosion of pricing" [2026 Q3 PEER call].\n')
     assert len(r["bad_quotes"]) == 1
+
+
+def test_street_data_citations_check_against_expectations_md(tmp_path):
+    """Street data is the expectations bar: a figure the synthesis cites as [Street data, L<n>] must be in
+    _work/expectations.md (street_expect.py wrote it), so a retyped or invented consensus number is caught."""
+    src = setup(tmp_path)
+    w = os.path.join(src, "Street Research", "_work")
+    open(os.path.join(w, "expectations.md"), "w").write(
+        "# Street data\n\n| Line | Q4 26 |\n|---|---|\n| Total revenue | 13,215 (13,142–13,385) |\n")
+    md = ("The Street expects Q4 revenue of 13,215 [Street data, L5]. "
+          "Another figure, 14,000, is not in the file [Street data, L5].\n")
+    r = p2numcheck.run_check(src, md)
+    assert r["bad_citations"] == []
+    assert [u["number"] for u in r["unconfirmed"]] == ["14,000"]

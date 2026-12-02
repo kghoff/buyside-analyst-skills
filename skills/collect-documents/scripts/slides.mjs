@@ -9,7 +9,7 @@
 //   node slides.mjs finish <dir> <id>    check numbers, write <Category>/_md/<name>.md, register it
 //   node slides.mjs recheck <dir> <id>   report: redo the dropped-text check after a hand fix
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, realpathSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, posix } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -42,19 +42,24 @@ export function tesseractPath(platform = process.platform, env = process.env, ex
 }
 const TESSERACT = tesseractPath();
 
-// Found deck/event PDFs with no Markdown copy yet (HTML-sourced items already have one).
+// A sell-side screenshot (a data screen, one image = one document) is read the same way as a PDF page: no text layer, OCR only.
+export const IMAGE = /\.(png|jpe?g)$/i;
+const isOriginal = (f) => /\.pdf$/i.test(f) || IMAGE.test(f);
+
+// Found deck/event PDFs, and sell-side images, with no Markdown copy yet (HTML-sourced items already have one).
+// `pdf` keeps its name for the callers; it is the original (a PDF, or an image for a sell-side screenshot).
 export function pendingDecks(dir, m) {
   return Object.entries(m.items)
     .filter(([, e]) => SLIDE_CATEGORIES.includes(e.category) && e.status === 'found')
     .filter(([, e]) => !(e.files || []).some((f) => f.endsWith('.md')))
-    .map(([id, e]) => ({ id, pdf: (e.files || []).find((f) => f.toLowerCase().endsWith('.pdf')) }))
+    .map(([id, e]) => ({ id, pdf: (e.files || []).find((f) => /\.pdf$/i.test(f) || (REPORT_CATEGORIES.includes(e.category) && IMAGE.test(f))) }))
     .filter((d) => d.pdf && existsSync(join(dir, d.pdf)))
-    .map((d) => ({ ...d, md: mdPath(d.pdf), work: workDir(dir, d.id) }));
+    .map((d) => ({ ...d, image: IMAGE.test(d.pdf), md: mdPath(d.pdf), work: workDir(dir, d.id) }));
 }
 
-// Markdown sits in `_md/` beside its PDF (for sell-side, inside the report's tier folder).
+// Markdown sits in `_md/` beside its original (for sell-side, inside the report's tier folder).
 // A manifest path, so always '/' (Windows' join would write '\' and never match the manifest's other entries).
-export const mdPath = (pdf) => posix.join(posix.dirname(pdf), '_md', posix.basename(pdf).replace(/\.pdf$/i, '.md'));
+export const mdPath = (pdf) => posix.join(posix.dirname(pdf), '_md', posix.basename(pdf).replace(/\.[^.]+$/, '.md'));
 export const workDir = (dir, id) => join(dir, '.slides', safeName(id).replace(/[^\w.-]/g, '_'));
 export const pageName = (n) => `page-${String(n).padStart(3, '0')}`;
 
@@ -110,17 +115,20 @@ export function unconfirmed(md, source) {
   return numberTokens(md).filter((t) => !known.has(t.key) && !seen.has(t.raw) && seen.add(t.raw));
 }
 
-export function assemble({ title, pdfName, pages, unit = 'slide' }) {
+export function assemble({ title, pdfName, pages, unit = 'slide', image = false }) {
   const flagged = pages.reduce((n, p) => n + p.flags.length, 0);
   const thin = pages.filter((p) => p.words && p.words.coverage < MIN_COVERAGE).length;
   const Unit = unit[0].toUpperCase() + unit.slice(1);
+  const src = image ? 'the image' : 'the PDF';
   const lines = [
     `# ${title}`,
     '',
-    `Converted from \`${pdfName}\` (${pages.length} ${unit}s) by reading each ${unit} image. Every number was checked against the PDF's text layer and OCR: ${flagged ? `${flagged} could not be confirmed and are listed under their ${unit}; check those against the PDF.` : 'all were confirmed.'}`,
+    image
+      ? `Read from the image \`${pdfName}\` (a screenshot: no text layer). Every number was checked against its OCR: ${flagged ? `${flagged} could not be confirmed and are listed below; check those against the image.` : 'all were confirmed.'}`
+      : `Converted from \`${pdfName}\` (${pages.length} ${unit}s) by reading each ${unit} image. Every number was checked against the PDF's text layer and OCR: ${flagged ? `${flagged} could not be confirmed and are listed under their ${unit}; check those against the PDF.` : 'all were confirmed.'}`,
     '',
   ];
-  if (unit === 'page') lines.splice(3, 0, `Every page's text was checked against the PDF's text layer: ${thin ? `${thin} page(s) may have dropped text and are marked; check those against the PDF.` : 'nothing was dropped.'}`, '');
+  if (unit === 'page' && !image) lines.splice(3, 0, `Every page's text was checked against the PDF's text layer: ${thin ? `${thin} page(s) may have dropped text and are marked; check those against ${src}.` : 'nothing was dropped.'}`, '');
   for (const p of pages) {
     if (p.md.trim() === BLANK) continue;
     lines.push(`## ${Unit} ${p.n}`, '', p.md.trim(), '');
@@ -152,12 +160,28 @@ async function prepPage(pdf, work, n) {
   if (!/[a-z0-9]/i.test(text + pass1 + pass2)) writeFileSync(`${base}.md`, `${BLANK}\n`);
 }
 
+// A screenshot is one page with no text layer: the image itself is page 1, and both OCR passes run on it.
+async function prepImage(image, work) {
+  const base = join(work, pageName(1));
+  if (existsSync(`${base}.txt`)) return;
+  copyFileSync(image, `${base}.png`);
+  const ocr = (args) => run(TESSERACT, args, { maxBuffer: 1 << 24 }).then((r) => r.stdout, () => '');
+  const pass1 = await ocr([`${base}.png`, '-']);
+  const pass2 = await ocr([`${base}.png`, '-', '--psm', '11']);
+  writeFileSync(`${base}.txt`, `\n----- OCR -----\n${pass1}\n----- OCR (sparse) -----\n${pass2}`);
+}
+
 export async function prep(dir, id) {
   const deck = pendingDecks(dir, loadManifest(dir)).find((d) => d.id === id);
   if (!deck) throw new Error(`${id} is not a pending deck`);
   // Without tesseract every OCR pass is empty, and a picture-only slide would be written off as a blank page.
   await run(TESSERACT, ['--version']).catch(() => { throw new Error(`tesseract not found (OCR). Install it once: ${TESSERACT_INSTALL}`); });
   const pdf = join(dir, deck.pdf);
+  if (deck.image) {
+    mkdirSync(deck.work, { recursive: true });
+    await prepImage(pdf, deck.work);
+    return { ...deck, pages: 1, toRead: [1] };
+  }
   const pages = await pageCount(pdf);
   if (!pages) throw new Error(`could not read page count: ${deck.pdf}`);
   mkdirSync(deck.work, { recursive: true });
@@ -169,8 +193,9 @@ export async function prep(dir, id) {
   return { ...deck, pages, toRead: Array.from({ length: pages }, (_, i) => i + 1).filter((n) => !blank.includes(`${pageName(n)}.md`)) };
 }
 
+// No dropped-text check for a page with no text layer (a screenshot): there is nothing to compare against.
 const wordCheck = (report, md, source, furniture) =>
-  (report && md.trim() !== DISCLOSURES && !md.includes(LEGAL_SKIPPED) ? missingWords(md, source, furniture) : null);
+  (report && textLayer(source).trim() && md.trim() !== DISCLOSURES && !md.includes(LEGAL_SKIPPED) ? missingWords(md, source, furniture) : null);
 
 // Re-run the dropped-text check on a finished report against its PDF's text
 // layer (after a page was fixed by hand). Number flags are kept as they were.
@@ -179,7 +204,9 @@ export async function recheck(dir, id) {
   const e = m.items[id];
   const mdFile = (e?.files || []).find((f) => f.endsWith('.md'));
   if (!REPORT_CATEGORIES.includes(e?.category) || !mdFile) throw new Error(`${id} is not a converted report`);
-  const pdf = join(dir, e.files.find((f) => f.toLowerCase().endsWith('.pdf')));
+  const original = e.files.find((f) => isOriginal(f));
+  if (!original || IMAGE.test(original)) throw new Error(`${id}: the dropped-text check needs a PDF text layer (an image has none)`);
+  const pdf = join(dir, original);
   const text = readFileSync(join(dir, mdFile), 'utf8');
   const parts = text.split(/^## Page (\d+)\n/m);
   const pages = [];
@@ -215,10 +242,10 @@ export function finish(dir, id) {
   });
   const pdfName = basename(deck.pdf);
   mkdirSync(join(dir, deck.md, '..'), { recursive: true });
-  writeFileSync(join(dir, deck.md), assemble({ title: pdfName.replace(/\.pdf$/i, ''), pdfName, pages, unit: report ? 'page' : 'slide' }));
+  writeFileSync(join(dir, deck.md), assemble({ title: pdfName.replace(/\.[^.]+$/, ''), pdfName, pages, unit: report ? 'page' : 'slide', image: deck.image }));
   const entry = m.items[id];
   entry.files = [...entry.files, deck.md];
-  entry.note = [entry.note, `Markdown read from ${report ? 'page' : 'slide'} images`].filter(Boolean).join('; ');
+  entry.note = [entry.note, deck.image ? 'Markdown read from the image' : `Markdown read from ${report ? 'page' : 'slide'} images`].filter(Boolean).join('; ');
   saveManifest(dir, m);
   rmSync(deck.work, { recursive: true, force: true });
   return { id, md: deck.md, slides: pages.length, unconfirmed: pages.reduce((n, p) => n + p.flags.length, 0), thinPages: pages.filter((p) => p.words && p.words.coverage < MIN_COVERAGE).map((p) => p.n) };

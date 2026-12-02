@@ -49,6 +49,7 @@
   <text class="mono" x="194" y="174">market-momentum</text>
   <text class="mono" x="194" y="191">market-model</text>
   <text class="mono" x="194" y="208">track-book</text>
+  <text class="mono" x="194" y="225">model-street</text>
   <rect class="box" x="40" y="262" width="300" height="56" rx="8"/>
   <text class="mono" x="56" y="285">TICKER_model.xlsx</text>
   <text class="small" x="56" y="304">the numbers; yellow cells are yours</text>
@@ -78,7 +79,7 @@
   <rect class="box" x="416" y="116" width="258" height="77" rx="8"/>
   <text class="sub" font-size="14" x="430" y="140">Company documents</text>
   <text class="small" x="430" y="158">filings, releases, calls, decks,</text>
-  <text class="small" x="430" y="175">your sell-side PDFs</text>
+  <text class="small" x="430" y="175">sell-side files by author tier, Street Data</text>
   <rect class="box" x="416" y="210" width="258" height="60" rx="8"/>
   <text class="sub" font-size="14" x="430" y="234">Analyst Notes/</text>
   <text class="small" x="430" y="252">your own notes</text>
@@ -117,9 +118,11 @@
   <rect class="box" x="866" y="264" width="298" height="202" rx="8"/>
   <text class="chip" x="880" y="286">THE LIBRARIAN FILES</text>
   <rect class="box" x="866" y="486" width="298" height="72" rx="8"/>
-  <text class="chip" x="880" y="508">WRITE-POSTMORTEM APPENDS</text>
+  <text class="chip" x="880" y="508">APPENDED, NEVER EDITED</text>
   <text class="mono" x="880" y="532">lessons.md</text>
-  <text class="small" x="880" y="549">keep / stop / start, across names</text>
+  <text class="small" x="880" y="549">post-mortem lessons</text>
+  <text class="mono" x="1030" y="532">expectations.md</text>
+  <text class="small" x="1030" y="549">ours vs the Street</text>
   <text class="mono" x="880" y="310">sources/</text>
   <text class="mono" x="880" y="328">drivers/</text>
   <text class="mono" x="880" y="346">debate.md</text>

@@ -16,7 +16,7 @@ LEDGER_COLS = ["id", "topic", "claim", "phase1_cite", "phase1_section"]
 TOPIC = r"^(driver\d|industry|plan|debate|turning|gap|other)$"
 MARK_COLS = ["claim_id", "stance", "view", "reasoning", "holder", "holder_type", "tier", "date", "source"]
 STANCES = ("agrees", "differs", "adds", "gap-closed")
-HOLDER_TYPES = ("sell-side", "buy-side", "independent", "short-report", "press-quoted", "anonymous", "official", "press")
+HOLDER_TYPES = ("sell-side", "expert", "buy-side", "independent", "short-report", "press-quoted", "anonymous", "official", "press")
 TIERS = ("primary", "secondary", "opinion")
 FETCH_COLS = ["url", "fetched_on", "status", "title", "published"]
 FETCH_STATUS = ("ok", "blocked", "failed")
@@ -70,8 +70,9 @@ def peer_items(src):
 
 
 def sellside_items(src):
-    """Registered sell-side reports: [{id, label, pdf, md, date, firm, type, tier}], sorted by date then label.
-    tier: 1 broker research, 2 independent research, 3 independent analysis, 4 news and trade press (None if unfiled)."""
+    """Registered sell-side reports: [{id, label, pdf, md, date, firm, type, tier, via}], sorted by date then label.
+    tier: 1 broker research, 2 expert calls, 3 independent research, 4 independent analysis, 5 news and trade press,
+    6 street data (None if unfiled). via: the channel the file came through (AlphaSense, a brokerage...), when recorded."""
     m = load(os.path.join(src, "_manifest.json"), {}) or {}
     out = []
     for iid, it in (m.get("items") or {}).items():
@@ -82,5 +83,5 @@ def sellside_items(src):
                     "pdf": next((f for f in files if f.lower().endswith(".pdf")), None),
                     "md": next((f for f in files if f.endswith(".md")), None),
                     "date": it.get("date") or doc_date(iid, it["label"]),
-                    "firm": it.get("firm", ""), "type": it.get("type", ""), "tier": it.get("tier")})
+                    "firm": it.get("firm", ""), "type": it.get("type", ""), "tier": it.get("tier"), "via": it.get("via", "")})
     return sorted(out, key=lambda d: (d["date"] or "", d["label"]))

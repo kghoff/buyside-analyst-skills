@@ -13,7 +13,7 @@ tables use the same one-line descriptions; keep the two in step.
 **Form the thesis (required)**
 | # | Skill | Type | Adds |
 |---|---|---|---|
-| 1 | collect-documents | mechanical | Every filing, release, call, deck and proxy, plus your sell-side PDFs, as PDF + Markdown |
+| 1 | collect-documents | mechanical | Every filing, release, call, deck and proxy, plus your sell-side and outside research (PDFs, screenshots, spreadsheets) filed by author tier, as original + Markdown |
 | 2 | model-historicals | mechanical | 10 years of quarterly and annual statements (MOD tab) |
 | 3 | model-ratios | mechanical | Growth, margins, returns, leverage, cash conversion and FCF under each line |
 | 4 | model-kpis | mechanical | Non-GAAP reconciliations and company-specific operating metrics |
@@ -60,6 +60,7 @@ tables use the same one-line descriptions; keep the two in step.
 |---|---|---|
 | model-industry | mechanical | Industry P&L and peer comparison tabs |
 | model-resegment | mechanical | Carries a finished model across a change in reported segments |
+| model-street | mechanical | Street Models tab: our forecast against the vendor models filed in Street Data (Canalyst, Visible Alpha) by driver, plus an actuals audit |
 
 Diagrams: `assets/workflow.svg` (the path to a thesis, then the cycles) and `assets/brain.svg` (judgment vs
 mechanical, and how notes reach the brain). Regenerate them by hand when a skill is added or moves group.
@@ -117,7 +118,7 @@ The agents are one mind, not a panel of independent thinkers: every one reasons 
   pitch-analyst, librarian, thesis-reviewer, postmortem-analyst.
 - **Mechanical skills** are code: they compute, build and check; any helper agent only transcribes numbers or converts
   pages. Today: collect-documents, model-historicals, model-ratios, model-kpis, model-price-history, model-dcf,
-  model-multiples, model-summary, model-industry, model-resegment, model-consensus, model-momentum, market-momentum, market-model, track-book. Their house rules live in code and are audited
+  model-multiples, model-summary, model-industry, model-resegment, model-street, model-consensus, model-momentum, market-momentum, market-model, track-book. Their house rules live in code and are audited
   against `rules.md`; their helper agents do not read the doctrine.
 - Within a judgment skill, each agent role is either a **judgment role** (reads `core.md` in full, then its brief) or a
   **mechanical role** (reading documents, digesting, checking citations, visuals, fetching pages: reads only the
@@ -165,7 +166,7 @@ in `assets/`. Then, for the doctrine:
 - `assets/`: the README's two diagrams (`workflow.svg`, `brain.svg`)
 - `examples/DXCM/`: a run on DXCM through the forecast, DCF, industry and consensus tabs, for the README
 - `manual/`: the house doctrine (`core.md`, `rules.md`) every judgment agent reads first; `manual/brain.md` is the per-ticker brain's schema
-- `lib/brain/`: the per-ticker brain's code (pages, sweep, thesis, checks, lessons.py for the post-mortem's lessons and the plate's ## Closed section) and the librarian's brief and prompts; track-monitor, track-review and write-postmortem use it; track-monitor imports model-momentum's math live, so a change there reaches it
+- `lib/brain/`: the per-ticker brain's code (pages, sweep, thesis, checks, lessons.py for the post-mortem's lessons and the plate's ## Closed section, expectations.py for the code-written point-in-time record of our numbers vs the Street that model-street appends) and the librarian's brief and prompts; track-monitor, track-review and write-postmortem use it; track-monitor imports model-momentum's math live, so a change there reaches it
 - `lib/settings.py|mjs`: the settings file reader
 - `lib/marketdata/`: the one market-data layer: free suppliers (Yahoo, Nasdaq; Wikipedia for GICS), the provider slot (`provider.mjs`) and the front desk (`index.mjs`). Python skills read GICS with `node lib/marketdata/gics-cli.mjs lookup|members|hierarchy|refresh|override` (JSON); snapshots live in `<research_dir>/_market/gics/` (see `lib/marketdata/NOTES.md`). The universe (S&P 500 prices, consensus EPS trend and valuation, a monthly dated snapshot in `<research_dir>/_market/universe/`) is read with `node lib/marketdata/universe-cli.mjs status|read` and taken by `skills/model-momentum/scripts/refresh_universe.mjs`. `tests/marketdata-replay.test.mjs` replays recorded Yahoo / Nasdaq answers through every fetch script.
 - `bash run-tests.sh`: every suite plus `check-refs.sh` (no personal paths or names), skipping tests marked `slow`

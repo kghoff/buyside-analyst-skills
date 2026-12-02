@@ -54,8 +54,9 @@ TD="$RD/$T"; BR="$TD/Brain"; DAY=$(date +%F); W="$TD/Monitor/_work/$DAY"; mkdir 
 ## Step 2: Raw catch-up
 1. `node "$SKILLS/collect-documents/scripts/gather.mjs" $T --only calls,10-Q,10-K,releases --quarters last2`
    (timeout 600000 ms; on a timeout rerun the same command: it resumes).
-2. If `node "$SKILLS/collect-documents/scripts/inbox.mjs" pending "$TD" sellside` lists PDFs, follow
-   collect-documents' SKILL.md "Step 4: File sell-side research" (and its conversion step) for them.
+2. If `node "$SKILLS/collect-documents/scripts/inbox.mjs" pending "$TD" sellside` lists anything (PDFs, screenshots
+   or spreadsheets the user dropped in, broker notes and vendor exports alike), follow collect-documents' SKILL.md
+   "Step 4: File sell-side research" (and its conversion step) for them: by the author's tier, the channel in `via`.
 
 ## Step 3: The group
 `python3 "$SK/members.py" --ticker $T > "$W/members.json"`. It is model-momentum's group (the sub-industry's members
@@ -132,8 +133,10 @@ Each trip only suggests a step: `/track-review` (a print since the last thesis v
 forecast assumption tested (R-909: the librarian found a source that settles the catalyst behind one), a
 version 90+ days old; watch at the buy or no-brainer price; long at the trim level, an idio drop beyond 2.5 sigma, a
 group flip; short in a group turning confirmed, days to cover rising, short interest past 10% of float) or
-`/model-earnings-before` (a print within 14 days) or `/write-pitch` (R-909: the librarian found the latest thesis
-version resting on a misread assumption, `premise_wrong`).
+`/model-earnings-before` (a print within 14 days), `/write-pitch` (R-909: the librarian found the latest thesis
+version resting on a misread assumption, `premise_wrong`) or `/model-street` (a vendor export filed in
+`Sellside Research/_Street Data` since the last run, `street_data_new`: the Street Models tab and the brain's
+expectations page are stale until it reruns).
 A librarian flag counts as a key driver turning only when at least one of its entries is dated after `VDATE`: the
 backfill files history the thesis already knew, and that is no reason for a review. A flag whose entries carry no date
 still counts (the trip says "undated"). The note still lists every flag, and marks the old ones "(known at the last

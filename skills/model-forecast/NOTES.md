@@ -37,3 +37,15 @@
   guessing what a partial format should cover after the rebuild could misstate the user's intent.
 - Checked on a DXCM scratch copy: model-ratios run, then add_quarters (2027E-2030E) written with 0 problems, and
   model-ratios' shading check passes on the result.
+
+## Where we differ from the Street (step 5a), 2026-12-02
+- The comparison with the Street runs AFTER the build, never before: the plan agent and the coverage reviewer are told
+  the `_Street Data` folder and the Street Models tab are off limits (R-155, R-128). A first cut that has seen
+  consensus drifts toward it; the house wants the evidence first and the gap explained second.
+- It runs on the built copy in the temp folder (`$T/laid.xlsx`, the same bytes just copied to the model), so no
+  reader ever opens the user's file; `$T` is removed at the end of 5a instead of 5.
+- street_variance.py reads model-street's compare.json (the mapping and the vendors' values) and our values from the
+  built copy's cached cells, recalculating a copy once if any is missing. Output: one table per period group, sorted
+  by the gap to consensus, with the R-154 marks and the plan row's source as the reason. The write-up explains the
+  gaps; nothing moves a number.
+- Growth and margin lines: 50 bps is the write-up's attention line, not a band (R-154 sets none for margins).

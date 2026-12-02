@@ -35,7 +35,7 @@ Create a task list with these steps.
 
 ## Prompt fills (references/plan_prompt.md)
 - `{TICKER}`, `{COMPANY}`
-- `{MODEL_WORK}`: `$MW`
+- `{MODEL_WORK}`: `$MW` (the write-up also reads `$MW/street_variance.md` from step 5a)
 - `{MANUAL}`: `$MANUAL` (the house manual folder; plan, review and write-up prompts all open by reading its `core.md` and
   this skill's `references/forecast_brief.md`)
 - `{P1_SECTIONS}`: `$P1/sections`; `{P1_WORK}`: `$P1/_work`
@@ -157,7 +157,25 @@ before the user approves. Copy `$T/laid.xlsx` (not `after.xlsx`) to `$MODEL` bel
 check.py must exit 0. Its driver problems (a driver that doesn't feed revenue, a typed growth rate driving
 revenue, a filings research check missing or out of bounds) go back to the plan agent like any other plan problem. Then check the model is unchanged since the copy (`cmp -s "$MODEL" "$T/before.xlsx"`) and no
 lock file appeared; if it changed, the user edited it meanwhile: tell them and rerun this step. Otherwise
-`cp "$T/laid.xlsx" "$MODEL"` and remove `$T`.
+`cp "$T/laid.xlsx" "$MODEL"`; keep `$T` for step 5a, which removes it.
+
+## 5a. Where we differ from the Street (code; after the build, never before it)
+The first cut was built blind to consensus (R-155, R-128). Now, and only now, compare it with the vendor models the
+user filed, on the built copy (`$T/laid.xlsx`, the same bytes as the new model; the user's file is never read here):
+```bash
+SD="$RD/<T>/Sellside Research/_Street Data"
+if ls "$SD"/*.xlsx >/dev/null 2>&1; then
+  python3 "$SKILLS/model-street/scripts/compare.py" --model "$T/laid.xlsx" --plan "$MW/forecast_plan.json" --ticker <T> --out "$MW/street_compare.json" "$SD"/*.xlsx
+else
+  rm -f "$MW/street_compare.json"
+fi
+python3 $R/scripts/street_variance.py --compare "$MW/street_compare.json" --plan "$MW/forecast_plan.json" --model "$T/laid.xlsx" --out "$MW/street_variance.md"
+rm -rf "$T"
+```
+`street_variance.md` lists every compared line by period, ours against each vendor (its kind in the header: the
+consensus mean, or one house's estimate), the gap, the R-154 mark and the plan row's reason. With no export in
+`_Street Data` it is one line saying so and the write-up skips its Street section. compare.py prints the lines it
+could not map (`unmapped`): name them to the user; /model-street's tab has the override cells.
 
 ## 5b. Write-up (house default: explain each section, how it works and why certain key numbers are there)
 ```bash
@@ -198,6 +216,11 @@ Tell the user, in plain English:
 - rows inserted, cells written, typed inputs and notes (build report)
 - judgment calls: the assumptions with the weakest sources (the agent's list), anything marked `assumption:`,
   rows left blank under `keep` and why
+- where we differ from the Street by driver (`$MW/street_variance.md`, the write-up's section of that name): the
+  lines at or beyond the band against consensus, each with the plan's reason or "no reason in the plan: review";
+  say every time that consensus is the bar, a Canalyst-style model is one house's estimate, guidance is
+  management's, and that nothing was moved to close a gap. With no export filed, say the comparison was skipped and
+  that /collect-documents files vendor exports into `_Street Data`.
 - stale cells: typed numbers in forecast columns the plan didn't touch (`stale_cells`), by row, so they can clear them
 - the write-up PDF path (`$MW/<T> Forecast Write-up.pdf`), its copy in `$RD/<T>/Forecast/` (the brain files it on the
   next /track-monitor), and the three assumptions the agent says to look at first

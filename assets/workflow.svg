@@ -37,8 +37,8 @@
   <circle class="num" cx="62" cy="104.0" r="11"/><text class="numt" x="62" y="108.5">1</text>
   <text class="skill" x="162" y="109.0">collect-documents</text>
   <text class="out" x="40" y="318">Filings, releases, calls, decks,</text>
-  <text class="out" x="40" y="336">proxies and your sell-side PDFs,</text>
-  <text class="out" x="40" y="354">as PDF + Markdown</text>
+  <text class="out" x="40" y="336">proxies and your sell-side files,</text>
+  <text class="out" x="40" y="354">as original + Markdown</text>
   <rect class="panel" x="320" y="20" width="260" height="350" rx="10"/>
   <text class="head" x="340" y="58">Build the model</text>
   <rect class="req" x="340" y="84" width="220" height="40" rx="20"/>
@@ -179,6 +179,8 @@
   <text class="skill" x="1027.5" y="779.0">model-industry</text>
   <rect class="cyc" x="915" y="802" width="225" height="36" rx="18"/>
   <text class="skill" x="1027.5" y="825.0">model-resegment</text>
-  <text class="small" x="915" y="948">Industry P&amp;L and peers;</text>
-  <text class="small" x="915" y="964">carrying a model across a segment change</text>
+  <rect class="cyc" x="915" y="848" width="225" height="36" rx="18"/>
+  <text class="skill" x="1027.5" y="871.0">model-street</text>
+  <text class="small" x="915" y="948">Industry P&amp;L and peers; a segment change;</text>
+  <text class="small" x="915" y="964">our model against the Street's models</text>
 </svg>

@@ -43,13 +43,21 @@ non-research contributors such as a "Company Forecast" entry, kept out entirely;
 (Buy / Hold / Sell, or Unrated for Not Rated, Suspended and the like, by what the firm's scale means). Rerun until exit 0. Tell the user every addition.
 
 ## Step 3b: Aggregator pages (skip if Sellside Research has none)
-If the user filed a Google Finance, Koyfin or similar consensus page (printed or screenshotted into Sellside
-Research and converted by collect-documents; firm type `aggregator` in firms.json):
+If the user filed a Google Finance, Koyfin, Visible Alpha or similar consensus page or export (dropped into Sellside
+Research, filed in its `_Street Data` folder and converted by collect-documents; firm type `aggregator` in firms.json):
 `python3 "$SK/supplement.py" --work "$W" --sellside "$SS"`. It prints the pages read, the broker actions found
 (firm, date, rating, target, source line) and `skipped` rows (broker names not in firms.json: add them to firms.json
 and rerun; pages older than 90 days). build.py then adds those brokers to the table where Yahoo has no action in
 12 months, replaces Yahoo's row where the page is newer, and shows each page's consensus under the Street low / high
 row. Tell the user which rows came from a page rather than Yahoo (the build summary's `supplement`).
+
+## Step 3c: Vendor consensus exports (skip if `$SS/_Street Data` has none)
+`python3 "$SK/vendor_snap.py" save --work "$W" --sellside "$SS"`. Every consensus export filed there (a Visible
+Alpha-style tear sheet or line-item monitor; an estimate vendor's model is one house and is left out) is saved as
+`$W/vendor_snapshots/<vendor>-<as-of>.json`, line by line. The build then shows the two most recent side by side
+under the revisions band ("Vendor consensus by line"): revenue, the revenue identity's factors and EPS, with the %
+change, so revisions show by line and not only for Yahoo's EPS (R-152). One snapshot: the table says history starts
+here. Tell the user which dates it compares.
 
 ## Step 4: Broker estimates (skip if Sellside Research has no broker reports)
 1. `python3 "$SK/estimates.py" cut --work "$W" --sellside "$SS"`. It names the covering brokers with a report, and
@@ -118,6 +126,15 @@ row. Tell the user which rows came from a page rather than Yahoo (the build summ
 - the verify result, and a reminder to open the file in Excel, where it recalculates
 - that the variance table is the user's to fill (consensus vs their numbers), or model-earnings-before's preview grid;
   entries survive reruns
+
+- The **key-driver rows** of the variance table (`key_drivers`): with a Street Models tab in the model (/model-street),
+  the three "(key driver)" rows are the first three revenue-identity lines, Consensus linking that tab's consensus
+  column and Internal linking MOD (`filled`); say which vendor the consensus is (`vendor`, `kind`: `consensus` = the
+  Street's mean; `estimate` = one house's model, only when no consensus export was filed, and say so plainly). A row
+  the user typed a label into is kept (`kept_yours`); clearing the label lets the skill fill it. Without the tab the
+  rows stay empty yellow cells, as before: suggest /model-street.
+- The **vendor consensus by line** table (`vendor_consensus`): the snapshot dates compared and the rows; with one
+  snapshot, that history starts with it.
 
 ## Judgment policy
 - Decide, keep going, and tell the user. A call they never hear about is the worst outcome.

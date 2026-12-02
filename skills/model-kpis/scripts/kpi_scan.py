@@ -8,12 +8,63 @@ Writes <work>/kpi_leads.md and <work>/kpi_docs.json:
   1. reading list: newest 10-K (with the line where MD&A / key metrics start), newest releases, decks, calls, events
   2. definition passages: where the company says what it measures ("key metrics", "we define", "we use ... to evaluate")
   3. recurring table rows with numbers in 3+ periods that are not already a MOD row or a reconciliation line
-  4. a cross-industry KPI lexicon: how many periods mention each term next to a number, with an example line"""
-import argparse, json, os, re
+  4. a cross-industry KPI lexicon: how many periods mention each term next to a number, with an example line
+  5. metrics the Street models that MOD lacks: the line labels of the vendor exports filed in
+     <src>/Sellside Research/_Street Data (a Canalyst-style model, a Visible Alpha-style tear sheet), matched to MOD's
+     labels by word overlap; a vendor line is a lead to the filing that prints it, never the source to type from"""
+import argparse, glob, json, os, re
 import openpyxl
 from mdtable import table_rows
 from ng_extract import discover, clean
 from xlmodel import mod_sheet, norm
+import vendors as VD
+
+STREET = os.path.join("Sellside Research", "_Street Data")
+STOP = {"total", "net", "sales", "revenue", "revenues", "mm", "the", "of", "and", "in", "a", "to", "us", "u", "s",
+        "operating", "reported", "as", "primary", "company", "consolidated"}
+MIN_PERIODS = 4
+MATCH = 0.6
+
+
+def _tok(label):
+    t = re.sub(r"[^a-z0-9]+", " ", str(label).lower()).split()
+    return {w[:-1] if len(w) > 3 and w.endswith("s") else w for w in t if w not in STOP}
+
+
+def _best(tokens, mod_tokens):
+    return max((len(tokens & m) / len(tokens | m) for m in mod_tokens if m), default=0.0)
+
+
+def street_leads(src, known):
+    """[(vendor, label, unit, n periods, first..last)] for vendor lines with no MOD counterpart. A growth or Y/Y variant
+    of a line MOD has, a consensus row, a check row or a date row is not a new metric."""
+    mod_tokens = [_tok(k) for k in known]
+    out, seen = [], set()
+    for p in sorted(glob.glob(os.path.join(src, STREET, "*.xls[xm]"))):
+        try:
+            v = VD.read(p)
+        except Exception:
+            continue
+        if not v:
+            continue
+        for lab, ser in (v.get("series") or {}).items():
+            vals = ser.get("values") or {}
+            key = lab.lower()
+            if len(vals) < MIN_PERIODS or key in seen or re.search(r"consensus estimates|\bcheck\b|, date$|^date", lab, re.I):
+                continue
+            t = _tok(lab)
+            if not t or _best(t, mod_tokens) >= MATCH:
+                continue
+            if re.search(r"y/y|yoy|growth|impact", lab, re.I):
+                base = _tok(re.sub(r"y/y|yoy|growth|organic|currency|acquisition|impact|%", " ", lab, flags=re.I))
+                if base and _best(base, mod_tokens) >= MATCH:
+                    continue
+            seen.add(key)
+            ps = sorted(vals)
+            out.append((v["name"], lab, ser.get("unit") or "", len(vals), f"{ps[0]}..{ps[-1]}"))
+    # levels first (a dollar line is a metric; its growth variants follow), then per share, then the rest
+    rank = {"mm": 0, "per_share": 1, "pct": 2}
+    return sorted(out, key=lambda x: (rank.get(x[2], 3), x[0]))
 
 # broad on purpose: Claude drops what doesn't apply. (name, regex)
 LEXICON = [
@@ -164,7 +215,14 @@ def main():
         f.write("".join(f"| {k} | {len(r['periods'])} | {', '.join(sorted(r['types']))} | {ref(r['ex'][0], r['ex'][1])}: {r['ex'][2]} |\n" for k, r in rec[:120]) + "\n")
         f.write("## 4. KPI lexicon hits (term next to a number)\n\n| term | periods | document types | newest example |\n|---|---|---|---|\n")
         f.write("".join(f"| {n} | {len(p)} | {', '.join(sorted(t))} | {ref(e[0], e[1])}: {e[2][:300].replace('|', '/')} |\n" for n, p, t, e in lex) + "\n")
-    print(f"kpi leads: {len(reading)} documents to read, {len(defs)} definition passages, {len(rec)} recurring table rows, {len(lex)} lexicon terms with hits")
+        street = street_leads(a.src, known)
+        f.write(f"## 5. Metrics the Street models that MOD lacks ({len(street)} vendor lines; top 150)\n\n")
+        f.write("Vendor lines from the exports filed in `Sellside Research/_Street Data`, with no MOD row of the same words. Each is a "
+                "lead to the filing, release or deck that prints the metric: **confirm it in a filing before typing** (a vendor's "
+                "number is never the source).\n\n| vendor | line | unit | periods | span | note |\n|---|---|---|---|---|---|\n")
+        f.write("".join(f"| {vn} | {lab.replace('|', '/')} | {u} | {n} | {span} | vendor line, confirm in a filing before typing |\n"
+                        for vn, lab, u, n, span in street[:150]) + "\n")
+    print(f"kpi leads: {len(reading)} documents to read, {len(defs)} definition passages, {len(rec)} recurring table rows, {len(lex)} lexicon terms with hits, {len(street)} vendor lines MOD lacks")
 
 
 if __name__ == "__main__":

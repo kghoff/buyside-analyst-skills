@@ -31,7 +31,7 @@ hear about. Or you can override agent judgement and replace it with your own; a 
 
 | # | Skill | Type | What it adds |
 |---|---|---|---|
-| 1 | collect-documents | mechanical | Every filing, release, call, deck and proxy, plus your sell-side PDFs, as PDF + Markdown |
+| 1 | collect-documents | mechanical | Every filing, release, call, deck and proxy, plus your sell-side and outside research (PDFs, screenshots, spreadsheets) filed by author tier, as original + Markdown |
 | 2 | model-historicals | mechanical | 10 years of quarterly and annual statements (MOD tab) |
 | 3 | model-ratios | mechanical | Growth, margins, returns, leverage, cash conversion and FCF under each line |
 | 4 | model-kpis | mechanical | Non-GAAP reconciliations and company-specific operating metrics |
@@ -90,6 +90,7 @@ macOS, a Task Scheduler task on Windows, the 1st of the month at 07:00.
 |---|---|---|
 | model-industry | mechanical | Industry P&L and peer comparison tabs |
 | model-resegment | mechanical | Carries a finished model across a change in reported segments |
+| model-street | mechanical | Street Models tab: our forecast against the vendor models filed in Street Data (Canalyst, Visible Alpha) by driver, plus an actuals audit |
 
 A skill's prefix says what it produces:
 
@@ -112,6 +113,8 @@ Reports tell you where we ended up. The brain (`<research_dir>/<TICKER>/Brain/`)
 - write-pitch writes the plate (the current call, levels and catalyst path) and adds a thesis version. Versions are
   never edited.
 - Each forecast assumption is stored with the catalyst that will test it, and marked holds or broken when it arrives.
+- model-street appends a dated, code-written record of our numbers against the Street's by driver (consensus,
+  each vendor model, Yahoo's EPS), so a call is later judged against what the Street believed that day.
 - write-postmortem judges each decision on what was known that day and files the lessons.
 - Every judgment agent reads the plate first.
 
@@ -198,10 +201,19 @@ Linux is untested; the macOS steps map to your package manager, and the defaults
 | `xbrl_cli` | For model-multiples and model-industry | Path to the separate [edgar-xbrl-financials](https://github.com/kghoff/edgar-xbrl-financials) tool's `bin/cli.js`, which supplies peer financials |
 | `market_data_provider` | No (default `free`) | `free` = Yahoo and Nasdaq, with Wikipedia for GICS. A paid provider once its adapter is added to `lib/marketdata/provider.mjs` |
 
-**Sell-side reports.** The tools never download broker research. Drop the reports you have into
-`<research_dir>/<TICKER>/Sellside Research/` and collect-documents files and converts them. A paid data provider
-(FactSet, Bloomberg, ...) can supply prices, estimates, ratings and GICS instead of Yahoo and Nasdaq once its adapter
-is written in `lib/marketdata/provider.mjs`. None ships today, and the reports themselves still come from this folder.
+**Sell-side and outside research.** The tools never download broker research. Drop what you have into
+`<research_dir>/<TICKER>/Sellside Research/`, in any of three forms: a PDF (a broker note, an expert-call transcript, a
+web piece printed to PDF), a screenshot of a data screen (PNG or JPG; one image is one document), or a spreadsheet
+export (XLSX or CSV). collect-documents names each one, files it by the **author** of the view, never the channel it
+came through (a JPM note read on an aggregator is still broker research; the channel is recorded as `via`), and
+converts it to Markdown beside the original. The six tiers: 1 Broker Research, 2 Expert Calls (expert networks and
+transcript libraries), 3 Independent Research (rating shops, quant ratings), 4 Independent Analysis (Seeking Alpha,
+newsletters, fund letters, short reports), 5 News and Trade Press, and `_Street Data` (a vendor's consensus, estimates,
+targets or valuation grid: the expectations bar, outside the fact ranking, so its folder carries no number). Folders filed before December 2026 used
+four tiers; `node skills/collect-documents/scripts/inbox.mjs migrate <ticker folder> sellside` moves them once.
+A paid data provider (FactSet, Bloomberg, ...) can supply prices, estimates, ratings and GICS instead of Yahoo and
+Nasdaq once its adapter is written in `lib/marketdata/provider.mjs`. None ships today, and the research itself still
+comes from this folder.
 
 ## Quick start
 
@@ -210,7 +222,7 @@ model in Excel if it is open.
 
 | Step | Command | Pauses to ask you |
 |---|---|---|
-| 1 | `/buyside:collect-documents TICKER` | Nothing. Drop sell-side PDFs into `Sellside Research/` and rerun to file them. |
+| 1 | `/buyside:collect-documents TICKER` | Nothing. Drop sell-side PDFs, screenshots or spreadsheets into `Sellside Research/` and rerun to file them. |
 | 2 | `/buyside:model-historicals TICKER` | Only if the company changed its segments |
 | 3 | `/buyside:model-ratios TICKER` | Only if the analysis is already there (replace it?) |
 | 4 | `/buyside:model-kpis TICKER` | Only if the sections are already there (rebuild?) |
@@ -237,6 +249,7 @@ model in Excel if it is open.
 | month | `/buyside:market-model` | First run only: the path to your earnings-vs-multiple workbook |
 | opt | `/buyside:model-industry TICKER` | Which peers to include |
 | opt | `/buyside:model-resegment TICKER` | Your approval of the new segment rows |
+| opt | `/buyside:model-street TICKER` | Nothing. File a vendor model export (Canalyst, Visible Alpha) in `Sellside Research/` first. |
 
 ## Limitations
 

@@ -23,6 +23,18 @@ revision opportunities and put news in context. It exists to forecast revenue, E
   company that guides $1.00 and habitually earns $1.10 is not a $1.00 forecast). When the evidence doesn't
   support a difference, land inside guidance and say that is why: don't force one.
 - **Get the numbers right: not conservative, not aggressive, but right.**
+- The `_Street Data` folder (vendor models, consensus by line) and the Street Models tab are off limits until the
+  plan is built: a first cut that has seen the Street drifts toward it (R-128).
+
+## 2b. Expected variance: the output of the forecast (R-160, R-163, R-154)
+The forecast's product is not a number but a difference: where and why we differ from the Street, by driver. The first
+cut is built blind; after the build, code sets our lines against the vendor models the user filed (model-street's
+comparison: `street_variance.md`), and the write-up explains every gap at or beyond the band (5% on levels, 20% needs
+the most backup; 50 bps on growth and margin lines as the attention line, since R-154 sets no margin band) with the
+plan row's reason. Consensus is the bar. A Canalyst-style model is one house's estimate, mentioned where it differs
+from consensus by more than the band; guidance is management's view. Never average the three, and never move a number
+to close a gap: the write-up explains, the user decides. A gap with no reason in the plan is flagged "review", not
+hidden.
 
 ## 3. Revenue
 - Revenue is usually the most important line and the one that most moves the multiple (R-133). Know why it grows:

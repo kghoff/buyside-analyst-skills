@@ -20,6 +20,10 @@ forecast beside its history. You do not touch the model. You have no shell and n
    in that row's source).
 5. The user's notes: {USER_NOTES_OR_NONE}. The user's notes override everything else.
 
+Off limits for the first cut (R-155, R-128): the `Sellside Research/_Street Data` folder (vendor models, consensus
+by line) and any Street Models tab in the model. The plan is built from the evidence; the comparison with the Street
+runs after the build, and the write-up explains the gaps.
+
 ## 2. The user's decisions (fixed; do not reopen them)
 - ONE base case, in the filings research's view. No bull/bear.
 - Margins are forecast on the NON-GAAP METRICS rows. GAAP lines are derived from them through forecast adjustments:

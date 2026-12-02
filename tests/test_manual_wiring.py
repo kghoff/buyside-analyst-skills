@@ -27,6 +27,7 @@ PROMPTS = {
     "research-filings/references/handoff_prompt.md": ("summary", None),
     "research-street/references/ledger_prompt.md": ("summary", "street_brief.md"),
     "research-street/references/sellside_reader_prompt.md": ("summary", "street_brief.md"),
+    "research-street/references/expert_reader_prompt.md": ("summary", "street_brief.md"),
     "research-street/references/researcher_prompt.md": ("summary", "street_brief.md"),
     "research-street/references/synthesis_prompt.md": ("full", "street_brief.md"),
     "research-street/references/pm_review_prompt.md": ("full", "street_brief.md"),

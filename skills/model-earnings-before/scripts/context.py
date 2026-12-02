@@ -8,7 +8,7 @@ the model checks (checks.py), base rates and sigma (rates.py), links to Multiple
 blow-up flags), the documents since the last print (docs.py) and the forecast to freeze.
 
 usage: python3 context.py --model M --work W --ticker T [--values RECALCULATED.xlsx] [--research DIR]
-       [--forecast-plan PATH] [--today YYYY-MM-DD]
+       [--forecast-plan PATH] [--today YYYY-MM-DD] [--street-compare PATH]
 (without --values, M is recalculated in LibreOffice into W/values first; --research defaults to
 <research_dir>/<T>; --forecast-plan to <model dir>/_model_work/forecast/forecast_plan.json)"""
 import argparse
@@ -28,6 +28,7 @@ import docs  # noqa: E402
 import earnmath as em  # noqa: E402
 import guide  # noqa: E402
 import links  # noqa: E402
+import periods as P  # noqa: E402
 import rates  # noqa: E402
 from modmap import ModMap  # noqa: E402
 
@@ -150,6 +151,92 @@ def street(disp, gd):
     return {"dispersion": rows, "guide": gd}
 
 
+def street_models(path, quarter, fy, mod_grid):
+    """/model-street's compare.json (the Street Models tab's data), read for the quarter being reported and its fiscal
+    year: the consensus vendor's mean, low and high on every line it maps, the spread (range over the mean on a level
+    or per-share line, bps on a growth or margin line), our own MOD value and where it sits in the range. Street data
+    is the expectations bar (R-163); a wide spread is a debate, a narrow one is a bar (R-150). One house's estimate
+    (a vendor model) rides along as context, never as the bar. {status: ok | missing | no_consensus, ...}."""
+    if not path or not os.path.exists(path):
+        return {"status": "missing", "path": path, "rows": {}, "vendor": None}
+    C = json.load(open(path, encoding="utf-8"))
+    cons = [v for v in C.get("vendors", []) if v.get("kind") == "consensus"]
+    est = [v for v in C.get("vendors", []) if v.get("kind") == "estimate"]
+    if not cons:
+        return {"status": "no_consensus", "path": path, "rows": {}, "vendor": None,
+                "vendors": [v.get("name") for v in C.get("vendors", [])]}
+    vid, eid = cons[0]["id"], (est[0]["id"] if est else None)
+    rows = {"quarter": [], "fy": []}
+    for line in C.get("lines", []):
+        ent = (line.get("vendors") or {}).get(vid) or {}
+        if not ent.get("label"):
+            continue
+        for key, period in (("quarter", quarter), ("fy", fy)):
+            mean = (ent.get("values") or {}).get(period)
+            if not em._n(mean):
+                continue
+            hi, lo = (ent.get("high") or {}).get(period), (ent.get("low") or {}).get(period)
+            col = (line.get("mod") or {}).get("col_of", {}).get(period)
+            ours = mod_grid.get((line["mod"]["row"], ci(col))) if col else None
+            pct = line["unit"] == "pct"
+            spread = None
+            if em._n(hi) and em._n(lo):
+                spread = (hi - lo) * 1e4 if pct else ((hi - lo) / abs(mean) if mean else None)
+            where = None
+            if em._n(ours) and em._n(hi) and em._n(lo):
+                where = "below" if ours < lo else "above" if ours > hi else "inside"
+            vs = None
+            if em._n(ours):
+                vs = (ours - mean) * 1e4 if pct else (ours / mean - 1 if mean else None)
+            e = ((line.get("vendors") or {}).get(eid) or {}).get("values", {}).get(period) if eid else None
+            rows[key].append({"line": line["label"], "unit": line["unit"], "period": period, "mean": mean,
+                              "high": hi if em._n(hi) else None, "low": lo if em._n(lo) else None, "spread": spread,
+                              "ours": ours if em._n(ours) else None, "where": where, "vs_mean": vs,
+                              "estimate": e if em._n(e) else None,
+                              "cell": (ent.get("cells") or {}).get(period), "mod_row": line["mod"]["row"]})
+    return {"status": "ok", "path": path, "vendor": cons[0]["name"], "asof": cons[0].get("asof"),
+            "estimate_vendor": est[0]["name"] if est else None, "rows": rows,
+            "file": os.path.basename(cons[0].get("file") or "")}
+
+
+def _guide_kind(text):
+    low = str(text or "").lower()
+    if "eps" in low or "earnings per share" in low:
+        return "eps"
+    if "margin" in low:
+        return "margin"
+    if "organic" in low or "comparable" in low or "constant" in low:
+        return "organic growth"
+    if "revenue" in low or "sales" in low:
+        return "revenue"
+    return "other"
+
+
+def vendor_guidance(path, guides, quarter, fy):
+    """The guidance log a vendor model carries (compare.json `guidance`, Canalyst's Guidance tab: every forward guide
+    with low / high / mid, its period and the release it came from), kept beside the guidance trail the readers built
+    from the documents, for this quarter and fiscal year. Flags a guide in one and not the other, by (kind, period):
+    the readers may have missed a release, or the vendor may carry a guide our documents never printed."""
+    if not path or not os.path.exists(path):
+        return {"status": "missing", "rows": [], "flags": []}
+    C = json.load(open(path, encoding="utf-8"))
+    want = {P.norm(quarter), P.norm(fy)}
+    rows = []
+    for g in C.get("guidance") or []:
+        per = P.norm(g.get("period")) or g.get("period")
+        if per in want:
+            rows.append({**g, "period": per, "kind": _guide_kind(g.get("item"))})
+    rows.sort(key=lambda r: (r.get("date") or ""), reverse=True)
+    ours = {(_guide_kind(f"{g.get('title', '')} {g.get('key', '')} {g.get('cons', '')}"), P.norm(g.get("period")) or g.get("period"))
+            for g in guides}
+    theirs = {(r["kind"], r["period"]) for r in rows}
+    flags = [f"{k} for {p}: in the readers' guidance trail, not in the vendor's log" for k, p in sorted(ours - theirs)]
+    flags += [f"{k} for {p}: in the vendor's log, not in the readers' guidance trail (a release the readers may have missed)"
+              for k, p in sorted(theirs - ours)]
+    return {"status": "ok" if rows else "none for this quarter or year", "rows": rows, "flags": flags,
+            "vendor": next((v.get("name") for v in C.get("vendors", []) if v.get("kind") == "estimate"), None)}
+
+
 def _earn(work):
     p = os.path.join(work, "earnings.json")
     return json.load(open(p)) if os.path.exists(p) else {"error": "fetch_earnings.mjs was not run"}
@@ -163,7 +250,7 @@ def _research(ticker, research):
     return os.path.join(settings.research_dir(), ticker)
 
 
-def run(model, work, ticker, values=None, research=None, forecast_plan=None, today=None):
+def run(model, work, ticker, values=None, research=None, forecast_plan=None, today=None, street_compare=None):
     os.makedirs(work, exist_ok=True)
     today = today or dt.date.today().isoformat()
     if values is None:
@@ -246,6 +333,10 @@ def run(model, work, ticker, values=None, research=None, forecast_plan=None, tod
     root = _research(ticker, research)
     st = street(links.dispersion(g["Consensus"]) if "Consensus" in g else {},
                 guide.current(root, ck["fy"], ck["quarter"], today))
+    cpath = street_compare or os.path.join(os.path.dirname(os.path.abspath(model)), "_model_work", "model-street",
+                                           "compare.json")
+    sm = street_models(cpath, ck["quarter"], ck["fy"], g["MOD"])
+    vg = vendor_guidance(cpath, st["guide"]["guides"], ck["quarter"], ck["fy"])
     new_docs = docs.since(root, last["event_date"]) if last else []      # from the release day, not the reaction
     if not new_docs:
         warnings.append("No documents dated on or after the last print: rerun /collect-documents, or drop the "
@@ -254,7 +345,7 @@ def run(model, work, ticker, values=None, research=None, forecast_plan=None, tod
            "price": price, "quarter": ck["quarter"], "fy": ck["fy"], "report_date": report, "days_to_print": days,
            "checks": ck, "mod": mod_block(mm, g["MOD"], rows, ck, drv), "rates": rt, "links": lk, "guidance": guide_trail,
            "yahoo": {"implied_move": implied, "surprises": y.get("surprises") or [], "straddle": y.get("straddle")},
-           "code": code, "street": st, "house": H, "house_from_tab": from_tab, "orientation": orient, "eps_basis": basis,"last_print": last["date"] if last else None,
+           "code": code, "street": st, "street_models": sm, "vendor_guidance": vg, "house": H, "house_from_tab": from_tab, "orientation": orient, "eps_basis": basis,"last_print": last["date"] if last else None,
            "last_release": last["event_date"] if last else None, "new_docs": new_docs,
            "frozen": frozen(mm, g["MOD"], ck["quarter"], ck["fy"]), "missing": missing, "warnings": warnings}
     json.dump(ctx, open(os.path.join(work, "context.json"), "w"), indent=1, default=str)
@@ -308,6 +399,7 @@ def _md(c):
         L.append(f"- {bl['title']}: habitual raiser {bl['habitual']}; " +
                  "; ".join(f"{r['year']} {r['vs_mid']['value']} ({r['vs_mid']['ref']})" for r in bl["rows"]))
     L += _street_md(c)
+    L += _street_models_md(c)
     L += ["", "## Code's answers", json.dumps(c["code"]), "", "## House thresholds", json.dumps(c["house"]), "",
           "## Documents since the last print (read them all; cite file.md:line, relative to the research folder)"]
     L += [f"- {d['date']} | {d['category']} | {d['label']} | {d['md']}" for d in c["new_docs"]] or ["- none"]
@@ -363,6 +455,59 @@ def _street_md(c):
     return L
 
 
+def _fmt(v, unit):
+    if not em._n(v):
+        return "n/a"
+    if unit == "pct":
+        return f"{v:.1%}"
+    if unit == "per_share":
+        return f"{v:.2f}"
+    return f"{v:,.0f}" if abs(v) >= 1000 else f"{v:,.1f}"
+
+
+def _street_models_md(c):
+    """Street dispersion by line (the Street Models tab's data) and the vendor's guidance log, when /model-street
+    has run; one line saying so when it has not."""
+    sm, vg = c.get("street_models") or {"status": "missing"}, c.get("vendor_guidance") or {"status": "missing"}
+    L = ["", "## Street dispersion by line (Street Models tab, /model-street; R-150, R-160, R-163)"]
+    if sm["status"] == "missing":
+        L.append("- Not available: /model-street has not run on this model (no compare.json). Run it after the "
+                 "forecast to see the Street's range on every line it maps.")
+    elif sm["status"] == "no_consensus":
+        L.append(f"- compare.json has no consensus vendor (only {', '.join(sm.get('vendors') or [])}): a vendor model "
+                 "is one house's estimate, not the bar; nothing to read as dispersion.")
+    else:
+        L.append(f"- Source: {sm['vendor']} (consensus, as of {sm.get('asof')}; {sm.get('file')}), read through "
+                 f"{os.path.basename(sm['path'])}. Spread = (high − low) ÷ mean on a level or per-share line, "
+                 "high − low in bps on a growth or margin line. 'where' says where our MOD value sits in the "
+                 "Street's range: a wide spread is a debate, a narrow one is a bar; our number outside the range "
+                 "is a variant view that needs its evidence named." +
+                 (f" The '{sm['estimate_vendor']}' column is one house's estimate, context only." if sm.get("estimate_vendor") else ""))
+        for key, title in (("quarter", c["quarter"]), ("fy", c["fy"])):
+            rows = sm["rows"].get(key) or []
+            L.append(f"### {title}: {len(rows)} lines")
+            for r in rows:
+                u = r["unit"]
+                sp = ("n/a" if r["spread"] is None else (f"{r['spread']:,.0f} bps" if u == "pct" else f"{r['spread']:.1%} of the mean"))
+                vs = ("n/a" if r["vs_mean"] is None else (f"{r['vs_mean']:+,.0f} bps" if u == "pct" else f"{r['vs_mean']:+.1%}"))
+                L.append(f"- {r['line']} ({u}): consensus {_fmt(r['mean'], u)}, low {_fmt(r['low'], u)}, high "
+                         f"{_fmt(r['high'], u)}, spread {sp}; ours {_fmt(r['ours'], u)} (MOD row {r['mod_row']}), "
+                         f"{r['where'] or 'n/a'} the range, ours vs mean {vs}"
+                         + (f"; one house {_fmt(r['estimate'], u)}" if r.get("estimate") is not None else "")
+                         + (f" [{r['cell']}]" if r.get("cell") else ""))
+    L += ["", "## Vendor guidance log (a vendor model's Guidance tab, through compare.json), beside the readers' trail"]
+    if vg["status"] == "missing":
+        L.append("- Not available: no compare.json (see above).")
+    else:
+        L.append(f"- {vg.get('vendor') or 'vendor'}: {vg['status']}")
+        for r in vg["rows"]:
+            rng = " / ".join(f"{x:g}" for x in (r.get("low"), r.get("high"), r.get("mid")) if em._n(x))
+            L.append(f"- {r['period']} {r.get('item')} ({r['kind']}): {rng or 'n/a'}; said {r.get('date')}, {r.get('source')}")
+        for f in vg["flags"]:
+            L.append(f"- FLAG: {f}")
+    return L
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--model", required=True)
@@ -372,8 +517,9 @@ def main():
     ap.add_argument("--research")
     ap.add_argument("--forecast-plan")
     ap.add_argument("--today")
+    ap.add_argument("--street-compare", help="/model-street's compare.json (default: <model dir>/_model_work/model-street/compare.json)")
     a = ap.parse_args()
-    c = run(a.model, a.work, a.ticker.upper(), a.values, a.research, a.forecast_plan, a.today)
+    c = run(a.model, a.work, a.ticker.upper(), a.values, a.research, a.forecast_plan, a.today, a.street_compare)
     print(json.dumps({"quarter": c["quarter"], "report_date": c["report_date"], "price": c["price"],
                       "code": c["code"], "new_docs": len(c["new_docs"]), "missing": c["missing"],
                       "warnings": c["warnings"]}, indent=1, default=str))

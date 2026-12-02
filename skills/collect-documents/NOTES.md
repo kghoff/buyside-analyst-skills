@@ -44,3 +44,21 @@
   The weekly web researcher is the only check for those.
 - Tested with fixtures (selection, labels, the targeted filter, the brain's backfill window); the gather wiring is
   not covered by a test (it needs SEC).
+
+## Sellside Research: six author tiers, any format, 2026-12-02
+- The tier folder answers "whose view is this?", never "where did the file come from?". The street research ranks
+  facts by tier (R-163), so a JPM note read on an aggregator stays tier 1 (the channel goes in the manifest's `via`);
+  filing it under the aggregator would lose the author, which is the thing the readers weigh.
+- Two tiers added. 2 Expert Calls: an operator's first-hand account (expert networks, transcript libraries); the user
+  ranks it above every outside source but a broker's industry data, so it took the number 2 and the old 2-4 moved to
+  3-5. `_Street Data`: a vendor's multi-broker consensus, estimates, targets or valuation grid. It is the expectations
+  bar, neither a fact nor a view, so it sits outside the ranking: the folder carries no number (an underscore keeps it
+  apart from the numbered tiers in a listing), its manifest tier code is 6 as a filing label only, and the street brief
+  says so. It was '6 Street Data' for a day; migrate() renames it.
+- Formats. A PDF converts as before. A screenshot is one page with no text layer: slides.mjs copies it as page-001,
+  runs both OCR passes, the agent reads it with the report prompt, and the dropped-text check is skipped (nothing to
+  compare). A spreadsheet converts by code (sheet2md.py: every sheet, every row, header groups carried across merged
+  columns, a broker table rewritten in the header words model-consensus's supplement.py parses). An add-in export
+  (formulas, no values) is refused rather than filed empty.
+- `inbox.mjs migrate` moves a ticker from the old four folders once (4→5, 3→4, 2→3, then data vendors to 6) and is
+  idempotent; folders filed after this date never need it.

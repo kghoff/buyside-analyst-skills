@@ -108,6 +108,10 @@ the company reports outside its income statement. Every metric found and reporte
    - where the company defines its own metrics
    - recurring table rows that aren't model rows
    - cross-industry keyword hits
+   - metrics the Street models that MOD lacks: the line labels of the vendor exports filed in
+     `Sellside Research/_Street Data` (a Canalyst-style company model, a Visible Alpha-style tear sheet), matched to
+     MOD's labels by their words. A vendor line is a lead to the filing, release or deck that prints the metric; it is
+     never the source: the number is typed from the company's own document, with its line, or not at all.
 
    These are leads, not answers.
 2. **Discovery:** dispatch ONE `general-purpose` agent with the prompt below.

@@ -53,7 +53,11 @@ It stops, naming the skill to run, when MOD, Px Data, Px Events or Multiples is 
 delete the copy it made (`rm -rf "$W/out.xlsx" "$W/values" "$W/values_out"`) and pass the message on. It prints the
 quarter, the report date (and whether it is estimated), code's answers, the number of documents since the last print
 and the warnings. If there are no new documents, tell the user to rerun /collect-documents or drop the latest broker
-previews into Sellside Research, and carry on.
+previews into Sellside Research, and carry on. When /model-street has run on this model
+(`<model dir>/_model_work/model-street/compare.json`), context.md also carries the Street's dispersion by line for
+the quarter and the year (consensus mean, low, high, spread, ours and where ours sits) and the vendor model's
+guidance log beside the readers' trail; otherwise those sections say so in one line (run /model-street after the
+forecast to fill them).
 
 ## Step 4: Web pass
 Fill `references/web_assignment.md` (`{MANUAL}` = `$MANUAL`, `{COMPANY}`, `{TICKER}`, `{AS_OF}` = today, `{SINCE}` = context.json
@@ -134,7 +138,13 @@ Then tell the user, in plain English:
 - The model-check flags that fired (hockey stick on our quarter or the consensus quarter, margin or second-half share
   off the 5-year average, the tax rate against its 20-quarter average), the base
   rates (average and median print move, up / down, move in sigmas) and the implied move (or why there is none).
-- The guidance trail: habitual raiser or not.
+- The guidance trail: habitual raiser or not. The vendor guidance log (context.md; a vendor model's Guidance tab
+  through /model-street's compare.json) and any FLAG where it and the readers' trail disagree on whether a guide
+  exists for this quarter or year.
+- The Street's dispersion by line (context.md "Street dispersion by line"; the Street Models tab's consensus
+  vendor): for the key metric and the lines that matter, the mean, low and high, the spread, and where our number
+  sits (below / inside / above the range). Say plainly when it is not available (no compare.json: /model-street
+  has not run), and that a vendor model's own estimate there is one house, not the bar.
 - How spread out the Street is (band 5's Street dispersion; context.md): for the quarter and the year, EPS and
   revenue, the range and the implied σ (range ÷ 4, approximate) as a % of the mean, the true σ of the broker reports
   where 3+ are typed, or "n/a: one estimate". The current guide (low / high / midpoint, its date and source, read

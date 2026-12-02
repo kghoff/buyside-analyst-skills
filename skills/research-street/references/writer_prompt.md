@@ -14,6 +14,8 @@ outside views differ from the company's own record, add to it, or close its gaps
   `agrees` rows belong only in section 02's table.
 - `{WORK}/gap_status.csv`
 - `{WORK}/figures.md`
+- `{EXPECTATIONS}`: the Street's expectations by driver (tier-6 street data, the bar); section 05 renders the
+  synthesis's `## Expectations by driver` table from it
 - for detail: the reader and researcher notes under `{WORK}/readers/` and `{WORK}/research/`, and the excerpts in
   `{WORK}/research/*/excerpts.md`
 - for context only: `{P1_SECTIONS}/`. Never retell it.
@@ -31,8 +33,9 @@ subsections, so they show up in the table of contents.
   how strong the reasoning is.
 - **Sources (facts vs views, R-163).** Name each source's type where you first give it, e.g. "BofA (broker)",
   "a short report", "a fund letter". For **facts and industry data**, the higher tier wins a conflict (1 broker
-  research > 2 independent research > 3 independent analysis > 4 news), unless the synthesis says a lower one had
-  evidence the higher lacked. For **views**, follow the synthesis's verdict, which weighs reasoning, evidence and
+  research and 2 expert calls, split by domain: the expert for what they saw first-hand, the broker for industry-wide
+  data; then 3 independent research > 4 independent analysis > 5 news), unless the synthesis says a lower one had
+  evidence the higher lacked. Street data (6) is "the Street expects", never a fact. For **views**, follow the synthesis's verdict, which weighs reasoning, evidence and
   track record, not tier; lead with the best-reasoned view, and present buy-side and short-seller views as the
   whisper and the bear case.
 - **Bull and bear:** show both where both exist. Where only one exists, say so.
@@ -40,6 +43,8 @@ subsections, so they show up in the table of contents.
   - sell-side: `[<exact label>, p<N>]`
   - web: `[<Author or Firm>, <YYYY-MM-DD or undated>, <url>]`
   - The filings research: `[Filings research, §10.2]`
+  - Street data: `[Street data, L12]`, the line of `{EXPECTATIONS}` the number sits on; it is the expectations
+    bar, never a fact and never a closed gap (R-163)
   
   Copy them exactly from the marks and notes. Square brackets are only for citations.
 - **Keep citations inline in brackets with their full text, never shortened.** The PDF turns each into a numbered

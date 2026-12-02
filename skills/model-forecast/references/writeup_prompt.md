@@ -14,6 +14,9 @@ file, `{MODEL_WORK}/forecast_writeup.md`. You do not edit the plan or the model.
 - `{MODEL_WORK}/rowmap_after.md`: the final MOD layout. Cite rows by these numbers, never by the plan's
   pre-build numbers.
 - `{MODEL_WORK}/forecast_headlines.md`, `{MODEL_WORK}/coverage.json`, `{MODEL_WORK}/check_report.json`
+- `{MODEL_WORK}/street_variance.md`: our lines against the vendor models the user filed (consensus mean, or one
+  house's estimate), by period, with the gap, the R-154 mark and the plan row's reason. If it is one line saying no
+  export was filed, there is no Street section.
 - The user's notes: {USER_NOTES_OR_NONE}
 - The filings research key drivers and forecast structure (`{P1_SECTIONS}/*key-drivers*.md`, `{P1_SECTIONS}/*forecast*.md`), and
   the street research's what-changes section if given: {P2_SECTIONS_OR_NONE}. Use them only to say where a choice came from.
@@ -48,6 +51,13 @@ Start with `# {TICKER} forecast: how it is built` and one line with today's date
    that tests it (a decision, a print, a guide, a rate notice; its date or window when a source gives one), and what
    changes if it breaks ("a yes is upside: re-forecast the volume ramp"). Every scenario or event the plan left out
    of the base case on purpose belongs here.
+3c. `## Where we differ from the Street, and why` (skip when `street_variance.md` says no export was filed): for
+   every line at or beyond the band against the consensus column (5% on levels and per-share lines, 50 bps on growth
+   and margin lines), one bullet: our number, the Street's, the gap, and the plan's reason quoted from the plan row's
+   source, or "no reason in the plan: review" when the line is not a plan row. Consensus is the bar. A Canalyst-style
+   estimate is one house's view: mention it only where it differs from consensus by more than the band. Guidance is
+   management's. Never average the three and never propose moving a number to close a gap: you explain, the user
+   decides (R-160, R-163, R-154). Name the lines the comparison could not map, in one line.
 4. `## What the checks prove`: in a few lines: revenue traces to the drivers, the balance sheet balances, cash ties,
    guidance hit or deliberately missed (and why), and any research recommendation left out on purpose
    (`coverage.json` items marked explained).

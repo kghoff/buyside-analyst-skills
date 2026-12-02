@@ -20,8 +20,10 @@ would settle it. Test at least these:
 7. **Facts and opinions:** is any gap marked closed on opinion rather than fact?
 8. **Missing views:** what would a skeptical PM still want to know that no source covered?
 9. **Sources (facts vs views):** is a **fact** (a market size, a share, a price) taken from a lower-tier source over a
-   conflicting higher-tier one without evidence the higher tier lacks (tiers: 1 broker research > 2 independent
-   research > 3 independent analysis > 4 news)? Is a **view** on direction or value settled by the holder's tier
-   alone instead of by its reasoning, evidence and track record? Either is a challenge (R-163).
+   conflicting higher-tier one without evidence the higher tier lacks (tiers: 1 broker research and 2 expert calls
+   lead, the expert winning for what they saw first-hand and the broker for industry-wide data; then 3 independent
+   research > 4 independent analysis > 5 news; 6 street data is the expectations bar, never a fact)? Is a gap
+   closed on a single expert's forecast, or on consensus data? Is a **view** on direction or value settled by the
+   holder's tier alone instead of by its reasoning, evidence and track record? Each is a challenge (R-163, R-094).
 
 Reply only with the output path and a summary of 100 words or less.
