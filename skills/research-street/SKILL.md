@@ -64,6 +64,12 @@ To keep dispatches short, write each filled prompt to `$W/<role>/<id>.assignment
 
 ## 0. Preflight
 `python3 $R/scripts/p2preflight.py --ticker <T> [--src DIR]`
+- **`unfiled`:** the user dropped files into `Sellside Research/` that are not filed yet (`files`: PDFs, screenshots,
+  spreadsheets, in the folder root or a tier folder). File and convert them yourself, exactly as collect-documents'
+  SKILL.md "Step 4: File sell-side research" and "Step 5: Convert" say (`$SKILLS/collect-documents/SKILL.md`: the
+  `inbox.mjs pending` / `register` plan, then `slides.mjs` for PDFs and screenshots with the report prompt and
+  `sheet2md.py` for spreadsheets), tell the user what was filed where (firm, tier, type) and anything you could not
+  place, then rerun preflight. Never read an unfiled file as a source.
 - **`stop`:** tell the user each `missing[].fix` in plain English, then stop.
 - **Otherwise:** set `SRC=<src>`, `P=<out>`, `W=<out>/_work`.
 

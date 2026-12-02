@@ -1,9 +1,10 @@
 """Step 0 - check that the street research can run, and plan the sell-side reader groups.
 
 usage: python3 p2preflight.py --ticker T [--src DIR] [--as-of YYYY-MM-DD]
-Prints JSON {status: ok|warn|stop, missing: [{what, fix}], newer_docs, sellside, groups, src, out}.
-stop = no folder, no filings research report, a sell-side report without markdown, or a PDF in Sellside Research/ that
-the manifest doesn't list yet. warn = company documents newer than the filings research's as-of date, or no sell-side reports (web only).
+Prints JSON {status: ok|warn|unfiled|stop, missing: [{what, fix}], newer_docs, sellside, groups, src, out}.
+unfiled = an original (PDF, screenshot, spreadsheet) in Sellside Research/ the manifest doesn't list yet: the skill
+files and converts it with collect-documents' steps, then reruns. stop = no folder, no filings research report, or a
+sell-side report without markdown. warn = company documents newer than the filings research's as-of date, or no sell-side reports (web only).
 Writes <src>/Street Research/_work/run.json."""
 import argparse, datetime, glob, json, os, re, sys
 
@@ -65,9 +66,10 @@ def run(ticker, src, as_of):
     dropped = [p for p in glob.glob(os.path.join(src, SELLSIDE, "*")) + glob.glob(os.path.join(src, SELLSIDE, "*", "*"))
                if os.path.isfile(p) and os.path.splitext(p)[1].lstrip(".").lower() in ORIGINALS]
     new_files = sorted(os.path.basename(p) for p in dropped if os.path.basename(p) not in registered)
-    if new_files:
-        return {"status": "stop", "missing": [{"what": "sell-side files not filed yet: " + ", ".join(new_files),
-                                                "fix": f"Run /collect-documents {ticker} to file and convert the new sell-side files."}]}
+    if new_files:                                        # the skill files them itself (collect-documents' step 4 and 5), then reruns
+        return {"status": "unfiled", "files": new_files,
+                "missing": [{"what": "sell-side files not filed yet: " + ", ".join(new_files),
+                             "fix": f"File and convert them (collect-documents' steps 4 and 5 for {ticker}), then rerun preflight."}]}
     for it in items:
         path = os.path.join(src, it["md"]) if it["md"] else None
         if not path or not os.path.exists(path):

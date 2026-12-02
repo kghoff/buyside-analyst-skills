@@ -26,3 +26,11 @@
   table (ours vs the Street) needs /model-street's compare.json, so it is empty on a first pass and fills on reruns.
 - The citation prints blue in the PDF (render.py colours own work and outside views by prefix; Street data is
   neither): left as is.
+
+## Unfiled drops are filed by this skill (2026-12-02, the user)
+Preflight used to stop on an unfiled PDF and send the user to /collect-documents. The user drops whole corpora
+(broker PDFs, expert-call transcripts, vendor spreadsheets, screenshots) and asked that the street research file them
+itself: preflight returns `unfiled` with the list, the skill follows collect-documents' steps 4 and 5 (the same
+intake, so the filing is identical whichever skill runs it, as track-monitor already does weekly), reports what went
+where, and reruns preflight. An unfiled file is never read as a source.
+

@@ -78,8 +78,8 @@ def test_stop_when_new_sellside_pdf_not_registered(tmp_path):
     open(os.path.join(src, "Sellside Research", "2026-11-05 GS note - New.pdf"), "wb").write(b"%PDF")
     open(os.path.join(src, "Sellside Research", list(SELLSIDE)[0] + ".pdf"), "wb").write(b"%PDF")   # registered: fine
     r = p2preflight.run("DXCM", src, "2026-11-09")
-    assert r["status"] == "stop"
-    assert r["missing"][0]["fix"] == "Run /collect-documents DXCM to file and convert the new sell-side files."
+    assert r["status"] == "unfiled" and "2026-11-05 GS note - New.pdf" in r["files"]   # the skill files them itself
+    assert "collect-documents" in r["missing"][0]["fix"]
     assert "2026-11-05 GS note - New.pdf" in r["missing"][0]["what"]
 
 
@@ -91,7 +91,7 @@ def test_stop_when_an_unregistered_spreadsheet_or_screenshot_is_dropped(tmp_path
     open(os.path.join(src, "Sellside Research", "_Street Data", "vendor export.xlsx"), "wb").write(b"PK")
     open(os.path.join(src, "Sellside Research", "Screenshot 2026-12-02.PNG"), "wb").write(b"\x89PNG")   # any case
     r = p2preflight.run("DXCM", src, "2026-11-09")
-    assert r["status"] == "stop" and "vendor export.xlsx" in r["missing"][0]["what"]
+    assert r["status"] == "unfiled" and "vendor export.xlsx" in r["files"]
     assert "Screenshot 2026-12-02.PNG" in r["missing"][0]["what"]
 
 
@@ -101,4 +101,4 @@ def test_stop_when_unregistered_pdf_sits_in_a_tier_folder(tmp_path):
     os.makedirs(os.path.join(src, "Sellside Research", "4 Independent Analysis"))
     open(os.path.join(src, "Sellside Research", "4 Independent Analysis", "sa.pdf"), "wb").write(b"%PDF")
     r = p2preflight.run("DXCM", src, "2026-11-09")
-    assert r["status"] == "stop" and "sa.pdf" in r["missing"][0]["what"]
+    assert r["status"] == "unfiled" and "sa.pdf" in r["files"]
