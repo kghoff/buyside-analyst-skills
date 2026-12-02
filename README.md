@@ -1,7 +1,7 @@
 # buyside-analyst-skills
 
-Claude Code skills for the fundamental buyside analyst. They take one company from raw filings to a pitch: collect
-the documents, build and analyze the Excel model, research the company and the Street, forecast, value the stock and
+Claude Code skills for the fundamental buyside analyst. Augmented human-in-the-loop automation for taking a stock from raw filings to a pitch: collect
+the documents, build and analyze the Excel model, research the company filings, research the Street expectations, forecast, value the stock and
 make the call. Once you own it, they work each earnings print, keep the name up to date week by week, and remember
 everything in a per-ticker memory folder.
 
@@ -10,9 +10,9 @@ everything in a per-ticker memory folder.
 - **Code does the mechanical work.** Pulling ten years of filings, typing the model, tying the numbers. Every number
   typed into the model carries a note with its file and line, and code confirms the number is printed on that line
   before it is written.
-- **Agents make the judgment calls, and tell you each one.** Key drivers, forecast assumptions, multiples, the
+- **Agents make the judgment calls, or you can override.** Key drivers, forecast assumptions, multiples, the
   verdict, the pitch. Every agent first reads the same core investment philosophy (`manual/core.md`, with every operating rule in
-  `manual/rules.md`), so the whole team reasons from one framework. 
+  `manual/rules.md`), so the whole team reasons from the same framework. 
 - **You own the model.** You approve the forecast plan before your file changes. Every judgment lands in a yellow cell
   you can change, and a rerun keeps your change. If the file changes during a build, the skill stops.
 - **The "brain" remembers.** Each ticker keeps a memory of what every source said, when we learned it and what the
@@ -25,7 +25,7 @@ everything in a per-ticker memory folder.
 
 Thirteen skills form a thesis, run in order. Three more are recommended before the pitch. Everything else runs on a
 calendar (each print, weekly, monthly) or only when needed. A **judgment** skill sends an agent to make calls you
-hear about (can adjust judgement if needed); a **mechanical** skill is code, with at most a helper agent that transcribes numbers.
+hear about. Or you can override agent judgement and replace it with your own; a **mechanical** skill is code, with at most a helper agent that transcribes numbers.
 
 ### Form the thesis (required)
 
