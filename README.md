@@ -243,8 +243,10 @@ model in Excel if it is open.
 - **Not for banks, insurers or REITs.** model-historicals stops on them.
 - **Per-broker estimates come only from reports you have.** Ratings and price targets are free; each broker's own
   estimates need its report in `Sellside Research/`.
-- **Windows support is new.** Every platform-specific step is conditional and unit-tested, but the chain has not yet
-  been run end to end on a Windows machine. Linux is untested.
+- **Windows support is new.** The setup above and the full test suite (`run-tests.sh --full`) have been run on
+  Windows 11, but the skills themselves have not yet been run end to end there. Keep a Windows laptop awake and
+  plugged in during a long run: in Modern Standby (screen off) Windows slows background work almost to a stop.
+  Linux is untested.
 - **It takes time and Claude usage.** Each skill takes minutes to an hour and dispatches Claude subagents, which
   count against your Claude usage.
 
