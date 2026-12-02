@@ -79,8 +79,20 @@ def test_stop_when_new_sellside_pdf_not_registered(tmp_path):
     open(os.path.join(src, "Sellside Research", list(SELLSIDE)[0] + ".pdf"), "wb").write(b"%PDF")   # registered: fine
     r = p2preflight.run("DXCM", src, "2026-11-09")
     assert r["status"] == "stop"
-    assert r["missing"][0]["fix"] == "Run /collect-documents DXCM to file and convert the new sell-side PDFs."
+    assert r["missing"][0]["fix"] == "Run /collect-documents DXCM to file and convert the new sell-side files."
     assert "2026-11-05 GS note - New.pdf" in r["missing"][0]["what"]
+
+
+def test_stop_when_an_unregistered_spreadsheet_or_screenshot_is_dropped(tmp_path):
+    # Why: since 2026-12-02 the intake files spreadsheets and screenshots too; an unfiled one must stop the run the
+    # way an unfiled PDF does, or the readers silently miss a vendor export the user dropped in.
+    src = make_src(str(tmp_path))
+    os.makedirs(os.path.join(src, "Sellside Research", "_Street Data"), exist_ok=True)
+    open(os.path.join(src, "Sellside Research", "_Street Data", "vendor export.xlsx"), "wb").write(b"PK")
+    open(os.path.join(src, "Sellside Research", "Screenshot 2026-12-02.PNG"), "wb").write(b"\x89PNG")   # any case
+    r = p2preflight.run("DXCM", src, "2026-11-09")
+    assert r["status"] == "stop" and "vendor export.xlsx" in r["missing"][0]["what"]
+    assert "Screenshot 2026-12-02.PNG" in r["missing"][0]["what"]
 
 
 def test_stop_when_unregistered_pdf_sits_in_a_tier_folder(tmp_path):

@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..
 import settings  # noqa: E402
 from p2common import COMPANY_NEWS, SELLSIDE, doc_date, load, p1_dir, phase_dir, save, sellside_items, work_dir
 
+ORIGINALS = {"pdf", "png", "jpg", "jpeg", "xlsx", "xlsm", "csv"}   # what collect-documents' intake files (any case)
 GROUP_WORDS = 15000
 GROUP_FILES = 4
 
@@ -57,12 +58,16 @@ def run(ticker, src, as_of):
         return {"status": "stop", "missing": [{"what": "filings research report",
                                                 "fix": f"Run /research-filings {ticker} first; research-street starts from it."}]}
     items, missing = sellside_items(src), []
-    registered = {os.path.basename(it["pdf"]) for it in items if it["pdf"]}
-    dropped = glob.glob(os.path.join(src, SELLSIDE, "*.pdf")) + glob.glob(os.path.join(src, SELLSIDE, "*", "*.pdf"))  # root or a tier folder
-    new_pdfs = sorted(os.path.basename(p) for p in dropped if os.path.basename(p) not in registered)
-    if new_pdfs:
-        return {"status": "stop", "missing": [{"what": "sell-side PDFs not filed yet: " + ", ".join(new_pdfs),
-                                                "fix": f"Run /collect-documents {ticker} to file and convert the new sell-side PDFs."}]}
+    m0 = load(os.path.join(src, "_manifest.json"), {}) or {}
+    registered = {os.path.basename(f) for it in (m0.get("items") or {}).values() if it.get("category") == SELLSIDE
+                  for f in (it.get("files") or [])}
+    # any original the intake files (PDF, screenshot, spreadsheet) at the root or in a tier folder, not yet registered
+    dropped = [p for p in glob.glob(os.path.join(src, SELLSIDE, "*")) + glob.glob(os.path.join(src, SELLSIDE, "*", "*"))
+               if os.path.isfile(p) and os.path.splitext(p)[1].lstrip(".").lower() in ORIGINALS]
+    new_files = sorted(os.path.basename(p) for p in dropped if os.path.basename(p) not in registered)
+    if new_files:
+        return {"status": "stop", "missing": [{"what": "sell-side files not filed yet: " + ", ".join(new_files),
+                                                "fix": f"Run /collect-documents {ticker} to file and convert the new sell-side files."}]}
     for it in items:
         path = os.path.join(src, it["md"]) if it["md"] else None
         if not path or not os.path.exists(path):
