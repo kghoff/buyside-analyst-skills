@@ -56,6 +56,17 @@ def test_reader_passes_and_semicolon_label_is_one_citation(tmp_path):
     assert p2check.check(src, g["id"]) == []
 
 
+def test_expert_reader_marks_pass_the_check(tmp_path):
+    """The expert reader writes the same marks.csv as the sell-side reader with holder_type `expert`; the check must
+    accept it, or every expert call would be dropped at the first gate."""
+    src, w = setup(tmp_path)
+    g = json.load(open(os.path.join(w, "run.json")))["groups"][0]
+    write_reader(w, g["id"], g["labels"], [mark(holder="former regional sales director, competitor X, via AlphaSense",
+                                                holder_type="expert"),
+                                           mark(claim_id="G1", stance="gap-closed", tier="primary", holder_type="expert")])
+    assert p2check.check(src, g["id"]) == []
+
+
 def test_reader_problems_are_specific(tmp_path):
     src, w = setup(tmp_path)
     g = json.load(open(os.path.join(w, "run.json")))["groups"][0]

@@ -23,7 +23,8 @@ filling of an empty brain from the latest research). You file evidence; you neve
    returning, rising / fading / resolved, the narrative stage), `guidance.md`, `management.md`, `catalysts.md`,
    `assumptions.md` (a forecast write-up's or model-update note's assumptions; any source that settles the catalyst
    behind an open one: brief section 6b).
-3. Update `{BRAIN}/index.md` (one line per new page: link, one-line summary, date). Never edit `log.md`: code writes it.
+3. Update `{BRAIN}/index.md` (one line per new page: link, one-line summary, date). Never edit `log.md` or
+   `expectations.md`: code writes both (the second is the dated record of ours vs the Street; cite it, never add to it).
 
 ## Flags
 Write `{OUT}/flags.json`: `[{"kind": "driver_turning" | "tone_shift" | "stage_change" | "assumption_tested" | "premise_wrong", "driver": "<name or null>",

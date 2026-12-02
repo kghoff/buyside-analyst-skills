@@ -6,6 +6,7 @@ A citation can point to:
                                                any other locator, e.g. p3-4, checks the whole report)
   [<Author or Firm>, <date>, <url>]            the text saved under '## <url>' in _work/research/*/excerpts.md
   [Filings research, §10.2]                             the filings research report
+  [Street data, L12]                           _work/expectations.md (street_expect.py: the vendor exports' consensus by line)
   [<company file label>, ...] / [Model, ...] / [Calc, ...] / [price.csv, ...]   as in the filings research (research-filings' _work)
 Also lists sources dated after the as-of date. Writes --out (default _work/numcheck.md) and a .json alongside."""
 import argparse, csv, glob, json, os, re
@@ -58,6 +59,9 @@ def build_sources(src, run):
         for n, body in pages(text).items():
             sources[f"{it['label']}, p{n}"] = body
     sources["Filings research"] = _plain(open(run["phase1_report"], encoding="utf-8").read())
+    ex = os.path.join(work_dir(src), "expectations.md")          # the Street's numbers by driver (street_expect.py)
+    if os.path.exists(ex):
+        sources["Street data"] = _plain(open(ex, encoding="utf-8").read())
     for p in sorted(glob.glob(os.path.join(work_dir(src), "research", "*", "excerpts.md"))):
         for url, text in excerpts(open(p, encoding="utf-8").read()).items():
             sources[url] = sources.get(url, "") + _plain(text)
@@ -126,7 +130,7 @@ if __name__ == "__main__":
     L += [row(u) for u in r["unconfirmed"]]
     L += ["", "## Weak (small number, no nearby anchor in the source: checker reviews)"] + [row(u) for u in r["weak"]]
     L += ["", "## Uncited"] + [f"- line {u['line']}: {u['number']}: {u['text']}" for u in r["uncited"]]
-    L += ["", "## Bad citations (not a known source: sell-side label, fetched URL with an excerpt, the filings research, or a company document)"]
+    L += ["", "## Bad citations (not a known source: sell-side label, fetched URL with an excerpt, the filings research, Street data, or a company document)"]
     L += [f"- {c}" for c in r["bad_citations"]]
     L += ["", "## Quotes not found in the cited source"]
     L += [f"- line {u['line']}: \"{u['quote']}\" (cites {'; '.join(u['cites']) or 'nothing'}): {u['text']}" for u in r["bad_quotes"]]

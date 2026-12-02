@@ -22,6 +22,7 @@ def test_merge(tmp_path):
                {"n": 3, "group": "Driver 2", "title": "Price"}], open(w / "gaps.json", "w"))
     write_csv(str(w / "readers" / "s1" / "marks.csv"), MARK_COLS,
               [m("D2-01", "agrees"), m("D2-01", "differs"), m("NEW", "adds")])
+    write_csv(str(w / "readers" / "e1" / "marks.csv"), MARK_COLS, [m("D2-01", "differs", "expert")])
     write_csv(str(w / "research" / "r1" / "marks.csv"), MARK_COLS,
               [m("G1", "gap-closed", "official", "primary", "CMS, 2026-01-01, https://cms.gov/x"),
                m("G2", "gap-closed", "sell-side", "opinion")])
@@ -34,7 +35,9 @@ def test_merge(tmp_path):
     assert [(g["n"], g["status"], g["best_tier"]) for g in gaps] == [
         ("1", "closed-fact", "primary"), ("2", "estimate-only", "opinion"), ("3", "open", "")]
     _, allm = read_csv(str(w / "marks_all.csv"))
-    assert {r["by"] for r in allm} == {"s1", "r1"} and len(allm) == 5
+    assert {r["by"] for r in allm} == {"s1", "e1", "r1"} and len(allm) == 6
+    assert by["D2-01"]["differs"] == "2"                     # the expert's differ counts beside the broker's
     _, mat = read_csv(str(w / "stance_matrix.csv"))
     assert {"topic": "driver2", "holder_type": "sell-side", "stance": "differs", "count": "1"} in mat
+    assert {"topic": "driver2", "holder_type": "expert", "stance": "differs", "count": "1"} in mat
     assert "NEW" in open(w / "new_views.md").read() or "adds" in open(w / "new_views.md").read()

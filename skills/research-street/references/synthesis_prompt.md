@@ -21,6 +21,11 @@ thinks differently, and why, and what that changes.
   - `turning_points.json`
 - Every `notes.md` under `{WORK}/readers/` and `{WORK}/research/`
 - Every `fetched.csv` under `{WORK}/research/`: for what was blocked
+- `{EXPECTATIONS}`: the Street's expectations by driver (street_expect.py read the vendor exports in
+  Sellside Research/_Street Data: a consensus export's mean, low and high by line; one house's estimate only for
+  the lines the consensus lacks; and, when /model-street has run, our forecast against the consensus). It is
+  tier-6 street data, the expectations bar (R-163). Cite a number from it as `[Street data, L<n>]`, n being its
+  line in that file. If the file says there is no export, the expectations section says so in one line.
 
 The user's notes and questions: {NOTES_OR_NONE}
 
@@ -42,6 +47,15 @@ Use these headings, in this order:
   - drivers outsiders weight that the filings research didn't, and drivers they think matter less
 - `## Industry direction`
 - `## Growth plan`
+- `## Expectations by driver`: a table with columns Driver or line | Period | The Street (low–high) | Ours |
+  What the company says | Read. One row per key driver and per segment the Street models, for the next two
+  quarters and two years that `{EXPECTATIONS}` carries; the Street column and Ours come from `{EXPECTATIONS}`
+  only (cite `[Street data, L<n>]`; Ours is n/a until /model-street has run), the company column from the ledger.
+  Read says, in a few words, whether the bar sits above, at or below the company's own claim and how wide the
+  Street's range is (a wide range is a debate, a narrow one is a bar). Then two or three bullets: where the Street
+  and the company differ most, and where our own forecast differs from the Street by the house band (5% on a
+  level, R-154). Consensus is the bar, a vendor model is one house, guidance is management: never average them,
+  and never mark a gap closed on a Street number (R-163).
 - `## Narrative, whisper and positioning`: the narrative's stage (formation, validation, violation, reversal) and how
   it changed with the price; the buy-side whisper where any source gives it (the bar holders actually expect, against
   consensus); positioning (who owns it, who is short, what the crowd waits for; 13F holdings are a hunch, not
@@ -78,18 +92,25 @@ opinion, weighed like any view (by its reasoning, and knowing who gains from it)
 ## Rules
 - Copy every citation exactly from the marks or notes. Never add a fact, a number or a citation.
 - Weigh, don't count. One well-reasoned bear case outweighs five analysts repeating guidance.
-- **Sources: facts vs views (R-163, decided 2026-11-28).** Source tiers follow the Sellside Research folders: 1
-  broker research, then 2 independent research, then 3 independent analysis, then 4 news and trade press.
-  Sell-side reports carry their tier in `{WORK}/run.json`. Web sources take it from `holder_type`:
+- **Sources: facts vs views (R-163, decided 2026-11-28; tiers 2 and 6 added 2026-12-02).** Source tiers follow the
+  Sellside Research folders: 1 broker research and 2 expert calls lead, then 3 independent research, then 4
+  independent analysis, then 5 news and trade press; 6 street data sits outside the tiers.
+  Sell-side reports carry their tier in `{WORK}/run.json`. Web and reader sources take it from `holder_type`:
   - `sell-side`: tier 1. A broker view known only through a news piece keeps tier 1 but is marked second-hand.
-  - `independent`: tier 2 for a rating shop (Morningstar, CFRA, Argus, Value Line), tier 3 for everything else
+    A `Street consensus (<vendor>)` holder is street data (tier 6): the expectations bar, cited as "the Street
+    expects", never a fact and never a closed gap.
+  - `expert`: tier 2 (an expert call, read by the expert reader).
+  - `independent`: tier 3 for a rating shop (Morningstar, CFRA, Argus, Value Line), tier 4 for everything else
     (Seeking Alpha, Substack, newsletters, student funds).
-  - `buy-side` and `short-report`: tier 3.
-  - `press`, `press-quoted` and `anonymous`: tier 4.
+  - `buy-side` and `short-report`: tier 4.
+  - `press`, `press-quoted` and `anonymous`: tier 5.
 
   `official` sources (company, regulator, law text) are facts, not views, and sit outside the tiers.
   - **Facts and industry data:** when sources conflict, the higher tier wins, unless a lower tier has evidence the
-    higher one lacks (a document or a reported figure); say so when that happens.
+    higher one lacks (a document or a reported figure); say so when that happens. Between tiers 1 and 2 the domain
+    decides (R-094): the expert wins for what they directly observed (their own shop, customers, territory, the
+    products they sold or bought); the broker wins for industry-wide data (market sizes, share surveys, pricing
+    studies). One expert call is one sample with incentives; two independent calls agreeing is evidence.
   - **Views on direction, value or the stock:** **no tier wins by default.** Weigh each view by its reasoning and
     evidence (data, a model, or narrative only) and, where the turning points show it, the holder's track record.
     Buy-side letters are the whisper; short reports are the bear case. The sell side is strong on industry

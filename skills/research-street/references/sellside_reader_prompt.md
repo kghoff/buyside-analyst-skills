@@ -13,8 +13,17 @@ why. Repeating what the company says is not a finding.
 ## Then read every one of these reports, start to finish
 {FILES}
 (one line per report: `<label>` (tier N) → `<path>`; pages are marked `## Page N`. The source tier ranks facts and data:
-1 broker research, 2 independent research, 3 independent analysis such as Seeking Alpha or a fund letter, 4 news and
-trade press. Views are weighed by reasoning, not tier; see the street brief.)
+1 broker research, 3 independent research such as Morningstar or a quant rating, 4 independent analysis such as Seeking
+Alpha or a fund letter, 5 news and trade press. Tier 2, expert calls, goes to a separate reader. Tier 6 is street data:
+a data vendor's consensus by line item, dispersion, revisions or broker targets (Visible Alpha, Koyfin, Google Finance),
+converted to Markdown tables with no pages. Views are weighed by reasoning, not tier; see the street brief.)
+
+A tier-6 document is the expectations bar, not anyone's view. Read it against the ledger's guidance and driver rows:
+holder `Street consensus (<vendor>, N analysts)` when the count is printed, holder_type `sell-side`, stance `agrees`
+when the consensus sits inside the company's guide or claim and `differs` when it sits outside, with the figures in
+`view` and `reasoning` = `consensus figure, no reasoning given`; a wide max-to-min spread on a line is `adds` on that
+line's row (the Street disagrees with itself there). Never mark a gap closed from street data. Cite it by its label
+with the table's line, `[<label>, L<n>]`, since it has no pages.
 
 The user's notes and questions: {NOTES_OR_NONE}
 

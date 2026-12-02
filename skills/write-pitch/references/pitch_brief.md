@@ -23,17 +23,16 @@ says what goes in them and why.
 
 ## 1. What a pitch is
 - **A pitch is a commercial transaction.** You are asking someone to commit capital: buy, sell short, or wait for a
-  better price. It is not a display of everything you learned. It also has to show the research behind the call,
-  so the listener trusts the conclusion; but the research serves the call, never the other way round.
-- **It is not a book report.** A book report covers a little of everything. A pitch finds the core debate on the
-  stock (the one or two things that will move it) and shows where your work differs on that debate.
+  better price. It shows the research behind the call so the listener trusts it; the research serves the call,
+  never the other way round.
+- **It is not a book report.** A pitch finds the core debate on the stock (the one or two things that will move
+  it) and shows where your work differs on it.
 - **"The most important thing"**: your own view on one piece of the business, strong enough that it changes
   where you expect a specific line (or run of lines) in the income statement, balance sheet or cash flow statement to
   go. It does not have to oppose the Street on direction: a difference in size, an acceleration or slowdown the Street
   misses, or a fresh angle on a stock everyone already likes or hates all count. Often the work disproves a fear rather than proves a hope. Write it as one sentence in
   `most_important_thing`, and make sure every core slide connects back to it.
-- **Story and math, always both**. People act on fear and greed and on stories far more than on numbers; a
-  story needs a character (the company), a goal, a struggle, the effort and a resolution. But a story with no math
+- **Story and math, always both**. People act on stories far more than on numbers; a story needs a character (the company), a goal, a struggle, the effort and a resolution. But a story with no math
   does not get capital. The math answers four questions the listener is asking silently: how much can I make (the
   base and bull cases, the 3-year IRR); how likely am I to lose and how much (the risk case, the R/R); where are we
   versus the Street on estimates; what is it worth on normal earnings or free cash flow. Spoon-feed the math: "from
@@ -61,6 +60,8 @@ research); what the price embeds for each (the reverse DCF on the DCF and Valuat
 our estimates against the Street, on the Street's own basis (SUM's internal-vs-Street rows); the bull and bear
 debate and which side we take; and the research behind each difference (a driver calculation, a disclosure, a quote,
 a channel the Street is not reading). "What is the source of the alpha?" must have a concrete answer.
+The Street Models tab, when present, gives it by driver: ours, the consensus mean (the bar), a vendor model's own
+estimate (one house, not the Street). Never average the columns.
 
 **3. What is our path to getting paid?** A full answer holds: the mandate fit (a long-duration compounder needs no
 near-term catalyst; a higher-turnover book does); the catalyst path, starting with the next print and what it should

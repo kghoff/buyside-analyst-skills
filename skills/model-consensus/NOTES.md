@@ -109,3 +109,15 @@
 - **Variance-table ownership.** model-consensus writes the skeleton and never fills it; model-earnings-before fills
   it for the print being previewed (asking first if the user typed in it). SKILL.md said "never fill it" without
   naming who does; reworded.
+
+## Street Models and vendor consensus (2026-12-02)
+- The variance table's three "(key driver)" rows link the Street Models tab (/model-street) rather than typing the
+  vendor's numbers again: one source of truth for driver-level consensus (the tab carries the typed value and its
+  file / sheet / cell note); the Consensus tab only links it, so a rerun of either skill keeps them in step. Internal
+  links MOD through compare.json's cell record; without that record the row links the tab's own Ours cell.
+- Which rows are ours to refill: a label still "(key driver)", or a row whose Consensus cell links Street Models and
+  whose label is one the tab still has. Anything else in those rows is the user's and is carried as before.
+- Vendor snapshots live in `W/vendor_snapshots/`, not `W/snapshots/`: build.py loads every file in snapshots/ as a
+  Yahoo-shaped snapshot. The table compares the two most recent of the newest vendor; periods match MOD labels with
+  or without the forecast E (vendors print none).
+- An estimate vendor (a Canalyst-style model) is never a consensus snapshot: it is one house's view (R-163).

@@ -14,6 +14,8 @@ Read, in full:
 - `{P1_SECTIONS}/03-economics.md` (or the glob `*economics*.md`): its `> [!MODEL]` box (cost behaviour, cash rules).
 - The street research: {P2_SECTIONS_OR_NONE} (its `*what-changes*.md`, if given).
 - The user's notes: {USER_NOTES_OR_NONE}.
+- Not the `Sellside Research/_Street Data` folder and not any Street Models tab: the first cut is reviewed against
+  the research, never against consensus or a vendor's model (R-155, R-128); that comparison comes after the build.
 - The user's standing decisions: section 2 of the plan agent's instructions (`{MODEL_WORK}/plan.assignment.md`): one base
   case (no bull / bear rows), margins forecast on the non-GAAP basis with GAAP derived, the capital plan, interest last.
   A plan row that cites them is following the user, not skipping the research.

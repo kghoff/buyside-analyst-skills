@@ -11,7 +11,7 @@ afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
 
 function addDeck(m, id, category, files) {
   mkdirSync(join(dir, category, '_md'), { recursive: true });
-  for (const f of files) writeFileSync(join(dir, f), 'x');
+  for (const f of files) { mkdirSync(join(dir, f, '..'), { recursive: true }); writeFileSync(join(dir, f), 'x'); }
   setItem(m, id, { category, label: id, status: 'found', files, by: 'agent' });
 }
 
@@ -85,6 +85,30 @@ describe('finish (writes the Markdown, registers it, cleans up)', () => {
     expect(loadManifest(dir).items['deck:2025Q1'].files).toContain('Investor Decks/_md/Q1 25 X deck.md');
     expect(existsSync(work)).toBe(false);
     expect(pendingDecks(dir, loadManifest(dir))).toEqual([]);
+  });
+});
+
+// why: a Koyfin-style data screen arrives as a screenshot. It is one page with no text layer, so it is read like a slide
+// and number-checked against its OCR, and the dropped-text check (which needs a text layer) must not fail it.
+describe('a sell-side screenshot is a one-page document', () => {
+  it('is listed for conversion, and finish skips the dropped-text check and says it was read from the image', () => {
+    const m = loadManifest(dir);
+    addDeck(m, 'sell:shot', 'Sellside Research', ['Sellside Research/_Street Data/2026-12-02 Koyfin consensus data - EPS.png']);
+    addDeck(m, 'deck:x', 'Investor Decks', ['Investor Decks/x.png']);   // an image outside Sellside Research is not a deck
+    saveManifest(dir, m);
+    const pend = pendingDecks(dir, loadManifest(dir));
+    expect(pend.map((d) => d.id)).toEqual(['sell:shot']);
+    expect(pend[0]).toMatchObject({ image: true, md: 'Sellside Research/_Street Data/_md/2026-12-02 Koyfin consensus data - EPS.md' });
+    const work = workDir(dir, 'sell:shot');
+    mkdirSync(work, { recursive: true });
+    writeFileSync(join(work, 'page-001.txt'), '\n----- OCR -----\nEPS 2026 5.52 2027 5.93');
+    writeFileSync(join(work, 'page-001.md'), '| FY | EPS |\n| 2026 | 5.52 |\n| 2027 | 5.93 |\n| 2028 | 6.49 |');
+    const r = finish(dir, 'sell:shot');
+    expect(r).toMatchObject({ slides: 1, unconfirmed: 1, thinPages: [] });
+    const out = readFileSync(join(dir, pend[0].md), 'utf8');
+    expect(out).toContain('Read from the image');
+    expect(out).not.toContain('Possibly dropped text');
+    expect(loadManifest(dir).items['sell:shot'].note).toContain('read from the image');
   });
 });
 

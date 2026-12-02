@@ -1,0 +1,233 @@
+{
+ "_comment": "How a MOD role maps to a vendor's row label. Regexes are matched against the vendor label lower-cased; 'generic' applies to every vendor, a vendor id adds its own. Only generic accounting words here: nothing company-specific.",
+ "roles": {
+  "rev": {
+   "generic": [
+    "^total revenue$",
+    "^revenue$",
+    "^total net sales$",
+    "^net sales$",
+    "^net revenue$",
+    "^total revenue, primary$",
+    "^total revenues?$"
+   ]
+  },
+  "rev_yoy": {
+   "generic": [
+    "^y/y total revenue growth$",
+    "^total revenue - y/y growth$",
+    "^y/y revenue growth$",
+    "^total revenue growth$",
+    "^revenue growth$",
+    "^y/y total revenue growth, %$"
+   ]
+  },
+  "gp": {
+   "generic": [
+    "^gaap gross profit$",
+    "^gross profit$",
+    "^total gross profit$"
+   ]
+  },
+  "gm": {
+   "generic": [
+    "^gaap gross margin$",
+    "^gross margin$",
+    "^gross profit margin$"
+   ]
+  },
+  "oi": {
+   "generic": [
+    "^gaap operating income$",
+    "^operating income$",
+    "^operating profit$",
+    "^gaap operating profit$",
+    "^ebit$"
+   ]
+  },
+  "om": {
+   "generic": [
+    "^gaap operating income margin$",
+    "^gaap operating margin$",
+    "^operating income margin$",
+    "^operating margin$",
+    "^ebit margin$"
+   ]
+  },
+  "oi_ng": {
+   "generic": [
+    "^non-gaap operating income$",
+    "^adjusted operating income$",
+    "^operating income - operating$",
+    "^operating income - adjusted$",
+    "^company reported non-gaap operating income$",
+    "^non-gaap operating profit$"
+   ]
+  },
+  "ebitda_ng": {
+   "generic": [
+    "^non-gaap ebitda$",
+    "^adjusted ebitda$",
+    "^ebitda - adjusted$"
+   ]
+  },
+  "eps_gaap": {
+   "generic": [
+    "^gaap diluted earnings per share$",
+    "^gaap eps, diluted$",
+    "^eps, diluted$",
+    "^eps - diluted$",
+    "^gaap earnings per share - wad$",
+    "^diluted eps$",
+    "^eps diluted, applicable to common stockholders, primary$"
+   ]
+  },
+  "eps_ng": {
+   "generic": [
+    "^non-gaap diluted earnings per share$",
+    "^adjusted diluted earnings per share$",
+    "^non-gaap eps, diluted$",
+    "^adjusted eps, diluted$",
+    "^eps - diluted - operating$",
+    "^eps - diluted - adjusted$",
+    "^non-gaap earnings per share - wad$",
+    "^adjusted eps$"
+   ]
+  },
+  "da": {
+   "generic": [
+    "^depreciation & amortization$",
+    "^depreciation and amortization$",
+    "^total d&a$",
+    "^d&a$",
+    "^total depreciation & amortization$",
+    "^total depreciation and amortization$"
+   ]
+  },
+  "capex": {
+   "generic": [
+    "^capex$",
+    "^capital expenditures?$",
+    "^total capex$",
+    "^acquisitions of property and equipment$",
+    "^purchases? of property, plant and equipment$",
+    "^purchases? of property and equipment$",
+    "^capital expenditure \\(purchase of pp&e\\)$"
+   ]
+  },
+  "cfo": {
+   "generic": [
+    "^net cash from operating activities$",
+    "^net cash provided by operating activities$",
+    "^cash from operations$",
+    "^cash flow from operations$",
+    "^operating cash flow$",
+    "^cfo$"
+   ],
+   "canalyst": [
+    "^operating cash flow after wc$"
+   ]
+  },
+  "fcf": {
+   "generic": [
+    "^free cash flow$",
+    "^fcf$"
+   ],
+   "canalyst": [
+    "^fcf, pre div$"
+   ]
+  },
+  "fcf_sbc": {
+   "generic": [
+    "^free cash flow after sbc$",
+    "^fcf after sbc$",
+    "^free cash flow less sbc$",
+    "^free cash flow net of stock-based compensation$"
+   ]
+  },
+  "shares": {
+   "generic": [
+    "^shares - diluted$",
+    "^diluted shares$",
+    "^weighted average diluted shares$",
+    "^weighted average diluted shares outstanding$",
+    "^diluted shares outstanding$",
+    "^wad shares$"
+   ],
+   "canalyst": [
+    "^eop total diluted common stock outstanding$"
+   ]
+  },
+  "gp_ng": {
+   "generic": [
+    "^non-gaap gross profit$",
+    "^adjusted gross profit$",
+    "^gross profit - operating$",
+    "^gross profit - adjusted$"
+   ]
+  },
+  "gm_ng": {
+   "generic": [
+    "^non-gaap gross margin$",
+    "^adjusted gross margin$",
+    "^gross margin - operating$",
+    "^gross margin - adjusted$"
+   ]
+  }
+ },
+ "aliases": {
+  "int'l": "international",
+  "intl": "international",
+  "u.s.": "us",
+  "u.s": "us",
+  "united states": "us",
+  "lab": "laboratory",
+  "labs": "laboratory",
+  "dx": "diagnostic",
+  "diagnostics": "diagnostic",
+  "ep": "electrophysiology",
+  "epd": "established pharmaceutical",
+  "pharma": "pharmaceutical",
+  "pharmaceuticals": "pharmaceutical",
+  "capex": "capital expenditure",
+  "d&a": "depreciation amortization",
+  "opex": "operating expense",
+  "gm": "gross margin",
+  "oi": "operating income",
+  "rpo": "remaining performance obligation",
+  "nutritional": "nutrition",
+  "devices": "device",
+  "device": "device"
+ },
+ "stop": [
+  "sales",
+  "revenue",
+  "revenues",
+  "total",
+  "net",
+  "mm",
+  "the",
+  "of",
+  "and",
+  "growth",
+  "y/y",
+  "yoy",
+  "%",
+  "in",
+  "for",
+  "excl",
+  "ex",
+  "segment",
+  "reported",
+  "build",
+  "primary",
+  "fs",
+  "pr",
+  "y",
+  "cc",
+  "test",
+  "tests",
+  "product",
+  "products"
+ ]
+}

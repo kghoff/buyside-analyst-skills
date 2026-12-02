@@ -9,7 +9,7 @@ the code does not yet follow it, the agent follows the rule and says the code la
 explains. **Skills:** col collect-documents, hist model-historicals, rat model-ratios, kpi model-kpis, px
 model-price-history, fil research-filings, str research-street, fc model-forecast, dcf model-dcf, mul model-multiples,
 val model-valuation, sh model-short, eb model-earnings-before, upd model-update, ea model-earnings-after, sum
-model-summary, pit write-pitch, ind model-industry, con model-consensus, mom model-momentum, mkm market-momentum, mkt market-model, trm track-monitor, trv track-review, rsg model-resegment, bk track-book, pm write-postmortem, all = every agent.
+model-summary, pit write-pitch, ind model-industry, con model-consensus, mom model-momentum, mkm market-momentum, mkt market-model, trm track-monitor, trv track-review, rsg model-resegment, bk track-book, stm model-street, pm write-postmortem, all = every agent.
 
 ## 1. Philosophy, horizon and the house seat
 
@@ -120,6 +120,7 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-091 | Pick the five or six tailored analytics that bear on the debate (menu of 43) | Understanding › The Core Debate; Checklists › Reference Lists | fil, str | P |
 | R-092 | Outside data must correlate with later-reported results (quarterize, lag); "improving / deteriorating" can be enough | Understanding › External Tools and Ground Truth | str | P |
 | R-093 | Alpha comes from differential interpretation, not more information | Understanding › Structure and Creativity | all | J |
+| R-094 | Channel diligence (surveys, expert networks, field research) and industry experts are two of the seven ETIK sources; the opportunity comes when Wall Street doesn't see what operators see. Once the debate is clear, the toolbox (expert networks, industry data, surveys, alternative data, field visits) supplies the ground truth that closes it. An expert call is one operator's sample: weigh what they directly observed over what they forecast, know their vantage point and incentives, and look for agreement across independent calls | Understanding › ETIK and the Fourteen-Step Deep Dive; Understanding › Sources; Understanding › External Tools and Ground Truth; Finding Ideas › Sources of the Hunch | str | J |
 
 ## 6. Management and capital deployment
 
@@ -157,7 +158,7 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-125 | Reporting changes: keep the old, mark where it ends, layer the new below, drive off the new | The Model › Step 6 and the Rest | hist, kpi, rsg | P |
 | R-126 | Carry GAAP and non-GAAP, each add-back on its own line | The Model › Step 6 and the Rest | kpi | P |
 | R-127 | Summary tab: size and liquidity; the risk / reward; growth and margin trajectory; the EPS algorithm; variance vs Street in the out-years; valuation on every year | The Model › The Summary Tab | sum | P |
-| R-128 | First cut ignores consensus | The Model › Orientation | fc | P |
+| R-128 | First cut ignores consensus | The Model › Orientation | fc, stm | P |
 | R-129 | Beware hockey sticks; mean-reversion lens; fast growers probably slow | The Model › Orientation | fc, eb | P |
 | R-130 | Dummy forecast baseline: 4–6% organic growth, 25–50 bps annual margin expansion, adjusted by the reading stack | The Model › Orientation | fc | N |
 | R-131 | Note every judgment in a cell comment where the number lives | The Model › Orientation | fc | P |
@@ -181,9 +182,9 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-149 | Quarterly tax rate bounces 15–25% around 20%; a tax beat never moves a stock like a revenue beat | The Model › Below the Line | fc, eb | N |
 | R-150 | Guidance is generally conservative; initial guidance is a guidance-versus-consensus game; build hard guides into a P&L | The Model › Guidance | fil, fc, eb | P |
 | R-151 | Long-term guidance: learn the assumptions inside the target and track them | The Model › Guidance | fil, ea | P |
-| R-152 | Consensus is the simple average of a wide distribution; sell-side estimates cluster around guidance | The Model › Consensus and Revisions | con, str | J |
+| R-152 | Consensus is the simple average of a wide distribution; sell-side estimates cluster around guidance | The Model › Consensus and Revisions | con, str, stm | J |
 | R-153 | Revision hunting: guidance cycle; habitual cushion (often 5–7%); Q1 vs Q3 prints; hockey-stick guides; base-rate moves | The Model › Consensus and Revisions | eb, fil | P |
-| R-154 | Variance vs the Street on levels (EPS, revenue, EBITDA, FCF): under about 5% = none (don't force one); 5–20% = the interesting zone; over 20% needs the most backup. No margin band (decided C11) | The Model › The Sell Side's Role and Limits | sum, pit, eb, con, trv | N |
+| R-154 | Variance vs the Street on levels (EPS, revenue, EBITDA, FCF): under about 5% = none (don't force one); 5–20% = the interesting zone; over 20% needs the most backup. No margin band (decided C11) | The Model › The Sell Side's Role and Limits | sum, pit, eb, con, trv, stm | N |
 | R-155 | The forecast is built from the deep-dive evidence (the key-driver build: market, share, units, price, customers, cost per unit), not from guidance; guidance is a check. Go outside guidance when the data supports it and say why; the habitual beat record is evidence, not the method; don't force a difference the data doesn't support (decided C5) | The Model › Seven Accuracy Hacks; Orientation | fc, upd, eb, trv | P |
 | R-156 | Seven accuracy hacks (update often; granular revenue; profit seasonality; beat vs guide; mean-revert organic growth within a 5-year band; incremental margins; model capital deployment) | The Model › Seven Accuracy Hacks | fc, upd | P |
 | R-157 | A model update on a print takes no more than about fifteen minutes | The Model › Make the Model Fast to Update | upd | N |
@@ -197,7 +198,7 @@ model-summary, pit write-pitch, ind model-industry, con model-consensus, mom mod
 | R-160 | Six dimensions of what is baked in: guidance, consensus, narrative, price-implied, whisper, positioning | Expectations › Beating Expectations | str, eb, pit | P |
 | R-161 | It's the mispriced odds, not the fastest horse; implied probability from odds | Expectations › The Mispriced Odds | eb, val | J |
 | R-162 | If it's in the press, it's in the price; the surprise factor pays | Expectations › In the Press, in the Price | eb, ea, str | J |
-| R-163 | Sell-side estimates are a proxy for expectations, not the bar; read sell-side research to disagree with it. Facts and industry data: tiers 1 broker > 2 independent > 3 independent analysis > 4 news. Views on direction, value or the stock: no tier wins by default; weigh reasoning, evidence and track record; buy-side letters and short reports are the whisper and the bear case (decided C10) | Expectations › The Sell-Side Mechanism | str, con, eb, pit | J |
+| R-163 | Sell-side estimates are a proxy for expectations, not the bar; read sell-side research to disagree with it. Facts and industry data are ranked by source tier (the Sellside Research folders): 1 broker research and 2 expert calls lead, split by domain: an expert call wins for what the expert directly observed (their own shop, customers, territory, the products they sold or bought); broker research wins for industry-wide data (market sizes, share surveys, pricing studies); then 3 independent research > 4 independent analysis > 5 news and trade press. One expert call is one sample with incentives; two independent calls agreeing is evidence. Views on direction, value or the stock: no tier wins by default; weigh reasoning, evidence and track record; buy-side letters and short reports are the whisper and the bear case. Street data (6: consensus by line, dispersion, revisions, targets) sits outside the tiers like official data: it is the expectations bar, neither a fact about the business nor a reasoned view; cite it as "the Street expects" (decided C10; tiers 2 and 6 added 2026-12-02) | Expectations › The Sell-Side Mechanism | col, str, con, eb, pit, stm | J |
 | R-164 | Stale estimates: a stock down on news is no cheaper once estimates catch up | Expectations › Revisions and Stale Estimates | val, eb, mul | J |
 | R-165 | Narrative stages: formation, validation, violation, reversal; know the stage before selling or shorting | Expectations › Numbers and Narrative | str, sh, pit, trm | P |
 | R-166 | Narrative follows price; a negative narrative at a trough may be the draw | Expectations › Numbers and Narrative | str, pit | J |

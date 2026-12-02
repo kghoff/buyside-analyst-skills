@@ -131,3 +131,12 @@ Why things are the way they are. Read before changing scripts.
 - Not fixed, flagged: `checks.ROLES["eps_ng"]` (the Street-basis evidence) matches `\beps\b` anywhere in NON-GAAP
   METRICS, so on a /model-kpis layout its first hit is "Non-GAAP Net Income for Diluted EPS" (a $M row), not the
   EPS row. Tests: `tests/test_sbc_basis.py`.
+
+## Street data (2026-12-02)
+- context.py reads /model-street's compare.json (beside the model, under _model_work/model-street) when it exists:
+  the consensus vendor's mean / low / high on every mapped line for the quarter and the year, our MOD value and where
+  it sits ("Street dispersion by line"), and the vendor model's guidance log beside the readers' trail, flagging a
+  guide present in one and not the other. Nothing is read from the vendor exports directly: the Street Models tab's
+  data is the one place those numbers are mapped to our rows, and reading it keeps one mapping. periods.py is a copy
+  of model-street's (keep in sync). The Earnings tab is unchanged: the agent reads context.md, the brief says how.
+- Missing compare.json is a one-line note, never a stop: the preview ran before /model-street existed.

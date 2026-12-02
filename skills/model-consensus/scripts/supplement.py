@@ -31,7 +31,8 @@ PT_KEYS = [(r"^(12-month )?average( target)?$|^price target - average$|^average 
            (r"^number of (covering )?analysts$|^# ?(of )?analysts$", "n")]
 FILE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}) (.+?) (?:" + "|".join([
     "initiation", "deep dive", "industry", "preview", "flash note", "earnings recap", "rating change", "event takeaways",
-    "survey", "company report", "quant rating", "article", "investor letter", "short report", "news"]) + r") - ")
+    "survey", "company report", "quant rating", "article", "investor letter", "short report", "news", "consensus data",
+    "expert call"]) + r") - ")
 
 
 def _num(s):

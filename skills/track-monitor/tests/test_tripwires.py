@@ -371,3 +371,20 @@ def test_plan_cli_no_status_no_trades_waits_for_the_question(tmp_path):
     pages.ensure(str(tmp_path), "XYZ")
     r = _plan_cli(tmp_path)
     assert r == {"run": False, "status": None, "why": "no position status: answer the position question first"}
+
+
+def test_r163_new_vendor_export_suggests_refreshing_the_street_models_tab(tmp_path):
+    # Why: a new Canalyst or Visible Alpha file changes what the Street expects; the tab and the brain's expectations
+    # page are stale until /model-street reruns, and the monitor is the run that notices new files.
+    import os
+    d = tmp_path / "Sellside Research" / "_Street Data"
+    d.mkdir(parents=True)
+    (d / "2026-11-06 Canalyst financial model - x.xlsx").write_bytes(b"x")
+    (d / "_md").mkdir()
+    (d / "_md" / "2026-11-06 Canalyst financial model - x.md").write_text("converted")
+    assert tw.street_data_since(str(tmp_path), "2000-01-01") == 1          # the Markdown twin is not a second export
+    assert tw.street_data_since(str(tmp_path), "2999-01-01") == 0
+    assert tw.street_data_since(str(tmp_path), None) == 0
+    trips = tw.check(BASE, None, {"status": "watch", "today": "2026-12-07", "street_data_new": 1, "since": "2026-11-30"})
+    t = next(x for x in trips if x["id"] == "street_data_new")
+    assert t["suggests"] == "/model-street" and t["rule"] == "R-163" and "2026-11-30" in t["says"]

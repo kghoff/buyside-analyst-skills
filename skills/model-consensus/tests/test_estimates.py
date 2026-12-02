@@ -196,7 +196,8 @@ def test_cut_survives_unreadable_periods(tmp_path, capsys):
     assert "not a quarter end" in capsys.readouterr().err
 
 
-# 10. a covering broker's report filed under Independent Research is still read for estimates
+# 10. a covering broker's report filed under Independent Research (tier 3 since 2026-12-02, when expert calls took
+# tier 2) is still read for estimates: the folder says who filed it, not whether its tables hold the broker's numbers
 def test_cut_reads_analyst_reports_filed_under_independent_research(tmp_path, monkeypatch):
     import ratings, snapshots
     monkeypatch.setattr(snapshots, "load_all", lambda w: [{"asof": "2026-11-12"}])
@@ -206,7 +207,7 @@ def test_cut_reads_analyst_reports_filed_under_independent_research(tmp_path, mo
     monkeypatch.setattr(ratings, "latest_by_firm", lambda a, d: ([], []))
     monkeypatch.setattr(ratings, "split_types", lambda rows: ([{"firm": "Barclays"}], [], []))
     monkeypatch.setattr(ratings, "nasdaq_covering", lambda s, F, rows: [])
-    ind = tmp_path / "ss" / "2 Independent Research" / "_md"; ind.mkdir(parents=True)
+    ind = tmp_path / "ss" / "3 Independent Research" / "_md"; ind.mkdir(parents=True)
     (tmp_path / "ss" / "1 Broker Research" / "_md").mkdir(parents=True)
     (ind / "2026-10-30 Barclays earnings recap - y.md").write_text("### E\n| EPS | 1.0 |\n")
     plan = estimates.cut(str(tmp_path), str(tmp_path / "ss"))

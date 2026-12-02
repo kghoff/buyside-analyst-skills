@@ -33,6 +33,7 @@ folder as its vault resolves the links into the raw sources too. Nothing needs i
 | `management.md` | Management's language baseline across calls and its shifts (R-106) |
 | `catalysts.md` | The dated calendar of events that can move the stock |
 | `assumptions.md` | The team's own forecast assumptions, each with the catalyst that tests it and its status as the catalysts play out (R-909): the base case's choices ("no CMS decision in the base") that a print, a decision or a guide will prove or break |
+| `expectations.md` | Point-in-time record, **written by code** (`lib/brain/expectations.py`, run by /model-street after each Street Models build): per run date, one row per compared line and period with our number, the consensus mean (and its high and low), each vendor model's estimate and Yahoo's EPS consensus where the Consensus tab's snapshot has it. Append only, never edited; the librarian may cite it, never write it; the post-mortem judges a call against it (what the Street believed on the day the call was made) |
 | `sources/` | One short summary per ingested document or article |
 | `index.md` | The catalog: one line per page with its link, a one-line summary and the date |
 | `lessons.md` | The post-mortems' lessons, one tagged entry each (keep / stop / start, the decision it is about, the rules written out, the alpha bucket, the key driver, the narrative stage), kept for the portfolio-level review across names. Append only |
@@ -113,6 +114,9 @@ round trip's post-mortem adds its own dated entries; nothing is rewritten.
   the point, who holds it and the anchors. "Returning" means the point was seen before (search `debate.md` first).
 - A `sources/` page is named `<YYYY-MM-DD> <short name>.md` and opens with a prose header (what the source is, its
   date, its path; not bullets), then at most 15 anchored bullets.
+- `expectations.md` holds one section per run date, `## [YYYY-MM-DD] model-street run (vendors: ...)`, each a single
+  Markdown table (no bullets, so it is not entry-checked). Code replaces a same-day section and never touches an older
+  one; every other writer is held off it by the permissions table.
 
 ## 5. Who may write what
 
@@ -126,7 +130,7 @@ writer ran, and checks the entry rules above on the bullets the writer added or 
 | Code (post-mortem) | `lessons.md` (appended) and `plate.md`'s `## Closed` section only. **Never** `thesis.md`, never the position block, never another page. Never removes a lesson (section 4) |
 | Thesis reviewer | Nothing in the brain. Its review note goes to `<TICKER>/Reviews/` (the raw layer), where the librarian ingests it; its per-point statuses reach the thesis version through the pitch analyst |
 | The user | The position block in `thesis.md`; `Analyst Notes/` (raw) |
-| Code | `log.md`, `_ingested.json`, the skeleton, thesis versions (rendered from the pitch plan) |
+| Code | `log.md`, `_ingested.json`, the skeleton, thesis versions (rendered from the pitch plan), and `expectations.md` (appended by /model-street, one section per run date) |
 
 ## 6. thesis.md
 

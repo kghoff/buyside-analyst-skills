@@ -10,7 +10,7 @@ already says is referenced as "(see Filings research §x)", never retold.
 | 02-where-outsiders-agree.md | Where outsiders agree (one table + 1–2 paragraphs) | 800 | A |
 | 03-drivers-from-outside.md | The key drivers, seen from outside (one ### per driver; drivers outsiders weight that the filings research didn't) | 5,000 | A |
 | 04-industry-direction.md | Industry direction: competition, pricing, payers, new entrants | 2,500 | A |
-| 05-growth-plan.md | The growth plan: do outsiders believe the LRP and guidance; which parts they discount | 2,500 | B |
+| 05-growth-plan.md | The growth plan and the bar: do outsiders believe the LRP and guidance; which parts they discount; the Street's expectations by driver (the synthesis's table, from expectations.md, cited `[Street data, L<n>]`) and where our forecast differs | 2,500 | B |
 | 06-turning-points.md | Turning points: was the Street right before? + credibility read; the narrative's stage, the whisper and positioning (synthesis section) | 3,000 | B |
 | 07-gaps-closed.md | Gaps closed: status table for every filings research gap + detail for the ones that matter | 3,000 | B |
 | 08-what-changes.md | What changes in our view: drivers, forecast structure, watch items, /model-consensus handoff | 2,500 | C |

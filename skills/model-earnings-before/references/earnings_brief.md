@@ -64,6 +64,16 @@ buy-side whisper and positioning (R-160).
   midpoint says the Street does not believe the guide. Cite these from context.md; "no current guide found" means
   none was recorded, so do not invent one. Mind the basis: a non-GAAP EPS guide against the Street's EPS (R-905).
   Sell-side estimates are a proxy for the bar, not the bar.
+- **Street dispersion by line** (context.md's section of that name, from the Street Models tab when /model-street
+  has run): for the quarter and the year, the consensus mean, low and high on every line a vendor's consensus
+  export carries (segments, organic growth, margins, EPS), the spread, our own number and where it sits in the
+  range. Read it as set-up evidence: the key metric's spread and where we sit against it. A wide spread is a
+  debate the print will settle; a narrow one is a bar everyone has agreed on, where a small miss costs more than
+  its size. Our number outside the Street's range is a variant view: name the evidence it rests on, or say the
+  range is the better bar. Street data is the expectations bar (R-163), never a fact; a vendor model's own
+  estimate (the 'one house' figure) is one analyst team's view, never the bar. The vendor guidance log beneath it
+  is a second record of what management guided; a FLAG there means the readers' trail and the vendor disagree on
+  whether a guide exists: check the release before relying on either.
 - **The whisper** has to be divined: write your estimate of the buy-side bar and label it as yours. A beat against
   consensus can be a miss against the whisper.
 - **The two-year stack** tests a guide against the trend: a 5% guide that breaks a 14–15% stack is a low bar.

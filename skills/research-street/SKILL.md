@@ -30,7 +30,10 @@ The scripts do everything code can answer, and the agents do the judgment. Expla
 **Hard rules.**
 - **Only what's different.** Report only what differs from the filings research, adds to it, or closes a filings research gap. Agreement
   goes in one table.
-- **No consensus compiling:** no averaging of estimates, targets or ratings.
+- **No consensus compiling:** no averaging of estimates, targets or ratings. The Street's numbers by driver come
+  from `$W/expectations.md` (code reads the vendor exports in `Sellside Research/_Street Data`: a consensus export
+  is the bar, a vendor model is one house's estimate) and are cited as `[Street data, L<n>]`; agents never retype
+  them from the exports or average them with anything.
 - **Source tiers (facts vs views):** facts and industry data rank by source tier (1 broker research > 2 independent research > 3 independent analysis > 4 news and trade press); views on direction, value or the stock are weighed by reasoning, evidence and track record, with no tier winning by default (house rule R-163, decided 2026-11-28). Buy-side letters and short reports are the whisper and
   the bear case, not a lower tier. The synthesis, writer and PM-review prompts carry the rule; `street_brief.md`
   explains it.
@@ -48,6 +51,7 @@ Create a task list with these steps.
 - `{P1_SECTIONS}`: run.json `phase1_sections`; `{P1_REPORT}`: run.json `phase1_report`; `{P1_WORK}`: `$SRC/Filings Research/_work`
 - `{P1_SUMMARY}`: the `{P1_SECTIONS}/01-*.md` file (the summary)
 - `{NOTES_OR_NONE}`: the paths of `$W/user_notes.md` and `$W/questions.md` that exist, or `none`
+- `{EXPECTATIONS}`: `$W/expectations.md` (step 0b; the synthesis agent and the writers read it, the readers do not)
 - Per dispatch:
   - readers: `{FILES}`, `{OUT_DIR}`
   - researchers: `{TITLE}`, `{LEDGER_IDS}`, `{FOCUS}`, `{EXTRA_READS}` (as listed in step 2, or `none`), `{OUT_DIR}`
@@ -62,6 +66,14 @@ To keep dispatches short, write each filled prompt to `$W/<role>/<id>.assignment
 `python3 $R/scripts/p2preflight.py --ticker <T> [--src DIR]`
 - **`stop`:** tell the user each `missing[].fix` in plain English, then stop.
 - **Otherwise:** set `SRC=<src>`, `P=<out>`, `W=<out>/_work`.
+
+Then `python3 $R/scripts/street_expect.py --src "$SRC" --out "$W/expectations.md"` (step 0b). It reads every
+vendor export in `$SRC/Sellside Research/_Street Data` (a Visible Alpha-style consensus export, a Canalyst-style
+company model) and writes the Street's expectations by driver for the next two quarters and two years, with the
+consensus low and high where the export has them, and, when /model-street has run (compare.json beside the model),
+our forecast against the consensus line by line. Tell the user which vendors it read (`vendors`), how many lines
+(`lines`), the files it skipped (`skipped`: targets and valuation grids are not expectations), or that there is no
+Street data export, in which case the report's expectations table says so.
 
 Then ask the user one AskUserQuestion with these questions:
 - **Confirm the as-of date.** The default is today. If the user changes it, rerun preflight with `--as-of`.
@@ -82,7 +94,9 @@ If `sellside` is 0, tell the user the report will use web sources only. The cove
    repeat until it passes.
 
 ## 2. Sell-side readers and web researchers (in parallel, at most 6 agents at a time)
-1. **Readers:** one per group in `$W/run.json` `groups` (sonnet, `sellside_reader_prompt.md`).
+1. **Readers:** one per group in `$W/run.json` `groups` (sonnet): `kind` `sellside` groups (ids `s1`…) take
+   `sellside_reader_prompt.md`; `kind` `expert` groups (ids `e1`…, the tier-2 expert-call transcripts) take
+   `expert_reader_prompt.md`. Both write the same three files, so every later step treats them alike.
    - `{FILES}`: one line per label, `<label> (tier <tier>) → <SRC>/<md>`
    - `{OUT_DIR}`: `$W/readers/<id>`
 2. **Researchers:** write `$W/researchers.json` as

@@ -23,7 +23,9 @@ import estimates as ES
 import firms as FM
 import periods
 import ratings
+import street as ST
 import supplement as SP
+import vendor_snap as VS
 import snapshots
 from openpyxl.worksheet.formula import ArrayFormula
 
@@ -218,7 +220,8 @@ def styles(st):
             "eps_s": x(color=GREY, i=True, fmt=EPS), "mny_s": x(color=GREY, i=True, fmt=MNY),
             "date_t": x(color=BLUE, fmt=DATE), "int_t": x(color=BLUE, fmt="0"), "pct": x(fmt=PCT), "mult": x(fmt=MULT),
             "cnt": x(fmt="0"), "px": x(fmt=PX), "date_l": x(color=GREEN, fmt=DATE), "px_l": x(color=GREEN, fmt=PX),
-            "in": x(color=BLUE, fill=YELLOW), "bps": x(fmt=BPS)}
+            "in": x(color=BLUE, fill=YELLOW), "bps": x(fmt=BPS),
+            "lnk_m": x(color=GREEN, fmt=MNY), "lnk_pct": x(color=GREEN, fmt=PCT), "lnk_eps": x(color=GREEN, fmt=EPS)}
 
 
 def read_px(model, ticker):
@@ -625,6 +628,38 @@ def build(model, work, ticker, out, relink=()):
     else:
         cells, ik = {(2 + i, 2): t for i, t in enumerate(VAR_ROWS)}, {}
         n_rows = len(VAR_ROWS)
+    # The "(key driver)" rows: when the model has a Street Models tab (/model-street), they become the first three
+    # revenue-identity lines, Consensus linking that tab's consensus column and Internal linking MOD. A row the user
+    # typed a label into stays theirs; a row this skill filled before (its C cell links Street Models) is refilled.
+    kd, street_cells, kd_filled, kd_kept = None, {}, [], []
+    try:
+        kd = ST.key_driver_fill(model, lab)
+    except Exception as e:                                   # a malformed tab is a warning, never a stopped build
+        warnings.append(f"The Street Models tab was not read for the key-driver rows: {e}")
+    if kd:
+        gen = {r["label"] for r in kd["rows"]}
+        free = []
+        for off in range(2, 2 + n_rows):
+            label, c3 = cells.get((off, 2)), cells.get((off, 3))
+            ours_before = isinstance(c3, str) and "Street Models" in c3 and label in gen
+            if label == "(key driver)" or ours_before:
+                free.append(off)
+            elif label in gen:
+                kd_kept.append(label)
+        for off, row in zip(free, kd["rows"]):
+            cells[(off, 2)] = row["label"]
+            street_cells[(off, 2)] = row
+            for c, key in zip((3, 4, 5, 6, 7, 8), ("q", "fy", "fy1", "q", "fy", "fy1")):
+                f = (row["cons"] if c <= 5 else row["internal"]).get(key)
+                if f:
+                    cells[(off, c)] = "=" + f
+                    street_cells[(off, c)] = row
+                else:
+                    cells.pop((off, c), None)
+            kd_filled.append(row["label"])
+        if kd_kept:
+            warnings.append("Key-driver rows you typed yourself were kept: " + ", ".join(kd_kept)
+                            + " (the Street Models tab had the same lines; clear a label to let the skill fill it).")
 
     def keep(ref, v, style):
         """Write the user's cell as they left it (formulas re-pointed if the block moved); returns (kind, content)."""
@@ -656,6 +691,15 @@ def build(model, work, ticker, out, relink=()):
             if v is None:
                 if c > 2 and label is not None:
                     sh.set(ref, "blank", None, style)
+                continue
+            if (off, c) in street_cells:                        # a link this build generated: green, formula checked
+                if c == 2:
+                    put(ref, "s", v, sty["lab"], note=kd["note"])
+                else:
+                    lstyle = {"pct": sty["lnk_pct"], "per_share": sty["lnk_eps"]}.get(street_cells[(off, c)]["unit"], sty["lnk_m"])
+                    sh.set(ref, "f", v[1:], lstyle)
+                    preserved[ref] = ["f", v[1:]]
+                    kinds[c] = ("f", v[1:])
                 continue
             kinds[c] = keep(ref, v, style)
         if label is not None and not is_bps(label):
@@ -887,6 +931,46 @@ def build(model, work, ticker, out, relink=()):
                                            {"name": f"EPS {l1_}", "ref": ref("Z"), "vals": v1s, "color": charts.AVG}])
         put(f"A{r_ + 21}", "s", "EPS consensus by date: every run's snapshot plus the latest run's 7 / 30 / 60 / 90-day "
                                 "lookbacks. Chart data in columns X-AA.", sty["note"])
+    # vendor consensus by line (the filed consensus exports, saved per date by vendor_snap.py): the two most recent
+    # snapshots side by side, so revisions show line by line and not only for Yahoo's EPS (R-152)
+    vt_summary = {"snapshots": 0}
+    vsnaps = VS.load(work)
+    if vsnaps:
+        vlines, vperiods = None, None
+        cp = ST.compare_path(model)
+        if os.path.exists(cp):
+            comp = json.load(open(cp, encoding="utf-8"))
+            cv = next((v for v in comp.get("vendors", []) if v.get("kind") == "consensus"), None)
+            if cv:
+                vlines = [((L.get("vendors") or {}).get(cv["id"]) or {}).get("label") for L in comp.get("lines", [])
+                          if L["id"] == "rev" or (L.get("group") or "").lower() == "revenue build" or L["id"].startswith("eps")]
+                vlines = [l for l in vlines if l]
+                vperiods = list(comp["periods"]["quarters"]) + list(comp["periods"]["years"])
+        vtab = VS.table(vsnaps, vlines, vperiods)
+        vt = r_ + 23
+        d_old, d_new = vtab["dates"]
+        put(f"A{vt}", "s", f"Vendor consensus by line: {vtab['vendor']}" + ("" if d_old else " (history starts with this snapshot)"), sty["lab_b"])
+        notes[f"A{vt}"] = (f"From the consensus exports filed in Sellside Research/_Street Data, saved per export date in "
+                           f"W/vendor_snapshots/ ({', '.join(vtab['files']['new'])}" + (f"; earlier {', '.join(vtab['files']['old'])}" if d_old else "")
+                           + "). Blue = typed from the export; % chg = newer / older - 1. Lines: revenue, the revenue "
+                           "identity's factors and EPS, as the Street Models tab maps them.")
+        for c, h in zip("ABCDE", ["Line", "Period", d_old or "(no earlier snapshot)", d_new, "% chg"]):
+            put(f"{c}{vt + 1}", "s", h, sty["th"])
+        vr = vt + 2
+        for row in vtab["rows"]:
+            st_ = sty["eps_t"] if re.search(r"\beps\b|per share", row["label"], re.I) else sty["mny_t"]
+            put(f"A{vr}", "s", row["label"], sty["lab"])
+            put(f"B{vr}", "s", row["period"], sty["lab"])
+            if row["old"] is not None:
+                put(f"C{vr}", "n", row["old"], st_)
+            if row["new"] is not None:
+                put(f"D{vr}", "n", row["new"], st_)
+            put(f"E{vr}", "f", f'IF(OR(C{vr}="",D{vr}=""),"",IFERROR(D{vr}/C{vr}-1,""))', sty["pct"], row["chg"])
+            vr += 1
+        if vr > vt + 2:
+            header_noted.append(f"C{vt + 2}:D{vr - 1}")
+        vt_summary = {"snapshots": len(vsnaps), "vendor": vtab["vendor"], "dates": vtab["dates"], "rows": len(vtab["rows"]),
+                      "band_row": vt}
     rev_box = (0, r_, 12, 20)          # A-L, under the revisions table (0-based row r_ = the row after the table + 1)
     sh.widths.update({colnum("X"): 11, colnum("Y"): 10, colnum("Z"): 10, colnum("AA"): 22})
 
@@ -914,6 +998,9 @@ def build(model, work, ticker, out, relink=()):
                "chart": chart_xml is not None, "variance_carried_over": bool(old), "warnings": warnings,
                "revisions": {"periods": len(rv_rows), "chart_points": len(hist["points"]),
                              "skipped_no_trend": hist["skipped"]},
+               "key_drivers": {"filled": kd_filled, "kept_yours": kd_kept, "vendor": (kd or {}).get("vendor"),
+                               "kind": (kd or {}).get("kind"), "source": (kd or {}).get("source")},
+               "vendor_consensus": vt_summary,
                "supplement": {"used": supp_used, "pages": (supp or {}).get("pages", []),
                               "consensus": [c["firm"] for c in (supp or {}).get("consensus", [])],
                               "skipped": (supp or {}).get("skipped", [])},

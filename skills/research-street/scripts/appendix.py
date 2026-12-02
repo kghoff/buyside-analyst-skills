@@ -34,8 +34,10 @@ def build(src):
 
     L = ["## 10 Appendix", "", f"### 10.1 Sources read ({len(run.get('sellside', []))} sell-side reports, {len(ok)} web pages)",
          "", "**Sell-side reports (Sellside Research folder)**", ""]
-    L += table(["Date", "Tier", "Firm", "Type", "File"],
-               [f"| {_cell(s['date'])} | {_cell(str(s.get('tier') or ''))} | {_cell(s['firm'])} | {_cell(s['type'])} | {_cell(s['label'])} |"
+    via = any(s.get("via") for s in run.get("sellside", []))      # the channel column only when a report records one
+    L += table(["Date", "Tier", "Firm", "Type"] + (["Via"] if via else []) + ["File"],
+               [f"| {_cell(s['date'])} | {_cell(str(s.get('tier') or ''))} | {_cell(s['firm'])} | {_cell(s['type'])} | "
+                + (f"{_cell(s.get('via') or '')} | " if via else "") + f"{_cell(s['label'])} |"
                 for s in run.get("sellside", [])])
     L += ["", "**Web pages**", ""]
     L += table(["Published", "Title", "URL"], [f"| {_cell(r['published']) or 'undated'} | {_cell(r['title'])} | {_cell(r['url'])} |"

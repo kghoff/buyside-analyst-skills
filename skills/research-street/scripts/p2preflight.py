@@ -15,7 +15,10 @@ GROUP_WORDS = 15000
 GROUP_FILES = 4
 
 
-def groups(items):
+EXPERT_TIER = 2
+
+
+def _chunks(items):
     out, cur, words = [], [], 0
     for it in items:
         if cur and (len(cur) >= GROUP_FILES or words + it["words"] > GROUP_WORDS):
@@ -25,7 +28,17 @@ def groups(items):
         words += it["words"]
     if cur:
         out.append(cur)
-    return [{"id": f"s{i + 1}", "labels": g} for i, g in enumerate(out)]
+    return out
+
+
+def groups(items):
+    """Reader groups. Expert calls (tier 2) are interviews, not research: a different reader prompt weighs the
+    operator's vantage point and incentives, so they never share a group with reports. kind tells SKILL.md which
+    prompt to dispatch; ids stay s1.. for reports (older work folders keep their names) and e1.. for expert calls."""
+    reports = [it for it in items if it.get("tier") != EXPERT_TIER]
+    experts = [it for it in items if it.get("tier") == EXPERT_TIER]
+    return ([{"id": f"s{i + 1}", "kind": "sellside", "labels": g} for i, g in enumerate(_chunks(reports))]
+            + [{"id": f"e{i + 1}", "kind": "expert", "labels": g} for i, g in enumerate(_chunks(experts))])
 
 
 def phase1_as_of(sections):

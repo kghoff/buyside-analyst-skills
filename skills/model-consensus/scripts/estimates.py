@@ -12,7 +12,8 @@
   choose --work W                  newest report wins per firm / metric / period; stale = report more than 3 days older
                                     than the firm's last rating action, or more than 90 days old. Writes W/estimates.json.
 
-Folder layout: "<Sellside Research>/1 Broker Research/_md" and "2 Independent Research/_md" (/collect-documents's tiers),
+Folder layout: "<Sellside Research>/1 Broker Research/_md" and "3 Independent Research/_md" (/collect-documents's tiers;
+the other tiers hold no estimates tables: expert calls, blog analysis, press, and street data that supplement.py reads),
 or a flat "<Sellside Research>/_md" for folders gathered before the tiers."""
 import argparse
 import glob
@@ -28,7 +29,7 @@ import ratings
 import snapshots
 
 TYPES = ["initiation", "deep dive", "industry", "preview", "flash note", "earnings recap", "rating change",
-         "event takeaways", "survey", "company report", "quant rating"]
+         "event takeaways", "survey", "company report", "quant rating", "consensus data", "expert call"]
 NAME = re.compile(r"^(\d{4}-\d{2}-\d{2}) (.+?) (" + "|".join(TYPES) + r")\b")
 EST = re.compile(r"\bEPS\b|revenue|net sales|\bsales\b", re.I)
 STALE_DAYS, SAME_EVENT_DAYS, COVER_LINES = 90, 3, 80
@@ -84,7 +85,7 @@ def _write_snippet(out, path, idx):
 
 
 def _dirs(sellside):
-    b, i = os.path.join(sellside, "1 Broker Research", "_md"), os.path.join(sellside, "2 Independent Research", "_md")
+    b, i = os.path.join(sellside, "1 Broker Research", "_md"), os.path.join(sellside, "3 Independent Research", "_md")
     if os.path.isdir(b) or os.path.isdir(i):
         return [b], [i]
     flat = os.path.join(sellside, "_md")
