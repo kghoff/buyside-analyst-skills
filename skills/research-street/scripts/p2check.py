@@ -90,7 +90,7 @@ def _marks_problems(path, ledger, labels):
 def check(src, item):
     w = work_dir(src)
     ledger = {r["id"]: r for r in _ledger(src)[1]}
-    reader = re.fullmatch(r"s\d+", item) is not None
+    reader = re.fullmatch(r"[se]\d+", item) is not None
     d = os.path.join(w, "readers" if reader else "research", item)
     needed = ["notes.md", "marks.csv", "files_read.txt"] if reader else \
         ["notes.md", "marks.csv", "fetched.csv", "excerpts.md", "searches.txt"]

@@ -77,3 +77,18 @@ def test_closes_sorted_and_duplicate_date_keeps_last(tmp_path):
     p = tmp_path / "a.csv"
     p.write_text("Date,Open,High,Low,Close,Volume\n2026-01-07,1,1,1,102,1\n2026-01-05,1,1,1,100,1\n2026-01-05,1,1,1,101,1\n")
     assert peers.load_closes(str(p)) == [(dt.date(2026, 1, 5), 101.0), (dt.date(2026, 1, 7), 102.0)]
+
+
+
+def test_fiscal_year_end_label_anchors_as_the_fourth_quarter():
+    # Why: at a fiscal year end the SEC tool labels the latest period "FY FY2025", not "Q4 FY2025" (the 10-K prints the
+    # year, not a discrete quarter); the quarter grid must still anchor there as Q4 or every peer's TTM breaks on the
+    # one quarter a year that follows a 10-K (seen on the ABT run, 2026-12-02).
+    import datetime as dt
+    import peers
+    x = {"ttm": {"quarter": "FY FY2025", "endDate": "2025-12-31"}}
+    ends = peers.quarter_ends(x)
+    assert ends[(2025, 4)] == dt.date(2025, 12, 31) and ends[(2025, 3)] == dt.date(2025, 9, 30)
+    assert ends[(2024, 4)] == dt.date(2024, 12, 31)
+    same = peers.quarter_ends({"ttm": {"quarter": "Q4 FY2025", "endDate": "2025-12-31"}})
+    assert ends == same

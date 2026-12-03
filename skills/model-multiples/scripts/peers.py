@@ -19,8 +19,16 @@ def _month_end(y, m):
 def quarter_ends(x):
     """{(fiscal year, quarter): period end}, stepping back three months a quarter from the tool's latest quarter."""
     end = dt.date.fromisoformat(x["ttm"]["endDate"])
-    m = re.match(r"Q([1-4]) FY(\d{4})", x["ttm"]["quarter"])
-    q, fy, y, mo = int(m[1]), int(m[2]), end.year, end.month
+    quarter = x["ttm"]["quarter"]
+    # At a fiscal year end the tool labels the latest period "FY FY<year>" (quality.py's at_fy_end), not "Q4
+    # FY<year>", because the 10-K prints the annual figure rather than a discrete quarter; the fiscal year's last
+    # quarter still ends on the same date, so it anchors here as Q4.
+    m = re.match(r"Q([1-4]) FY(\d{4})", quarter) or re.match(r"FY FY(\d{4})", quarter)
+    if m and m.re.groups == 1:
+        q, fy = 4, int(m[1])
+    else:
+        q, fy = int(m[1]), int(m[2])
+    y, mo = end.year, end.month
     out = {}
     for _ in range(120):
         out[(fy, q)] = _month_end(y, mo)

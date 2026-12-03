@@ -157,3 +157,16 @@ def test_a_reader_may_cite_the_peer_documents_fetched_for_it_and_no_others(tmp_p
     os.makedirs(os.path.join(w, "research", "r9"), exist_ok=True)
     json.dump([call], open(os.path.join(w, "research", "r9", "peer_docs.json"), "w"))
     assert any("2026 Q3 PEER call" in p for p in p2check.check(src, g["id"]))
+
+
+
+def test_an_expert_group_id_routes_to_the_readers_folder(tmp_path):
+    """Expert calls form their own groups (e1, e2...) since 2026-12-02; the check must treat them as reader groups,
+    not web researchers (which need fetched.csv), or every expert reader fails its first check (seen on the ABT run)."""
+    src, w = setup(tmp_path)
+    run = json.load(open(os.path.join(w, "run.json")))
+    labels = run["groups"][0]["labels"]
+    run["groups"].append({"id": "e1", "labels": labels, "kind": "expert"})
+    json.dump(run, open(os.path.join(w, "run.json"), "w"))
+    write_reader(w, "e1", labels, [mark(holder="former plant manager, via AlphaSense", holder_type="expert")])
+    assert p2check.check(src, "e1") == []
