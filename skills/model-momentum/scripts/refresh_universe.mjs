@@ -7,6 +7,7 @@
 // Exit 0 when a snapshot is usable afterwards (refreshed, or still young, or rejected with an older one kept), 1 when
 // there is none, the benchmark could not be fetched, or on a usage error.
 import { pathToFileURL } from 'node:url';
+import { realpathSync } from 'node:fs';
 import YF from 'yahoo-finance2';
 import { marketData } from '../../../lib/marketdata/index.mjs';
 import { universeSupplier } from '../../../lib/marketdata/universe.mjs';
@@ -38,7 +39,7 @@ export async function main(argv, { desk, universe } = {}) {
   return r;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   main(process.argv.slice(2)).then(
     (v) => process.stdout.write(`${JSON.stringify(v, null, 1)}\n`),
     (e) => { console.error(e.message); process.exit(1); },

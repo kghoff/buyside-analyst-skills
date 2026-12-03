@@ -4,6 +4,7 @@
 // Prints {from, gspc: {dates, close, source}, tnx: {dates, close, source}} on stdout; on failure {error} and exit 1.
 // usage: node fetch_market.mjs --from YYYY-MM-DD
 import { pathToFileURL } from 'node:url';
+import { realpathSync } from 'node:fs';
 import YF from 'yahoo-finance2';
 import { marketData, stampSource } from '../../../lib/marketdata/index.mjs';
 import { retry, POLICY, nyDate } from '../../../lib/marketdata/util.mjs';
@@ -29,7 +30,7 @@ export async function collect(md, from, sleep) {
     tnx: { ...tnx, source: stampSource('Yahoo Finance chart (^TNX, 10-year US Treasury yield, percent)', t) } };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const i = process.argv.indexOf('--from');
   const from = process.argv[i + 1];
   if (i < 0 || !/^\d{4}-\d{2}-\d{2}$/.test(from ?? '')) {

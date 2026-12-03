@@ -4,10 +4,10 @@
 // Usage: node peer_docs.mjs --requests <doc_requests.txt> --subject <TICKER> [--out <peer_docs.json>]
 // Request lines: 'TICKER kinds quarters | why', e.g. 'DXCM calls 2026Q3 | CGM share' (kinds: calls, 10-Q, 10-K,
 // releases, comma-separated; quarters: 2026Q3[,2026Q2] or last2).
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { dirname, join, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { KINDS } from './only.mjs';
 
@@ -82,7 +82,7 @@ function gatherCli(ticker, only, quarters) {
     (err, stdout, stderr) => (err ? rej(new Error((stderr || err.message).trim())) : res(stdout.split('\n')))));
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const { values } = parseArgs({ options: { requests: { type: 'string' }, subject: { type: 'string' }, out: { type: 'string' } } });
   if (!values.requests || !values.subject) {
     process.stderr.write('usage: node peer_docs.mjs --requests <doc_requests.txt> --subject <TICKER> [--out <peer_docs.json>]\n');

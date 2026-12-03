@@ -59,7 +59,7 @@ export async function gather(desk, { ticker, members, from, since }) {
   return out;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
   const { positionals: [work, t0], values } = parseArgs({ allowPositionals: true,
     options: { members: { type: 'string', default: '' }, from: { type: 'string' }, since: { type: 'string' } } });
   if (!work || !t0 || !values.from || !values.since) {

@@ -178,7 +178,7 @@ export function main(argv, { platform = process.platform } = {}) {
   throw new Error('usage: schedule.mjs show | install | remove');
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
   try {
     process.stdout.write(`${main(process.argv.slice(2))}\n`);
   } catch (e) {
