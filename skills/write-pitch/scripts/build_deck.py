@@ -365,6 +365,19 @@ def setup_chart(ctx, slide, ph, s):
     return ch
 
 
+def pe_axis_cap(pe):
+    """An axis maximum for the P/E history when a few near-zero-earnings weeks dwarf the rest (ServiceNow 2019: over
+    20,000x against a usual 30-80x), else None. Capped at 1.5x the 90th percentile, rounded up to a ten, only when the
+    peak is more than three times that percentile."""
+    ys = sorted(y for y in pe if isinstance(y, (int, float)) and y > 0)
+    if len(ys) < 10:
+        return None
+    p90 = ys[int(0.9 * (len(ys) - 1))]
+    if p90 <= 0 or ys[-1] <= 3 * p90:
+        return None
+    return float(math.ceil(1.5 * p90 / 10) * 10)
+
+
 def valuation_chart(ctx, slide, ph):
     fr = frame(ph)
     drop(ph)
@@ -379,8 +392,15 @@ def valuation_chart(ctx, slide, ph):
     order = [o for o in order if o[0] == "median" or o[0] in cols]
     series = [(name, [med] * len(weeks) if key == "median" else cols[key]) for key, name, _, _ in order]
     ch, ser = xy_chart(slide, fr, weeks, series, '0"x"')
+    cap = pe_axis_cap(cols["pe"])
+    title = f"{ctx.T} P/E history ({basis})"
+    if cap:   # a near-zero-earnings stretch would flatten every other line: cap the axis and say so
+        ch.value_axis.maximum_scale = cap
+        ch.value_axis.minimum_scale = 0
+        title += f"; axis capped at {cap:.0f}x, earlier spikes off scale"
+        warn(f"valuation chart: P/E peaks at {max(y for y in cols['pe'] if y is not None):,.0f}x; axis capped at {cap:.0f}x")
     ch.has_title = True
-    ch.chart_title.text_frame.text = f"{ctx.T} P/E history ({basis})"
+    ch.chart_title.text_frame.text = title
     runs_font(ch.chart_title.text_frame.paragraphs[0], 10, bold=True, colour="navy")
     for sr, (_, _, colour, dash) in zip(ser, order):
         line_series(sr, colour, 1.25 if dash else 1.75, MSO_LINE_DASH_STYLE.DASH if dash else None)

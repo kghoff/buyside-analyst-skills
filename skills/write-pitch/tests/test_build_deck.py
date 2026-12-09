@@ -287,3 +287,21 @@ def test_calendar_unverified_goes_to_slide_10_notes(tmp_path, model_values):
         assert ("UNVERIFIED: calendar 1" in notes) == (i == 9)
         assert ("UNVERIFIED: ways_to_win 2" in notes) == (i == 3)
         assert "UNVERIFIED" not in face_text(s)
+
+
+def _bd():
+    sys.path.insert(0, str(SK / "scripts"))
+    import build_deck
+    return build_deck
+
+
+def test_pe_axis_cap_tames_near_zero_earnings_spikes():
+    # why: ServiceNow's 2019 weeks of near-zero earnings put the P/E at over 20,000x, flattening every other line
+    pe = [40.0 + (i % 30) for i in range(200)] + [20000.0, 18000.0, 9000.0] + [None]
+    cap = _bd().pe_axis_cap(pe)
+    assert cap is not None and 60 <= cap <= 120 and cap % 10 == 0
+
+
+def test_pe_axis_cap_leaves_an_ordinary_history_alone():
+    assert _bd().pe_axis_cap([20.0 + (i % 15) for i in range(200)]) is None
+    assert _bd().pe_axis_cap([30.0, 40.0]) is None            # too short to judge
