@@ -58,6 +58,7 @@ tables use the same one-line descriptions; keep the two in step.
 **As needed**
 | Skill | Type | Adds |
 |---|---|---|
+| financial-model | mechanical | The base model in one command: skills 1 to 4 on 10-Ks, 10-Qs and earnings releases only; also exported as a free standalone skill |
 | model-industry | mechanical | Industry P&L and peer comparison tabs |
 | model-resegment | mechanical | Carries a finished model across a change in reported segments |
 | model-street | mechanical | Street Models tab: our forecast against the vendor models filed in Street Data (Canalyst, Visible Alpha) by driver, plus an actuals audit |
@@ -72,6 +73,7 @@ Naming: `collect-` gathers raw material, `model-` adds to the Excel model, `rese
 produces a deliverable (write-pitch, write-postmortem), `market-` is whole-market work, never a company (market-momentum,
 market-model), `track-` keeps a position or the book up to date (track-monitor, track-review, track-book). A new skill
 takes the prefix of what it produces.
+One exception: `financial-model` (skills 1 to 4 as one command) keeps a plain name because it is also given to people outside the team.
 
 ## Rules every skill follows
 - Works for any listed company. Nothing company-specific in scripts, prompts or lists; DXCM appears only as an example.
@@ -118,7 +120,7 @@ The agents are one mind, not a panel of independent thinkers: every one reasons 
   pitch-analyst, librarian, thesis-reviewer, postmortem-analyst.
 - **Mechanical skills** are code: they compute, build and check; any helper agent only transcribes numbers or converts
   pages. Today: collect-documents, model-historicals, model-ratios, model-kpis, model-price-history, model-dcf,
-  model-multiples, model-summary, model-industry, model-resegment, model-street, model-consensus, model-momentum, market-momentum, market-model, track-book. Their house rules live in code and are audited
+  model-multiples, model-summary, model-industry, model-resegment, model-street, financial-model, model-consensus, model-momentum, market-momentum, market-model, track-book. Their house rules live in code and are audited
   against `rules.md`; their helper agents do not read the doctrine.
 - Within a judgment skill, each agent role is either a **judgment role** (reads `core.md` in full, then its brief) or a
   **mechanical role** (reading documents, digesting, checking citations, visuals, fetching pages: reads only the
@@ -165,6 +167,7 @@ in `assets/`. Then, for the doctrine:
 - `agents/`: the judgment skills' agents (filings-analyst, street-analyst, street-researcher, forecast-planner, valuation-analyst, short-analyst, earnings-analyst, pitch-analyst, librarian, thesis-reviewer, postmortem-analyst)
 - `assets/`: the README's two diagrams (`workflow.svg`, `brain.svg`)
 - `examples/DXCM/`: a run on DXCM through the forecast, DCF, industry and consensus tabs, for the README
+- `skills/financial-model/scripts/export.py --out <dir>`: builds the public giveaway folder (the skill at its root, the four skills it runs under `steps/`); see that skill's NOTES.md before changing anything it ships
 - `manual/`: the house doctrine (`core.md`, `rules.md`) every judgment agent reads first; `manual/brain.md` is the per-ticker brain's schema
 - `lib/brain/`: the per-ticker brain's code (pages, sweep, thesis, checks, lessons.py for the post-mortem's lessons and the plate's ## Closed section, expectations.py for the code-written point-in-time record of our numbers vs the Street that model-street appends) and the librarian's brief and prompts; track-monitor, track-review and write-postmortem use it; track-monitor imports model-momentum's math live, so a change there reaches it
 - `lib/settings.py|mjs`: the settings file reader

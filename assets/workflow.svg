@@ -181,6 +181,8 @@
   <text class="skill" x="1027.5" y="825.0">model-resegment</text>
   <rect class="cyc" x="915" y="848" width="225" height="36" rx="18"/>
   <text class="skill" x="1027.5" y="871.0">model-street</text>
-  <text class="small" x="915" y="948">Industry P&amp;L and peers; a segment change;</text>
-  <text class="small" x="915" y="964">our model against the Street's models</text>
+  <rect class="cyc" x="915" y="894" width="225" height="36" rx="18"/>
+  <text class="skill" x="1027.5" y="917.0">financial-model</text>
+  <text class="small" x="915" y="948">Industry P&amp;L, peers, segment change,</text>
+  <text class="small" x="915" y="964">Street models; steps 1-4 in one command</text>
 </svg>

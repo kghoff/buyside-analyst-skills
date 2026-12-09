@@ -88,6 +88,7 @@ macOS, a Task Scheduler task on Windows, the 1st of the month at 07:00.
 
 | Skill | Type | What it adds |
 |---|---|---|
+| financial-model | mechanical | The base model in one command: skills 1 to 4 on 10-Ks, 10-Qs and earnings releases only; also exported as a free standalone skill |
 | model-industry | mechanical | Industry P&L and peer comparison tabs |
 | model-resegment | mechanical | Carries a finished model across a change in reported segments |
 | model-street | mechanical | Street Models tab: our forecast against the vendor models filed in Street Data (Canalyst, Visible Alpha) by driver, plus an actuals audit |
