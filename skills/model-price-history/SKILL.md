@@ -60,6 +60,13 @@ Skills and agents are named here without a prefix. Installed as a plugin, Claude
 - In the same question, or a second one: **add EBITDA margin as a 4th line?** Only if the company guides on
   EBITDA or the sector trades on EV/EBITDA.
 
+**What moves the stock (the point of the overlay).** Before asking, check which metrics line up with the stock's
+moves, including the company's own KPIs from /model-kpis (comps, RPO, a segment's margin), and say what you found.
+One company-specific line can be added as a fifth overlay: `"extra_overlay": {"numerator": "<MOD row label>",
+"denominator": "<MOD row label>", "name": "TTM Surfactants op. margin"}` in `price_history.json` draws TTM numerator /
+TTM denominator (denominator defaults to revenue; labels are the exact column-B text, rows found by label). SCL uses
+Surfactants Operating Income / Surfactants Net Sales.
+
 Revenue growth and ROIC (`ROICasset TTM`, or `roic_ex_cash` if the user prefers) always go on. P/E always uses
 the valuation EPS (R-110: non-GAAP with stock compensation kept as a cost), whatever the overlay basis. `valbasis.py`
 reads /model-kpis's bridges: MOD's "Non-GAAP EPS (SBC as a cost)" row when there is one; else non-GAAP EPS when its

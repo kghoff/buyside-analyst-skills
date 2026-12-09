@@ -69,9 +69,13 @@ def periods(ws, hr):
     return out
 
 
-def find_rows(ws):
+def find_rows(ws, extra=None):
     labels = {r: clean(ws.cell(r, 2).value) for r in range(1, ws.max_row + 1)}
     found = {}
+    for role, want in (extra or {}).items():      # a company-specific overlay row, named by its exact MOD label (price_history.json)
+        hits = [r for r, lab in labels.items() if lab.lower() == clean(want).lower()]
+        if hits:
+            found[role] = {"row": hits[0], "label": labels[hits[0]], "pattern": "exact label", "all_rows": hits}
     for role, pats in ROLES.items():
         for p in pats:
             hits = [r for r, lab in labels.items() if re.search(p, lab, re.I)]
@@ -82,12 +86,12 @@ def find_rows(ws):
     return found
 
 
-def read(model, values=None):
+def read(model, values=None, extra=None):
     wf = openpyxl.load_workbook(model, read_only=True)
     ws = wf["MOD"]
     hr = header_row(ws)
     per = periods(ws, hr)
-    rows = find_rows(ws)
+    rows = find_rows(ws, extra)
     vb = valbasis.choose(valbasis.lines(ws))      # which EPS keeps SBC as a cost (R-110)
     wf.close()
     wb = openpyxl.load_workbook(values or model, read_only=True, data_only=True)

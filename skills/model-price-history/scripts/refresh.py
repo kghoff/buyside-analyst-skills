@@ -63,7 +63,7 @@ def cells(pkg, part, ss=None):
             val = ("s", ss[int(v.group(1))])
         elif v and t in ("str", "e"):
             val = ("s", unesc(v.group(1)))
-        elif v:
+        elif v and v.group(1).strip():             # '<v></v>': a formula whose cached result is empty (a model no spreadsheet app has saved yet)
             val = ("n", float(v.group(1)))
         else:
             val = None

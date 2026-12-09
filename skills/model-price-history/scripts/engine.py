@@ -136,12 +136,20 @@ def quarter_table(mod, full_dates, cfg):
             elif fy and isnum(g(role, fy["label"])) and isnum(g("revenue", fy["label"])):
                 v = g(role, fy["label"]) / g("revenue", fy["label"])
             row[key] = v
+        if cfg.get("x_num_role"):                  # company-specific overlay: TTM of one MOD row over TTM of another (SCL: Surfactants op. margin)
+            nr, dr = cfg["x_num_role"], cfg.get("x_den_role", "revenue")
+            v = NA
+            if prev4 and all(isnum(g(nr, l)) and isnum(g(dr, l)) for l in prev4) and sum(g(dr, l) for l in prev4):
+                v = sum(g(nr, l) for l in prev4) / sum(g(dr, l) for l in prev4)
+            elif fy and isnum(g(nr, fy["label"])) and isnum(g(dr, fy["label"])) and g(dr, fy["label"]):
+                v = g(nr, fy["label"]) / g(dr, fy["label"])
+            row["xm"] = v
         row["roic"] = g(cfg["roic_role"], lab) if isnum(g(cfg["roic_role"], lab)) else NA
     return rows
 
 
 def overlay_keys(cfg):
-    return ["rev_g", "om"] + (["em"] if cfg.get("ebitda_role") else []) + ["roic"]
+    return ["rev_g", "om"] + (["em"] if cfg.get("ebitda_role") else []) + ["roic"] + (["xm"] if cfg.get("x_num_role") else [])
 
 
 def run(cfg, prices, mod, full_dates, events):

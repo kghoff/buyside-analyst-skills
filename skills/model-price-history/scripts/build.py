@@ -29,8 +29,8 @@ BLUE, BLACK, GREEN, GREY, WHITE, NAVY, UP, DOWN = ("FF0000FF", "FF000000", "FF00
 DATE, PCT2, PCT1, NUM2, EPS, PE, IDX, INT, MNY = ("yyyy\\-mm\\-dd", "0.00%", "0.0%", "0.00", "0.00_);\\(0.00\\)",
                                                   '0.0"x"', "0.0", "0", "#,##0.0")
 OV_NAMES = {"rev_g": "TTM revenue growth (as reported)", "om": "TTM {b} op. margin", "em": "TTM {e} margin",
-            "roic": "ROIC {r} (TTM)"}
-OV_COLORS = {"rev_g": "ED7D31", "om": "1BAF7A", "em": "EDA100", "roic": "6250D6"}
+            "roic": "ROIC {r} (TTM)", "xm": "{x}"}
+OV_COLORS = {"rev_g": "ED7D31", "om": "1BAF7A", "em": "EDA100", "roic": "6250D6", "xm": "C00000"}
 
 
 def serial(d):
@@ -85,14 +85,16 @@ def prepare(model, work):
     C = json.load(open(os.path.join(work, "price_history.json")))
     E = json.load(open(os.path.join(work, "events.json")))
     P = json.load(open(os.path.join(work, "prices.json")))
-    mod = modmap.read(model)
+    X = C.get("extra_overlay") or None      # {"numerator": MOD label, "denominator": MOD label (default revenue), "name": legend text}
+    xroles = ({"x_num": X["numerator"], **({"x_den": X["denominator"]} if X.get("denominator") else {})}) if X else None
+    mod = modmap.read(model, extra=xroles)
     need_roles = ["revenue", "fcf"]
     # A model saved by openpyxl (the earlier skills) has formulas with no cached results (e.g. every Q4 = FY - Q1-Q3):
     # read the values from a LibreOffice-recalculated copy when any row the tabs use has none.
     actual = [p["label"] for p in modmap.quarters(mod["periods"], actual_only=True)]
-    overlay = ["fcf", "oi_gaap", "oi_ng", "ebitda_gaap", "ebitda_ng", C.get("roic_role", "roic"), "eps_ng"]
+    overlay = ["fcf", "oi_gaap", "oi_ng", "ebitda_gaap", "ebitda_ng", C.get("roic_role", "roic"), "eps_ng"] + list(xroles or {})
     if needs_recalc(mod, actual, overlay):
-        mod = modmap.read(model, lo.recalc(model, os.path.join(work, "_mod_values")))
+        mod = modmap.read(model, lo.recalc(model, os.path.join(work, "_mod_values")), extra=xroles)
     R = mod["rows"]
     ng = C.get("overlay_basis", "non-gaap") == "non-gaap"
     cfg = {"oi_role": "oi_ng" if ng else "oi_gaap",
@@ -102,6 +104,11 @@ def prepare(model, work):
            "fcf_role": "fcf",
            "bb_roles": ["buyback_net"] if "buyback_net" in R else [r for r in ("buyback", "issuance") if r in R],
            "fye_month": int(C.get("fye_month", 12))}
+    if X:
+        cfg["x_num_role"], cfg["x_den_role"] = "x_num", ("x_den" if X.get("denominator") else "revenue")
+        for role in xroles:
+            if role not in R:
+                raise SystemExit(f"extra_overlay: no MOD row labelled exactly '{xroles[role]}'. Use the row's column-B label.")
     cfg["ttm_key"] = "ttm_n" if cfg["eps_role"] != "eps_gaap" else "ttm_g"
     cfg["ng_role"] = ng_role(cfg["eps_role"])
     cfg["eps_why"] = eps_why(C, cfg, mod.get("valbasis"))
@@ -184,7 +191,7 @@ def build(model, work, out, replace=False, refresh=False):
     roic_lab = mod["rows"][cfg["roic_role"]]["label"]
     roic_word = "ex-cash" if "minus cash" in roic_lab.lower() or "ex" in cfg["roic_role"] else "asset-based"
     ov_name = {k: OV_NAMES[k].format(b="non-GAAP" if ng_ov else "GAAP", e="adj. EBITDA" if ng_ov else "EBITDA",
-                                     r=roic_word) for k in okeys}
+                                     r=roic_word, x=(C.get("extra_overlay") or {}).get("name", "Extra overlay")) for k in okeys}
 
     pkg = Package(model)
     present = [n for n, *_ in pkg.sheets() if n in TABS]
@@ -268,6 +275,10 @@ def build(model, work, out, replace=False, refresh=False):
                                       f"({mod['rows'][cfg['ng_role']]['label']}). " + basis_note
                                       if cfg["ng_role"] in mod["rows"] else basis_note)
     ev.comments[f"{EL['roic']}4"] = f"Links to MOD row {mrow(cfg['roic_role'])} ({roic_lab})."
+    if "xm" in okeys:
+        ev.comments[f"{EL['xm']}4"] = (f"Company-specific overlay (price_history.json extra_overlay): TTM of MOD row {mrow(cfg['x_num_role'])} "
+                                       f"({mod['rows'][cfg['x_num_role']]['label']}) / TTM of MOD row {mrow(cfg['x_den_role'])} "
+                                       f"({mod['rows'][cfg['x_den_role']]['label']}).")
     for k, q in enumerate(Q):
         r = Q0 + k
         lab = q["label"]
@@ -307,6 +318,15 @@ def build(model, work, out, replace=False, refresh=False):
             else:
                 f = f"IFERROR({fb},NA())"
             ev.set(f"{EL[key]}{r}", "f", f, sty["pct1"])
+        if "xm" in okeys:                          # TTM numerator row / TTM denominator row, both linked to MOD
+            nr, dr = cfg["x_num_role"], cfg["x_den_role"]
+            fb = (f"IF(ISNUMBER({mref(nr, fy['label'])}),{mref(nr, fy['label'])}/{mref(dr, fy['label'])},NA())" if fy else "NA()")
+            if prev4:
+                nrefs, drefs = [mref(nr, l) for l in prev4], [mref(dr, l) for l in prev4]
+                f = f"IFERROR(IF(COUNT({','.join(nrefs + drefs)})=8,({'+'.join(nrefs)})/({'+'.join(drefs)}),{fb}),NA())"
+            else:
+                f = f"IFERROR({fb},NA())"
+            ev.set(f"{EL['xm']}{r}", "f", f, sty["pct1"])
         ref = mref(cfg["roic_role"], lab)
         ev.set(f"{EL['roic']}{r}", "f", f"IF(ISNUMBER({ref}),{ref},NA())", sty["g_pct1"])
     ev.cf.append((f"{EL['ttm_rev']}{Q0}:{EL[okeys[-1]]}{QN}", f"ISNA({EL['ttm_rev']}{Q0})", dxf_grey))
@@ -627,6 +647,10 @@ def chart(kind, title, cat, series, okeys, axis, epsb=None):
     sers = re.findall(r"<c:ser>.*?</c:ser>", x, re.S)
     if kind in ("price", "alpha") and "em" not in okeys:          # template order: main, rev_g, om, em, roic
         x = x.replace(sers[3], "", 1)
+        sers = re.findall(r"<c:ser>.*?</c:ser>", x, re.S)
+    if kind in ("price", "alpha") and "xm" in okeys:              # the company-specific line: a copy of the margin series, after ROIC
+        new = sers[2].replace(OV_COLORS["om"], OV_COLORS["xm"]).replace("{00000002-", "{00000009-")
+        x = x.replace(sers[-1], sers[-1] + new, 1)
         sers = re.findall(r"<c:ser>.*?</c:ser>", x, re.S)
     assert len(sers) == len(series), (kind, len(sers), len(series))
     cat_ref, cat_vals = cat
