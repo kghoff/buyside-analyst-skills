@@ -99,10 +99,12 @@ def hdr(w, rng, align="center"):
     paint(w, rng, fill=LIGHT, b=True, align=align)
 
 
-def vendor_note(v, cell, hi=None, lo=None):
+def vendor_note(v, cell, hi=None, lo=None, flipped=False):
     s = f"{v['name']} ({'consensus mean' if v['kind'] == 'consensus' else 'its own estimate'}): {os.path.basename(v['file'])}, {cell}"
     if _n(hi) or _n(lo):
         s += f"; high {hi:g} / low {lo:g}" if _n(hi) and _n(lo) else f"; high {hi:g}" if _n(hi) else f"; low {lo:g}"
+    if flipped:
+        s += "; printed positive there, shown with MOD's sign (an outflow is negative in MOD)"
     return s
 
 
@@ -157,7 +159,8 @@ def block(w, L, top, title, periods, lines, vendors, deltas, kind):
                 val = (vd.get("values") or {}).get(p) if vd.get("label") else None
                 if _n(val):
                     cell = (vd.get("cells") or {}).get(p, "")
-                    w.typed(vref, val, fmt, vendor_note(v, cell, (vd.get("high") or {}).get(p), (vd.get("low") or {}).get(p)))
+                    w.typed(vref, val, fmt, vendor_note(v, cell, (vd.get("high") or {}).get(p), (vd.get("low") or {}).get(p),
+                                                        bool(vd.get("sign_flipped"))))
                     if has_ours:
                         if unit == "pct":
                             w.formula(dref, f"{ours}-{vref}", PCT, None, check=False)   # points, shown as a %

@@ -117,6 +117,31 @@ def make_va_lim(path):
     return path
 
 
+def make_va_lim_plain(path):
+    """A line-item monitor with the plain labels Visible Alpha prints for many companies: 'Revenues' (plural) and a
+    positive 'Purchases of property and equipment'."""
+    wb = openpyxl.Workbook()
+    t = wb.active
+    t.title = "Trend"
+    t["D3"], t["D6"], t["E6"], t["D9"], t["E9"] = "Line Item Monitor - Trend", "Ticker", "TST", "As Of", dt.datetime(2026, 12, 2)
+    _row(t, 11, 5, ["Unit", "4QFY-2026", None, "1QFY-2027", None, "FY-2026", None])
+    _row(t, 12, 4, ["All numbers in $M unless stated otherwise", None, "Value", "YoY%", "Value", "YoY%", "Value", "YoY%"])
+    t["D13"], t["E13"] = "Revenues", "$M"
+    _row(t, 13, 6, [171.5, 13.26, 180, 12.5, 625, 12])
+    t["D14"], t["E14"] = "Purchases of property and equipment", "$M"
+    _row(t, 14, 6, [6, 20, 6.5, 8, 24, 20])
+    d = wb.create_sheet("Dispersion")
+    d["D3"], d["D9"], d["E9"] = "Line Item Monitor - Dispersion", "As Of", dt.datetime(2026, 12, 2)
+    _row(d, 11, 5, ["Unit", "4QFY-2026", None, None, "1QFY-2027", None, None, "FY-2026", None, None])
+    _row(d, 12, 4, ["All numbers in $M unless stated otherwise", None, "Max", "consensus", "Min", "Max", "consensus", "Min", "Max", "consensus", "Min"])
+    d["D13"], d["E13"] = "Revenues", "$M"
+    _row(d, 13, 6, [175, 171.5, 168, 183, 180, 177, 630, 625, 620])
+    d["D14"], d["E14"] = "Purchases of property and equipment", "$M"
+    _row(d, 14, 6, [7, 6, 5, 7.5, 6.5, 5.5, 26, 24, 22])
+    wb.save(path)
+    return path
+
+
 def make_other(path):
     wb = openpyxl.Workbook()
     wb.active.title = "Model"            # the name alone must not make it a Canalyst file
@@ -125,7 +150,7 @@ def make_other(path):
     return path
 
 
-def make_mod(path, units="$ M", with_gp=True, with_revenue=True):
+def make_mod(path, units="$ M", with_gp=True, with_revenue=True, capex_sign=1):
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "MOD"
@@ -154,7 +179,7 @@ def make_mod(path, units="$ M", with_gp=True, with_revenue=True):
         (None, "(+) Depreciation & Amortization", units, [5] * n),
         (None, "Net Cash Provided by Operating Activities:", units, [20, 25, 25, 30, 100, 30, 30, 35, 36, 131, 36, 36, 36, 36, 144]),
         ("CASH FLOWS FROM INVESTING ACTIVITIES:", None, None, None),
-        (None, "(-) CapEx (Purchase of PP&E)", units, [5] * n),
+        (None, "(-) CapEx (Purchase of PP&E)", units, [5 * capex_sign] * n),
         ("FREE CASH FLOW", None, None, None),
         (None, "(+/-) Free Cash Flow", units, [15, 20, 20, 25, 80, 25, 25, 30, 31, 111, 31, 31, 31, 31, 124]),
     ]

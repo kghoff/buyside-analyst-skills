@@ -47,6 +47,28 @@ ANALYSIS = [("rev", "% yoy", "rev_yoy", "Revenue growth", "pct", "Income stateme
             ("gp_ng", "% margin", "gm_ng", "Non-GAAP gross margin", "pct", "Non-GAAP")]
 MARGIN_KINDS = ("gross", "operating", "ebitda", "ebit", "net", "pretax", "segment", "contribution")
 UNIT_OK = {"level": {"mm", "other"}, "per_share": {"per_share"}, "pct": {"pct"}}
+# Lines whose sign is only a convention (an outflow printed negative in a cash flow statement, positive in a vendor's
+# "purchases of property and equipment"). Only these may be flipped: FCF, EPS or income can truly change sign.
+SIGN_CONVENTION = {"capex"}
+
+
+def _sign(xs):
+    """+1 / -1 when every non-zero number in xs shares one sign, else None."""
+    s = {1 if x > 0 else -1 for x in xs if isinstance(x, (int, float)) and not isinstance(x, bool) and x != 0}
+    return s.pop() if len(s) == 1 else None
+
+
+def mod_typed_sign(model, row, cols):
+    """The sign of the numbers TYPED (not formulas) on a MOD row in the given columns: the actuals, which every model
+    carries as typed values, so no cached formula results are needed."""
+    import openpyxl
+    wb = openpyxl.load_workbook(model, read_only=True)
+    try:
+        ws = wb["MOD"]
+        vals = [ws[f"{c}{row}"].value for c in cols if c]
+    finally:
+        wb.close()
+    return _sign(vals)
 SCALE = {"m": 1.0, "mm": 1.0, "mn": 1.0, "million": 1.0, "millions": 1.0, "k": 1000.0, "thousand": 1000.0,
          "thousands": 1000.0, "000": 1000.0, "b": 0.001, "bn": 0.001, "billion": 0.001, "billions": 0.001}
 
@@ -292,7 +314,23 @@ def compare(model, vendor_files, plan_path=None, overrides=None, ticker=None):
                     cells[p] = m["cells"].get(n)
             hi = {p: m["high"][P.norm(p)] * (scale if ln["unit"] == "level" else 1) for p in all_p if P.norm(p) in m.get("high", {})}
             lo = {p: m["low"][P.norm(p)] * (scale if ln["unit"] == "level" else 1) for p in all_p if P.norm(p) in m.get("low", {})}
+            if ln["id"] in SIGN_CONVENTION:
+                ms = mod_typed_sign(model, ln["mod"]["row"],
+                                    [ln["mod"]["col_of"].get(p) for p in per["actual_quarters"] + per["actual_years"]])
+                vs = _sign(list(vals.values()))
+                if ms and vs and ms != vs:          # same quantity, opposite convention: show it in MOD's
+                    vals = {p: -x for p, x in vals.items()}
+                    hi, lo = {p: -x for p, x in lo.items()}, {p: -x for p, x in hi.items()}
+                    notes.append(f"{v['name']}: {ln['label']} is positive in the vendor file and negative in MOD (an "
+                                 "outflow); the vendor's figures are shown with MOD's sign so the Δ compares amounts.")
+                    sign_flipped = True
+                else:
+                    sign_flipped = False
+            else:
+                sign_flipped = False
             e = {"label": m["label"], "row": m["row"], "match": m["match"], "values": vals, "cells": cells}
+            if sign_flipped:
+                e["sign_flipped"] = True
             if hi:
                 e["high"] = hi
             if lo:

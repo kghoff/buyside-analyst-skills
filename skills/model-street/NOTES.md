@@ -41,3 +41,13 @@ Read before changing the scripts. Why things are the way they are (2026-12-02, w
   to consensus is a gap to the Street.
 - A % line (growth, margin) compares as a difference in points shown as a % (bps until 2026-12-02: the user asked for one unit across the table) and is never shaded on the forecast block (R-154 has no margin band;
   decided C11). The unit column is what the shading rule tests, so a % line stays unshaded wherever it sits.
+
+## Revenue plural and the capex sign (2026-12-09)
+- `^revenue$` missed Visible Alpha's plain "Revenues" (ServiceNow line-item monitor), so total revenue went
+  unmapped; the synonym is now `^revenues?$`.
+- MOD carries capex as a negative outflow (the cash flow statement's sign); vendors print "Purchases of property and
+  equipment" positive, so the Δ read about -180% on similar spend. For lines in `compare.SIGN_CONVENTION` (capex
+  only) the vendor's figures take MOD's sign when MOD's typed actuals all have one sign and the vendor's all the
+  other; high and low swap with the sign, the cell note says so, and compare.json marks `sign_flipped`. Only capex:
+  FCF, EPS and income can truly change sign, so a flip there would hide a real difference. MOD's sign is read from
+  typed actuals, never cached formula values, which an openpyxl-written copy may not have.

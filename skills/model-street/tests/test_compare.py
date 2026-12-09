@@ -111,3 +111,33 @@ def test_cli_writes_the_contract(env, tmp_path):
     assert d["ticker"] == "TEST" and d["guidance"][0]["period"] == "2026"
     summ = json.loads(r.stdout)
     assert summ["mapped"]["canalyst"] >= 10
+
+
+@pytest.fixture(scope="module")
+def plain(tmp_path_factory):
+    d = tmp_path_factory.mktemp("plain")
+    lim = F.make_va_lim_plain(str(d / "l.xlsx"))
+    neg = C.compare(F.make_mod(str(d / "NEG_model.xlsx"), capex_sign=-1), [lim], F.make_plan(str(d / "p.json")), ticker="NEG")
+    pos = C.compare(F.make_mod(str(d / "POS_model.xlsx")), [lim], F.make_plan(str(d / "p.json")), ticker="POS")
+    return neg, pos
+
+
+def test_plural_revenues_maps_to_total_revenue(plain):
+    # why: Visible Alpha labels total revenue 'Revenues' (ServiceNow 2026-12-07); '^revenue$' alone missed it
+    rev = line(plain[0], "rev")["vendors"]["va_consensus"]
+    assert rev["label"] == "Revenues" and rev["match"] == "synonym" and rev["values"]["Q4 26E"] == 171.5
+
+
+def test_capex_printed_positive_takes_mods_negative_sign(plain):
+    # why: MOD carries capex as a negative outflow, the vendor as a positive purchase; compared as is, the Δ read
+    # -220% on equal spend (ServiceNow 2026-12-09)
+    cx = line(plain[0], "capex")["vendors"]["va_consensus"]
+    assert cx["sign_flipped"] is True
+    assert cx["values"]["Q4 26E"] == -6 and cx["values"]["2026E"] == -24
+    assert cx["high"]["Q4 26E"] == -5 and cx["low"]["Q4 26E"] == -7          # high and low swap with the sign
+    assert any("shown with MOD's sign" in n for n in plain[0]["notes"])
+
+
+def test_capex_on_the_same_sign_is_left_alone(plain):
+    cx = line(plain[1], "capex")["vendors"]["va_consensus"]
+    assert "sign_flipped" not in cx and cx["values"]["Q4 26E"] == 6
