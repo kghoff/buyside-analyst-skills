@@ -82,7 +82,7 @@ OPEX_RULES = [
     (r"other operating|other (expense|income|charges|costs)|^other, net|^other$|special (charge|item)", "OTHOPEX", "primary"),
 ]
 COST_RE = r"^(total )?costs? of |^cost of"
-OI_RE = r"(operating \(?(income|loss|profit|earnings)\)?( \(?(income|loss|profit)\)?)?)|(income \(loss\) from operations)|(loss from operations)|(income from operations)|((loss|income) from operations)"
+OI_RE = r"(operating \(?(income|loss|profit|earnings)\)?( \(?(income|loss|profit)\)?)?)|(income \(loss\) from operations)|(loss from operations)|(income from operations)|((loss|income) from operations)|(\(?(loss|income)\)? \(?(loss|income)\)? from operations)"   # NTRA: '(Loss) income from operations'; 2018 misprints it 'Loss income from operations'
 # FMC: no line is called operating income; 'Income (loss) from continuing operations before non-operating pension ...,
 # interest expense, net and income taxes' is income before interest and taxes (one year's filings drop the word 'before')
 EBIT_RE = r"(net )?\(?(income|earnings|loss)\b.*\b(?<!noncontrolling )(?<!minority )interest\b.*\band (income )?taxes$"
@@ -504,8 +504,8 @@ def map_cf(rows, ov):
         if l.startswith("cash") and ("end of" in l or "ending balance" in l): sect = "POST"   # the roll-forward closes the statement
         if sect == "POST":
             if l.startswith("effect of exchange") or "exchange rate" in l or re.match(r"(foreign )?currency effect|effect of (foreign )?currency", l): chk["FX"] = x   # NOW: 'Foreign currency effect on cash...'
-            elif "beginning of" in l: chk.setdefault("BEG", x); begs.append(x)
-            elif "end of" in l or "ending of" in l or "ending balance" in l: chk.setdefault("END", x); chk.setdefault("END_LABEL", lab); ends.append([lab, x])
+            elif "beginning of" in l or re.match(r"beginning\b.*\bcash", l): chk.setdefault("BEG", x); begs.append(x)   # NTRA: 'Beginning - cash equivalents & restricted cash'
+            elif "end of" in l or "ending of" in l or "ending balance" in l or re.match(r"ending\b.*\bcash", l): chk.setdefault("END", x); chk.setdefault("END_LABEL", lab); ends.append([lab, x])
             elif l.startswith("restricted cash") and "included in" in l: chk["RC"] = chk.get("RC", 0) + x   # NOW 2026: current + non-current component lines add up
             elif l == "restricted cash" or l.startswith("restricted cash"): chk.setdefault("RC", x)
             continue
@@ -558,7 +558,7 @@ def map_cf(rows, ov):
             elif any(k in l for k in ("debt", "borrowing", "convertible", "note hedge", "warrant", "capped call", "term loan", "credit facilit", "long-term obligations", "line of credit", "revolving credit", "senior notes", "commercial paper", "current debt obligations", "notes payable", " notes")) or re.search(r"\bloans?\b", l): add("DEBT", lab, x)   # RH: 'Repayments under real estate loans'
             elif re.search(r"repurchase|treasury|buyback|buy-back|^purchases? of (common|ordinary) (shares|stock)", l): add("BUYBACK", lab, x)
             elif re.search(r"common stock|ordinary shares|issuance of (common|ordinary|shares)|stock option|employee stock|stock plans|exercise", l) \
-                    or re.match(r"proceeds from (the |our )?(ipo|initial public offering)\b(?! of\b)", l): add("STOCK", lab, x)   # SNDR: its own IPO; a subsidiary's (MDT, FMC) names the subsidiary
+                    or re.match(r"proceeds from (the |our )?(ipo|((initial|follow-on|secondary) )?(public|equity) offerings?)\b(?! of\b)", l): add("STOCK", lab, x)   # SNDR: its own IPO; a subsidiary's (MDT, FMC) names the subsidiary
             elif "contingent consideration" in l or "noncontrolling" in l or "minority" in l: add("OTHFIN", lab, x, "fold")
             elif "other" in l: add("OTHFIN", lab, x)
             else: add("OTHFIN", lab, x, "fallback")
@@ -605,12 +605,12 @@ def plug_rounding(out, roles, plug, reported, unit, what, low=TOL):
         out.setdefault(plug, []).append([f"Rounding to the reported {what}", d, "rounding"])
 
 
-def derive_rc(Cc, B):
+def derive_rc(Cc, B, low=TOL):
     """restricted cash that is in the cash flow's ending cash but not a cash-flow row (it sits in another
     balance-sheet line, e.g. prepaid): ending cash less balance-sheet cash, kept as components; None if not printed"""
     if "RC" in Cc or "END" not in Cc or "restricted cash" not in norm(Cc.get("END_LABEL")): return None
     comps = [Cc["END"], round(-tot(B, "CASH"), 6)]
-    return comps if sum(comps) > TOL else None
+    return comps if sum(comps) > low else None     # low: the filing's own precision (NTRA: $55 thousand, reported in thousands)
 
 
 def scale_q4(q4out, periods):
@@ -643,6 +643,29 @@ def plug_ytd_net_income(periods):
         d = round(tot(p["CF"], "NI_CF") - sum(qs), 6)
         if TOL < abs(d) <= p["CF_chk"].get("_RTOL", TOL):
             p["CF"].setdefault("OTHNC", []).append(["Rounding: quarterly net income vs year-to-date cash-flow net income", d, "rounding"])
+
+
+def derived_q4(yy, periods, why):
+    """last resort: weighted-average shares for the year ~= the average of its four quarters, so
+    Q4 ~= 4 x FY - (Q1 + Q2 + Q3). Approximate (unequal quarters, anti-dilution in loss quarters); logged."""
+    q = [periods.get(f"Q{i} {yy}", {}).get("IS_chk", {}) for i in (1, 2, 3)]
+    f = periods.get(f"FY {yy}", {}).get("IS_chk", {})
+    if not all(x.get("SB") and x.get("SD") for x in q + [f]): return {"missing": True}
+    return {"SB": round(4 * f["SB"] - sum(x["SB"] for x in q), 1), "SD": round(4 * f["SD"] - sum(x["SD"] for x in q), 1),
+            "NI": None, "source": f"derived: 4 x FY {yy} - (Q1 + Q2 + Q3) ({why})",
+            "source_period": f"Q4 {yy}", "fallback": True, "derived": True}
+
+
+def year_only_q4(q4out, periods):
+    """NTRA: the Q4 release prints a 'Year ended' income statement and no three-month column. Its net income is the
+    year's, not the quarter's (the year less Q1-Q3), so its share counts are the year's too: never the Q4 count."""
+    for k, v in q4out.items():
+        yy = k[3:]; fy = periods.get("FY " + yy, {}).get("IS_chk", {})
+        qn = [periods.get(f"Q{i} {yy}", {}).get("IS_chk", {}).get("NI") for i in (1, 2, 3)]
+        if v.get("missing") or v.get("derived") or v.get("NI") is None or fy.get("NI") is None or None in qn: continue
+        imp = fy["NI"] - sum(qn)
+        if abs(v["NI"] - fy["NI"]) <= TOL < abs(v["NI"] - imp) and abs(imp - fy["NI"]) > 2 * TOL:
+            q4out[k] = derived_q4(yy, periods, "the Q4 release prints the year only")
 
 
 def rescale_shares(Ic):
@@ -830,7 +853,7 @@ def main():
             if exb < abs(d) <= 3 * unit + 1e-9:
                 Cc["FX"] = round((Cc.get("FX") or 0) + d, 6)
                 C["FX_ROUND"] = [["Cash roll-forward rounding, put in Exchange Rate Effects", d, "rounding"]]
-        rc = derive_rc(Cc, B)
+        rc = derive_rc(Cc, B, ex)
         if rc: Cc["RC"] = round(sum(rc), 6); Cc["RC_COMPONENTS"] = rc
         e = tie_out(key, I, Ic, B, Bc, C, Cc, ex)
         if any(u != "millions" for u in units.values()): report_units.append(f"{key}: {units} (scaled to $ millions)")
@@ -865,18 +888,9 @@ def main():
             r = q4[fy + 1]; q4out[f"Q4 {fy % 100:02d}"] = {"SB": r["SB"][1], "SD": r["SD"][1], "NI": r["NI"][1] if r["NI"] and len(r["NI"]) > 1 else None,
                                                      "source": r["file"] + " (prior-year column)", "source_period": f"Q4 {(fy + 1) % 100:02d}", "fallback": True}
         else:
-            # last resort: weighted-average shares for the year ~= the average of its four quarters, so
-            # Q4 ~= 4 x FY - (Q1 + Q2 + Q3). Approximate (unequal quarters, anti-dilution in loss quarters); logged.
-            yy = f"{fy % 100:02d}"
-            q = [periods.get(f"Q{i} {yy}", {}).get("IS_chk", {}) for i in (1, 2, 3)]
-            f = periods.get(f"FY {yy}", {}).get("IS_chk", {})
-            if all(x.get("SB") and x.get("SD") for x in q + [f]):
-                q4out[f"Q4 {yy}"] = {"SB": round(4 * f["SB"] - sum(x["SB"] for x in q), 1), "SD": round(4 * f["SD"] - sum(x["SD"] for x in q), 1),
-                                     "NI": None, "source": f"derived: 4 x FY {yy} - (Q1 + Q2 + Q3) (no Q4 release with share counts)",
-                                     "source_period": f"Q4 {yy}", "fallback": True, "derived": True}
-            else:
-                q4out[f"Q4 {yy}"] = {"missing": True}
+            q4out[f"Q4 {fy % 100:02d}"] = derived_q4(f"{fy % 100:02d}", periods, "no Q4 release with share counts")
     scale_q4(q4out, periods)
+    year_only_q4(q4out, periods)
     json.dump({"periods": periods, "q4": q4out, "untied": untied, "unread": unread}, open(os.path.join(a.work, "periods.json"), "w"), indent=1)
     json.dump(raw, open(os.path.join(a.work, "filings.json"), "w"))
     # mapping log: every fold / fallback / override, grouped by filing label

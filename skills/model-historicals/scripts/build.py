@@ -192,7 +192,7 @@ def used_roles(per, years, splits_fx=True):
         for st in ("IS", "BS", "CF"):
             for role, items in p[st].items():
                 if any(abs(v) > 0.0005 for _, v, _ in items): used.add(role)
-        if abs(p["CF_chk"].get("FX") or 0) > 0.0005: used.add("FX")
+        if abs(p["CF_chk"].get("FX") or 0) > 0.0005 or any(abs(v) > 0.0005 for _, v, _ in p["CF"].get("FX_ROUND", [])): used.add("FX")   # NTRA: no exchange-rate line, but the opening-cash plug is written there
     if used & {"NCI_IS", "PREFDIV", "PARTSEC"}: used.add("NI_COMMON")
     return used
 
@@ -286,6 +286,7 @@ def main():
     _missing = [r for r in REQUIRED if r not in _row]
     if _missing:
         raise SystemExit(f"Template rows not found for roles {_missing}. Update ROLE_PATTERNS in build.py to match the template labels.")
+    basis_log = apply_basis_plugs(per, min(_years))             # before the rows are chosen: a plug needs its row
     _used = used_roles(per, _years)
     prune(ws, _row, _used, log)
     # ---------------------------------------------------------------- template column types
@@ -339,7 +340,6 @@ def main():
     # ---------------------------------------------------------------- periods to build
     fys = sorted(2000 + int(k[3:]) for k in per if k.startswith("FY"))
     last_fy = fys[-1]; first_fy = last_fy - a.years + 1
-    basis_log = apply_basis_plugs(per, first_fy)
     need = [f"Q{q} {y % 100:02d}" for y in range(first_fy, last_fy + 1) for q in (1, 2, 3)] + [f"FY {y % 100:02d}" for y in range(first_fy, last_fy + 1)]
     gaps = [k for k in need if k not in per]
     if gaps: raise SystemExit(f"Missing filings for {gaps} - run /collect-documents first.")
