@@ -144,6 +144,9 @@ def cost_behavior(s, revenue, costs, y_end, n=5):
             continue
         C = {y: abs(v) for y, v in C.items()}
         avg = sum(C.values()) / sum(R.values())
+        if avg == 0:                                   # PODD: S&M / G&A reported only until 2019 (SG&A after): nothing in the window
+            out.append({"line": k, "class": "n.a. (not reported in the window)"})
+            continue
         dR = R[y_end] - R[y_end - n]
         if dR <= 0:
             out.append({"line": k, "avg_ratio": avg, "class": "n.a. (revenue fell)"})
