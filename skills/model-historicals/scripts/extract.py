@@ -523,7 +523,7 @@ def map_cf(rows, ov):
             if "dividend" in l and not ("noncontrolling" in l or "minority" in l): add("DIV", lab, x)
             elif "net share settlement" in l or "withholding" in l and "tax" in l: add("STOCK", lab, x, "fold")
             elif "finance lease" in l: add("DEBT", lab, x, "fold")
-            elif any(k in l for k in ("debt", "borrowing", "convertible", "note hedge", "warrant", "capped call", "credit facility", "line of credit", "senior notes", "commercial paper", "current debt obligations", "notes payable", " notes")): add("DEBT", lab, x)
+            elif any(k in l for k in ("debt", "borrowing", "convertible", "note hedge", "warrant", "capped call", "term loan", "credit facilit", "long-term obligations", "line of credit", "senior notes", "commercial paper", "current debt obligations", "notes payable", " notes")): add("DEBT", lab, x)
             elif re.search(r"repurchase|treasury|buyback|buy-back|^purchases? of (common|ordinary) (shares|stock)", l): add("BUYBACK", lab, x)
             elif re.search(r"common stock|ordinary shares|issuance of (common|ordinary|shares)|stock option|employee stock|stock plans|exercise", l): add("STOCK", lab, x)
             elif "contingent consideration" in l or "noncontrolling" in l or "minority" in l: add("OTHFIN", lab, x, "fold")
@@ -582,8 +582,26 @@ def scale_q4(q4out, periods):
         qn = [periods.get(f"Q{i} {k[3:]}", {}).get("IS_chk", {}).get("NI") for i in (1, 2, 3)]
         imp = fy["NI"] - sum(qn) if fy.get("NI") is not None and None not in qn else None   # PODD Q4 18 / Q4 22: Q4 > 3x a small year
         if imp is not None and v.get("NI") and abs(v["NI"] - imp) <= abs(v["NI"] / 1000 - imp): pass
-        elif not v.get("missing") and v.get("NI") and fy.get("NI") and abs(v["NI"]) / abs(fy["NI"]) > (3 if "shares scaled" in v["source"] else 30):   # SCL Q4 23: a small quarterly loss in thousands is under 30x the year
+        elif not v.get("missing") and v.get("NI") and (
+                (imp is not None and "shares scaled" in v["source"])   # STE Q4 24: a quarter near zero in thousands is under 3x the year; the implied quarter says which reading is right
+                or (fy.get("NI") and abs(v["NI"]) / abs(fy["NI"]) > (3 if "shares scaled" in v["source"] else 30))):   # SCL Q4 23: a small quarterly loss in thousands is under 30x the year
             v["NI"] /= 1000; v["source"] += " (net income scaled from thousands)"
+
+
+def plug_ytd_net_income(periods):
+    """the model's cash flow starts from the model's own quarterly net income row (the sum of each quarter's mapped
+    income-statement lines, not the printed net income); when those quarters add up to a unit or two less than the cash
+    flow's year-to-date net income (each filing rounds on its own, and a quarter's lines can add to a unit less than
+    its printed net income), put the difference in Other non-cash so year-to-date operating cash flow still ties"""
+    for key, p in periods.items():
+        if key[:2] not in ("Q2", "Q3"): continue
+        yy, n = key[3:], int(key[1])
+        qi = [periods.get(f"Q{i} {yy}", {}).get("IS") for i in range(1, n + 1)]
+        if not all(qi) or not p["CF"].get("NI_CF"): continue
+        qs = [tot(I, *[r for r in I if r not in ("NCI_IS", "PREFDIV")]) for I in qi]   # STE Q2 27: lines add to 0.1 under printed NI in each quarter
+        d = round(tot(p["CF"], "NI_CF") - sum(qs), 6)
+        if TOL < abs(d) <= p["CF_chk"].get("_RTOL", TOL):
+            p["CF"].setdefault("OTHNC", []).append(["Rounding: quarterly net income vs year-to-date cash-flow net income", d, "rounding"])
 
 
 def tie_out(key, I, Ic, B, Bc, C, Cc, TOL=TOL):
@@ -772,18 +790,7 @@ def main():
         periods[key] = {"source": os.path.basename(path), "units": units, "IS": I, "IS_chk": Ic, "BS": B, "BS_chk": Bc, "CF": C, "CF_chk": Cc}
         if e: fails += 1; untied[key] = e
         report.append(f"| {key} | {os.path.basename(path)} | {'OK' if not e else '**' + '; '.join(e) + '**'} |")
-    # the model's cash flow starts from the income statement's quarterly net income; when those quarters add up to a
-    # unit or two less than the cash flow's year-to-date net income (each filing rounds on its own), put the
-    # difference in Other non-cash so year-to-date operating cash flow still ties
-    for key, p in periods.items():
-        if key[:2] not in ("Q2", "Q3"): continue
-        yy, n = key[3:], int(key[1])
-        qs = [periods.get(f"Q{i} {yy}", {}).get("IS_chk", {}).get("NI") for i in range(1, n + 1)]
-        ytd = tot(p["CF"], "NI_CF")
-        if None in qs or not p["CF"].get("NI_CF"): continue
-        d = round(ytd - sum(qs), 6)
-        if TOL < abs(d) <= p["CF_chk"].get("_RTOL", TOL):
-            p["CF"].setdefault("OTHNC", []).append(["Rounding: quarterly net income vs year-to-date cash-flow net income", d, "rounding"])
+    plug_ytd_net_income(periods)
     # share counts a unit off (PODD Q1 18 / Q1 20 / Q1 21: EPS too small to fix it above): scale to the other periods' level
     _sb = sorted(p["IS_chk"]["SB"] for p in periods.values() if p["IS_chk"].get("SB"))
     if _sb:

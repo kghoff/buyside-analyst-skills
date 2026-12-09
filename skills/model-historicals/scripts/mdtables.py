@@ -20,6 +20,8 @@ PER_SHARE = re.compile(r"per (common |ordinary )?share", re.I)
 YEAR_HEAD = re.compile(r"(19|20)\d\d\s*(\(?\s*as (adjusted|restated|revised|recast|reported)\b[^)]*\)?)?$", re.I)   # a column header: '2017 (as adjusted)'
 # CRM 10-Qs: the cash flow's column header is 'Three Months Ended July 31, | Six Months Ended July 31,' (the quarter, then the year to date)
 QTR_THEN_YTD = re.compile(r"\b(three months|quarter|(twelve|thirteen|sixteen|12|13|16) weeks) ended\b.*\b((six|nine) months|(twenty|thirty|forty|\d\d)[\w-]* weeks) ended\b", re.I)
+# STE: a date caption over the row of years: 'March 31, | 2025 | 2024', 'Years Ended March 31,', 'Three Months Ended June 30,', 'As of December 31,'
+DATE_HEAD = re.compile(r"((for the\s+)?(fiscal\s+)?(years?|periods?|quarters?|[\w-]+\s+(months|weeks))\s+ended\s+|as of\s+|at\s+)?(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)\.?\s+\d{1,2},?$", re.I)
 
 
 def parse_row(line):
@@ -72,6 +74,8 @@ def _rows(lines, j, scale, shares, min_rows):
                 lab = ""
             if lab is not None and vals and YEAR_HEAD.match(lab.strip()) and all(v == int(v) and 1990 <= v <= 2100 for v in vals):
                 vals = []                              # CRM 2019 10-Qs: '| | 2018 | | 2017 (as adjusted) | | 2018 | ...' is the row of years too
+            if lab is not None and vals and DATE_HEAD.match(lab.strip()) and all(v == int(v) and 1990 <= v <= 2100 for v in vals):
+                vals = []                              # STE: '| Years Ended March 31, | | 2025 | | 2024 |' is the row of years under its date caption
             if lab is not None and not SKIP_LABEL.match(lab.strip()) and lab.strip() != "---":
                 lab = re.sub(r"\s+", " ", lab).strip()
                 low = lab.lower()
