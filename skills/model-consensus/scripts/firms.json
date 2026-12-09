@@ -1,97 +1,732 @@
 {
  "firms": [
-  {"name": "Goldman Sachs", "type": "bank", "aliases": ["goldman", "goldman sachs and co", "gs"]},
-  {"name": "Morgan Stanley", "type": "bank", "aliases": ["ms"]},
-  {"name": "Freedom Broker", "type": "bank", "aliases": ["freedom capital markets", "freedom finance"]},
-  {"name": "J.P. Morgan", "type": "bank", "aliases": ["jp morgan", "jpmorgan", "j p morgan", "jpm", "jp morgan securities"]},
-  {"name": "BofA Securities", "type": "bank", "aliases": ["bofa", "bank of america", "b of a glbl res", "b of a global research", "merrill lynch", "bofa global research", "b of a securities"]},
-  {"name": "Citi", "type": "bank", "aliases": ["citigroup", "citi research"]},
-  {"name": "Barclays", "type": "bank", "aliases": ["barclays capital"]},
-  {"name": "UBS", "type": "bank", "aliases": ["ubs securities", "ubs group", "credit suisse", "cs"]},
-  {"name": "Deutsche Bank", "type": "bank", "aliases": ["deutsche bank securities", "deutsche bank research", "deutsche bk sec", "db"]},
-  {"name": "Wells Fargo", "type": "bank", "aliases": ["wells fargo securities", "wf"]},
-  {"name": "Evercore ISI", "type": "independent", "aliases": ["evercore", "evercore isi group"]},
-  {"name": "Bernstein", "type": "independent", "aliases": ["sanford bernstein", "sanford c bernstein", "alliancebernstein", "societe generale bernstein", "sanford bernste"]},
-  {"name": "Jefferies", "type": "independent", "aliases": ["jefferies and co", "jefferies financial group"]},
-  {"name": "Wolfe Research", "type": "independent", "aliases": ["wolfe"]},
-  {"name": "RBC Capital Markets", "type": "independent", "aliases": ["rbc capital", "rbc"]},
-  {"name": "BMO Capital Markets", "type": "independent", "aliases": ["bmo capital", "bmo"]},
-  {"name": "TD Cowen", "type": "independent", "aliases": ["cowen", "cowen and co", "cowen and company", "td securities", "tdcwn"]},
-  {"name": "Mizuho", "type": "independent", "aliases": ["mizuho securities"]},
-  {"name": "Raymond James", "type": "independent", "aliases": ["rj"]},
-  {"name": "Stifel", "type": "independent", "aliases": ["stifel nicolaus"]},
-  {"name": "Piper Sandler", "type": "independent", "aliases": ["piper jaffray", "piper"]},
-  {"name": "William Blair", "type": "independent", "aliases": ["wblair", "wm blair"]},
-  {"name": "Baird", "type": "independent", "aliases": ["rw baird", "robert w baird", "baird r w"]},
-  {"name": "KeyBanc", "type": "independent", "aliases": ["keybanc capital markets", "keybanc capital"]},
-  {"name": "Truist Securities", "type": "independent", "aliases": ["truist", "suntrust"]},
-  {"name": "Oppenheimer", "type": "independent", "aliases": ["oppenheimer and co", "opco"]},
-  {"name": "Guggenheim", "type": "independent", "aliases": ["guggenheim securities"]},
-  {"name": "Needham", "type": "independent", "aliases": ["needham and co", "needham and company"]},
-  {"name": "Cantor Fitzgerald", "type": "independent", "aliases": ["cantor"]},
-  {"name": "Canaccord Genuity", "type": "independent", "aliases": ["canaccord"]},
-  {"name": "BTIG", "type": "independent", "aliases": []},
-  {"name": "Citizens JMP", "type": "independent", "aliases": ["jmp securities", "citizens"]},
-  {"name": "Loop Capital", "type": "independent", "aliases": []},
-  {"name": "Rosenblatt", "type": "independent", "aliases": ["rosenblatt securities"]},
-  {"name": "Wedbush", "type": "independent", "aliases": ["wedbush securities"]},
-  {"name": "Benchmark", "type": "independent", "aliases": ["the benchmark company"]},
-  {"name": "Northland", "type": "independent", "aliases": ["northland capital markets", "northland securities"]},
-  {"name": "Craig-Hallum", "type": "independent", "aliases": ["craig hallum"]},
-  {"name": "Roth Capital", "type": "independent", "aliases": ["roth mkm", "roth", "mkm partners"]},
-  {"name": "H.C. Wainwright", "type": "independent", "aliases": ["hc wainwright", "h c wainwright"]},
-  {"name": "Lake Street", "type": "independent", "aliases": ["lake street capital"]},
-  {"name": "D.A. Davidson", "type": "independent", "aliases": ["da davidson"]},
-  {"name": "Leerink Partners", "type": "specialist", "aliases": ["leerink", "svb leerink"]},
-  {"name": "MoffettNathanson", "type": "specialist", "aliases": ["moffett nathanson"]},
-  {"name": "New Street Research", "type": "specialist", "aliases": ["new street"]},
-  {"name": "Vertical Research", "type": "specialist", "aliases": ["vertical research partners"]},
-  {"name": "Melius Research", "type": "specialist", "aliases": ["melius"]},
-  {"name": "Redburn Atlantic", "type": "independent", "aliases": ["atlantic equities", "rothschild and co redburn", "rothschild co redburn", "rothschild redburn", "redburn", "rcorb"]},
-  {"name": "HSBC", "type": "bank", "aliases": []},
-  {"name": "Susquehanna", "type": "independent", "aliases": ["susquehanna financial group", "susquehanna international"]},
-  {"name": "KBW", "type": "independent", "aliases": ["keefe bruyette", "keefe bruyette and woods"]},
-  {"name": "B. Riley", "type": "independent", "aliases": ["b riley securities"]},
-  {"name": "Seaport Research Partners", "type": "independent", "aliases": ["seaport", "seaport global"]},
-  {"name": "Macquarie", "type": "bank", "aliases": []},
-  {"name": "Nomura", "type": "bank", "aliases": ["nomura instinet"]},
-  {"name": "Berenberg", "type": "independent", "aliases": []},
-  {"name": "Telsey Advisory Group", "type": "independent", "aliases": ["telsey"]},
-  {"name": "Erste Group", "type": "bank", "aliases": []},
-  {"name": "Daiwa", "type": "bank", "aliases": []},
-  {"name": "Monness Crespi Hardt", "type": "independent", "aliases": ["monness"]},
-  {"name": "Arete Research", "type": "independent", "aliases": ["arete"]},
-  {"name": "StoneX", "type": "independent", "aliases": ["stonex financial", "stonex group"]},
-  {"name": "C.L. King", "type": "independent", "aliases": ["cl king", "cl king and associates"]},
-  {"name": "Morningstar", "type": "rating shop", "aliases": []},
-  {"name": "CFRA", "type": "rating shop", "aliases": ["cfra research"]},
-  {"name": "Argus", "type": "rating shop", "aliases": ["argus research"]},
-  {"name": "Value Line", "type": "rating shop", "aliases": []},
-  {"name": "Edward Jones", "type": "rating shop", "aliases": ["edward jones research", "edward d jones"]},
-  {"name": "Zacks", "type": "quant", "aliases": ["zacks research", "zacks investment research"]},
-  {"name": "LSEG StarMine", "type": "quant", "aliases": ["starmine", "refinitiv"]},
-  {"name": "Schwab", "type": "quant", "aliases": ["schwab equity ratings", "charles schwab"]},
-  {"name": "Company Forecast", "type": "other", "aliases": ["co forecst", "co forecast"], "note": "Nasdaq/Zacks list entry, likely company guidance; not a research firm"},
-  {"name": "Market Edge", "type": "quant", "aliases": []},
-  {"name": "SmartConsensus", "type": "quant", "aliases": []},
-  {"name": "Northcoast Research", "type": "independent", "aliases": ["northcoast rese", "northcoast"]},
-  {"name": "R5 Capital", "type": "independent", "aliases": ["r5"]},
-  {"name": "Stephens", "type": "bank", "aliases": ["stephens inc", "stephens & co.", "stephens and co", "stephens co"]},
-  {"name": "Google Finance", "type": "aggregator", "aliases": ["google"]},
-  {"name": "Nephron Research", "type": "independent", "aliases": ["nephron"]},
-  {"name": "Koyfin", "type": "aggregator", "aliases": []},
-  {"name": "Visible Alpha", "type": "aggregator", "aliases": ["va", "visiblealpha", "s and p visible alpha"]}
+  {
+   "name": "Goldman Sachs",
+   "type": "bank",
+   "aliases": [
+    "goldman",
+    "goldman sachs and co",
+    "gs"
+   ]
+  },
+  {
+   "name": "Morgan Stanley",
+   "type": "bank",
+   "aliases": [
+    "ms"
+   ]
+  },
+  {
+   "name": "Freedom Broker",
+   "type": "bank",
+   "aliases": [
+    "freedom capital markets",
+    "freedom finance"
+   ]
+  },
+  {
+   "name": "J.P. Morgan",
+   "type": "bank",
+   "aliases": [
+    "jp morgan",
+    "jpmorgan",
+    "j p morgan",
+    "jpm",
+    "jp morgan securities"
+   ]
+  },
+  {
+   "name": "BofA Securities",
+   "type": "bank",
+   "aliases": [
+    "bofa",
+    "bank of america",
+    "b of a glbl res",
+    "b of a global research",
+    "merrill lynch",
+    "bofa global research",
+    "b of a securities"
+   ]
+  },
+  {
+   "name": "Citi",
+   "type": "bank",
+   "aliases": [
+    "citigroup",
+    "citi research"
+   ]
+  },
+  {
+   "name": "Barclays",
+   "type": "bank",
+   "aliases": [
+    "barclays capital"
+   ]
+  },
+  {
+   "name": "UBS",
+   "type": "bank",
+   "aliases": [
+    "ubs securities",
+    "ubs group",
+    "credit suisse",
+    "cs"
+   ]
+  },
+  {
+   "name": "Deutsche Bank",
+   "type": "bank",
+   "aliases": [
+    "deutsche bank securities",
+    "deutsche bank research",
+    "deutsche bk sec",
+    "db"
+   ]
+  },
+  {
+   "name": "Wells Fargo",
+   "type": "bank",
+   "aliases": [
+    "wells fargo securities",
+    "wf"
+   ]
+  },
+  {
+   "name": "Evercore ISI",
+   "type": "independent",
+   "aliases": [
+    "evercore",
+    "evercore isi group"
+   ]
+  },
+  {
+   "name": "Bernstein",
+   "type": "independent",
+   "aliases": [
+    "sanford bernstein",
+    "sanford c bernstein",
+    "alliancebernstein",
+    "societe generale bernstein",
+    "sanford bernste"
+   ]
+  },
+  {
+   "name": "Jefferies",
+   "type": "independent",
+   "aliases": [
+    "jefferies and co",
+    "jefferies financial group"
+   ]
+  },
+  {
+   "name": "Wolfe Research",
+   "type": "independent",
+   "aliases": [
+    "wolfe"
+   ]
+  },
+  {
+   "name": "RBC Capital Markets",
+   "type": "independent",
+   "aliases": [
+    "rbc capital",
+    "rbc"
+   ]
+  },
+  {
+   "name": "BMO Capital Markets",
+   "type": "independent",
+   "aliases": [
+    "bmo capital",
+    "bmo"
+   ]
+  },
+  {
+   "name": "TD Cowen",
+   "type": "independent",
+   "aliases": [
+    "cowen",
+    "cowen and co",
+    "cowen and company",
+    "td securities",
+    "tdcwn"
+   ]
+  },
+  {
+   "name": "Mizuho",
+   "type": "independent",
+   "aliases": [
+    "mizuho securities"
+   ]
+  },
+  {
+   "name": "Raymond James",
+   "type": "independent",
+   "aliases": [
+    "rj"
+   ]
+  },
+  {
+   "name": "Stifel",
+   "type": "independent",
+   "aliases": [
+    "stifel nicolaus"
+   ]
+  },
+  {
+   "name": "Piper Sandler",
+   "type": "independent",
+   "aliases": [
+    "piper jaffray",
+    "piper"
+   ]
+  },
+  {
+   "name": "William Blair",
+   "type": "independent",
+   "aliases": [
+    "wblair",
+    "wm blair"
+   ]
+  },
+  {
+   "name": "Baird",
+   "type": "independent",
+   "aliases": [
+    "rw baird",
+    "robert w baird",
+    "baird r w"
+   ]
+  },
+  {
+   "name": "KeyBanc",
+   "type": "independent",
+   "aliases": [
+    "keybanc capital markets",
+    "keybanc capital",
+    "key"
+   ]
+  },
+  {
+   "name": "Truist Securities",
+   "type": "independent",
+   "aliases": [
+    "truist",
+    "suntrust"
+   ]
+  },
+  {
+   "name": "Oppenheimer",
+   "type": "independent",
+   "aliases": [
+    "oppenheimer and co",
+    "opco"
+   ]
+  },
+  {
+   "name": "Guggenheim",
+   "type": "independent",
+   "aliases": [
+    "guggenheim securities"
+   ]
+  },
+  {
+   "name": "Needham",
+   "type": "independent",
+   "aliases": [
+    "needham and co",
+    "needham and company"
+   ]
+  },
+  {
+   "name": "Cantor Fitzgerald",
+   "type": "independent",
+   "aliases": [
+    "cantor"
+   ]
+  },
+  {
+   "name": "Canaccord Genuity",
+   "type": "independent",
+   "aliases": [
+    "canaccord"
+   ]
+  },
+  {
+   "name": "BTIG",
+   "type": "independent",
+   "aliases": []
+  },
+  {
+   "name": "Citizens JMP",
+   "type": "independent",
+   "aliases": [
+    "jmp securities",
+    "citizens"
+   ]
+  },
+  {
+   "name": "Loop Capital",
+   "type": "independent",
+   "aliases": []
+  },
+  {
+   "name": "Rosenblatt",
+   "type": "independent",
+   "aliases": [
+    "rosenblatt securities"
+   ]
+  },
+  {
+   "name": "Wedbush",
+   "type": "independent",
+   "aliases": [
+    "wedbush securities"
+   ]
+  },
+  {
+   "name": "Benchmark",
+   "type": "independent",
+   "aliases": [
+    "the benchmark company"
+   ]
+  },
+  {
+   "name": "Northland",
+   "type": "independent",
+   "aliases": [
+    "northland capital markets",
+    "northland securities"
+   ]
+  },
+  {
+   "name": "Craig-Hallum",
+   "type": "independent",
+   "aliases": [
+    "craig hallum"
+   ]
+  },
+  {
+   "name": "Roth Capital",
+   "type": "independent",
+   "aliases": [
+    "roth mkm",
+    "roth",
+    "mkm partners"
+   ]
+  },
+  {
+   "name": "H.C. Wainwright",
+   "type": "independent",
+   "aliases": [
+    "hc wainwright",
+    "h c wainwright"
+   ]
+  },
+  {
+   "name": "Lake Street",
+   "type": "independent",
+   "aliases": [
+    "lake street capital"
+   ]
+  },
+  {
+   "name": "D.A. Davidson",
+   "type": "independent",
+   "aliases": [
+    "da davidson",
+    "davidson"
+   ]
+  },
+  {
+   "name": "Leerink Partners",
+   "type": "specialist",
+   "aliases": [
+    "leerink",
+    "svb leerink"
+   ]
+  },
+  {
+   "name": "MoffettNathanson",
+   "type": "specialist",
+   "aliases": [
+    "moffett nathanson"
+   ]
+  },
+  {
+   "name": "New Street Research",
+   "type": "specialist",
+   "aliases": [
+    "new street"
+   ]
+  },
+  {
+   "name": "Vertical Research",
+   "type": "specialist",
+   "aliases": [
+    "vertical research partners"
+   ]
+  },
+  {
+   "name": "Melius Research",
+   "type": "specialist",
+   "aliases": [
+    "melius"
+   ]
+  },
+  {
+   "name": "Redburn Atlantic",
+   "type": "independent",
+   "aliases": [
+    "atlantic equities",
+    "rothschild and co redburn",
+    "rothschild co redburn",
+    "rothschild redburn",
+    "redburn",
+    "rcorb"
+   ]
+  },
+  {
+   "name": "HSBC",
+   "type": "bank",
+   "aliases": []
+  },
+  {
+   "name": "Susquehanna",
+   "type": "independent",
+   "aliases": [
+    "susquehanna financial group",
+    "susquehanna international"
+   ]
+  },
+  {
+   "name": "KBW",
+   "type": "independent",
+   "aliases": [
+    "keefe bruyette",
+    "keefe bruyette and woods"
+   ]
+  },
+  {
+   "name": "B. Riley",
+   "type": "independent",
+   "aliases": [
+    "b riley securities"
+   ]
+  },
+  {
+   "name": "Seaport Research Partners",
+   "type": "independent",
+   "aliases": [
+    "seaport",
+    "seaport global"
+   ]
+  },
+  {
+   "name": "Macquarie",
+   "type": "bank",
+   "aliases": []
+  },
+  {
+   "name": "Nomura",
+   "type": "bank",
+   "aliases": [
+    "nomura instinet"
+   ]
+  },
+  {
+   "name": "Berenberg",
+   "type": "independent",
+   "aliases": []
+  },
+  {
+   "name": "Telsey Advisory Group",
+   "type": "independent",
+   "aliases": [
+    "telsey"
+   ]
+  },
+  {
+   "name": "Erste Group",
+   "type": "bank",
+   "aliases": []
+  },
+  {
+   "name": "Daiwa",
+   "type": "bank",
+   "aliases": []
+  },
+  {
+   "name": "Monness Crespi Hardt",
+   "type": "independent",
+   "aliases": [
+    "monness"
+   ]
+  },
+  {
+   "name": "Arete Research",
+   "type": "independent",
+   "aliases": [
+    "arete"
+   ]
+  },
+  {
+   "name": "StoneX",
+   "type": "independent",
+   "aliases": [
+    "stonex financial",
+    "stonex group"
+   ]
+  },
+  {
+   "name": "C.L. King",
+   "type": "independent",
+   "aliases": [
+    "cl king",
+    "cl king and associates"
+   ]
+  },
+  {
+   "name": "Morningstar",
+   "type": "rating shop",
+   "aliases": []
+  },
+  {
+   "name": "CFRA",
+   "type": "rating shop",
+   "aliases": [
+    "cfra research"
+   ]
+  },
+  {
+   "name": "Argus",
+   "type": "rating shop",
+   "aliases": [
+    "argus research"
+   ]
+  },
+  {
+   "name": "Value Line",
+   "type": "rating shop",
+   "aliases": []
+  },
+  {
+   "name": "Edward Jones",
+   "type": "rating shop",
+   "aliases": [
+    "edward jones research",
+    "edward d jones"
+   ]
+  },
+  {
+   "name": "Zacks",
+   "type": "quant",
+   "aliases": [
+    "zacks research",
+    "zacks investment research"
+   ]
+  },
+  {
+   "name": "LSEG StarMine",
+   "type": "quant",
+   "aliases": [
+    "starmine",
+    "refinitiv"
+   ]
+  },
+  {
+   "name": "Schwab",
+   "type": "quant",
+   "aliases": [
+    "schwab equity ratings",
+    "charles schwab"
+   ]
+  },
+  {
+   "name": "Company Forecast",
+   "type": "other",
+   "aliases": [
+    "co forecst",
+    "co forecast"
+   ],
+   "note": "Nasdaq/Zacks list entry, likely company guidance; not a research firm"
+  },
+  {
+   "name": "Market Edge",
+   "type": "quant",
+   "aliases": []
+  },
+  {
+   "name": "SmartConsensus",
+   "type": "quant",
+   "aliases": []
+  },
+  {
+   "name": "Northcoast Research",
+   "type": "independent",
+   "aliases": [
+    "northcoast rese",
+    "northcoast"
+   ]
+  },
+  {
+   "name": "R5 Capital",
+   "type": "independent",
+   "aliases": [
+    "r5"
+   ]
+  },
+  {
+   "name": "Stephens",
+   "type": "bank",
+   "aliases": [
+    "stephens inc",
+    "stephens & co.",
+    "stephens and co",
+    "stephens co"
+   ]
+  },
+  {
+   "name": "Google Finance",
+   "type": "aggregator",
+   "aliases": [
+    "google"
+   ]
+  },
+  {
+   "name": "Nephron Research",
+   "type": "independent",
+   "aliases": [
+    "nephron"
+   ]
+  },
+  {
+   "name": "Koyfin",
+   "type": "aggregator",
+   "aliases": []
+  },
+  {
+   "name": "Visible Alpha",
+   "type": "aggregator",
+   "aliases": [
+    "va",
+    "visiblealpha",
+    "s and p visible alpha"
+   ]
+  },
+  {
+   "name": "Capital One Securities",
+   "type": "bank",
+   "aliases": [
+    "cap one securit",
+    "capital one",
+    "cap one securities",
+    "capitalone"
+   ]
+  },
+  {
+   "name": "CLSA",
+   "type": "bank",
+   "aliases": [
+    "clsa",
+    "clsa securities"
+   ]
+  },
+  {
+   "name": "Exane BNP Paribas",
+   "type": "bank",
+   "aliases": [
+    "exane bnp parib",
+    "exane bnp paribas",
+    "bnp paribas exane",
+    "exane"
+   ]
+  },
+  {
+   "name": "Scotiabank",
+   "type": "bank",
+   "aliases": [
+    "scotiabank",
+    "scotia capital",
+    "bank of nova scotia"
+   ]
+  }
  ],
  "buckets": {
-  "buy": ["buy", "strong buy", "outperform", "overweight", "market outperform", "sector outperform", "accumulate",
-          "positive", "add", "top pick", "conviction buy", "long term buy", "speculative buy", "moderate buy",
-          "outperformer", "speculative outperform", "sector overweight", "market overweight",
-          "moderate outperform", "sector outperformer", "positivesentiment", "positive sentiment", "strong buy 1", "outperform 2"],
-  "hold": ["hold", "neutral", "equal weight", "market perform", "sector perform", "sector weight", "peer perform",
-           "in line", "perform", "market weight", "mixed", "sector neutral", "equalweight", "hold neutral", "speculative hold", "neutralsentiment", "neutral sentiment", "market perform 3"],
-  "sell": ["sell", "strong sell", "underperform", "underweight", "reduce", "market underperform",
-           "sector underperform", "negative", "underperformer", "sector underweight", "market underweight", "moderate sell", "avoid", "negativesentiment", "negative sentiment", "underperform 4"],
-  "unrated": ["not rated", "nr", "under review", "suspended", "tender", "restricted", "no rating", "rating suspended",
-              "coverage suspended"]
+  "buy": [
+   "buy",
+   "strong buy",
+   "outperform",
+   "overweight",
+   "market outperform",
+   "sector outperform",
+   "accumulate",
+   "positive",
+   "add",
+   "top pick",
+   "conviction buy",
+   "long term buy",
+   "speculative buy",
+   "moderate buy",
+   "outperformer",
+   "speculative outperform",
+   "sector overweight",
+   "market overweight",
+   "moderate outperform",
+   "sector outperformer",
+   "positivesentiment",
+   "positive sentiment",
+   "strong buy 1",
+   "outperform 2"
+  ],
+  "hold": [
+   "hold",
+   "neutral",
+   "equal weight",
+   "market perform",
+   "sector perform",
+   "sector weight",
+   "peer perform",
+   "in line",
+   "perform",
+   "market weight",
+   "mixed",
+   "sector neutral",
+   "equalweight",
+   "hold neutral",
+   "speculative hold",
+   "neutralsentiment",
+   "neutral sentiment",
+   "market perform 3"
+  ],
+  "sell": [
+   "sell",
+   "strong sell",
+   "underperform",
+   "underweight",
+   "reduce",
+   "market underperform",
+   "sector underperform",
+   "negative",
+   "underperformer",
+   "sector underweight",
+   "market underweight",
+   "moderate sell",
+   "avoid",
+   "negativesentiment",
+   "negative sentiment",
+   "underperform 4"
+  ],
+  "unrated": [
+   "not rated",
+   "nr",
+   "under review",
+   "suspended",
+   "tender",
+   "restricted",
+   "no rating",
+   "rating suspended",
+   "coverage suspended"
+  ]
  }
 }
