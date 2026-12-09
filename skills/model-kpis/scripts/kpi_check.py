@@ -155,7 +155,7 @@ def main():
                     if typed and (not isinstance(got, (int, float)) or abs(got - e["value"]) > 1e-9 * max(1, abs(e["value"]))):
                         problems.append(f"{key} {per}: cell {cell.coordinate} = {got}, accepted value {e['value']}")
                     elif not typed and isinstance(got, (int, float)):
-                        tol = 0.5 * 10 ** -decimals(e["raw"]) * float(e.get("scale", 1)) * 4 + 1e-9
+                        tol = 0.5 * 10 ** -decimals(e["raw"]) * abs(float(e.get("scale", 1))) * 4 + 1e-9   # abs: a parenthesised negative is read with scale -1 (AVNT eliminations)
                         if abs(got - e["value"]) > tol:
                             problems.append(f"{key} {per}: {cell.value} = {round(got, 6)} vs reported {e['value']} ({e['file']} line {e['line']})")
             for r in range(b[0] + 1, b[1]):

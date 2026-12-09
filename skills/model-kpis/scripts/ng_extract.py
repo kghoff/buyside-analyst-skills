@@ -11,7 +11,8 @@ usage: python3 ng_extract.py --src "<TICKER>/<source folder>" --model <model.xls
 Writes <work>/sources.json, <work>/candidates.json, <work>/inventory.md"""
 import argparse, json, os, re, glob
 import openpyxl
-from mdtable import table_rows, page_of, restatement_bridges
+from mdtable import table_rows, page_of, restatement_bridges, row_vals
+from ng_caption import caption_candidates
 from xlmodel import mod_sheet, PeriodMap, Evaluator, find_row, norm
 
 FOOT = re.compile(r"\s*(\(\d+\)|\*+|\(\d+\)\s*\(\d+\))\s*")
@@ -23,7 +24,7 @@ def clean(lab): return FOOT.sub(" ", lab).replace("’", "'").strip()
 def metric_of(text):
     t = norm(clean(text))
     t = re.sub(r"^(gaap|u\.s\. gaap|reported|as reported|non-gaap|adjusted)\s+", "", t)
-    t = t.replace("income (loss)", "income").replace("net loss", "net income").replace("operating loss", "operating income") \
+    t = t.replace("income (loss)", "income").replace("net loss", "net income").replace("operating loss", "operating income").replace("loss from operations", "income from operations") \
          .replace("(loss)", "").replace("gross margin", "gross profit")
     return re.sub(r"\s+", " ", t).strip()
 
@@ -84,6 +85,8 @@ def _scales(head):
     dollars = re.sub(r"shares in (thousands|millions)", "", head)
     scale = 0.001 if "in thousands" in dollars else (1000.0 if "in billions" in dollars else 1.0)
     shares = 0.001 if "shares in thousands" in head else (1.0 if "shares in millions" in head else scale)
+    if not re.search(r"shares in (thousands|millions)", head) and re.search(r"except (number of )?shares?\b(?! (are|which))", head) and scale != 1.0:
+        shares = 1e-6                                  # NOW to 2019: '(in thousands, except share and per share data)' = share counts in units
     return scale, shares
 
 
@@ -97,6 +100,8 @@ def scale_rows(rows, text):
             if UNITS.search(line): unit = _scales(line.lower())
             continue
         if i == 0 or not L[i - 1].lstrip().startswith("|"): top, t0 = unit, i   # a table starts: it keeps the unit above it
+        if i - t0 <= 6 and UNITS.search(line) and not re.search(r"\d", re.sub(r"\(\d\)", "", line)):
+            unit = top = _scales(line.lower())       # NOW 2016-18: the units line is one of the table's own title rows
         units_at[i + 1], table_of[i + 1] = top, t0
     out, used, hd, tbl = [], {}, None, None
     for ln, lab, v in rows:
@@ -158,10 +163,14 @@ def blocks(rows):
         # SFM: 'Diluted weighted average shares outstanding' right under 'Adjusted diluted earnings per share'
         elif v and "diluted" in l and "shares" in l and "per share" not in l and not l.startswith(("gaap", "u.s. gaap")) and 0 < i - last_eps <= 3 and shares_at < last_eps:
             extras.append(("non-gaap diluted shares", [(ln, lab, v)])); shares_at = i
+        # NOW from 2024: 'Weighted-average shares used to compute net income per share - diluted' (GAAP = non-GAAP count) under the non-GAAP EPS line
+        elif v and re.match(r"weighted.average shares used to compute .*per share - diluted", l) and 0 < i - last_eps <= 3 and shares_at < last_eps:
+            extras.append(("non-gaap diluted shares", [(ln, lab, v)])); shares_at = i
         if v and l.startswith("non-gaap net income used for diluted") and i and "convertible" in norm(rows[i - 1][1]):
             extras.append(("if-converted add-back", [rows[i - 1]]))
         if v and re.match(r"non-gaap (diluted )?net (income|loss).*per (diluted |basic )?share|non-gaap diluted net income.*per share"
-                          r"|adjusted (diluted earnings per share|diluted eps|earnings per diluted share)", l):
+                          r"|adjusted (diluted earnings per share|diluted eps|earnings per diluted share)", l) \
+                and not (re.search(r"\bbasic\b", l) and "diluted" not in l):     # NOW prints '... per share - basic' above '- diluted'
             extras.append(("reported non-gaap eps", [(ln, lab, v)])); last_eps = i
     return out + extras
 
@@ -469,6 +478,130 @@ def spec_shares(text, s, P):
     return out
 
 
+# ---------------------------------------------------------------- interleaved "$ | EPS" reconciliations (Stepan)
+# 'Net Income Reported | $ 5,004 | $ 0.22 | $ 3,350 | $ 0.15 | ...' ... 'Adjusted Net Income': every period has a dollar
+# column and an EPS column, the units line is the table's own header row, and the GAAP line's qualifier comes last.
+# Adjusted EBITDA is a second layout: one table per period (a caption row names it), columns are the segments and
+# 'Consolidated' is the last one; the walk starts from operating income and prints EBITDA as a subtotal.
+def _tables(text):
+    """[(first_line, last_line)] of every markdown table, 1-based inclusive"""
+    L = text.split("\n"); out = []; i = 0
+    while i < len(L):
+        if not L[i].lstrip().startswith("|"): i += 1; continue
+        j = i
+        while j + 1 < len(L) and L[j + 1].lstrip().startswith("|"): j += 1
+        out.append((i + 1, j + 1)); i = j + 1
+    return out
+
+
+def interleaved_tables(text):
+    """tables whose header has two or more 'EPS' cells -> [(first_line, last_line, dollar scale)]"""
+    L = text.split("\n"); out = []
+    for a, b in _tables(text):
+        head = [x for x in L[a - 1:min(b, a + 3)] if len(re.findall(r"\|\s*EPS\s*(?=\|)", x)) >= 2]
+        if head: out.append((a, b, 0.001 if "in thousands" in head[0].lower() else 1.0))
+    return out
+
+
+def _roles(P, n):
+    yy = int(P[3:])
+    if P.startswith("Q4"): r = [(f"Q4 {yy:02d}", "3M", "current"), (f"Q4 {yy - 1:02d}", "3M", "comparative"),
+                                (f"FY {yy:02d}", "FY", "current"), (f"FY {yy - 1:02d}", "FY", "comparative")]
+    else: r = [(P, "3M", "current"), (f"{P[:2]} {yy - 1:02d}", "3M", "comparative"), (P, "YTD", "current"), (f"{P[:2]} {yy - 1:02d}", "YTD", "comparative")]
+    return r[:n]
+
+
+def _cells(line): return [c.strip().replace("$", "").replace("\\", "").strip() for c in line.strip().strip("|").split("|")]
+
+
+def _num(c):
+    c = c.replace(" ", "")
+    if not c or c in ("—", "-", "–"): return 0.0
+    if not re.fullmatch(r"\(?-?[\d,]*\.?\d+\)?", c): return None
+    v = float(c.strip("()").replace(",", "")); return -v if c.startswith("(") else v
+
+
+def interleaved_candidates(text, s, P):
+    """values are read by cell position against the 'Net Income Reported' row, because a blank cell (no dash) in an
+    adjustment row would otherwise shift every later column"""
+    cands, unresolved = [], []
+    if not P or P.startswith("FY"): return cands, unresolved
+    L = text.split("\n")
+    for a, b, scale in interleaved_tables(text):
+        rows = [(ln, _cells(L[ln - 1])) for ln in range(a, b + 1)]
+        rows = [(ln, c[0], c) for ln, c in rows if c and c[0] and not set(c[0]) <= set("-: ")]
+        i0 = next((k for k, (_, lab, c) in enumerate(rows) if re.fullmatch(r"net (income|earnings)( \(loss\))? (as )?reported", norm(clean(lab)))), None)
+        i1 = next((k for k, (_, lab, c) in enumerate(rows) if norm(clean(lab)) in ("adjusted net income", "adjusted net income (loss)")), None)
+        if i0 is None or i1 is None or i1 <= i0: continue
+        slots = [j for j, c in enumerate(rows[i0][2]) if j and c and _num(c) is not None]
+        n = len(slots)
+        vals = lambda c: [(_num(c[j]) if j < len(c) else 0.0) for j in slots]
+        blk = [(ln, lab, vals(c)) for ln, lab, c in rows[i0:i1 + 1]]
+        if n % 2 or n < 4 or any(x is None for _, _, v in blk for x in v):
+            unresolved.append((s["path"], "non-gaap net income", P, "interleaved $ / EPS columns could not be read by position")); continue
+        for i, (per, basis, vint) in enumerate(_roles(P, n // 2)):
+            if basis == "YTD": continue
+            d = lambda v: round(v[2 * i] * scale, 6)
+            items = [(clean(lab), d(v), ln) for ln, lab, v in blk[1:-1]]
+            cands.append({"metric": "non-gaap net income", "period": per, "basis": basis, "vintage": vint, "source": s["path"], "type": s["type"],
+                          "line": blk[0][0], "page": page_of(text, blk[0][0]), "start": d(blk[0][2]), "end": d(blk[-1][2]), "items": items,
+                          "start_label": clean(blk[0][1]), "end_label": clean(blk[-1][1]), "start_metric": "net income", "col": i, "ncols": n // 2,
+                          **({"scale": scale} if scale != 1.0 else {})})
+    return cands, unresolved
+
+
+SEG_CAPTION = re.compile(r"\b(three|six|nine|twelve) months ended\s*[a-z]+ \d{1,2}, (20\d\d)", re.I)
+
+
+def segment_ebitda_candidates(text, s, P):
+    """'Operating Income ... EBITDA ... Adjusted EBITDA' with segment columns: the last value of a row is Consolidated"""
+    cands = []
+    if not P or P.startswith("FY"): return cands
+    yy = 2000 + int(P[3:]); L = text.split("\n"); cap = cur = None
+    for ln, line in enumerate(L, 1):
+        if not line.lstrip().startswith("|"): cap = cur = None if not line.strip() and cur is None else cur; continue
+        m = SEG_CAPTION.search(line)
+        if m and not re.search(r"\d[\d,]*\.\d", line): cap = (m.group(1).lower(), int(m.group(2))); cur = None; continue
+        lab, v = row_vals(line)
+        if not lab or cap is None: continue
+        l = norm(clean(lab))
+        if l == "operating income" and len(v) >= 3: cur = [(ln, lab, v)]; continue
+        if cur is None: continue
+        if l == "ebitda": continue                       # the printed subtotal
+        if not v: continue
+        cur.append((ln, lab, v))
+        if l == "adjusted ebitda":
+            months, year = cap
+            per = (P if months == "three" else f"FY {P[3:]}" if months == "twelve" and P.startswith("Q4") else None)
+            if per and year in (yy, yy - 1):
+                if year == yy - 1: per = f"{per[:2]} {(yy - 1) % 100:02d}"
+                cands.append({"metric": "adjusted ebitda", "period": per, "basis": "FY" if per.startswith("FY") else "3M",
+                              "vintage": "current" if year == yy else "comparative", "source": s["path"], "type": s["type"],
+                              "line": cur[0][0], "page": page_of(text, cur[0][0]), "start": cur[0][2][-1], "end": v[-1],
+                              "items": [(clean(a), x[-1], n) for n, a, x in cur[1:-1]], "start_label": clean(cur[0][1]) + " (Consolidated)",
+                              "end_label": clean(lab) + " (Consolidated)", "start_metric": "operating income", "col": 0, "ncols": 1})
+            cur = None
+    return cands
+
+
+def interleaved_shares(text, s, P):
+    """the release's GAAP diluted count ('Shares Used to Compute Net Income Per Common Share' / Diluted): the company
+    prints no separate count for adjusted EPS, and its adjusted EPS divides by this one"""
+    out = []; rows = table_rows(text)
+    for i, (ln, lab, v) in enumerate(rows):
+        if "shares used to compute" not in norm(lab): continue
+        for ln2, lab2, v2 in rows[i + 1:i + 4]:
+            if norm(clean(lab2)) == "diluted" and v2:
+                f = 0.001 if max(v2) > 1000 else 1.0
+                for k, (per, basis, vint) in enumerate(_roles(P, len(v2))):
+                    if basis == "YTD": continue
+                    out.append({"metric": "non-gaap diluted shares", "period": per, "basis": basis, "vintage": vint, "source": s["path"], "type": s["type"],
+                                "line": ln2, "page": page_of(text, ln2), "label": "Diluted shares (GAAP diluted count; the company's adjusted EPS uses it)",
+                                "value": round(v2[k] * f, 6), "col": k, "ncols": len(v2), **({"scale": f} if f != 1.0 else {})})
+                return out
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--src", required=True); ap.add_argument("--model", required=True); ap.add_argument("--work", required=True)
@@ -506,7 +639,11 @@ def main():
         off_basis = set()          # (period, basis) columns of THIS document whose GAAP start differs from the model
         br = restatement_bridges(text)
         bridges += [{"source": s["path"], "lines": [a, b], "header": h, "page": page_of(text, a)} for a, b, h in br]
-        rows_s, scale_of = scale_rows([r for r in table_rows(text) if not any(a <= r[0] <= b for a, b, _ in br)], text)
+        il = interleaved_tables(text)              # Stepan's '$ | EPS' tables are read by interleaved_candidates, not as plain columns
+        rows_s, scale_of = scale_rows([r for r in table_rows(text) if not any(a <= r[0] <= b for a, b, _ in br + il)], text)
+        cc, cu = caption_candidates(text, s, P, model_val)     # AVNT: 'X - GAAP' suffix rows, '$ | EPS' net-income walk
+        if cc is not None:
+            cands += cc; unresolved += cu; continue
         bl = blocks(rows_s)
         bl = [b for b in bl if b[0] not in EXTRAS] + [b for b in bl if b[0] in EXTRAS]     # bridges first: they tell us the column layout
         for key, rows in bl:
@@ -544,18 +681,26 @@ def main():
                 elif abs(start + sum(x for _, x, _ in items) - end) > 0.15 and \
                         abs(start + sum(x for _, x, _ in drop_subtotals(start, items)) - end) <= 0.15:
                     items = drop_subtotals(start, items)                  # printed EBIT / EBITDA / 'Total special items' rows
+                elif abs(start + sum(x for _, x, _ in items) - end) > 0.15 and \
+                        rounding_item(start, items, end, [start, end] + [x for _, x, _ in items]):
+                    items = items + rounding_item(start, items, end, [start, end] + [x for _, x, _ in items])   # NOW Q3 24: 418+426+23+4 = 871 vs 872 printed
                 elif abs(start + sum(x for _, x, _ in items) - end) > 0.15:
                     unresolved.append((s["path"], key, per, "items do not add up")); continue
                 mv = model_val(start_metric, per) if start_metric in gaap else None
-                if mv is not None and abs(mv - start) >= 0.15: off_basis.add((per, basis))
+                btol = 3 if all(float(x).is_integer() for x in [start, end] + [x for _, x, _ in items]) else 0.15   # whole millions: Q4 = FY - 9M is a unit or two off
+                if mv is not None and abs(mv - start) >= btol: off_basis.add((per, basis))
+                elif mv is not None and btol == 3 and abs(mv - start) > 0.15:      # the bridge starts from the model's figure: put the unit of rounding on its own line
+                    items = items + rounding_item(mv, items, end, [start, end] + [x for _, x, _ in items])
                 cands.append({"metric": key, "period": per, "basis": basis, "vintage": vint, "source": s["path"], "type": s["type"],
                               "line": first[0], "page": page_of(text, first[0]), "start": start, "end": end, "items": items,
                               "start_label": clean(first[1]), "end_label": clean(rows[-1][1]), "start_metric": start_metric,
-                              "model_start": mv, "start_matches_model": (mv is not None and abs(mv - start) < 0.15) if start_metric in gaap else None,
+                              "model_start": mv, "start_matches_model": (mv is not None and abs(mv - start) < btol) if start_metric in gaap else None,
                               "col": i, "ncols": n, **({"scale": scale_of[first[0]]} if scale_of.get(first[0], 1.0) != 1.0 else {})})
         wc, wu = wide_candidates(text, s, P, rev_of)
         sc, su = specified_candidates(text, s, P, model_val)
-        wc += sc; unresolved += wu + su
+        ic, iu = interleaved_candidates(text, s, P) if s["type"] == "release" else ([], [])
+        ic += segment_ebitda_candidates(text, s, P) if s["type"] == "release" else []
+        wc += sc + ic; unresolved += wu + su + iu
         for c in wc:
             if "start" in c:
                 mv = model_val(c["start_metric"], c["period"]) if c["start_metric"] in gaap else None
@@ -571,9 +716,11 @@ def main():
             else:
                 c["start_matches_model"] = False if (c["period"], c["basis"]) in off_basis else None
             cands.append(c)
+        for x in cands:                            # EPS / shares rows read before this document's bridge showed a column is off the model's basis (SCL 2016)
+            if x["source"] == s["path"] and x["metric"] in EXTRAS and (x["period"], x["basis"]) in off_basis: x["start_matches_model"] = False
         if wc and s["type"] == "release":
             cands += [dict(x, start_matches_model=False if (x["period"], x["basis"]) in off_basis else None)
-                      for x in (spec_shares(text, s, P) if sc else wide_shares(text, s, P))]
+                      for x in (interleaved_shares(text, s, P) if ic else spec_shares(text, s, P) if sc else wide_shares(text, s, P))]
     json.dump({"candidates": cands, "unresolved": unresolved, "gaap_rows": gaap, "restatement_bridges": bridges}, open(os.path.join(a.work, "candidates.json"), "w"), indent=1)
     # ---------------- inventory report
     by = {}

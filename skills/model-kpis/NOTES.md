@@ -193,3 +193,17 @@ ng_verify 226 checks, 0 other tabs changed. /model-ratios rerun: no "edited" sto
   No dated releases: a recast counts as newest, anything else ranks last as before. Without `prefer_restated` nothing
   changed (the period's own document wins). Tests: `tests/test_choose.py`.
 
+
+## 2026-12-06 - fixes from the NOW (ServiceNow) run
+- ng_extract._scales: '(in thousands, except share and per share data)' = share counts printed in units (1e-6).
+- ng_extract.scale_rows: a units line that is one of the table's own title rows ('| (in thousands, ...) |', NOW 2016-18)
+  now sets that table's scale; before, only a units line outside the table did, so those tables stayed in thousands
+  and were skipped as "GAAP start differs from the model".
+- reported non-GAAP EPS: '... per share - basic' is skipped (NOW prints basic above diluted).
+- non-GAAP diluted shares: 'Weighted-average shares used to compute net income per share - diluted' right under the
+  non-GAAP EPS line counts (NOW from 2024 prints one count for GAAP and non-GAAP).
+- metric_of: 'loss from operations' = 'income from operations' (NOW 2018: 'GAAP loss from operations' block).
+- row-wise bridges in whole millions: a 1-3 unit gap between the lines and the printed total, or between the printed
+  GAAP start and the model's (Q4 = FY - 9M), is rounding: it goes on a 'Rounding' line instead of rejecting the block.
+- ng_verify EPS: when the share count is printed in whole millions, allow EPS x 0.5 / shares.
+- Regression: ABT, MDT, SFM candidates identical before and after (848 / 988 / 750, 0 changed).
