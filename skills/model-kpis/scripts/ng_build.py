@@ -80,7 +80,9 @@ def main():
     excl = {(x["metric"], x["period"]) for x in plan.get("exclude", [])}
     def pick(metric, key):
         if (metric, key) in excl: return None
-        cs = [c for c in cand.get((metric, key), []) if c.get("start_matches_model") is not False]
+        cs = [c for c in cand.get((metric, key), []) if c.get("start_matches_model") is not False
+              and not any(x.get("source") and x["metric"] == metric and x["period"] == key and x["source"] in c["source"]
+                          and x.get("line") in (None, c.get("line")) for x in plan.get("exclude_sources", []))]
         if not cs: return None
         pref = (metric, int(key[3:])) in restated
         return sorted(cs, key=lambda c: ((c["vintage"] == "current") if pref else (c["vintage"] != "current"), TYPE_RANK.get(c["type"], 9)))[0]
@@ -118,7 +120,12 @@ def main():
                 out[tgt["label"]].append((lab, v, ln))
             return out
         def write_col(c, key, cnd, fy_typed=False):
-            put(srow, c, f"={L(c)}{gaap_r}", f"Links to the model's '{ws.cell(gaap_r, 2).value.strip()}' row (row {gaap_r}). {where(cnd)} shows {fmt_num(cnd['start'])}.")
+            g_r = gaap_r
+            if start.get("link_alt") and cnd.get("start") is not None:   # ESI: to 2020 the bridge starts from net income to common
+                alt_r = model_link(start["link_alt"]); mv0 = ev.v(ws.cell(gaap_r, c).coordinate); mva = ev.v(ws.cell(alt_r, c).coordinate)
+                if mv0 is not None and mva is not None and abs(mva - cnd["start"]) < abs(mv0 - cnd["start"]) and abs(mva - cnd["start"]) <= 0.15:
+                    g_r = alt_r
+            put(srow, c, f"={L(c)}{g_r}", f"Links to the model's '{ws.cell(g_r, 2).value.strip()}' row (row {g_r}). {where(cnd)} shows {fmt_num(cnd['start'])}.")
             grouped = assign(cnd["items"])
             for r in items_rows:
                 rr = rowof[(mk, r["label"])]; its = grouped[r["label"]]
@@ -148,8 +155,13 @@ def main():
         for key in [k for k in keys if k.startswith("FY")]:
             c = pm.by_key(key); yy = key[3:]; qs = [f"Q{q} {yy}" for q in (1, 2, 3, 4)]
             rep = pick(mk, key)
-            if all((mk, q) in filled for q in qs):
-                put(srow, c, f"={L(c)}{gaap_r}", f"Links to the model's '{ws.cell(gaap_r, 2).value.strip()}' row (row {gaap_r}).")
+            fy_twelve = any(x["metric"] == mk and x["fiscal_year"] % 100 == int(yy) for x in plan.get("fy_from_twelve_month", []))   # PODD 2023: the company's quarters do not add to its full year
+            if all((mk, q) in filled for q in qs) and not fy_twelve:
+                qlinks = {ws.cell(srow, pm.by_key(q)).value for q in qs}
+                if len(qlinks) and all(isinstance(v, str) and v.endswith(str(gaap_r)) for v in qlinks):
+                    put(srow, c, f"={L(c)}{gaap_r}", f"Links to the model's '{ws.cell(gaap_r, 2).value.strip()}' row (row {gaap_r}).")
+                else:                                                    # ESI 2016-20: quarters start from net income to common
+                    put(srow, c, f"=SUM({L(pm.by_key(qs[0]))}{srow}:{L(pm.by_key(qs[3]))}{srow})", "Sum of Q1-Q4 (the quarters start from net income to common).")
                 for r in items_rows:
                     rr = rowof[(mk, r["label"])]
                     if r["role"] == "link" and all(isinstance(ws.cell(rr, pm.by_key(q)).value, str) and re.fullmatch(r"=-?[A-Z]+\d+", ws.cell(rr, pm.by_key(q)).value) for q in qs):
@@ -161,7 +173,7 @@ def main():
                 put(erow, c, "=" + parts, f"Reported full-year '{rep['end_label']}': {fmt_num(rep['end'])} ({where(rep)})." if rep else "No full-year figure reported to compare.")
                 filled[(mk, key)] = rep or {"end": None}
             elif rep:
-                write_col(c, key, rep, fy_typed=True); log.append(f"{mk} {key}: typed from the twelve-month column (not all quarters reconciled).")
+                write_col(c, key, rep, fy_typed=True); log.append(f"{mk} {key}: typed from the twelve-month column (" + ("the plan says the quarters as reported do not add to the full year" if fy_twelve else "not all quarters reconciled") + ").")
     # ---------------- EPS block
     if eps:
         R = {r["role"] + ":" + r.get("id", ""): rowof[("eps", r["label"])] for r in eps["rows"]}

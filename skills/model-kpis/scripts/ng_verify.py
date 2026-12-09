@@ -99,7 +99,9 @@ def main():
         for c in sorted(pm.per):
             if c in pm.estimate or ws.cell(er, c).value is None: continue
             key = pm.key(c)
-            cs = [x for x in by.get((m["key"], key), []) if x.get("start_matches_model") is not False]
+            cs = [x for x in by.get((m["key"], key), []) if x.get("start_matches_model") is not False
+                  and not any(e.get("source") and e["metric"] == m["key"] and e["period"] == key and e["source"] in x["source"]
+                              and e.get("line") in (None, x.get("line")) for e in plan.get("exclude_sources", []))]   # same filter as ng_build
             if not cs: continue
             pref = (m["key"], int(key[3:])) in restated
             want = sorted(cs, key=lambda x: (x["vintage"] == "current") if pref else (x["vintage"] != "current"))[0]["end"]

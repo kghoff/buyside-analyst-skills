@@ -13,6 +13,7 @@ import argparse, json, os, re, glob
 import openpyxl
 from mdtable import table_rows, page_of, restatement_bridges, row_vals
 from ng_caption import caption_candidates
+from ng_stage import stage_candidates, stage_eps_inputs
 from xlmodel import mod_sheet, PeriodMap, Evaluator, find_row, norm
 
 FOOT = re.compile(r"\s*(\(\d+\)|\*+|\(\d+\)\s*\(\d+\))\s*")
@@ -125,7 +126,8 @@ def blocks(rows):
     out, cur = [], None
     def is_start(l, v):                 # 'GAAP net income', or a plain GAAP metric row ('Net income') with values
         return v and (re.match(r"^(gaap|u\.s\. gaap|reported|as reported) ", l) and "per share" not in l and "used for diluted" not in l
-                      and "shares" not in l and "margin" not in l or l in PLAIN_GAAP)
+                      and "shares" not in l and "margin" not in l or l in PLAIN_GAAP
+                      or not re.match(r"^(non-gaap|adjusted) ", l) and metric_of(l) in ("net income", "net income attributable to common stockholders"))   # ESI to 2020: 'Net (loss) income attributable to common stockholders' 
     def adjusted_ebitda_follows(i):     # a plain EBITDA row is a subtotal when the block goes on to 'Adjusted EBITDA'
         for _, lab2, v2 in rows[i + 1:]:
             l2 = norm(clean(lab2))
@@ -144,8 +146,9 @@ def blocks(rows):
         end_m = re.match(r"^(non-gaap|adjusted) ", l) or (l in ("ebitda", EBITDA_LONG) and not adjusted_ebitda_follows(i))
         if end_m and v:
             m = metric_of(lab)
-            if m == cur["start_metric"] or ("ebitda" in m and cur["start_metric"].startswith("net income")):
-                key = ("adjusted ebitda" if "ebitda" in m else "non-gaap " + m)
+            if m == cur["start_metric"] or ("ebitda" in m and cur["start_metric"].startswith("net income")) \
+                    or (m.startswith("net income") and cur["start_metric"].startswith("net income")):   # ESI: to common -> 'Adjusted net income'
+                key = ("adjusted ebitda" if "ebitda" in m else "non-gaap " + ("net income" if m.startswith("net income") else m))
                 out.append((key, cur["rows"])); cur = None
             elif "used for diluted" in l or "per share" in l:
                 cur = None
@@ -158,7 +161,7 @@ def blocks(rows):
         if l == "diluted" and v and i - last_eps <= 3 and any("shares used" in norm(rows[k][1]) for k in (i - 1, i - 2) if k >= 0):
             head = next(rows[k][1] for k in (i - 1, i - 2) if "shares used" in norm(rows[k][1]))
             extras.append(("non-gaap diluted shares", [(ln, f"Diluted ({clean(head).rstrip(':')})", v)])); shares_at = i
-        if v and ("shares" in l) and ("non-gaap" in l) and "reconciliation" not in l:
+        if v and ("shares" in l) and ("non-gaap" in l or l.startswith("adjusted common shares")) and "reconciliation" not in l:   # ESI: 'Adjusted common shares outstanding' 
             extras.append(("non-gaap diluted shares", [(ln, lab, v)])); shares_at = i
         # SFM: 'Diluted weighted average shares outstanding' right under 'Adjusted diluted earnings per share'
         elif v and "diluted" in l and "shares" in l and "per share" not in l and not l.startswith(("gaap", "u.s. gaap")) and 0 < i - last_eps <= 3 and shares_at < last_eps:
@@ -169,7 +172,7 @@ def blocks(rows):
         if v and l.startswith("non-gaap net income used for diluted") and i and "convertible" in norm(rows[i - 1][1]):
             extras.append(("if-converted add-back", [rows[i - 1]]))
         if v and re.match(r"non-gaap (diluted )?net (income|loss).*per (diluted |basic )?share|non-gaap diluted net income.*per share"
-                          r"|adjusted (diluted earnings per share|diluted eps|earnings per diluted share)", l) \
+                          r"|adjusted (diluted earnings per share|diluted eps|earnings per diluted share|earnings per share( from continuing operations)?$|eps$)", l) \
                 and not (re.search(r"\bbasic\b", l) and "diluted" not in l):     # NOW prints '... per share - basic' above '- diluted'
             extras.append(("reported non-gaap eps", [(ln, lab, v)])); last_eps = i
     return out + extras
@@ -249,7 +252,9 @@ def drop_subtotals(start, items):
     out, run, since = [], start, []
     for it in items:
         x = it[1]
-        if since and (abs(x - run) <= 0.15 or abs(x - sum(since)) <= 0.15):
+        # a subtotal of the lines since the last one. After a lone line it must repeat it exactly (SFM: 'Total special
+        # items' under one special item); ESI Q4 21: 6.5 after a lone 6.4 is another item, not a subtotal
+        if since and (abs(x - run) <= 0.15 or abs(x - sum(since)) <= (0.15 if len(since) >= 2 else 0.005)):
             since = []; continue
         out.append(it); run += x; since.append(x)
     return out
@@ -262,6 +267,8 @@ def rounding_item(start, items, end, values):
     d = round(end - (start + sum(x for _, x, _ in items)), 6)
     if whole and 0.15 < abs(d) <= 3:
         return [("Rounding (each line is rounded to whole millions)", d, 0)]
+    if not whole and 0.05 < abs(d) <= 0.3 + 1e-9:     # PODD: one-decimal tables miss their own total by $0.1-0.2M ("columns may not add due to rounding")
+        return [("Rounding (each line is rounded to one decimal)", d, 0)]
     return []
 
 
@@ -654,6 +661,24 @@ def main():
                                              (f"FY {yy:02d}", "FY", "current"), (f"FY {yy - 1:02d}", "FY", "comparative")]
             else: roles = [(P, "3M", "current"), (f"{P[:2]} {yy - 1:02d}", "3M", "comparative"),
                            (P, "YTD", "current"), (f"{P[:2]} {yy - 1:02d}", "YTD", "comparative")]
+            lines0 = text.split("\n")
+            if any(re.search(r"trailing twelve months|\bLTM\b|net debt to adjusted ebitda", lines0[j], re.I)
+                   for j in range(max(first[0] - 9, 0), first[0] - 1)):
+                continue                                                   # ESI: the net-debt / trailing-twelve-month table is not a period's bridge
+            if P.startswith("Q4") and n == 1 and key not in EXTRAS:
+                mfy = model_val(metric_of(first[1]), f"FY {yy:02d}") if metric_of(first[1]) in gaap else None
+                if mfy is not None and abs(mfy - first[2][0]) < 0.15 or re.search(r"twelve months|year ended", " ".join(lines0[max(first[0] - 6, 0):first[0] - 1]), re.I):
+                    roles = [(f"FY {yy:02d}", "FY", "current")]            # ESI Q4 21-22: a full-year-only table
+            # ESI Q4 2019-2022 releases: one year across, '| Q1 | Q2 | Q3 | Q4 | FY |' (Q1-Q3 are comparatives here)
+            lines_ = text.split("\n")
+            hdr = next((j for j in range(first[0] - 2, max(first[0] - 8, -1), -1) if lines_[j].lstrip().startswith("|")
+                        and [c.strip().lower() for c in lines_[j].strip().strip("|").split("|") if c.strip()][-5:] == ["q1", "q2", "q3", "q4", "fy"]), None)
+            if hdr is not None and P.startswith("Q4") and n >= 5:
+                hj = hdr                                                   # its own position: ESI prints two tables with the same header
+                ym = next((re.search(r"\b(20\d\d)\b", lines_[j]) for j in range(hj - 1, max(hj - 4, -1), -1) if re.search(r"\b(20\d\d)\b", lines_[j])), None)
+                ty = int(ym.group(1)) % 100 if ym else yy                 # ESI Q4 21: a second table holds the prior year
+                vint = "current" if ty == yy else "comparative"
+                roles = [(f"Q{q} {ty:02d}", "3M", vint if q == 4 else "comparative") for q in (1, 2, 3, 4)] + [(f"FY {ty:02d}", "FY", vint)]
             if key in EXTRAS:
                 if n == 2 and P.startswith("Q4") and fy_only_doc: roles = roles[2:]
                 for i, v in enumerate(first[2][:len(roles)]):
@@ -677,6 +702,11 @@ def main():
                 start, end = first[2][i], rows[-1][2][i] if len(rows[-1][2]) > i else None
                 if end is None: continue
                 items = [(clean(lab), v[i], ln) for ln, lab, v in rows[1:-1] if len(v) > i]
+                # ESI 2018-21: 'Net income from discontinued operations ...' printed positive but subtracted, then the
+                # 'Net income from continuing operations ...' subtotal = start - that line: flip it, drop the subtotal
+                if len(items) >= 2 and re.search(r"discontinued", items[0][0], re.I) and re.search(r"continuing operations", items[1][0], re.I) \
+                        and abs(start - items[0][1] - items[1][1]) <= 0.15 and abs(start + items[0][1] - items[1][1]) > 0.15:
+                    items = [(items[0][0], -items[0][1], items[0][2])] + items[2:]
                 if abs(start - end) < 0.05: items = []                    # nothing adjusted in this column (blank cells)
                 elif abs(start + sum(x for _, x, _ in items) - end) > 0.15 and \
                         abs(start + sum(x for _, x, _ in drop_subtotals(start, items)) - end) <= 0.15:
@@ -686,6 +716,8 @@ def main():
                     items = items + rounding_item(start, items, end, [start, end] + [x for _, x, _ in items])   # NOW Q3 24: 418+426+23+4 = 871 vs 872 printed
                 elif abs(start + sum(x for _, x, _ in items) - end) > 0.15:
                     unresolved.append((s["path"], key, per, "items do not add up")); continue
+                if 0.05 < abs(start + sum(x for _, x, _ in items) - end) <= 0.15:      # PODD: a one-decimal table a unit off its own total
+                    items = items + rounding_item(start, items, end, [start, end] + [x for _, x, _ in items])
                 mv = model_val(start_metric, per) if start_metric in gaap else None
                 btol = 3 if all(float(x).is_integer() for x in [start, end] + [x for _, x, _ in items]) else 0.15   # whole millions: Q4 = FY - 9M is a unit or two off
                 if mv is not None and abs(mv - start) >= btol: off_basis.add((per, basis))
@@ -697,6 +729,11 @@ def main():
                               "model_start": mv, "start_matches_model": (mv is not None and abs(mv - start) < btol) if start_metric in gaap else None,
                               "col": i, "ncols": n, **({"scale": scale_of[first[0]]} if scale_of.get(first[0], 1.0) != 1.0 else {})})
         wc, wu = wide_candidates(text, s, P, rev_of)
+        stc, stu = stage_candidates(text, s, P, page_of) if s["type"] == "release" else ([], [])   # PODD: GAAP / adjustments / Non-GAAP rows, metrics across
+        wc += stc; wu += stu
+        if s["type"] == "release" and stc:          # PODD: share counts / if-converted add-back for adjusted EPS replace the row reader's
+            cands = [x for x in cands if not (x["source"] == s["path"] and x["metric"] in ("non-gaap diluted shares", "if-converted add-back"))]
+            wc += stage_eps_inputs(text, s, P, page_of)
         sc, su = specified_candidates(text, s, P, model_val)
         ic, iu = interleaved_candidates(text, s, P) if s["type"] == "release" else ([], [])
         ic += segment_ebitda_candidates(text, s, P) if s["type"] == "release" else []

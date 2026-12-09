@@ -7,10 +7,14 @@ DASH = ("—", "-", "–")
 def row_vals(line):
     """'| Label | $ | (3.7 | ) | 12 | % |' -> ('Label', [-3.7])  (percent columns dropped, dashes = 0)"""
     cells = [c.strip().replace("$", "").replace("\\", "").strip() for c in line.strip().strip("|").split("|")]
-    label, vals = None, []
+    label, vals, li = None, [], None
     for i, c in enumerate(cells):
         if label is None:
-            if c and not NUM.match(c) and c not in DASH: label = c
+            if c and not NUM.match(c) and c not in DASH: label, li = c, i
+            continue
+        # ESI: a footnote marker in its own cell right after the label ('| Restructuring expense | (2) | 1.5 |') is not
+        # a value: an integer in parentheses there, when the row's values carry decimals
+        if i == li + 1 and re.fullmatch(r"\(\d{1,2}\)", c) and any(re.search(r"\d\.\d", x) for x in cells[i + 1:]):
             continue
         if c in DASH: vals.append(0.0); continue
         c2 = c.replace(" ", "")

@@ -45,8 +45,15 @@ def check_entry(e, src, model_periods):
     path = os.path.join(src, e["file"])
     if not os.path.exists(path): return f"file not found: {e['file']}"
     tok = NUMTOK.search(str(e["raw"]))
-    if not tok: return f"no number in raw '{e['raw']}'"
     L = open(path, encoding="utf-8", errors="ignore").read().split("\n"); n = int(e["line"])
+    if not tok and re.fullmatch(r"\s*[—–-]\s*%?\s*", str(e["raw"])):      # ESI: '—%' is a printed zero
+        if not 0 < n <= len(L) or not re.search(r"\|\s*[—–]\s*%?\s*\|", L[n - 1]):
+            return f"no dash printed at {e['file']} line {n}"
+        if e["value"] != 0: return f"value {e['value']} for a printed dash (zero)"
+        dp = period_of(path)
+        e["_quote"] = L[n - 1].strip(); e["_type"] = classify_doc(path); e["_docper"] = dp
+        return None
+    if not tok: return f"no number in raw '{e['raw']}'"
     if not 0 < n <= len(L) or str(float(tok.group(0).replace(",", ""))) not in nums(L[n - 1]):
         return f"'{tok.group(0)}' is not printed at {e['file']} line {n}"
     want = float(tok.group(0).replace(",", "")) * float(e.get("scale", 1))
