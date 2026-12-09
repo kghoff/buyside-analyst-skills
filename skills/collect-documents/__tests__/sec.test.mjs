@@ -151,6 +151,56 @@ describe('selectFilings with a non-December year end', () => {
   });
 });
 
+// Salesforce (year ends 31 January): the 10-K for the year ended 2026-01-31 carries the company's own dei tag
+// fy 2025, between 10-Qs tagged 2026 Q3 and 2027 Q1. Taken as printed, two 10-Ks were both "2025" and the model
+// saw no FY 26. A tag that names an earlier quarter than the filing before it is a tagging slip, not a naming choice.
+describe('selectFilings and a fiscal tag out of step with its neighbours', () => {
+  const mk = (accn, form, reportDate, filingDate) => ({ accn, form, reportDate, filingDate, primaryDocument: 'd.htm', items: '' });
+  const filings = [
+    mk('q3-27', '10-Q', '2026-10-31', '2026-12-03'), mk('q2-27', '10-Q', '2026-07-31', '2026-08-27'),
+    mk('q1-27', '10-Q', '2026-04-30', '2026-05-28'), mk('k-26', '10-K', '2026-01-31', '2026-03-02'),
+    mk('q3-26', '10-Q', '2025-10-31', '2025-12-04'), mk('q2-26', '10-Q', '2025-07-31', '2025-09-04'),
+    mk('q1-26', '10-Q', '2025-04-30', '2025-05-29'), mk('k-25', '10-K', '2025-01-31', '2025-03-05'),
+    mk('q3-25', '10-Q', '2024-10-31', '2024-12-04'),
+  ];
+  const tags = () => new Map([
+    ['q3-27', { fy: 2027, fq: 3 }], ['q2-27', { fy: 2027, fq: 2 }], ['q1-27', { fy: 2027, fq: 1 }],
+    ['k-26', { fy: 2025, fq: 4 }], // the slip: should be 2026
+    ['q3-26', { fy: 2026, fq: 3 }], ['q2-26', { fy: 2026, fq: 2 }], ['q1-26', { fy: 2026, fq: 1 }],
+    ['k-25', { fy: 2025, fq: 4 }], ['q3-25', { fy: 2025, fq: 3 }],
+  ]);
+  it('labels the 10-K by the quarters around it, so no two years share a label', () => {
+    const sel = selectFilings({ filings, fiscalTags: tags(), fiscalYearEnd: '0131' });
+    expect(sel.tenKs.map((f) => [f.reportDate, f.fy])).toEqual([['2026-01-31', 2026], ['2025-01-31', 2025]]);
+    expect(sel.retagged).toEqual([{ accn: 'k-26', form: '10-K', reportDate: '2026-01-31', tagged: { fy: 2025, fq: 4 }, fy: 2026, fq: 4 }]);
+  });
+  it('does the same when the mis-tagged filing is the newest (only earlier filings to go by)', () => {
+    const sel = selectFilings({ filings: filings.slice(3), fiscalTags: tags(), fiscalYearEnd: '0131' });
+    expect(sel.tenKs[0]).toMatchObject({ reportDate: '2026-01-31', fy: 2026, fq: 4 });
+  });
+  it("keeps a company's own naming when its tags are in step (a retailer naming the year by its start)", () => {
+    const t = tags();
+    for (const v of t.values()) v.fy -= 1;
+    t.set('k-26', { fy: 2025, fq: 4 });
+    const sel = selectFilings({ filings, fiscalTags: t, fiscalYearEnd: '0131' });
+    expect(sel.tenKs.map((f) => f.fy)).toEqual([2025, 2024]);
+    expect(sel.tenQs.map((f) => f.fy)).toEqual([2026, 2026, 2026, 2025, 2025, 2025, 2024]);
+    expect(sel.retagged).toEqual([]);
+  });
+  it('keeps the tags across a change of year end, where only one neighbour disagrees', () => {
+    // Year end moved from September to December: the stub is a 10-KT (not selected), so the first new-year 10-Q is
+    // two quarters after the last old-year 10-K but only one fiscal quarter later.
+    const f = [
+      mk('n2', '10-Q', '2016-06-30', '2016-08-01'), mk('n1', '10-Q', '2016-03-31', '2016-05-01'),
+      mk('o4', '10-K', '2015-09-30', '2015-11-20'), mk('o3', '10-Q', '2015-06-30', '2015-08-01'),
+    ];
+    const t = new Map([['n2', { fy: 2016, fq: 2 }], ['n1', { fy: 2016, fq: 1 }], ['o4', { fy: 2015, fq: 4 }], ['o3', { fy: 2015, fq: 3 }]]);
+    const sel = selectFilings({ filings: f, fiscalTags: t, fiscalYearEnd: '1231' });
+    expect(sel.retagged).toEqual([]);
+    expect(sel.tenQs.map((x) => `${x.fy}Q${x.fq}`)).toEqual(['2016Q2', '2016Q1', '2015Q3']);
+  });
+});
+
 describe('parsers', () => {
   it('flattens EDGAR column arrays into rows', () => {
     const rows = rowsFromColumns({

@@ -3,7 +3,7 @@
 import * as cheerio from 'cheerio';
 import { secFetch } from './http.mjs';
 import {
-  fyeMonthOf, fiscalFromPeriodEnd, quarterKey, windowQuarters, quarterForRelease, addDays,
+  fyeMonthOf, fiscalFromPeriodEnd, quarterKey, windowQuarters, quarterForRelease, addDays, daysBetween,
 } from './fiscal.mjs';
 
 const ANNUALS = 10;
@@ -67,6 +67,29 @@ function uniqBy(list, keyFn) {
   return list.filter((x) => (seen.has(keyFn(x)) ? false : seen.add(keyFn(x))));
 }
 
+// A company's own tag can be a slip: one 10-K tagged with last year's fy between 10-Qs that are tagged right gives
+// two years the same label and leaves the real year missing. The tags name consecutive quarters, so each filing's two
+// nearest tagged neighbours say which quarter it should be (their quarter plus the quarters between the period ends).
+// When both say the same quarter and the tag says another, the neighbours win. One disagreeing neighbour changes
+// nothing (a change of year end looks like that), and the company's naming (year by its start or its end) is kept.
+export function outOfStepTags(periodic, fiscalTags) {
+  const rank = (t) => t.fy * 4 + t.fq;
+  const tagged = uniqBy(periodic.filter((f) => fiscalTags.has(f.accn)), (f) => f.reportDate);
+  const fixes = new Map();
+  for (const f of tagged) {
+    const implied = tagged
+      .filter((o) => o.reportDate !== f.reportDate)
+      .map((o) => ({ days: daysBetween(o.reportDate, f.reportDate), o }))
+      .sort((x, y) => Math.abs(x.days) - Math.abs(y.days))
+      .slice(0, 2)
+      .map(({ days, o }) => rank(o) + Math.round(days / 91.3));
+    if (implied.length !== 2 || implied[0] !== implied[1] || implied[0] === rank(f)) continue;
+    const fix = { fy: Math.floor((implied[0] - 1) / 4), fq: ((implied[0] - 1) % 4) + 1 };
+    if (f.form !== '10-K' || fix.fq === 4) fixes.set(f.reportDate, fix); // a 10-K is always the fourth quarter
+  }
+  return fixes;
+}
+
 export function selectFilings({ filings, fiscalTags, fiscalYearEnd }) {
   const fyeMonth = fyeMonthOf(fiscalYearEnd);
   const TRANSITION_OR_AMENDED = new Set(['10-K/A', '10-Q/A', '10-KT', '10-QT', '10-KT/A', '10-QT/A']);
@@ -77,8 +100,16 @@ export function selectFilings({ filings, fiscalTags, fiscalYearEnd }) {
       return { ...f, fy: tag.fy, fq: f.form === '10-K' ? 4 : tag.fq };
     })
     .sort((a, b) => b.reportDate.localeCompare(a.reportDate));
+  const fixes = outOfStepTags(periodic, fiscalTags);
+  const retagged = [];
+  for (const f of periodic) {
+    const fix = fiscalTags.has(f.accn) && fixes.get(f.reportDate);
+    if (!fix) continue;
+    retagged.push({ accn: f.accn, form: f.form, reportDate: f.reportDate, tagged: { fy: f.fy, fq: f.fq }, ...fix });
+    Object.assign(f, fix);
+  }
   const skippedFrom = (since) => filings.filter((f) => TRANSITION_OR_AMENDED.has(f.form) && f.filingDate >= since);
-  if (periodic.length === 0) return { tenKs: [], tenQs: [], proxies: [], releases: [], regFd: [], news: [], window: [], releaseWindow: [], skipped: [], correspondence: [] };
+  if (periodic.length === 0) return { tenKs: [], tenQs: [], proxies: [], releases: [], regFd: [], news: [], window: [], releaseWindow: [], skipped: [], correspondence: [], retagged: [] };
 
   const latest = periodic[0];
   const periods = periodic.map((f) => ({ end: f.reportDate, fy: f.fy, fq: f.fq }));
@@ -124,6 +155,7 @@ export function selectFilings({ filings, fiscalTags, fiscalYearEnd }) {
   return {
     tenKs, tenQs, proxies: selectProxies(filings, tenKs), releases, regFd, news, window, releaseWindow, skipped,
     correspondence: selectCorrespondence(filings, tenKs.length ? tenKs[tenKs.length - 1] : latest),
+    retagged,
   };
 }
 

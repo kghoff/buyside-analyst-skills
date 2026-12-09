@@ -57,6 +57,9 @@ async function main() {
   const fiscalTags = await fetchFiscalTags(company.cik);
   let sel = selectFilings({ filings: sub.filings, fiscalTags, fiscalYearEnd: sub.fiscalYearEnd });
   if (sel.tenKs.length === 0) fail(`no 10-K filings for ${ticker} (foreign filers on 20-F are not supported)`);
+  for (const r of sel.retagged || []) {
+    process.stderr.write(`gather: NOTE ${r.form} for the period ended ${r.reportDate} is tagged ${r.tagged.fy} Q${r.tagged.fq} by the company, out of step with the filings around it; labelled ${r.fy} Q${r.fq}\n`);
+  }
   if (targeted) sel = filterSelection(sel, parseOnly(values.only), parseQuarters(values.quarters, sel));
   if (baseRun) sel = baseSelection(sel);
 
