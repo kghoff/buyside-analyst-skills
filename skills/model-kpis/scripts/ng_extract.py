@@ -164,9 +164,24 @@ def guidance_lines(text):
     return out
 
 
-def blocks(rows, guidance=()):
+def low_high_lines(text):
+    """1-based line numbers of the tables whose columns are 'Low' and 'High' (THC's outlook reconciliation: no sentence
+    introduces it and no header cell says outlook). A reported figure is never a range, so the whole table is guidance."""
+    L = text.split("\n"); out, i = set(), 0
+    while i < len(L):
+        if not L[i].lstrip().startswith("|"): i += 1; continue
+        j = i
+        while j + 1 < len(L) and L[j + 1].lstrip().startswith("|"): j += 1
+        if any({"low", "high"} <= {c.strip().lower() for c in x.split("|")} for x in L[i:min(i + 4, j + 1)]):
+            out.update(range(i + 1, j + 2))
+        i = j + 1
+    return out
+
+
+def blocks(rows, guidance=(), outlook=()):
     """yield (metric, rows) for each reconciliation block, plus share rows and if-converted add-backs. `guidance`:
-    the line numbers of guidance tables (guidance_lines); a share row there is not the period's share count"""
+    the line numbers of guidance tables (guidance_lines); a share row there is not the period's share count.
+    `outlook`: the lines of 'Low | High' tables (low_high_lines); a bridge does not start there"""
     out, cur = [], None
     def is_start(l, v):                 # 'GAAP net income', or a plain GAAP metric row ('Net income') with values
         return v and (re.match(r"^(gaap|u\.s\. gaap|reported|as reported) ", l) and "per share" not in l and "used for diluted" not in l
@@ -181,6 +196,8 @@ def blocks(rows, guidance=()):
     for i, (ln, lab, v) in enumerate(rows):
         l = norm(clean(lab)); tag = TAG.search(l); bare = TAG.sub("", l)
         start = is_start(l, v) or bool(v and tag and tag.group(1) == "gaap" and metric_of(bare).startswith("net income") and "per share" not in l)   # FMC
+        if start and ln in outlook:     # THC: the outlook table is laid out like the results table; it is not a period's bridge
+            cur = None; continue
         if start:
             cur = {"start_metric": metric_of(bare), "rows": [(ln, lab, v)]}; continue
         if cur is None: continue
@@ -192,7 +209,9 @@ def blocks(rows, guidance=()):
             m = metric_of(bare)
             if EBITDA_WORDS.search(m): m = "ebitda"                  # FMC: EBITDA in words
             elif re.match(r"(after-tax |net )?earnings\b", m) and "before interest" not in m: m = "net income"   # FMC: 'Adjusted after-tax earnings ...'
-            if m == cur["start_metric"] or ("ebitda" in m and cur["start_metric"].startswith("net income")) \
+            # THC: 'Operating income' restarts the walk, so its last leg is operating income -> Adjusted EBITDA (kept only
+            # when it starts at the model's operating income: company_walk)
+            if m == cur["start_metric"] or ("ebitda" in m and (cur["start_metric"].startswith("net income") or cur["start_metric"] in OI_STARTS)) \
                     or (m.startswith("net income") and cur["start_metric"].startswith("net income")):   # ESI: to common -> 'Adjusted net income'
                 key = ("adjusted ebitda" if "ebitda" in m else "non-gaap " + ("net income" if m.startswith("net income") else m))
                 out.append((key, cur["rows"])); cur = None
@@ -309,6 +328,35 @@ def drop_subtotals(start, items):
             since = []; continue
         out.append(it); run += x; since.append(x)
     return out
+
+
+OI_STARTS = ("operating income", "income from operations")
+
+
+def company_walk(key, start_metric, start, model_start):
+    """a walk from operating income to Adjusted EBITDA is the company's bridge only when it starts at the model's own
+    operating income for the period. SCL and VVV print the same walk per segment, and a restated comparative starts
+    elsewhere: those are not candidates at all (they would mark the period's real figures as restated)."""
+    if key != "adjusted ebitda" or start_metric not in OI_STARTS: return True
+    return model_start is not None and abs(model_start - start) < (3 if float(start).is_integer() else 0.15)
+
+
+def less_walk(start, items):
+    """THC: 'Net income ... Less: <lines> ... Adjusted EBITDA' lists the amounts taken OUT, each in its income-statement
+    sign (interest expense (203), a gain 10), so the total is start - lines, and a row equal to where the walk stands
+    ('Net income', 'Operating income') is a running subtotal. Each line comes back with its sign reversed, as the
+    add-back the model's bridge sums. Used only when the rows as printed do not add up."""
+    out, run = [], start
+    for lab, x, ln in items:
+        if out and abs(x - run) <= 0.15: continue
+        out.append((lab, -x, ln)); run -= x
+    return out
+
+
+def is_less_walk(start, items, end):
+    """the rows tie as start - lines, exactly, over at least two lines (one line landing near the total is a coincidence)"""
+    w = less_walk(start, items)
+    return len(w) >= 2 and abs(start + sum(x for _, x, _ in w) - end) <= 0.05
 
 
 def rounding_item(start, items, end, values):
@@ -702,7 +750,8 @@ def main():
         cc, cu = caption_candidates(text, s, P, model_val)     # AVNT: 'X - GAAP' suffix rows, '$ | EPS' net-income walk
         if cc is not None:
             cands += cc; unresolved += cu; continue
-        bl = blocks(rows_s, guidance_lines(text))
+        lh = low_high_lines(text)
+        bl = blocks(rows_s, guidance_lines(text) | lh, lh)
         bl = [b for b in bl if b[0] not in EXTRAS] + [b for b in bl if b[0] in EXTRAS]     # bridges first: they tell us the column layout
         for key, rows in bl:
             first = rows[0]; n = len(first[2])
@@ -757,6 +806,7 @@ def main():
                 if basis == "YTD": continue
                 start, end = first[2][i], rows[-1][2][i] if len(rows[-1][2]) > i else None
                 if end is None: continue
+                if not company_walk(key, start_metric, start, model_val(start_metric, per) if start_metric in gaap else None): continue
                 items = [(clean(lab), v[i], ln) for ln, lab, v in rows[1:-1] if len(v) > i]
                 # ESI 2018-21: 'Net income from discontinued operations ...' printed positive but subtracted, then the
                 # 'Net income from continuing operations ...' subtotal = start - that line: flip it, drop the subtotal
@@ -767,6 +817,8 @@ def main():
                 elif abs(start + sum(x for _, x, _ in items) - end) > 0.15 and \
                         abs(start + sum(x for _, x, _ in drop_subtotals(start, items)) - end) <= 0.15:
                     items = drop_subtotals(start, items)                  # printed EBIT / EBITDA / 'Total special items' rows
+                elif abs(start + sum(x for _, x, _ in items) - end) > 0.15 and is_less_walk(start, items, end):
+                    items = less_walk(start, items)                       # THC: a 'Less:' table, the lines are taken out
                 elif abs(start + sum(x for _, x, _ in items) - end) > 0.15 and \
                         rounding_item(start, items, end, [start, end] + [x for _, x, _ in items]):
                     items = items + rounding_item(start, items, end, [start, end] + [x for _, x, _ in items])   # NOW Q3 24: 418+426+23+4 = 871 vs 872 printed

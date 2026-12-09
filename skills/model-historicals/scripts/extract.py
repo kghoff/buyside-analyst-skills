@@ -132,16 +132,23 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
     add = lambda role, lab, v, tag="primary": out.setdefault(role, []).append([lab, v, tag])
     rev_parts, cost_parts, opex, nonop, post, nonop_raw = [], [], [], [], [], []
     seg = []                                           # opex values (overrides too) since gross profit / the last opex subtotal
+    after_rev = []                                     # other lines printed after the revenue total and above the costs
     # NKE: no operating income line; what follows the opex subtotal (interest, other) is non-operating
     has_oi = any(vals and (re.match(OI_RE, norm(lab)) and "before" not in norm(lab) or re.match(EBIT_RE, norm(lab))) for lab, vals in rows)
     # CE: every cost is printed as a negative in parentheses ('Cost of sales (7,592)'), so each line already carries its
     # sign; read from the first cost-of-sales line. The subtotals still decide (solve_signs) where a line disagrees.
     neg = next((vals[0] < 0 for lab, vals in rows if vals and re.search(COST_RE, norm(lab))), False)
     eps_hd = ""                                        # the per-share heading we are under, such as 'Earnings (loss) per common share - basic'
+    eps_sub = None                                     # THC: under a bare 'Basic' / 'Diluted' heading inside the per-share block
+    disc_hd, disc_parts = False, []                    # THC: under 'Discontinued operations:', the lines that add to its subtotal
     for lab, vals in rows:
         l = norm(lab)
-        if not l: continue                             # an unlabeled subtotal
+        if not l:                                      # an unlabeled subtotal
+            if eps_sub and vals: chk.setdefault(eps_sub, vals[0])   # THC: the per-share total under 'Basic', after its
+            continue                                   # continuing and discontinued parts, has no label
         if not vals or l.endswith(":") and all(v == 0 for v in vals):   # a heading: 'Cost of sales:' (a stray '-' parses as 0)
+            eps_sub = {"basic": "EPSB", "diluted": "EPSD"}.get(l.rstrip(":")) if eps_hd or eps_sub else None
+            disc_hd = l.startswith("discontinued operations")
             share_hd = bool(re.search(r"weighted.average|\bshares\b", l))   # 'Weighted average shares outstanding:'
             eps_hd = l if re.search(r"per (common |ordinary )?share", l) else ""
             if re.search(COST_RE, l): sub = "COST"
@@ -187,8 +194,8 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
         if "before income tax" in l or "before provision for income taxes" in l or "before taxes" in l or "before tax" in l or "pretax" in l or "pre-tax" in l \
                 or re.search(r"before (\(?(benefit|provision)( from| for)?\)? )+income tax", l):   # CRM: 'Income before benefit from (provision for) income taxes'; NVDA: 'Income before income tax'
             chk["PRETAX"] = x; state = "TAX"; continue
-        if re.match(OI_RE, l) or re.match(EBIT_RE, l):
-            chk["OI"] = x; state = "NONOP"; continue
+        if (re.match(OI_RE, l) or re.match(EBIT_RE, l)) and state not in ("TAX", "POST", "DONE"):   # THC: 'Income (loss) from operations' under
+            chk["OI"] = x; state = "NONOP"; continue                      # 'Discontinued operations:' is not operating income
         if state in ("REV", "COST", "OPEX"):
             if sub == "COST" and not re.search(COST_RE, l) and not opex_role(l) or re.search(COST_RE, l):
                 state = "COST" if state == "REV" else state
@@ -198,8 +205,15 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
                 continue
             o = opex_role(l)
             if state == "REV" and (not o or o[0] in ("OTHOPEX", "GAINOP")) and sub != "OPEX":   # 'Other' revenue
-                if l.startswith("total") or l in ("revenue", "revenues", "net revenue", "net revenues", "net sales", "total net sales", "sales"):
+                if l.startswith("total") or l in ("revenue", "revenues", "net revenue", "net revenues", "net sales", "total net sales", "sales",
+                                                  "operating revenues", "net operating revenues"):
                     chk["REV_TOTAL"] = x
+                elif "REV_TOTAL" in chk:
+                    # THC: 'Grant income', 'Equity in earnings of unconsolidated affiliates', 'Revenue from contract
+                    # termination' printed after the revenue total and above the cost list: inside operating income, but
+                    # not revenue. Decided below by the operating-income tie: a later total may already hold the line
+                    # ('Net sales / Membership and other income / Total revenues')
+                    after_rev.append([(o or ("OTHOPEX",))[0], lab, x, "fold"])
                 else: rev_parts.append([lab, x])
                 continue
             state = "OPEX"
@@ -258,12 +272,18 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
                     if len(vals) >= 4: chk["NI_YTD"] = vals[2]
                 state = "DONE"; continue
             if state == "POST":
-                if re.search(r"continuing operations", l) and "discontinued" not in l: chk["CONT"] = x; continue
+                if re.search(r"continuing operations", l) and ("discontinued" not in l or re.search(r"\bbefore (\w+ )*discontinued", l)):
+                    chk["CONT"] = x; continue          # THC: 'Income from continuing operations, before discontinued operations'
                 if "discontinued" in l:
+                    if disc_parts:                   # THC: the heading's pre-tax and tax lines, then this, their total
+                        post = [p for p in post if p not in disc_parts]; disc_parts = []
+                    disc_hd = False
                     parts = [p[2] for p in post if p[0] == "DISCOPS"]
                     if len(parts) >= 2 and abs(sum(parts) - x) <= tol: continue      # the parts' own subtotal (ABT 2016-19)
                     post.append(["DISCOPS", lab, x, "primary"]); continue
                 if " before " in l and re.match(r"(net )?\(?(income|earnings|loss)", l): continue   # RH: 'Income before equity method investments', a subtotal between the tax line and the equity-method line
+                if disc_hd:
+                    post.append(["DISCOPS", lab, x, "primary"]); disc_parts.append(post[-1]); continue
                 if re.search(NONOP_RULES[3][0], l): post.append(["EQAFF_AT", lab, -x if expense_first(l) and not neg else x, "primary"]); continue
                 post.append(["DISCOPS" if "discontinued" in l else "EQAFF_AT", lab, x, "fallback"])
     # revenue / cost: prefer the reported total; if there is none, sum the parts
@@ -276,6 +296,13 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
     rev, cogs = tot(out, "REV"), tot(out, "COGS")
     # signs from the company's own subtotals, never from labels alone
     oi = chk.get("OI")
+    if after_rev and oi is not None:                   # THC: lines under the revenue total that are not in it. Detail of the
+        def fit(ops):                                  # total is left out: kept only when operating income ties better with
+            base = rev + cogs + tot(out, *OPEX_ROLES)  # them, or as well with fewer printed signs reversed (THC Q2 22:
+            sol = solve_signs([[lab, v, t] for _, lab, v, t in ops], base, oi, tol, exact)   # without them, three small
+            return (round(abs(base + sum(v for _, v, _ in sol) - oi), 6),                    # lines reversed tie too)
+                    sum(1 for (_, _, v0, _), (_, v1, _) in zip(ops, sol) if v0 != v1))
+        if fit(opex + after_rev)[0] <= tol and fit(opex + after_rev) < fit(opex): opex += after_rev
     if oi is None and "TOPEX" in chk:                  # no operating income line (NKE): gross profit - the opex subtotal
         base = rev + cogs + tot(out, *OPEX_ROLES)       # opex placed by label overrides is already in out
         opx = solve_signs([[lab, v, t] for _, lab, v, t in opex], base, chk.get("GP", rev + cogs) - abs(chk["TOPEX"]), tol, exact)
@@ -419,7 +446,7 @@ def map_bs(rows, ov):
             elif "capital lease" in l: add("LTDEBT", lab, x, "fold")   # the name before 2019 (SNDR)
             elif "operating lease" in l: add("OPLLLT", lab, x)
             elif re.search(r"deferred revenue|contract liabilit|unearned revenue", l): add("DEFREVLT", lab, x)
-            elif re.search(r"pension|retirement|postretirement|post-retirement", l): add("PENSION", lab, x)
+            elif re.search(r"pension|retirement|postretirement|post-retirement|defined benefit", l): add("PENSION", lab, x)
             elif l.startswith("other"): add("OTHLTL", lab, x)
             elif "held for sale" in l: add("OTHLTL", lab, x, "fold")
             elif l.startswith("commitments") or "stockholders" in l or "shareholders" in l: pass
@@ -450,6 +477,7 @@ def map_cf(rows, ov):
     begs, ends = [], []                                # every beginning / ending cash line after financing, in order
     add = lambda role, lab, v, tag="primary": out.setdefault(role, []).append([lab, v, tag])
     disc, beg_parts = False, []
+    disc_inc = []                                      # the discontinued-operations income lines among the non-cash items
     for lab, vals in rows:
         l = norm(lab); x = vals[0] if vals else None
         if not l: continue                             # an unlabeled subtotal
@@ -470,14 +498,15 @@ def map_cf(rows, ov):
             m2 = re.match(r"(net )?cash\b.*\b(operating|investing|financing) activities", l)
             if m2:
                 role, orow = {"operating": ("CFO", "OTHNC"), "investing": ("CFI", "OTHINV"), "financing": ("CFF", "OTHFIN")}[m2.group(2)]
-                add(orow, lab, x, "fold"); chk["DISC_" + role] = chk.get("DISC_" + role, 0) + x
-                continue
+                add(orow, lab, x, "fold")
+                if role in chk: chk["DISC_" + role] = chk.get("DISC_" + role, 0) + x   # THC prints it above that activity's
+                continue                               # total, as one of its lines: already in the reported total
             if l.startswith("net cash") or l.startswith("cash"):
                 if not any(k.startswith("DISC_") for k in chk):   # ESI FY21: only the total is printed, no split by activity: operating
                     add("OTHNC", lab, x, "fold"); chk["DISC_CFO"] = x
                 continue                               # 'Net cash flows used in discontinued operations': the sum of the lines above
             if sect == "OPNC" and re.search(r"(income|loss|earnings).*from discontinued", l):
-                add("OTHNC", lab, -x, "fold"); continue
+                add("OTHNC", lab, -x, "fold"); disc_inc.append(out["OTHNC"][-1]); continue
         if sect == "OPNC" and re.fullmatch(r"(net )?(income|loss|earnings|\(loss\) income|income \(loss\)|loss \(income\))( \(loss\))? from continuing operations", l) \
                 and (l.startswith("net ") or "NI_CF" in out):   # FMC: 'Income (loss) from continuing operations', only when net income is above it
             continue                                   # ESI: the continuing-ops subtotal under net income (counted already)
@@ -544,7 +573,7 @@ def map_cf(rows, ov):
         elif sect == "INV":
             if l.startswith("purchase") and ("securities" in l or "investments" in l) and "equity" not in l: add("PURSEC", lab, x)
             elif re.search(r"capitalized software|internal-use software|software development costs|capitalized internal", l): add("CAPSW", lab, x)
-            elif l.startswith("proceeds") and re.search(r"sale of (property|business|assets|equipment)|divest|disposal|business disposition", l) or "divestiture" in l: add("DIVEST", lab, x)
+            elif l.startswith("proceeds") and re.search(r"sale of (property|business|assets|equipment)|sales? of facilit|divest|disposal|business disposition", l) or "divestiture" in l: add("DIVEST", lab, x)
             elif (l.startswith("proceeds") or l.startswith("sales and maturities") or l.startswith("maturities") or l.startswith("sales of")) and ("securities" in l or "investments" in l): add("SALESEC", lab, x)
             elif ("property" in l and "equipment" in l) or "capital expenditure" in l or l.startswith("purchases of property") or l.startswith("additions to property") \
                     or re.match(r"purchases? of .*\bequipment\b", l): add("CAPEX", lab, x)   # SNDR: 'Purchases of transportation equipment' (its trucks)
@@ -572,6 +601,11 @@ def map_cf(rows, ov):
     for role in ("CFO", "CFI", "CFF"):                 # ESI: reported continuing-ops total + discontinued = the model's total
         if "DISC_" + role in chk and role in chk and chk[role] is not None:
             chk[role] += chk.pop("DISC_" + role)
+    if disc_inc and chk.get("CFO") is not None:        # THC: 'Pre-tax (income) loss from discontinued operations' is printed
+        d = tot(out, *CFO_R) - chk["CFO"]              # as the adjustment itself, not as the income line: the sign that
+        flip = 2 * sum(i[1] for i in disc_inc)         # ties the operating lines to their total (after ESI's discontinued cash is in it)
+        if abs(d) > TOL and abs(d - flip) < abs(d):
+            for i in disc_inc: i[1] = -i[1]
     return out, chk
 
 

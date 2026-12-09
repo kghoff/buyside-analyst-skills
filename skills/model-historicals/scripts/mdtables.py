@@ -51,9 +51,11 @@ def parse_row(line):
 def _scales(head):
     """(dollar scale, share scale) to $ millions / millions of shares. ABT 10-Qs say 'dollars in millions ...; shares in
     thousands', so the dollar unit is read with the shares phrase removed, and share rows get their own unit. Apple says
-    'in millions, except number of shares, which are reflected in thousands'."""
-    SH = r"shares(,? which are reflected)? in (thousands|millions)"
+    'in millions, except number of shares, which are reflected in thousands'; THC 'dollars in millions, share amounts in
+    thousands'."""
+    SH = r"(?:shares|share amounts)(,? which are reflected)? in (thousands|millions)"
     dollars = re.sub(SH, "", head)
+    if not re.search(r"in\s+(thousands|millions|billions)", dollars): dollars = head   # CNXC: 'currency and share amounts in thousands' is the unit of both
     scale = 0.001 if "in thousands" in dollars else (1000.0 if "in billions" in dollars else 1.0)
     m = re.search(SH, head)
     shares = (0.001 if m.group(2) == "thousands" else 1.0) if m else scale
@@ -82,6 +84,8 @@ def _rows(lines, j, scale, shares, min_rows):
                 low = lab.lower()
                 if lab and (not vals or low.endswith(":") and all(v == 0 for v in vals)):   # a heading: 'Net income per share:'
                     hd = 1.0 if PER_SHARE.search(low) and "shares" not in low else (shares if re.search(r"shares|weighted.average", low) else None)
+                    own = re.search(r"\(in (thousands|millions)\)", low)   # THC: 'Weighted average shares ... outstanding (in thousands):'
+                    if own and hd == shares: hd = 0.001 if own.group(1) == "thousands" else 1.0   # under a 'dollars in millions' statement
                 f = 1.0 if PER_SHARE.search(low) and "shares" not in low else (shares if "shares" in low else hd if hd is not None else scale)
                 rows.append((lab, vals if f == 1.0 else [round(v * f, 4) for v in vals]))
         elif ZW.sub("", L).strip() == "":                  # a line holding only an invisible character is blank too
@@ -181,7 +185,9 @@ def shares_from_release(text):
             sd = sd or v; tsd = tsd or v
         elif re.fullmatch(r"weighted[- ]average (number of )?(common )?shares outstanding", l):
             sb = sb or v; tsb = tsb or v               # SNDR: the basic count, named without 'basic'; a diluted line follows
-        elif re.match(r"net \(?(income|loss|earnings)", l) and "per share" not in l:
+        elif re.match(r"net \(?(income|loss|earnings)\b", l) and "per share" not in l \
+                and not re.search(r"from (discontinued )?operations", l):   # THC: 'Net losses (gains) on sales ...' and the
+            # discontinued block's 'Net loss from operations' are not net income
             # AVNT: a highlights table prints 'Net income from continuing operations attributable to ...' before the
             # income statement's own 'Net income'; the total is the one the model's Q4 is checked against
             if "continuing operations" in l: ni_cont = ni_cont or v
