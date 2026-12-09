@@ -11,6 +11,8 @@ HEADS = {                                              # 'combined': a carve-out
 }
 # 'UNAUDITED CONDENSED CONSOLIDATED ...', 'Acme, Inc. Consolidated ...', 'Acme, Inc. Unaudited ...' (NKE) or 'UNAUDITED INTERIM
 # CONSOLIDATED ...' (CE 10-Qs): an optional prefix; a sentence is not a heading
+# VVV 2017-20: the heading shares its table row with the period caption ('| Consolidated Balance Sheets | At September 30 |')
+HEAD_CAP = r"( (at|as of|(for the )?(fiscal )?(years?|(three|six|nine|twelve) months|quarters?) ended)\b[\w ,]{0,40})?"
 HEAD_PRE = r"([\w.,&'’ -]{1,60}?\b(inc|corp|corporation|company|co|ltd|plc|llc)\.?( and subsidiaries)? )?(unaudited )?(interim )?"
 NUM = re.compile(r"^\(?-?[\d,]*\.?\d+\)?$")
 DASH = {"—", "-", "–", "— )", "—)"}
@@ -100,6 +102,15 @@ def _rows(lines, j, scale, shares, min_rows):
     return rows, j
 
 
+def is_heading(line, pat):
+    """a statement's heading line: its name alone, or (VVV) with the period caption beside it in the same table row. A
+    contents row that ends in a page number is not one (DXCM: '... for the three months ended March 31, 2020 and 2019 | 7 |')"""
+    s = re.sub(r"[|*\s]+", " ", line).strip()
+    if re.fullmatch(HEAD_PRE + pat + r"(\s*\(.*\))?", s, re.I): return True
+    cells = [c.strip() for c in line.strip().strip("|").split("|") if c.strip()]
+    return bool(cells) and not re.fullmatch(r"\d{1,3}", cells[-1]) and bool(re.fullmatch(HEAD_PRE + pat + r"(\s*\(.*\))?" + HEAD_CAP, s, re.I))
+
+
 def find_tables(text, min_rows=12):
     """Return {"IS"|"BS"|"CF": [(label, values), ...]} for the first real statement of each kind. A balance sheet whose
     first table has no liabilities continues under the next heading of the same kind (ABT prints one per page)."""
@@ -109,7 +120,7 @@ def find_tables(text, min_rows=12):
         flat = lambda l: re.sub(r"[|*\s]+", " ", l).strip()
         heads = []
         for i, l in enumerate(lines):
-            if re.fullmatch(HEAD_PRE + pat + r"(\s*\(.*\))?", flat(l), re.I): heads.append(i)
+            if is_heading(l, pat): heads.append(i)
             elif re.search(r"\bstatements? of$", flat(l), re.I):   # WEX 2016 10-Qs: 'CONDENSED CONSOLIDATED STATEMENTS OF' and, two lines down, 'INCOME'
                 k = next((k for k in range(i + 1, min(i + 4, len(lines))) if flat(lines[k])), None)
                 if k is not None and re.fullmatch(HEAD_PRE + pat + r"(\s*\(.*\))?", flat(l) + " " + flat(lines[k]), re.I): heads.append(k)
@@ -205,8 +216,8 @@ def shares_from_release(text):
         elif re.fullmatch(r"weighted[- ]average (number of )?(common )?shares outstanding", l):
             sb = sb or v; tsb = tsb or v               # SNDR: the basic count, named without 'basic'; a diluted line follows
         elif re.match(r"net \(?(income|loss|earnings)\b", l) and "per share" not in l \
-                and not re.search(r"from (discontinued )?operations", l):   # THC: 'Net losses (gains) on sales ...' and the
-            # discontinued block's 'Net loss from operations' are not net income
+                and not re.search(r"from (discontinued )?operations", l) and not re.match(r"net \(?(loss|gain)\)? on\b", l):   # THC: 'Net losses (gains) on sales ...' and the
+            # discontinued block's 'Net loss from operations' are not net income; VVV: nor is 'Net loss on acquisition'
             # AVNT: a highlights table prints 'Net income from continuing operations attributable to ...' before the
             # income statement's own 'Net income'; the total is the one the model's Q4 is checked against
             if "continuing operations" in l: ni_cont = ni_cont or v

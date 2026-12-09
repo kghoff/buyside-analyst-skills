@@ -127,3 +127,28 @@ the split adjustment no longer lines up with the current DXCM folder). Not cause
 - Regression after these changes: DXCM, ABT, MDT, AAPL, NKE extraction unchanged (0 tie-out failures); a DXCM build with
   the reference decisions gives the same 25 verify failures as before (pre-existing: reference decisions vs the current
   DXCM folder).
+
+## VVV (2026-12-09, a /financial-model run)
+
+No filing tied on the first read. Tests: `tests/test_valvoline.py`.
+- extract.map_is: a bare 'Sales' line before any cost or revenue line is revenue (it matched the selling-expense rule);
+  'Net interest and other financing expense(s)' / 'Net interest expense' is interest expense.
+- extract.map_cf: 'Total cash provided by (used in) operating / investing / financing activities' closes a section;
+  '<Activity> cash flows from continuing operations' is a subtotal and '... from discontinued operations' a line in the
+  block's Other row (already inside the printed total, so not the ESI `DISC_*` path); a discontinued-income line printed
+  among the adjustments keeps its sign through the THC run's rule (the sign that ties the operating total);
+  'Proceeds from sale of operations' is a divestiture.
+- extract.map_bs: an equity total printed without 'Total' ('Stockholders' equity 185.6') inside the equity block;
+  "stockholders' (deficit) equity" as heading and total.
+- mdtables.is_heading: a statement heading may share its table row with the period caption ('| Consolidated Balance
+  Sheets | At September 30 |'); a contents row ending in a page number is still not a heading (this broke DXCM's
+  10-Qs until the page-number test was added: check a heading change against every ticker).
+- mdtables.shares_from_release: 'Net loss on acquisition' is not net income.
+- verify: the whole-million EPS rounding (fiscal 2021: 420 / 182 = 2.31 against a printed 2.30) is covered by the WAT
+  run's eps_tol; a test here pins the VVV case.
+- A sold business (discontinued from the fiscal 2022 10-K): the three fiscal 2022 10-Qs as filed include it and the
+  10-K does not, so Q4 = FY - 9M is negative. `recast_from` the next year's 10-Qs fixes that year; earlier years stay
+  whole-company, a break the report must name.
+- Regression on all 45 research folders (decisions frozen, main against this change): identical except TNDM (2 failing
+  filings to 0: 'Sales'), KR ('Sales' is revenue, 'Net interest expense' is interest expense; still no share counts)
+  and JNJ (the balance sheet heading is now found; the other two statements still are not).

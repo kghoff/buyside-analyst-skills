@@ -16,7 +16,7 @@ from ng_caption import caption_candidates
 from ng_stage import stage_candidates, stage_eps_inputs
 from xlmodel import mod_sheet, PeriodMap, Evaluator, find_row, norm
 
-FOOT = re.compile(r"\s*(\(\d+\)|\*+|\(\d+\)\s*\(\d+\))\s*")
+FOOT = re.compile(r"\s*(\(\d+\)|\*+|\(\d+\)\s*\(\d+\)|\([a-z]\))\s*")   # VVV from 2023: lettered marks, 'Adjusted EBITDA ... (b) (c)'; a word '(income)' stays
 
 
 def clean(lab): return FOOT.sub(" ", lab).replace("’", "'").strip()
@@ -27,7 +27,10 @@ def metric_of(text):
     t = re.sub(r"^(gaap|u\.s\. gaap|reported|as reported|non-gaap|adjusted)\s+", "", t)
     t = t.replace("income (loss)", "income").replace("net loss", "net income").replace("operating loss", "operating income").replace("loss from operations", "income from operations") \
          .replace("(loss)", "").replace("gross margin", "gross profit")
-    return re.sub(r"\s+", " ", t).strip()
+    t = re.sub(r"\s+", " ", t).strip()
+    # VVV from 2023: the walk starts from continuing operations (the whole label, not '... per share' / '... before income
+    # taxes'). Not THC's 'Net loss from continuing operations, net of tax': that is the shareholders' share, after minorities
+    return re.sub(r"^income from continuing operations$", "net income", t)
 
 
 DOC_TYPES = [("call", r"\bcalls?\b|transcript"), ("release", r"release|press|earnings"), ("deck", r"deck|presentation|slides"),
@@ -140,6 +143,16 @@ RANGE = re.compile(r"\|\s*\(?\$?\(?\d+\.\d+\)?\s*(-|–|—|to)\s*\(?\$?\(?\d+\.
 # net income is 'Adjusted after-tax earnings ...'
 TAG = re.compile(r"\s*\((non-gaap|gaap)\)$")
 EBITDA_WORDS = re.compile(r"before interest, (income )?taxes,? depreciation and amortization")
+PCT_CELL = re.compile(r"\|\s*%\)?\s*(?=\||$)")
+
+
+def growth_row(line):
+    """a highlights row: results beside two or more growth-rate columns (VVV: '| 0.45 | 0.46 | 0.43 | (2 %) | 5 % |').
+    One percent column is a row's own year-on-year change (USFD, SCL) and the row is still the period's"""
+    return len(PCT_CELL.findall(line)) >= 2
+
+
+RANGE_CELLS = re.compile(r"\|\s*\$?\d+\.\d+\s*\|(\s*\|)?\s*(-|–|—|to)\s*\|(\s*\|)?\s*\$?\d+\.\d+")   # VVV: '| $2.06 | — | $2.18 |', the two ends in separate cells
 
 
 def guidance_lines(text):
@@ -215,7 +228,7 @@ def blocks(rows, guidance=(), outlook=()):
                     or (m.startswith("net income") and cur["start_metric"].startswith("net income")):   # ESI: to common -> 'Adjusted net income'
                 key = ("adjusted ebitda" if "ebitda" in m else "non-gaap " + ("net income" if m.startswith("net income") else m))
                 out.append((key, cur["rows"])); cur = None
-            elif "used for diluted" in l or "per share" in l:
+            elif "used for diluted" in l or PER_SHARE.search(l):   # VVV from 2023: a highlights table, 'Income from continuing operations | EPS | Adjusted EPS | Adjusted EBITDA', is not a walk
                 cur = None
     extras = []
     last_eps = shares_at = -99
@@ -242,7 +255,8 @@ def blocks(rows, guidance=(), outlook=()):
             extras.append(("if-converted add-back", [rows[i - 1]]))
         if v and re.match(r"non-gaap (diluted )?net (income|loss).*per (diluted |basic )?share|non-gaap diluted net income.*per share"
                           r"|adjusted (diluted earnings per share|diluted eps|earnings per diluted share|earnings per share( from continuing operations)?$|eps$)"
-                          r"|diluted adjusted .*earnings.* per share", l) \
+                          r"|diluted adjusted .*earnings.* per share"
+                          r"|continuing operations adjusted (diluted )?earnings per share$", l) \
                 and not (re.search(r"\bbasic\b", l) and "diluted" not in l):     # NOW prints '... per share - basic' above '- diluted'
             extras.append(("reported non-gaap eps", [(ln, lab, v)])); last_eps = i
     return out + extras
@@ -319,13 +333,15 @@ def wide_tables(text):
 def drop_subtotals(start, items):
     """printed subtotals inside a walk are not adjustments: a row equal to the running total (start + items so far) or to
     the items since the last subtotal (at least one) is dropped. Used only when the rows as printed do not add up."""
-    out, run, since = [], start, []
+    out, run, since, sub = [], start, [], None
     for it in items:
         x = it[1]
+        if since and sub is not None and abs(x - sub - sum(since)) <= 0.15:   # VVV from 2023: 'Total adjustments, after tax' = 'Total adjustments, pre-tax' + the tax line after it
+            since = []; sub = x; continue
         # a subtotal of the lines since the last one. After a lone line it must repeat it exactly (SFM: 'Total special
         # items' under one special item); ESI Q4 21: 6.5 after a lone 6.4 is another item, not a subtotal
         if since and (abs(x - run) <= 0.15 or abs(x - sum(since)) <= (0.15 if len(since) >= 2 else 0.005)):
-            since = []; continue
+            since = []; sub = x; continue
         out.append(it); run += x; since.append(x)
     return out
 
@@ -357,6 +373,15 @@ def is_less_walk(start, items, end):
     """the rows tie as start - lines, exactly, over at least two lines (one line landing near the total is a coincidence)"""
     w = less_walk(start, items)
     return len(w) >= 2 and abs(start + sum(x for _, x, _ in w) - end) <= 0.05
+
+
+def from_continuing(label, start, mv, dv, line, tol):
+    """-> (start, [items to put first]). A walk that starts from income from continuing operations, in a model whose
+    net income includes discontinued operations: start from the model's net income (mv) and take the model's
+    discontinued-operations row (dv) out first, when mv - dv equals the printed start within tol. Otherwise (start, [])."""
+    if "continuing operations" in label.lower() and mv is not None and dv and abs(mv - start) > tol and abs(mv - dv - start) <= tol:
+        return mv, [("Discontinued operations, net of tax (the walk starts from continuing operations)", -dv, line)]
+    return start, []
 
 
 def rounding_item(start, items, end, values):
@@ -785,6 +810,8 @@ def main():
         P = s["period"]; yy = int(P[3:])
         fy_only_doc = False
         off_basis = set()          # (period, basis) columns of THIS document whose GAAP start differs from the model
+        on_basis = set()           # ... whose net income walk starts at the model's net income: EPS and shares belong to that walk (VVV 2020-22: a segment's 'Operating income' walk in the same release is not the model's row)
+        off_ni = set()             # ... raised by a net income walk itself (ESI decks: an EBITDA walk on other columns): never cleared
         br = restatement_bridges(text)
         bridges += [{"source": s["path"], "lines": [a, b], "header": h, "page": page_of(text, a)} for a, b, h in br]
         il = interleaved_tables(text)              # Stepan's '$ | EPS' tables are read by interleaved_candidates, not as plain columns
@@ -795,6 +822,7 @@ def main():
         lh = low_high_lines(text)
         bl = blocks(rows_s, guidance_lines(text) | lh, lh)
         bl = [b for b in bl if b[0] not in EXTRAS] + [b for b in bl if b[0] in EXTRAS]     # bridges first: they tell us the column layout
+        plain_eps = any(k == "reported non-gaap eps" and not growth_row(text.split("\n")[r[0][0] - 1]) for k, r in bl)
         for key, rows in bl:
             first = rows[0]; n = len(first[2])
             # candidate periods for each column position, in the order filings print them
@@ -821,6 +849,11 @@ def main():
                 ty = int(ym.group(1)) % 100 if ym else yy                 # ESI Q4 21: a second table holds the prior year
                 vint = "current" if ty == yy else "comparative"
                 roles = [(f"Q{q} {ty:02d}", "3M", vint if q == 4 else "comparative") for q in (1, 2, 3, 4)] + [(f"FY {ty:02d}", "FY", vint)]
+            if key == "reported non-gaap eps" and RANGE_CELLS.search(lines0[first[0] - 1]):
+                continue                                                   # VVV 2021-24: an outlook row, the range's two ends in separate cells ('| $2.06 | — | $2.18 |')
+            if key == "reported non-gaap eps" and growth_row(lines0[first[0] - 1]) and plain_eps:
+                continue                                                   # VVV: a highlights row ('Adjusted EPS | 0.45 | 0.46 | (2 %) | 5 %': results and growth rates) when the
+                                                                           # document also prints the reconciliation's own EPS row; SCL prints only rows with a % change column
             if key in EXTRAS:
                 if n == 2 and P.startswith("Q4") and fy_only_doc: roles = roles[2:]
                 vals = first[2]
@@ -835,7 +868,7 @@ def main():
                     # document starts from a different GAAP figure (restated comparatives) is on that other basis too
                     cands.append({"metric": key, "period": per, "basis": basis, "vintage": vint, "source": s["path"], "type": s["type"],
                                   "line": first[0], "page": page_of(text, first[0]), "label": clean(first[1]), "value": v, "col": i, "ncols": n,
-                                  "start_matches_model": False if (per, basis) in off_basis else None,
+                                  "start_matches_model": False if (per, basis) in off_basis - (on_basis - off_ni) else None,
                                   **({"scale": scale_of[first[0]]} if scale_of.get(first[0], 1.0) != 1.0 else {})})
                 continue
             start_metric = metric_of(first[1])
@@ -876,7 +909,14 @@ def main():
                     elif tied is False: off = True       # WEX: a column the model cannot tie to its own net income is off its basis, not unchecked
                 mv = model_val(sm, per) if sm in gaap else None
                 btol = 3 if all(float(x).is_integer() for x in [start, end] + [x for _, x, _ in items]) else 0.15   # whole millions: Q4 = FY - 9M is a unit or two off
-                if mv is not None and abs(mv - start) >= btol or off: off_basis.add((per, basis))
+                if start_metric == "net income":      # VVV from 2023: the walk starts from continuing operations, the model's net income includes the sold business
+                    vals = [start, end] + [x for _, x, _ in items]
+                    start, pre = from_continuing(first[1], start, mv, model_val("discontinued operations", per), first[0], btol)
+                    if pre: items = pre + items; items = items + rounding_item(start, items, end, vals)
+                if mv is not None and abs(mv - start) < btol and start_metric == "net income" and not off: on_basis.add((per, basis))
+                if mv is not None and abs(mv - start) >= btol or off:
+                    off_basis.add((per, basis))
+                    if start_metric == "net income": off_ni.add((per, basis))
                 elif mv is not None and btol == 3 and abs(mv - start) > 0.15:      # the bridge starts from the model's figure: put the unit of rounding on its own line
                     items = items + rounding_item(mv, items, end, [start, end] + [x for _, x, _ in items])
                 cands.append({"metric": key, "period": per, "basis": basis, "vintage": vint, "source": s["path"], "type": s["type"],
@@ -884,6 +924,7 @@ def main():
                               "start_label": clean(first[1]), "end_label": clean(rows[-1][1]), "start_metric": sm,
                               "model_start": mv, "start_matches_model": False if off else (mv is not None and abs(mv - start) < btol) if sm in gaap else None,
                               "col": i, "ncols": n, **({"scale": scale_of[first[0]]} if scale_of.get(first[0], 1.0) != 1.0 else {})})
+        off_basis -= on_basis - off_ni
         wc, wu = wide_candidates(text, s, P, rev_of)
         stc, stu = stage_candidates(text, s, P, page_of) if s["type"] == "release" else ([], [])   # PODD: GAAP / adjustments / Non-GAAP rows, metrics across
         wc += stc; wu += stu

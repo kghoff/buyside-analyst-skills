@@ -87,7 +87,7 @@ OI_RE = r"(operating \(?(income|loss|profit|earnings)\)?( \(?(income|loss|profit
 # interest expense, net and income taxes' is income before interest and taxes (one year's filings drop the word 'before')
 EBIT_RE = r"(net )?\(?(income|earnings|loss)\b.*\b(?<!noncontrolling )(?<!minority )interest\b.*\band (income )?taxes$"
 NONOP_RULES = [
-    (r"^interest expense|interest expense, net|^interest and debt expense|^interest, net|^interest \((income|expense)\) (expense|income)", "INTEXP"),   # NKE: a net line
+    (r"^interest expense|interest expense, net|^interest and debt expense|^interest, net|^interest \((income|expense)\) (expense|income)|^net interest (and other financing )?expenses?", "INTEXP"),   # NKE: a net line; VVV: 'Net interest and other financing expenses'
     (r"^interest income(?!.*other)|^interest \(income\)$|^investment income|^interest and investment income", "INTINC"),
     (r"extinguishment", "DEBTEXT"),
     (r"equity in (net )?(earnings|income|loss|losses)|equity method|equity income|(earnings|income) (from|of) (equity|unconsolidated|affiliates)", "EQAFF"),
@@ -211,7 +211,7 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
                 else: cost_parts.append([lab, x])
                 continue
             o = opex_role(l)
-            if state == "REV" and (not o or o[0] in ("OTHOPEX", "GAINOP")) and sub != "OPEX":   # 'Other' revenue
+            if state == "REV" and (not o or o[0] in ("OTHOPEX", "GAINOP") or l == "sales" and "REV_TOTAL" not in chk and not rev_parts) and sub != "OPEX":   # 'Other' revenue; VVV: a bare 'Sales' first line
                 if l.startswith("total") or l in ("revenue", "revenues", "net revenue", "net revenues", "net sales", "total net sales", "sales",
                                                   "operating revenues", "net operating revenues"):
                     chk["REV_TOTAL"] = x
@@ -406,14 +406,16 @@ def map_bs(rows, ov):
         if l.startswith("total current liabilities"): chk["TCL"] = x; sect = "NCL"; continue
         if l.startswith("total liabilities and") or l.startswith("total liabilities, ") or l.startswith("total liabilities & "): chk["TLE"] = x; continue
         if l.startswith("total liabilities"): chk["TL"] = x; sect = "MEZZ"; continue
-        if re.match(r"total (stockholders|shareholders)'? ?\(?(equity|deficit|investment)|total .* (stockholders|shareholders)'? ?\(?(equity|deficit|investment)", l) \
+        if re.match(r"total (stockholders|shareholders)'? ?(\((deficit|equity)\) )?\(?(equity|deficit|investment)|total .* (stockholders|shareholders)'? ?(\((deficit|equity)\) )?\(?(equity|deficit|investment)", l) \
                 or re.match(r"total (net )?parent('s)?( company)? (net )?(equity|investment)", l):   # CNXC 2020, a carve-out: 'Total Parent equity' stands in for shareholders' equity
+            chk.setdefault("EQ", x); sect = "POSTEQ"; continue
+        if x is not None and sect == "EQ" and re.fullmatch(r"(stockholders|shareholders)'? ?(\((deficit|equity)\) )?(equity|deficit)", l):   # VVV: the equity total printed without 'Total'
             chk.setdefault("EQ", x); sect = "POSTEQ"; continue
         if l.startswith("total equity") or l.startswith("total deficit"): chk["EQ_TOTAL"] = x; continue
         if l.startswith("total") and x is not None and (sect in ("CA", "NCA", "CL", "NCL") or sect == "MEZZ" and out.get("MEZZ")): continue   # a sub-total (e.g. "Total debt"; SNDR: 'Total temporary equity' under its lines)
         if x is None:
             if re.search(r"temporary equity|mezzanine", l) and sect == "NCL": sect = "MEZZ"   # SNDR before its IPO: a 'TEMPORARY EQUITY' block and no total-liabilities line
-            if (re.search(r"(stockholders|shareholders)'? ?\(?(equity|deficit|investment)", l) or re.match(r"equity\b", l)) and sect in ("NCL", "MEZZ"): sect = "EQ"   # RH 2019: "Stockholders' (deficit):"; SCL: 'Equity (Note 10):', no total-liabilities line
+            if (re.search(r"(stockholders|shareholders)'? ?(\((deficit|equity)\) )?\(?(equity|deficit|investment)", l) or re.match(r"equity\b", l)) and sect in ("NCL", "MEZZ"): sect = "EQ"   # VVV: "Stockholders' (deficit) equity"; RH 2019: "Stockholders' (deficit):"; SCL: 'Equity (Note 10):', no total-liabilities line
             continue
         if sect in ("NCL", "MEZZ") and re.match(r"(common|ordinary) (stock|shares)\b", l) and not re.search(r"liabilit|warrant|redeem|redemption", l):
             sect = "EQ"                                # CE 2025: no equity heading and no total-liabilities line; equity starts at 'Common stock'
@@ -511,6 +513,11 @@ def map_cf(rows, ov):
         if x is None: disc = bool(disc_tot)
         elif disc and not disc_tot: continue
         elif disc_tot: disc = False
+        m3 = x is not None and re.match(r"(operating|investing|financing) cash flows? from (continuing|discontinued) operations", l)
+        if m3:                                         # VVV: each activity prints a continuing-ops subtotal (skipped), then the discontinued
+            if m3.group(2) == "discontinued":          # cash flow, a real line already inside the printed total (so not in DISC_*)
+                add({"operating": "OTHNC", "investing": "OTHINV", "financing": "OTHFIN"}[m3.group(1)], lab, x, "fold")
+            continue
         if re.match(r"(19|20)\d\d ?as (adjusted|restated|revised)", l): continue   # SCL 2019 10-Qs: a '2018 As Adjusted' column header read as a row
         if re.match(r"changes? in (certain )?(working capital|operating assets|assets and liabilities|operating capital)", l):   # NKE: 'certain working capital components'
             sect = "OPWC"; continue
@@ -541,9 +548,9 @@ def map_cf(rows, ov):
             chk["CFI"] = x; sect = "FIN"; continue
         if l.startswith("net cash") and "financing" in l or l.startswith("cash used in financing") or l.startswith("cash provided by financing"):
             chk["CFF"] = x; sect = "POST"; continue
-        m = x is not None and re.match(r"(net )?cash\b.*\b(operating|investing|financing) activities", l)
+        m = x is not None and re.match(r"(total )?(net )?cash\b.*\b(operating|investing|financing) activities", l)   # VVV: 'Total cash provided by operating activities'
         if m:                                          # 'Cash flows used in investing activities' (a heading has no value)
-            role, sect = {"operating": ("CFO", "INV"), "investing": ("CFI", "FIN"), "financing": ("CFF", "POST")}[m.group(2)]
+            role, sect = {"operating": ("CFO", "INV"), "investing": ("CFI", "FIN"), "financing": ("CFF", "POST")}[m.group(3)]
             chk[role] = x; continue
         if x is not None and re.match(r"(net )?cash\b.*\boperations$", l) and "discontinued" not in l:   # NKE: 'Cash provided (used) by operations'
             chk["CFO"] = x; sect = "INV"; continue
@@ -597,7 +604,7 @@ def map_cf(rows, ov):
         elif sect == "INV":
             if l.startswith("purchase") and ("securities" in l or "investments" in l) and "equity" not in l: add("PURSEC", lab, x)
             elif re.search(r"capitalized software|internal-use software|software development costs|capitalized internal", l): add("CAPSW", lab, x)
-            elif l.startswith("proceeds") and re.search(r"sale of (property|business|assets|equipment)|sales? of facilit|divest|disposal|business disposition", l) or "divestiture" in l: add("DIVEST", lab, x)
+            elif l.startswith("proceeds") and re.search(r"sale of (property|business|assets|equipment|operations)|sales? of facilit|divest|disposal|business disposition", l) or "divestiture" in l: add("DIVEST", lab, x)
             elif (l.startswith("proceeds") or l.startswith("sales and maturities") or l.startswith("maturities") or l.startswith("sales of")) and ("securities" in l or "investments" in l): add("SALESEC", lab, x)
             elif ("property" in l and "equipment" in l) or "capital expenditure" in l or l.startswith("purchases of property") or l.startswith("additions to property") \
                     or re.match(r"purchases? of .*\bequipment\b", l): add("CAPEX", lab, x)   # SNDR: 'Purchases of transportation equipment' (its trucks)

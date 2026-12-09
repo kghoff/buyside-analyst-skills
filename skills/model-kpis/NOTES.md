@@ -212,3 +212,29 @@ ng_verify 226 checks, 0 other tabs changed. /model-ratios rerun: no "edited" sto
   GAAP start and the model's (Q4 = FY - 9M), is rounding: it goes on a 'Rounding' line instead of rejecting the block.
 - ng_verify EPS: when the share count is printed in whole millions, allow EPS x 0.5 / shares.
 - Regression: ABT, MDT, SFM candidates identical before and after (848 / 988 / 750, 0 changed).
+
+## VVV (2026-12-09, a /financial-model run)
+
+Tests: `tests/test_valvoline.py`. Before: no adjusted EBITDA after fiscal 2022 and 4 periods of adjusted net income.
+- clean(): lettered footnote marks ('(a)', '(b) (c)') are stripped like '(1)'. Labels in other companies' notes lose
+  the letter; more tables pair a start with an end, so the 'did not add up' list can grow (CNXC) without any candidate
+  changing.
+- metric_of / from_continuing: a walk from 'income from continuing operations' (that label only: THC's 'Net loss from
+  continuing operations, net of tax' is the shareholders' share after minorities and stays unread, as before) is a
+  net-income walk; where the model's
+  net income includes discontinued operations the bridge starts at the model's row and takes its
+  discontinued-operations row out first (plan: a link row, `sign: -1`, as ABT).
+- drop_subtotals: 'Total adjustments, after tax' = the pre-tax total + the tax line is a subtotal too.
+- on_basis: a column whose net-income walk starts at the model's net income keeps its EPS and shares even when another
+  walk in the document (a segment's operating income) does not match; never when a net-income walk itself is off (ESI decks).
+- reported EPS: a row with two or more growth-percent cells (a highlights row) is skipped when the document also has a
+  plain EPS row; one percent column is the row's own change and the row stays (USFD, SCL); a row whose outlook range is printed across cells ('$2.06 | — | $2.18') is skipped (the row only: RH
+  prints the quarter's actual EPS in its outlook table); 'Continuing operations adjusted earnings per share' is the EPS row.
+- Regression on every research ticker with a model (26, against snapshots of the models): no candidate lost, added or
+  changed except footnote letters gone from labels (CRM, FMC, MDT, RH, SFM, SNDR); usable periods unchanged for every
+  metric; the 'did not add up' list grows for CNXC (6 to 66: tables that now pair but do not foot) and shrinks by 2 for AVNT.
+- ng_build: the default `style_from` names an R&D row; a company without one needs `style_from` in the plan (all five
+  keys), and the EPS rows need the `sum` row even with nothing to add. Not fixed.
+- kpi_check accepts only an em or en dash as a printed zero, not a plain hyphen (VVV Q1 17 release). Not fixed.
+- Notes on link rows cite the linked row's number as it was when the section was built; a section inserted above later
+  (KEY OPERATING METRICS) moves the row but not the number in the note. Not fixed.
