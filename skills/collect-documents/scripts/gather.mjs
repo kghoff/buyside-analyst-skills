@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // /collect-documents entry point. Pulls SEC filings, earnings 8-K exhibits and Alpha
 // Vantage transcripts for one ticker into <out>/<TICKER>/, tracked in
-// _manifest.json. Usage: node gather.mjs TICKER [--out DIR] [--only KINDS --quarters Q]
+// _manifest.json. Usage: node gather.mjs TICKER [--out DIR] [--base] [--only KINDS --quarters Q]
 // --only (calls, 10-Q, 10-K, releases) fetches just those documents for the --quarters asked (default last2):
 // the targeted fetch other skills use for a peer's call or filing (see SKILL.md "Targeted fetch").
+// --base fetches only what the base model needs (10-Ks, 10-Qs, earnings releases), as Markdown with no PDF copy:
+// /financial-model's lean run. It needs no Chrome and no Alpha Vantage key; a later full run adds the rest.
 
 import { mkdir, writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
@@ -17,14 +19,12 @@ import {
   resolveCik, fetchSubmissions, fetchFiscalTags, selectFilings, fetchExhibits, classifyExhibit, filingUrl, newsLabel,
 } from './sec.mjs';
 import { cleanEdgarHtml, convertToMarkdown, plainTextToMarkdown } from './convert.mjs';
-import { renderHtmlToPdf, withBaseHref, markdownToHtmlDoc } from './render.mjs';
-import { loadAvKeys, createTranscriptFetcher, formatTranscript, isKnownMiss } from './transcripts.mjs';
 import {
   loadManifest, saveManifest, setItem, isDone, visibleItems, createClaimer, syncPlaceholder, safeName as safe,
 } from './manifest.mjs';
 import { shortLabel, quarterKey } from './fiscal.mjs';
 import { relabel } from './relabel.mjs';
-import { parseOnly, parseQuarters, filterSelection, requestedIds, localStatus } from './only.mjs';
+import { parseOnly, parseQuarters, filterSelection, requestedIds, localStatus, baseSelection, doneFor, mdOnlyOk, indexDoneFor, releaseGapReason } from './only.mjs';
 
 const CATEGORIES = ['10-Ks', '10-Qs', 'Earnings Calls', 'Press Releases', 'Investor Decks', 'Investor Events', 'Segment Recasts', 'Proxy Statements', 'SEC Correspondence', 'Sellside Research', 'News Releases'];
 
@@ -33,10 +33,13 @@ function fail(msg) {
   process.exit(1);
 }
 
-const { positionals, values } = parseArgs({ allowPositionals: true, options: { out: { type: 'string' }, only: { type: 'string' }, quarters: { type: 'string' } } });
+const BASE_CATEGORIES = ['10-Ks', '10-Qs', 'Press Releases'];
+const { positionals, values } = parseArgs({ allowPositionals: true, options: { out: { type: 'string' }, only: { type: 'string' }, quarters: { type: 'string' }, base: { type: 'boolean' } } });
 const ticker = (positionals[0] || '').toUpperCase();
-if (!ticker) fail('usage: node gather.mjs TICKER [--out DIR] [--only KINDS --quarters Q]');
+if (!ticker) fail('usage: node gather.mjs TICKER [--out DIR] [--base] [--only KINDS --quarters Q]');
 const targeted = values.only !== undefined || values.quarters !== undefined;
+const baseRun = values.base === true;
+if (baseRun && targeted) fail('--base cannot be combined with --only / --quarters');
 if (targeted && values.only === undefined) fail('--quarters needs --only (calls, 10-Q, 10-K, releases)');
 const dir = resolve(values.out || researchDir(), ticker);
 
@@ -55,8 +58,9 @@ async function main() {
   let sel = selectFilings({ filings: sub.filings, fiscalTags, fiscalYearEnd: sub.fiscalYearEnd });
   if (sel.tenKs.length === 0) fail(`no 10-K filings for ${ticker} (foreign filers on 20-F are not supported)`);
   if (targeted) sel = filterSelection(sel, parseOnly(values.only), parseQuarters(values.quarters, sel));
+  if (baseRun) sel = baseSelection(sel);
 
-  for (const c of CATEGORIES) await mkdir(join(dir, c), { recursive: true });
+  for (const c of baseRun ? BASE_CATEGORIES : CATEGORIES) await mkdir(join(dir, c), { recursive: true });
   relabel(dir); // folders gathered before year-first names
   const manifest = loadManifest(dir);
   Object.assign(manifest, { ticker, cik: company.cik, company: sub.name, fiscalYearEnd: sub.fiscalYearEnd });
@@ -71,9 +75,12 @@ async function main() {
   const wanted = targeted ? requestedIds(sel) : [];
   const before = localStatus(manifest, dir, wanted);
 
+  const mdOk = mdOnlyOk({ baseRun, targeted });   // who takes a base run's Markdown-only item as done
+  const done = doneFor(mdOk, (e) => isDone(dir, e));
+
   // Run one item unless already complete (default: found with files on disk).
   // Errors become 'missing' and the run continues.
-  async function step(id, entry, work, isComplete = (e) => isDone(dir, e)) {
+  async function step(id, entry, work, isComplete = done) {
     if (isComplete(manifest.items[id])) { stats.skipped++; return manifest.items[id]; }
     stats.fetched++;
     let result;
@@ -87,15 +94,18 @@ async function main() {
     return manifest.items[id];
   }
 
-  // Markdown copies live in a `_md/` subfolder so each category folder shows PDFs first.
-  async function writeMdAndPdf(base, md, html) {
+  // Markdown copies live in a `_md/` subfolder so each category folder shows PDFs first. makeHtml gets the render
+  // module, so nothing from render.mjs (Chrome) is touched on a base run.
+  async function writeMdAndPdf(base, md, makeHtml) {
     const mdPath = join(dirname(base), '_md', `${basename(base)}.md`);
     await mkdir(join(dir, dirname(mdPath)), { recursive: true });
     await writeFile(join(dir, mdPath), md);
+    if (baseRun) return { status: 'found', files: [mdPath], mdOnly: true };
+    const render = await import('./render.mjs');
     const htmlPath = join(tmp, 'doc.html');
-    await writeFile(htmlPath, html);
+    await writeFile(htmlPath, makeHtml(render));
     try {
-      await renderHtmlToPdf(htmlPath, join(dir, `${base}.pdf`));
+      await render.renderHtmlToPdf(htmlPath, join(dir, `${base}.pdf`));
     } catch (e) {
       return { status: 'missing', files: [mdPath], reason: `PDF render failed: ${e.message}` };
     }
@@ -128,11 +138,11 @@ async function main() {
     }
     if (textCopy && /\.txt$/i.test(url)) {
       const md = plainTextToMarkdown(await res.text());
-      return writeMdAndPdf(base, `<!-- source: ${url} -->\n\n${md}\n`, markdownToHtmlDoc(label, md));
+      return writeMdAndPdf(base, `<!-- source: ${url} -->\n\n${md}\n`, (r) => r.markdownToHtmlDoc(label, md));
     }
     const html = await res.text();
     const md = `<!-- source: ${url} -->\n\n${convertToMarkdown(cleanEdgarHtml(html))}\n`;
-    return writeMdAndPdf(base, md, withBaseHref(html, url));
+    return writeMdAndPdf(base, md, (r) => r.withBaseHref(html, url));
   }
 
   async function saveFiling(id, category, label, url, opts) {
@@ -146,10 +156,12 @@ async function main() {
   // (done exhibits still skip individually). Returns the categories saved.
   async function save8kExhibits(f, labelFor, keep, { prefix = '8k', releaseCategory = 'Press Releases', bare = null } = {}) {
     const id = `${prefix}:${f.accn}`;
-    const indexDone = (e) => e?.status === 'found' && Array.isArray(e.children)
-      && e.children.every((c) => isDone(dir, manifest.items[c]));
+    const indexDone = indexDoneFor(mdOk, done, manifest.items);
     const idx = await step(id, { category: '_index', label: `8-K ${f.accn}`, url: filingUrl(company.cik, f) }, async () => {
-      const exhibits = (await fetchExhibits(company.cik, f.accn)).filter((ex) => keep(classifyExhibit(ex)));
+      const all = await fetchExhibits(company.cik, f.accn);
+      const exhibits = all.filter((ex) => keep(classifyExhibit(ex)));
+      // a base run's index is not the whole 8-K: a full run reads it again (indexDoneFor)
+      const partial = baseRun ? { mdOnly: true, leftOut: all.length - exhibits.length } : {};
       const children = [];
       let allFound = true;
       for (const ex of exhibits) {
@@ -171,7 +183,7 @@ async function main() {
         if (item.status !== 'found') allFound = false;
       }
       return allFound
-        ? { status: 'found', files: [], children, note: `${exhibits.length} exhibits` }
+        ? { status: 'found', files: [], children, note: `${exhibits.length} exhibits`, ...partial }
         : { status: 'missing', files: [], children, reason: 'one or more exhibits failed' };
     }, indexDone);
     if (!Array.isArray(idx.children)) return null; // index fetch failed; the 8-K itself is the gap
@@ -214,7 +226,8 @@ async function main() {
       const q = shortLabel(f);
       const cats = await save8kExhibits(f, (kind, ex) => (kind === 'deck'
         ? `${q} ${ticker} deck ${f.filingDate} ${ex.type}`
-        : `${q} ${ticker} release ${f.filingDate}${ex.type === 'EX-99.1' ? '' : ` ${ex.type}`}`), () => true);
+        : `${q} ${ticker} release ${f.filingDate}${ex.type === 'EX-99.1' ? '' : ` ${ex.type}`}`),
+        (kind) => !baseRun || kind !== 'deck');
       // A failed index fetch is already a gap; don't also call the quarter release-less.
       for (const c of cats || ['Press Releases']) covered[c]?.add(quarterKey(f));
     }
@@ -229,7 +242,7 @@ async function main() {
       const key = quarterKey(q);
       syncPlaceholder(manifest, dir, `pr:${key}`, covered['Press Releases'].has(key), {
         category: 'Press Releases', label: `${shortLabel(q)} ${ticker} press release`,
-        reason: 'no Item 2.02 8-K on EDGAR for this quarter (may be on the IR site or filed under 7.01/8.01)',
+        reason: releaseGapReason(sel.releases.filter((f) => quarterKey(f) === key).map((f) => manifest.items[`8k:${f.accn}`])),
       });
     }
     for (const q of targeted ? [] : sel.window) {
@@ -241,21 +254,24 @@ async function main() {
     }
     saveManifest(dir, manifest);
 
-    // 3. Earnings call transcripts
-    const fetchTranscript = createTranscriptFetcher(loadAvKeys());
-    for (const [i, q] of sel.window.entries()) {
-      const label = `${shortLabel(q)} ${ticker} call`;
-      const avQuarter = quarterKey(q);
-      const id = `call:${avQuarter}`;
-      if (isKnownMiss(manifest.items[id], i)) { stats.skipped++; continue; }
-      await step(id, {
-        category: 'Earnings Calls', label, url: `alphavantage:EARNINGS_CALL_TRANSCRIPT/${ticker}/${avQuarter}`,
-      }, async () => {
-        const r = await fetchTranscript(ticker, avQuarter);
-        if (r.status !== 'found') return { status: r.status, files: [], reason: r.reason };
-        const md = formatTranscript(r.data);
-        return writeMdAndPdf(join('Earnings Calls', safe(label)), md, markdownToHtmlDoc(label, md));
-      });
+    // 3. Earnings call transcripts (none on a base run: its window is empty)
+    if (sel.window.length) {
+      const { loadAvKeys, createTranscriptFetcher, formatTranscript, isKnownMiss } = await import('./transcripts.mjs');
+      const fetchTranscript = createTranscriptFetcher(loadAvKeys());
+      for (const [i, q] of sel.window.entries()) {
+        const label = `${shortLabel(q)} ${ticker} call`;
+        const avQuarter = quarterKey(q);
+        const id = `call:${avQuarter}`;
+        if (isKnownMiss(manifest.items[id], i)) { stats.skipped++; continue; }
+        await step(id, {
+          category: 'Earnings Calls', label, url: `alphavantage:EARNINGS_CALL_TRANSCRIPT/${ticker}/${avQuarter}`,
+        }, async () => {
+          const r = await fetchTranscript(ticker, avQuarter);
+          if (r.status !== 'found') return { status: r.status, files: [], reason: r.reason };
+          const md = formatTranscript(r.data);
+          return writeMdAndPdf(join('Earnings Calls', safe(label)), md, (rm) => rm.markdownToHtmlDoc(label, md));
+        });
+      }
     }
 
     for (const f of sel.skipped) {

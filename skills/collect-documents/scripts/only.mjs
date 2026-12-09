@@ -56,3 +56,36 @@ export function requestedIds(sel) {
 export function localStatus(manifest, dir, ids) {
   return Object.fromEntries(ids.map((id) => [id, isDone(dir, manifest.items[id]) ? 'local' : 'todo']));
 }
+
+// The base model's documents (gather.mjs --base, used by /financial-model): the 10-Ks, 10-Qs and earnings releases
+// of the full window and nothing else. An empty `window` means no transcripts and no deck gaps.
+export function baseSelection(sel) {
+  return { ...sel, window: [], news: [], regFd: [], proxies: [], correspondence: [] };
+}
+
+// A base run saves Markdown only and marks the item mdOnly. That is complete for a base run and for a targeted run
+// (its reader wants the Markdown); a full run fetches the item again so the folder gets its PDF.
+export function mdOnlyOk({ baseRun, targeted }) {
+  return Boolean(baseRun || targeted);
+}
+
+// `done` is the ordinary check (found, files on disk); `mdOk` is mdOnlyOk's answer for this run.
+export function doneFor(mdOk, done) {
+  return (e) => done(e) && (mdOk || !e?.mdOnly);
+}
+
+// An 8-K index entry is done when it was read and every exhibit it lists is done. A base run leaves the decks out
+// and marks its index mdOnly, so a full run reads the 8-K again even when the list is empty or all done: otherwise
+// the deck is never collected. `done` is doneFor's check; `items` is manifest.items.
+export function indexDoneFor(mdOk, done, items) {
+  return (e) => e?.status === 'found' && Array.isArray(e.children) && (mdOk || !e.mdOnly)
+    && e.children.every((c) => done(items[c]));
+}
+
+// Why a quarter has no press release, given the index entries of that quarter's earnings 8-Ks. A base run that read
+// an 8-K and saved nothing because every exhibit was one it leaves out (`leftOut`) must not say the 8-K is missing.
+export function releaseGapReason(indexEntries) {
+  return indexEntries.some((e) => e?.status === 'found' && e.leftOut > 0 && (e.children || []).length === 0)
+    ? 'the earnings 8-K for this quarter attaches only a PDF or slide deck, which a --base run does not read; a full /collect-documents fetches it'
+    : 'no Item 2.02 8-K on EDGAR for this quarter (may be on the IR site or filed under 7.01/8.01)';
+}

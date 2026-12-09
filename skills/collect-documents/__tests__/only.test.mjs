@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseOnly, parseQuarters, filterSelection, localStatus, requestedIds } from '../scripts/only.mjs';
+import { parseOnly, parseQuarters, filterSelection, localStatus, requestedIds, baseSelection, doneFor, mdOnlyOk, indexDoneFor, releaseGapReason } from '../scripts/only.mjs';
 
 // A selection as selectFilings returns it: newest first, fiscal labels on every filing.
 const q = (fy, fq) => ({ fy, fq });
@@ -102,5 +102,109 @@ describe('requestedIds', () => {
   it('names the manifest ids a filtered selection will write, so the run can report on exactly those', () => {
     const out = filterSelection(sel, new Set(['calls', '10-Q', '10-K']), ['2026Q3', '2025Q4']);
     expect(requestedIds(out)).toEqual(['10-K:2025-12-31', '10-Q:2026-09-30', 'call:2026Q3', 'call:2025Q4']);
+  });
+});
+
+// The base model (/financial-model) is built from 10-Ks, 10-Qs and earnings releases. Anything else a base run
+// fetches is time a first-time user waits for nothing; a transcript request would also need an Alpha Vantage key.
+describe('baseSelection', () => {
+  const b = baseSelection(sel);
+  it('keeps every 10-K, 10-Q and earnings release of the full window', () => {
+    expect(b.tenKs).toEqual(sel.tenKs);
+    expect(b.tenQs).toEqual(sel.tenQs);
+    expect(b.releases).toEqual(sel.releases);
+    expect(b.releaseWindow).toEqual(sel.releaseWindow);   // a quarter with no release is still reported as a gap
+  });
+  it('asks for no calls, decks, news, proxies or SEC letters', () => {
+    expect(b.window).toEqual([]);   // window drives the transcripts and the deck gaps
+    expect(b.news).toEqual([]);
+    expect(b.regFd).toEqual([]);
+    expect(b.proxies).toEqual([]);
+    expect(b.correspondence).toEqual([]);
+  });
+  it('still lists the amendments it skipped', () => {
+    expect(b.skipped).toEqual(sel.skipped);
+  });
+});
+
+// A base run saves Markdown only. A later full /collect-documents must add the PDF, so a Markdown-only item is
+// done for a base run and not done for a full one.
+describe('doneFor', () => {
+  const onDisk = () => true;
+  it('a Markdown-only item is done for a base run', () => {
+    expect(doneFor(true, onDisk)({ status: 'found', mdOnly: true })).toBe(true);
+  });
+  it('a Markdown-only item is fetched again by a full run', () => {
+    expect(doneFor(false, onDisk)({ status: 'found', mdOnly: true })).toBe(false);
+  });
+  it('a full item is done for both', () => {
+    expect(doneFor(true, onDisk)({ status: 'found' })).toBe(true);
+    expect(doneFor(false, onDisk)({ status: 'found' })).toBe(true);
+  });
+  it('an item whose files are gone is never done', () => {
+    expect(doneFor(true, () => false)({ status: 'found', mdOnly: true })).toBe(false);
+  });
+});
+
+// A targeted run (--only) fetches a peer's document for an agent that reads the Markdown. On a folder a base run
+// collected, refetching to add a PDF wastes the fetch and, on a machine without Chrome, would overwrite a good
+// Markdown-only entry as missing. Only a full run insists on the PDF.
+describe('mdOnlyOk', () => {
+  it('a base run and a targeted run both take a Markdown-only item as done', () => {
+    expect(mdOnlyOk({ baseRun: true, targeted: false })).toBe(true);
+    expect(mdOnlyOk({ baseRun: false, targeted: true })).toBe(true);
+  });
+  it('a full run does not', () => {
+    expect(mdOnlyOk({ baseRun: false, targeted: false })).toBe(false);
+  });
+  it('so a targeted run leaves a base-collected filing alone, as the "local" line it prints says', () => {
+    const done = doneFor(mdOnlyOk({ baseRun: false, targeted: true }), () => true);
+    expect(done({ status: 'found', mdOnly: true })).toBe(true);
+  });
+});
+
+// An 8-K index entry lists its exhibits and is skipped once all of them are done. A base run leaves the decks
+// (PDFs) out, so its index is not the whole 8-K: if a full run trusted it, the deck would never be collected and
+// the folder would say "no deck filed with the SEC" about a deck that is on EDGAR.
+describe('indexDoneFor', () => {
+  const done = (e) => e?.status === 'found';
+  const items = { r: { status: 'found' }, bad: { status: 'missing' } };
+  it('a full run redoes an 8-K whose only exhibits were PDFs a base run left out (no children at all)', () => {
+    const baseIndex = { status: 'found', children: [], mdOnly: true };
+    expect(indexDoneFor(false, done, items)(baseIndex)).toBe(false);
+    expect(indexDoneFor(true, done, items)(baseIndex)).toBe(true);    // the base run itself is finished with it
+  });
+  it('a full run redoes a base run\'s index even when every exhibit it lists is done', () => {
+    expect(indexDoneFor(false, done, items)({ status: 'found', children: ['r'], mdOnly: true })).toBe(false);
+  });
+  it('an index a full run wrote is done for every kind of run', () => {
+    const full = { status: 'found', children: ['r'] };
+    expect(indexDoneFor(false, done, items)(full)).toBe(true);
+    expect(indexDoneFor(true, done, items)(full)).toBe(true);
+  });
+  it('an index is never done while an exhibit is not, or before it was read', () => {
+    expect(indexDoneFor(true, done, items)({ status: 'found', children: ['r', 'bad'] })).toBe(false);
+    expect(indexDoneFor(true, done, items)({ status: 'found', children: ['gone'] })).toBe(false);
+    expect(indexDoneFor(true, done, items)({ status: 'missing', children: [] })).toBe(false);
+    expect(indexDoneFor(true, done, items)({ status: 'found' })).toBe(false);
+    expect(indexDoneFor(true, done, items)(undefined)).toBe(false);
+  });
+});
+
+// The gap list is what the user reads to learn why a quarter has no release. "No 8-K on EDGAR" sends them to the
+// IR site; when the 8-K is there and a base run only left its PDF out, the answer is to run the full collection.
+describe('releaseGapReason', () => {
+  it('says the 8-K is missing when the quarter has none', () => {
+    expect(releaseGapReason([])).toMatch(/no Item 2\.02 8-K on EDGAR/);
+  });
+  it('says a base run left a PDF out when the 8-K exists and nothing of it was saved', () => {
+    const r = releaseGapReason([{ status: 'found', children: [], mdOnly: true, leftOut: 1 }]);
+    expect(r).not.toMatch(/no Item 2\.02 8-K/);
+    expect(r).toMatch(/--base/);
+    expect(r).toMatch(/full \/collect-documents/);
+  });
+  it('keeps the 8-K-missing wording when the 8-K had no exhibit to leave out, or its index was never read', () => {
+    expect(releaseGapReason([{ status: 'found', children: [], mdOnly: true, leftOut: 0 }])).toMatch(/no Item 2\.02 8-K/);
+    expect(releaseGapReason([undefined, { status: 'missing' }])).toMatch(/no Item 2\.02 8-K/);
   });
 });

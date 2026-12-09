@@ -62,3 +62,21 @@
   (formulas, no values) is refused rather than filed empty.
 - `inbox.mjs migrate` moves a ticker from the old four folders once (4→5, 3→4, 2→3, then data vendors to 6) and is
   idempotent; folders filed after this date never need it.
+
+## Base run (`--base`), 2026-12-09
+- /financial-model's lean run for a first-time user: the 10-Ks, 10-Qs and earnings releases of the full window
+  (`baseSelection`), as Markdown with no PDF copy. Nothing else is fetched (no calls, decks, news, proxies or SEC
+  letters), so it needs no Chrome and no Alpha Vantage key; `render.mjs` and `transcripts.mjs` are imported only when
+  a run reaches them, because the exported skill ships without them.
+- Every item a base run saves is marked `mdOnly: true` in the manifest. So is each earnings 8-K's index entry, with
+  `leftOut` (the exhibits it did not take: PDFs and decks). Without the mark on the index, an 8-K whose only exhibit
+  is a PDF was saved as found with no children, a later full run skipped it forever and reported "no deck filed with
+  the SEC" about a deck that is on EDGAR.
+- Who takes a Markdown-only item as done (`mdOnlyOk`, `doneFor`, `indexDoneFor` in `only.mjs`): a base run and a
+  targeted run (`--only`; its reader wants the Markdown, and refetching without Chrome would overwrite a good entry
+  as missing). A full run does not: it fetches each item again, adds the PDF and the left-out exhibits, and the
+  rewritten entries lose the mark.
+- Gap wording: when a base run read a quarter's earnings 8-K and saved nothing because every exhibit was left out,
+  the `pr:` placeholder says so (`releaseGapReason`), not "no Item 2.02 8-K on EDGAR".
+- Tested as pure functions in `only.test.mjs`; the gather wiring is not covered by a test (it needs SEC) and these
+  three fixes have not been run live.
