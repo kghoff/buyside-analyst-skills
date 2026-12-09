@@ -505,3 +505,20 @@ def test_cash_roll_forward_with_beginning_balance_at_the_top():
           [("Cash and cash equivalents, end of the year", [29943.0])]            # Apple FY17-18 wording
     out, chk = map_cf(old, [])
     assert chk["BEG"] == 20289 and chk["END"] == 29943 and tot(out, "NI_CF", "DA", "W_AR") == 101393
+
+
+def test_units_are_read_when_the_statement_heading_is_its_own_one_cell_table():
+    # A converter can put the statement's name in a one-cell table of its own, with blank lines before the statement
+    # (Columbia Sportswear from its 2021 10-K). The "(in thousands ...)" line then sat outside the lines read for the unit,
+    # so the dollars were taken as $ millions (net sales 3,126,402 instead of 3,126.402) while the share rows, scaled later
+    # from the reported EPS, were not: every EPS came out 1,000 times too large.
+    body = ("|  |  | Year Ended December 31, |\n| --- | --- | --- |\n"
+            "| (in thousands, except per share amounts) |  | 2021 |  | 2020 |\n"
+            "| Net sales |  | $ | 3,126,402 |  |  | $ | 2,501,554 |  |\n| Cost of sales |  | 1,513,947 |  |  | 1,277,665 |  |\n"
+            "| Gross profit |  | 1,612,455 |  |  | 1,223,889 |  |\n| Selling, general and administrative expenses |  | 1,180,323 |  |  | 1,098,948 |  |\n"
+            "| Income from operations |  | 450,479 |  |  | 137,049 |  |\n| Net income |  | $ | 354,108 |  |  | $ | 108,013 |  |\n")
+    boxed = find_tables("| CONSOLIDATED STATEMENTS OF OPERATIONS |\n| --- |\n\n\n\n" + body, min_rows=5)
+    plain = find_tables("CONSOLIDATED STATEMENTS OF OPERATIONS\n\n" + body, min_rows=5)
+    assert boxed["_units"]["IS"] == "thousands"
+    assert dict(boxed["IS"])["Net sales"] == [3126.402, 2501.554]
+    assert boxed["IS"] == plain["IS"]                    # the same statement, whichever way its heading is laid out

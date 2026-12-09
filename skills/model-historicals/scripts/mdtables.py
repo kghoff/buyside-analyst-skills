@@ -104,6 +104,10 @@ def find_tables(text, min_rows=12):
             j = i + 1
             while j < len(lines) and not lines[j].lstrip().startswith("|"):
                 j += 1
+            if j == i + 1 and j < len(lines) and re.fullmatch(r"\|\s*-+\s*\|", lines[j].strip()):
+                j += 1                                 # COLM from the 2021 10-K: the heading is a one-cell table of its own; the
+                while j < len(lines) and not lines[j].lstrip().startswith("|"):   # statement (and its unit line) is the next table
+                    j += 1
             head = " ".join(lines[i:j + 4]).lower()
             scale, shares = _scales(head)
             rows, end = _rows(lines, j, scale, shares, min_rows)

@@ -67,9 +67,12 @@ ROLE_PATTERNS = [
     ("CF", "WCNET", r"working capital changes, net"), ("CF", "CFO", r"operating activities"),
     ("CF", "PURSEC", r"purchase marketable"), ("CF", "SALESEC", r"sale marketable"), ("CF", "CAPEX", r"capex"),
     ("CF", "CAPSW", r"capitalized software"), ("CF", "ACQ", r"acquisitions"), ("CF", "DIVEST", r"divestitures"),
-    ("CF", "OTHINV", r"^\(\+/-\) other"), ("CF", "CFI", r"investing activities"),
+    ("CF", "CFI", r"investing activities"),
     ("CF", "STOCK", r"stock issuance"), ("CF", "BUYBACK", r"share repurchases"), ("CF", "DIV", r"dividends paid"),
-    ("CF", "DEBT", r"debt issued"), ("CF", "OTHFIN", r"^\(\+/-\) other"),
+    ("CF", "DEBT", r"debt issued"),
+    # two rows share the label "(+/-) Other"; only their place tells them apart, and either may be deleted. Financing
+    # (below the investing total) is matched first, so when the investing one is gone the financing one is not taken for it.
+    ("CF", "OTHFIN", r"^\(\+/-\) other"), ("CF", "OTHINV", r"^\(\+/-\) other"),
     ("CF", "CFF", r"financing activities"), ("CF", "FX", r"exchange rate"), ("CF", "BEG", r"beginning cash"),
     ("CF", "CHG", r"net change in cash"), ("CF", "END", r"^ending cash"), ("CF", "CASHBS", r"cash & equivalents \(bs\)"),
     ("CF", "RC", r"^restricted cash"), ("CF", "TOTCASH", r"total cash"), ("CF", "CASHCHK", r"cash check"),
@@ -176,7 +179,7 @@ def find_rows(ws, hdr=2):
                 if r in taken: continue
                 if norm(ws.cell(r, 2).value) and re.search(pat, norm(ws.cell(r, 2).value)):
                     if role == "OTHFIN" and r < row.get("CFI", 0): continue
-                    if role == "OTHINV" and r < row.get("CFO", 0): continue
+                    if role == "OTHINV" and not row.get("CFO", 0) < r < row.get("CFI", 0): continue
                     row[role] = r; taken.add(r); break
     return row
 
@@ -192,6 +195,11 @@ def used_roles(per, years, splits_fx=True):
         if abs(p["CF_chk"].get("FX") or 0) > 0.0005: used.add("FX")
     if used & {"NCI_IS", "PREFDIV", "PARTSEC"}: used.add("NI_COMMON")
     return used
+
+
+def unplaced(used, row):
+    """optional roles the company reports that have no row: their numbers would be left out of the model without a word"""
+    return sorted(r for r in OPTIONAL if r in used and r not in row)
 
 
 def prune(ws, row, used, log):
@@ -278,7 +286,8 @@ def main():
     _missing = [r for r in REQUIRED if r not in _row]
     if _missing:
         raise SystemExit(f"Template rows not found for roles {_missing}. Update ROLE_PATTERNS in build.py to match the template labels.")
-    prune(ws, _row, used_roles(per, _years), log)
+    _used = used_roles(per, _years)
+    prune(ws, _row, _used, log)
     # ---------------------------------------------------------------- template column types
     tcols = {}
     for c in range(4, ws.max_column + 1):
@@ -307,6 +316,9 @@ def main():
 
     # ---------------------------------------------------------------- template row roles (by label), after pruning
     row = find_rows(ws, HDR)
+    if unplaced(_used, row):
+        raise SystemExit(f"Rows not found after pruning for reported roles {unplaced(_used, row)}: their numbers would be left out. "
+                         "Check ROLE_PATTERNS and find_rows in build.py.")
 
     # template fixes: net income must come from pre-tax (template may use EBIT, which skips interest rows)
     fq = tform["Q1"][row["NI"]] or ""

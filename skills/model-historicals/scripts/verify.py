@@ -102,6 +102,7 @@ def main():
             for r in range(r0, r1):
                 if r not in taken and norm(ws.cell(r, 2).value) and re.search(pat, norm(ws.cell(r, 2).value)):
                     if role == "OTHFIN" and r < row.get("CFI", 0): continue
+                    if role == "OTHINV" and not row.get("CFO", 0) < r < row.get("CFI", 0): continue
                     row[role] = r; taken.add(r); break
     cols = {}
     for c in range(4, ws.max_column + 1):
