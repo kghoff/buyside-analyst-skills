@@ -187,3 +187,85 @@ def test_gaap_share_row_after_non_gaap_eps_is_not_non_gaap_shares():
     t = ("| Non-GAAP diluted net income per share | $ | 0.50 |  |\n"
          "| GAAP diluted weighted-average shares outstanding | 104.3 |  |\n")
     assert not [b for b in blocks(table_rows(t)) if b[0] == "non-gaap diluted shares"]
+
+
+GUIDANCE_RELEASE = """The following is a per share reconciliation of GAAP diluted earnings (loss) per share to non-GAAP diluted earnings per share guidance for the next quarter and the full year:
+
+* * *
+
+|  | Fiscal 2022 |
+| --- | --- |
+|  | Q3 |  | FY22 |
+| GAAP earnings (loss) per share range(1)(2) | ($0.06) - ($0.05) |  | $0.81 - $0.83 |
+| Plus |  |  |  |
+| Amortization of purchased intangibles | $ | 0.50 |  |  | $ | 1.64 |  |
+| Stock-based expense | $ | 0.82 |  |  | $ | 2.86 |  |
+| Non-GAAP diluted earnings per share(2) | $0.91 - $0.92 |  | $4.36 - $4.38 |
+| Shares used in computing basic GAAP net income per share (millions) | 980 |  |  | 955 |  |
+| Shares used in computing diluted Non-GAAP net income per share (millions) | 1,006 |  |  | 978 |  |
+
+(in millions, except per share data)
+
+|  | Three Months Ended July 31, |  | Six Months Ended July 31, |
+| --- | --- | --- | --- |
+|  | 2021 |  | 2020 |  | 2021 |  | 2020 |
+| GAAP net income | $ | 535 |  |  | $ | 2,625 |  |  | $ | 1,004 |  |  | $ | 2,724 |  |
+| Stock-based expense | 867 |  |  | (1,298) |  |  | 1,539 |  |  | (756) |  |
+| Non-GAAP net income | $ | 1,402 |  |  | $ | 1,327 |  |  | $ | 2,543 |  |  | $ | 1,968 |  |
+
+|  | Three Months Ended July 31, |  | Six Months Ended July 31, |
+| --- | --- | --- | --- |
+|  | 2021 |  | 2020 |  | 2021 |  | 2020 |
+| GAAP diluted net income per share | $ | 0.56 |  |  | $ | 2.85 |  |  | $ | 1.06 |  |  | $ | 2.96 |  |
+| Stock-based expense | 0.92 |  |  | (1.41) |  |  | 1.63 |  |  | (0.82) |  |
+| Non-GAAP diluted net income per share | $ | 1.48 |  |  | $ | 1.44 |  |  | $ | 2.69 |  |  | $ | 2.14 |  |
+| Shares used in computing Non-GAAP diluted net income per share | 950 |  |  | 922 |  | 945 |  |  | 919 |  |
+"""
+
+
+def test_guidance_table_share_count_is_not_the_quarters_share_count(tmp_path):
+    # CRM FY21-23: the release's guidance section reconciles next quarter's and the full year's EPS and prints the
+    # PROJECTED 'Shares used in computing diluted Non-GAAP net income per share (millions) | 1,006 | 978'. It comes
+    # first in the release, so it was built as this quarter's share count: non-GAAP EPS = 1,402 / 1,006 = 1.39 against
+    # the 1.48 the company reported (1,402 / 950), a silent misstatement for nine quarters.
+    src = tmp_path / "src" / "Press Releases" / "_md"; src.mkdir(parents=True)
+    (src / "2022 Q2 TEST release 2021-08-25.md").write_text(GUIDANCE_RELEASE)
+    m = str(tmp_path / "TEST_model.xlsx")
+    wb = openpyxl.Workbook(); ws = wb.active; ws.title = "MOD"
+    for i, h in enumerate(["Q1 21", "Q2 21", "Q3 21", "Q4 21", 2021, None, "Q1 22", "Q2 22", "Q3 22", "Q4 22", 2022]):
+        ws.cell(1, 3 + i, h)
+    ws["A2"] = "INCOME STATEMENT"; ws["B5"] = "Net income"
+    ws.cell(5, 4, 2625); ws.cell(5, 10, 535)
+    ws["A8"] = "BALANCE SHEET"; wb.save(m)
+    w = str(tmp_path / "w")
+    subprocess.run([sys.executable, os.path.join(SCRIPTS, "ng_extract.py"), "--src", str(tmp_path / "src"), "--model", m, "--work", w],
+                   check=True, capture_output=True)
+    C = json.load(open(os.path.join(w, "candidates.json")))["candidates"]
+    sh = {(c["period"], c["basis"]): c["value"] for c in C if c["metric"] == "non-gaap diluted shares"}
+    assert [c["value"] for c in C if c["metric"] == "non-gaap diluted shares" and c["period"] == "Q2 22"] == [950.0]
+    assert sh == {("Q2 22", "3M"): 950.0, ("Q2 21", "3M"): 922.0}                # no 1,006 / 978 anywhere
+    eps = [c["value"] for c in C if c["metric"] == "reported non-gaap eps" and c["period"] == "Q2 22"]
+    assert eps == [1.48] and abs(1402 / sh[("Q2 22", "3M")] - eps[0]) < 0.005     # the EPS tie-out ng_verify runs
+
+
+def test_guidance_tables_are_told_by_lead_in_header_or_a_per_share_range():
+    # either signal alone marks the table as guidance (a company may print point guidance, or no lead-in sentence);
+    # an actual results table is never marked, or every period would lose its share count
+    from ng_extract import guidance_lines
+    lead = "Reconciliation of our full-year outlook:\n\n* * *\n\n| Adjusted diluted EPS | $ | 2.50 |\n| Non-GAAP diluted shares | 100 |\n"
+    assert guidance_lines(lead) == {5, 6}
+    head = "(Unaudited)\n\n|  | Q3 FY23 Guidance |\n| --- | --- |\n| Non-GAAP diluted shares | 100 |\n"
+    assert guidance_lines(head) == {3, 4, 5}
+    rng = "(Unaudited)\n\n| Non-GAAP diluted earnings per share | $0.91 - $0.92 |\n| Non-GAAP diluted shares | 100 |\n"
+    assert guidance_lines(rng) == {3, 4}
+    # AVNT: the boilerplate 'we do not reconcile our forecast' paragraph sits right above the ACTUAL reconciliation
+    said = ("With respect to our forecasted results for full-year adjusted EPS, the Company does not provide a reconciliation.\n\n"
+            "| Adjusted EPS | $ | 0.74 |\n| Adjusted common shares outstanding | 77.5 |\n")
+    assert guidance_lines(said) == set()
+    note = ("| (1) | We report non-GAAP measures; they are not a substitute for GAAP and our guidance excludes items we cannot forecast. |\n"
+            "| Non-GAAP diluted shares | 100 |\n")                              # a footnote sentence in a cell is not a header
+    assert guidance_lines(note) == set()
+    actual = "(Unaudited)\n\n| Non-GAAP diluted net income per share | $ | 1.48 |\n| Shares used in computing Non-GAAP diluted net income per share | 950 |\n"
+    assert guidance_lines(actual) == set()
+    t = "| Non-GAAP diluted earnings per share | $0.91 - $0.92 |\n| Shares used in computing diluted Non-GAAP net income per share (millions) | 1,006 |\n"
+    assert not [b for b in blocks(table_rows(t), guidance_lines(t)) if b[0] == "non-gaap diluted shares"]

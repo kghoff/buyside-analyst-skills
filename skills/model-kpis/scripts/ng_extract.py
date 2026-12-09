@@ -119,10 +119,35 @@ def scale_rows(rows, text):
 
 PLAIN_GAAP = ("net income", "operating income", "income from operations", "gross profit")
 EBITDA_LONG = "earnings before interest, taxes, depreciation and amortization (ebitda)"
+GUIDE = re.compile(r"\b(guidance|outlook|forecast(ed)?|projected|next quarter)\b", re.I)
+RANGE = re.compile(r"\|\s*\(?\$?\(?\d+\.\d+\)?\s*(-|–|—|to)\s*\(?\$?\(?\d+\.\d+\)?\s*\|")
 
 
-def blocks(rows):
-    """yield (metric, rows) for each reconciliation block, plus share rows and if-converted add-backs"""
+def guidance_lines(text):
+    """1-based line numbers of the tables that reconcile guidance, not results. CRM FY21-23: 'The following is a per
+    share reconciliation of ... non-GAAP diluted earnings per share guidance for the next quarter and the full year:'
+    with 'Shares used in computing diluted Non-GAAP net income per share (millions) | 1,006 | 978', the PROJECTED
+    counts. A table is guidance when the sentence that introduces it (ends with ':'; past blank lines and '* * *') or
+    a header cell in its first three rows ('Q3 FY23 Guidance'; a short cell, not a sentence) says so, or when it prints
+    a per-share row as a range ('$0.91 - $0.92'): a reported figure is never a range. A paragraph that only mentions
+    guidance does not count (AVNT: '... our forecasted results ... the Company does not provide a reconciliation ...'
+    sits right above the ACTUAL reconciliation)."""
+    L = text.split("\n"); out, i = set(), 0
+    while i < len(L):
+        if not L[i].lstrip().startswith("|"): i += 1; continue
+        j = i
+        while j + 1 < len(L) and L[j + 1].lstrip().startswith("|"): j += 1
+        lead = next((L[k] for k in range(i - 1, -1, -1) if re.search(r"\w", L[k])), "")
+        if lead.rstrip().endswith(":") and GUIDE.search(lead) or any(GUIDE.search(c) for x in L[i:min(i + 3, j + 1)] for c in x.split("|") if len(c.strip()) <= 60) \
+                or any(PER_SHARE.search(x.lower()) and RANGE.search(x) for x in L[i:j + 1]):
+            out.update(range(i + 1, j + 2))
+        i = j + 1
+    return out
+
+
+def blocks(rows, guidance=()):
+    """yield (metric, rows) for each reconciliation block, plus share rows and if-converted add-backs. `guidance`:
+    the line numbers of guidance tables (guidance_lines); a share row there is not the period's share count"""
     out, cur = [], None
     def is_start(l, v):                 # 'GAAP net income', or a plain GAAP metric row ('Net income') with values
         return v and (re.match(r"^(gaap|u\.s\. gaap|reported|as reported) ", l) and "per share" not in l and "used for diluted" not in l
@@ -156,18 +181,19 @@ def blocks(rows):
     last_eps = shares_at = -99
     for i, (ln, lab, v) in enumerate(rows):
         l = norm(clean(lab))
+        sv = v if ln not in guidance else None     # CRM FY21-23: the guidance table's projected share count
         # older layout (DXCM 2015-18): a 'Shares used to compute ... per share' heading, then 'Basic' / 'Diluted'
         # rows, right below the non-GAAP EPS line
-        if l == "diluted" and v and i - last_eps <= 3 and any("shares used" in norm(rows[k][1]) for k in (i - 1, i - 2) if k >= 0):
+        if l == "diluted" and sv and i - last_eps <= 3 and any("shares used" in norm(rows[k][1]) for k in (i - 1, i - 2) if k >= 0):
             head = next(rows[k][1] for k in (i - 1, i - 2) if "shares used" in norm(rows[k][1]))
             extras.append(("non-gaap diluted shares", [(ln, f"Diluted ({clean(head).rstrip(':')})", v)])); shares_at = i
-        if v and ("shares" in l) and ("non-gaap" in l or l.startswith("adjusted common shares")) and "reconciliation" not in l:   # ESI: 'Adjusted common shares outstanding' 
+        if sv and ("shares" in l) and ("non-gaap" in l or l.startswith("adjusted common shares")) and "reconciliation" not in l:   # ESI: 'Adjusted common shares outstanding' 
             extras.append(("non-gaap diluted shares", [(ln, lab, v)])); shares_at = i
         # SFM: 'Diluted weighted average shares outstanding' right under 'Adjusted diluted earnings per share'
-        elif v and "diluted" in l and "shares" in l and "per share" not in l and not l.startswith(("gaap", "u.s. gaap")) and 0 < i - last_eps <= 3 and shares_at < last_eps:
+        elif sv and "diluted" in l and "shares" in l and "per share" not in l and not l.startswith(("gaap", "u.s. gaap")) and 0 < i - last_eps <= 3 and shares_at < last_eps:
             extras.append(("non-gaap diluted shares", [(ln, lab, v)])); shares_at = i
         # NOW from 2024: 'Weighted-average shares used to compute net income per share - diluted' (GAAP = non-GAAP count) under the non-GAAP EPS line
-        elif v and re.match(r"weighted.average shares used to compute .*per share - diluted", l) and 0 < i - last_eps <= 3 and shares_at < last_eps:
+        elif sv and re.match(r"weighted.average shares used to compute .*per share - diluted", l) and 0 < i - last_eps <= 3 and shares_at < last_eps:
             extras.append(("non-gaap diluted shares", [(ln, lab, v)])); shares_at = i
         if v and l.startswith("non-gaap net income used for diluted") and i and "convertible" in norm(rows[i - 1][1]):
             extras.append(("if-converted add-back", [rows[i - 1]]))
@@ -651,7 +677,7 @@ def main():
         cc, cu = caption_candidates(text, s, P, model_val)     # AVNT: 'X - GAAP' suffix rows, '$ | EPS' net-income walk
         if cc is not None:
             cands += cc; unresolved += cu; continue
-        bl = blocks(rows_s)
+        bl = blocks(rows_s, guidance_lines(text))
         bl = [b for b in bl if b[0] not in EXTRAS] + [b for b in bl if b[0] in EXTRAS]     # bridges first: they tell us the column layout
         for key, rows in bl:
             first = rows[0]; n = len(first[2])
