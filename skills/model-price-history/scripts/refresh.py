@@ -32,7 +32,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from xlsx import NS_REL, Package, colnum, esc, new_rid, relative, relpath_of, resolve, unesc  # noqa: E402
 
 TABS = ("Idio Chart", "Px Events", "Px Data")
-BUILD_CHARTS = {f"Chart {k}" for k in range(1, 5)}
+BUILD_CHARTS = {f"Chart {k}" for k in range(1, 6)}   # Chart 5: EV / guided EBITDA (ev_guided)
 OWN = "P1 "                              # /research-filings' shapes
 HEADER_ROW = {"Px Data": 4, "Px Events": 4}
 ANCHOR = re.compile(r"<(?:xdr:)?(twoCellAnchor|oneCellAnchor|absoluteAnchor)\b.*?</(?:xdr:)?\1>", re.S)

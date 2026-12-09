@@ -130,6 +130,11 @@ def quarter_table(mod, full_dates, cfg):
         for key, role in (("om", cfg["oi_role"]), ("em", cfg.get("ebitda_role"))):
             if not role:
                 continue
+            if key == "em" and cfg.get("em_guide") is not None:    # guided EBITDA line (build.py: price_history.json ebitda_guided)
+                gd = cfg["em_guide"].get(lab)
+                ok = gd is not None and prev4 and isnum(row["ttm_rev"]) and all(isnum(g(ar, l)) for ar in cfg["em_add_roles"] for l in prev4)
+                row[key] = gd + sum(g(ar, l) for ar in cfg["em_add_roles"] for l in prev4) / row["ttm_rev"] if ok else NA
+                continue
             v = NA
             if prev4 and all(isnum(g(role, l)) for l in prev4):
                 v = sum(g(role, l) for l in prev4) / row["ttm_rev"] if isnum(row["ttm_rev"]) else NA
@@ -145,6 +150,15 @@ def quarter_table(mod, full_dates, cfg):
                 v = g(nr, fy["label"]) / g(dr, fy["label"])
             row["xm"] = v
         row["roic"] = g(cfg["roic_role"], lab) if isnum(g(cfg["roic_role"], lab)) else NA
+        if cfg.get("evg"):                         # EV / guided EBITDA inputs (build.py: price_history.json ev_guided)
+            gm = cfg["evg"].get(lab)
+            pfy = modmap.fy_of(per, p["year"] if p["q"] == 4 else p["year"] - 1)
+            pr = g("revenue", pfy["label"]) if pfy else None
+            row["g_rev"] = pr * (1 + gm) if gm is not None and isnum(pr) else NA
+            row["g_ebitda"] = row["g_rev"] * row["em"] if isnum(row["g_rev"]) and isnum(row.get("em")) else NA
+            cs, ds = [g(x, lab) for x in cfg["evg_cash"]], [g(x, lab) for x in cfg["evg_debt"]]
+            row["net_debt"] = sum(ds) - sum(cs) if all(isnum(v) for v in cs + ds) else NA
+            row["dil_sh"] = g("evg_sh", lab) if isnum(g("evg_sh", lab)) else NA
     return rows
 
 
@@ -174,14 +188,28 @@ def run(cfg, prices, mod, full_dates, events):
     rel = [q for q in qt if q["date"] is not None]
     rel_dates = [q["date"] for q in rel]
     okeys = overlay_keys(cfg)
-    daily = {k: np.full(n, NA) for k in ["ttm_eps", "pe"] + okeys}
+    daily = {k: np.full(n, NA) for k in ["ttm_eps", "pe", "ttm_eps_g", "pe_g", "g_eps", "pe_fwd", "ev", "ev_ge"] + okeys}
+    gdates = [d for d, _ in cfg.get("eps_guide") or []]; gmids = [m for _, m in cfg.get("eps_guide") or []]
     for t in range(b + 1, n):
         d = dates[t]
         e = asof(rel_dates, [q[cfg["ttm_key"]] for q in rel], d)
         daily["ttm_eps"][t] = e
         daily["pe"][t] = px[t] / e if isnum(e) and e > 0 else NA
+        if cfg.get("pe_both"):
+            eg = asof(rel_dates, [q["ttm_g"] for q in rel], d)
+            daily["ttm_eps_g"][t] = eg
+            daily["pe_g"][t] = px[t] / eg if isnum(eg) and eg > 0 else NA
         for k in okeys:
             daily[k][t] = asof(rel_dates, [q[k] for q in rel], d)
+        if cfg.get("evg"):
+            sh, nd, ge = (asof(rel_dates, [q[k] for q in rel], d) for k in ("dil_sh", "net_debt", "g_ebitda"))
+            evv = px[t] * sh + nd if isnum(sh) and isnum(nd) else NA
+            daily["ev"][t] = evv
+            daily["ev_ge"][t] = evv / ge if isnum(evv) and isnum(ge) and ge > 0 else NA
+        if gdates:
+            gv = asof(gdates, gmids, d)
+            daily["g_eps"][t] = gv
+            daily["pe_fwd"][t] = px[t] / gv if isnum(gv) and gv > 0 else NA
 
     # event reaction days (first event wins for the daily label, as MATCH(...,0) does)
     ev = []
@@ -198,7 +226,7 @@ def run(cfg, prices, mod, full_dates, events):
             label[pos[e["reaction"]]] = e["name"]
 
     # ---- monthly ----
-    first = next((t for t in range(b + 1, n) if isnum(daily["pe"][t])), None)
+    first = next((t for t in range(b + 1, n) if isnum(daily["pe"][t]) or (cfg.get("pe_both") and isnum(daily["pe_g"][t]))), None)
     months = []
     if first is not None:
         lim = pd.Timestamp(dates[first].year, dates[first].month, 1) - pd.Timedelta(days=1)   # end of the prior month
@@ -210,7 +238,9 @@ def run(cfg, prices, mod, full_dates, events):
                 break
     monthly = {"row": months, "date": [dates[k] for k in months], "close": [px[k] for k in months],
                "pe": [daily["pe"][k] for k in months],
-               "ttm_eps": [daily["ttm_eps"][k] for k in months]}
+               "ttm_eps": [daily["ttm_eps"][k] for k in months], "pe_g": [daily["pe_g"][k] for k in months],
+               "g_eps": [daily["g_eps"][k] for k in months], "ev_ge": [daily["ev_ge"][k] for k in months],
+               "g_ebitda": [asof(rel_dates, [q.get("g_ebitda", NA) for q in rel], dates[k]) for k in months]}
 
     # ---- factor daily block ----
     etf, etf_filled, etf_first = align_factor(prices["etf"], dates)

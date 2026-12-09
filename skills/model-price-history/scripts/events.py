@@ -42,7 +42,7 @@ def is_full(text):
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if not any(re.search(r"\d", c) for c in cells[1:]):
             if cells and cells[0] and not re.fullmatch(r"[-:\s]+", cells[0]): hd = cells[0].lower()   # not a '---' separator
-        elif cells[0].lower() == "diluted" and "per share" in hd:      # bare 'Diluted' EPS row under a per-share heading
+        elif re.match(r"diluted\b", cells[0].lower()) and ("per share" in hd or "earnings per share" in hd):   # 'Diluted' / ESI 'Diluted from continuing operations' under a per-share heading
             return True
     return False
 
@@ -55,8 +55,19 @@ def headline(text):
     return ""
 
 
-def timing(text, default):
+def timing(text, default, rel_date=None):
     t = re.sub(r"\s+", " ", text)
+    # ESI from 2022: released after the close, call at 8:30 a.m. the NEXT day ('... at 8:30 a.m. (Eastern Time) on Thursday,
+    # October 22, 2026'): a call dated after the release means the release went out after the close
+    m = re.search(r"conference call[^.]{0,200}?(\d{1,2})(?::(\d\d))?\s*([ap])\.?\s?m\.?[^.]{0,40}?\bon\s+(?:[A-Z][a-z]+day,?\s+)?"
+                  rf"({MONTHS}) (\d{{1,2}}),? (\d{{4}})", t, re.I)
+    if m and rel_date:
+        cd = dt.datetime.strptime(f"{m[4]} {m[5]} {m[6]}", "%B %d %Y").date().isoformat()
+        if cd > rel_date:
+            return "After close", f"call on {cd}, after the {rel_date} release"
+        if cd == rel_date:
+            h = int(m[1]) % 12 + (12 if m[3].lower() == "p" else 0)
+            return ("After close" if h >= 16 else "Same day" if h + int(m[2] or 0) / 60 <= 9.5 else default), f"call at {m[1]}{':' + m[2] if m[2] else ''} {m[3]}.m. on the release day"
     m = re.search(r"(\d{1,2})(?::(\d\d))?\s*([ap])\.?\s?m\.?,?\s*\(?\s*(Eastern|Pacific|Central|Mountain|[ECMP][SD]?T)\b", t, re.I)
     if m:
         h = int(m[1]) % 12 + (12 if m[3].lower() == "p" else 0)
@@ -101,9 +112,10 @@ def propose(src, mod):
         text = open(os.path.join(d, f), encoding="utf-8", errors="ignore").read()
         texts[f] = (period, text, m[4])
         date = m[4]
-        if is_full(text):
+        if is_full(text) or re.search(r"\bannounces\b.*\b(quarter|full year)\b.*financial results|record (financial results|fourth quarter|first quarter)", headline(text), re.I) \
+                and not re.search(r"prelim", headline(text), re.I):   # ESI: 'Announces 2021 Second Quarter Financial Results' 
             fulls.setdefault(period, []).append((date, f))
-            tm, why = timing(text, "After close")
+            tm, why = timing(text, "After close", date)
             if date >= since:
                 out["events"].append({"date": date, "type": "Earnings", "name": f"{period} earnings", "timing": tm,
                                       "source": f, "timing_evidence": why})

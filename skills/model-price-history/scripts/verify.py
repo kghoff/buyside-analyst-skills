@@ -70,7 +70,7 @@ def main():
         chk("event label", "Px Data", DL["event"], r, run["label"][i])
         for k in run["okeys"]:
             chk(f"overlay {k}", "Px Data", DL["ov_" + k], r, run["daily"][k][i])
-        for k in ("ttm_eps", "pe"):
+        for k in ("ttm_eps", "pe") + (("ttm_eps_g", "pe_g") if "pe_g" in DL else ()) + (("g_eps", "pe_fwd") if "g_eps" in DL else ()) + (("ev", "ev_ge") if "ev_ge" in DL else ()):
             chk(k, "Px Data", DL[k], r, run["daily"][k][i])
         chk("ETF excess", "Px Data", DL["f_ind_x"], r, run["ind_x"][i])
         chk("MOM excess", "Px Data", DL["f_mom_x"], r, run["mom_x"][i])
@@ -81,7 +81,7 @@ def main():
         checks += 1
         if not (hasattr(got, "date") and got.date() == M["date"][j].date()):
             fails.append(f"month-end row {r}: {got} vs {M['date'][j].date()}")
-        for k in ("close", "pe", "ttm_eps"):
+        for k in ("close", "pe", "ttm_eps") + (("pe_g",) if "m_pe_g" in DL else ()) + (("g_eps",) if "m_g_eps" in DL else ()) + (("ev_ge", "g_ebitda") if "m_ev_ge" in DL else ()):
             chk(f"monthly {k}", "Px Data", DL[{"close": "m_close"}.get(k, "m_" + k)], r, M[k][j])
     A = run["annual"]
     for j in range(len(A["fy"])):

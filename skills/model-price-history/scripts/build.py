@@ -87,6 +87,15 @@ def prepare(model, work):
     P = json.load(open(os.path.join(work, "prices.json")))
     X = C.get("extra_overlay") or None      # {"numerator": MOD label, "denominator": MOD label (default revenue), "name": legend text}
     xroles = ({"x_num": X["numerator"], **({"x_den": X["denominator"]} if X.get("denominator") else {})}) if X else None
+    G = C.get("ebitda_guided") or None      # PODD: the EBITDA line from guidance (no EBITDA guide: op-margin guide + TTM (D&A+SBC)/revenue)
+    if G:
+        xroles = {**(xroles or {}), **{f"em_add{i}": lab for i, lab in enumerate(G["addback_labels"])}}
+    EVG = C.get("ev_guided") or None     # PODD (user's request 2026-12-09): EV / guided EBITDA, an NTM-multiple proxy
+    if EVG:
+        if not G:
+            raise SystemExit("ev_guided needs ebitda_guided (the guided EBITDA margin).")
+        xroles = {**(xroles or {}), "evg_sh": EVG["shares_label"],
+                  **{f"evg_c{i}": l for i, l in enumerate(EVG["cash_labels"])}, **{f"evg_d{i}": l for i, l in enumerate(EVG["debt_labels"])}}
     mod = modmap.read(model, extra=xroles)
     need_roles = ["revenue", "fcf"]
     # A model saved by openpyxl (the earlier skills) has formulas with no cached results (e.g. every Q4 = FY - Q1-Q3):
@@ -97,24 +106,49 @@ def prepare(model, work):
         mod = modmap.read(model, lo.recalc(model, os.path.join(work, "_mod_values")), extra=xroles)
     R = mod["rows"]
     ng = C.get("overlay_basis", "non-gaap") == "non-gaap"
-    cfg = {"oi_role": "oi_ng" if ng else "oi_gaap",
+    cfg = {"pe_both": bool(C.get("pe_both")) and eps_role(C, R, mod.get("valbasis")) != "eps_gaap",
+           "oi_role": "oi_ng" if ng and "oi_ng" in R else "oi_gaap",   # ESI: no adjusted operating income: GAAP op. margin, adj. EBITDA carries the non-GAAP view
            "ebitda_role": ("ebitda_ng" if ng else "ebitda_gaap") if C.get("ebitda") else None,
            "roic_role": C.get("roic_role", "roic"),
            "eps_role": eps_role(C, R, mod.get("valbasis")),
            "fcf_role": "fcf",
            "bb_roles": ["buyback_net"] if "buyback_net" in R else [r for r in ("buyback", "issuance") if r in R],
            "fye_month": int(C.get("fye_month", 12))}
+    if G:
+        cfg["em_guide"] = {q: g["om"] for q, g in G["guide"].items()}
+        cfg["em_add_roles"] = [f"em_add{i}" for i in range(len(G["addback_labels"]))]
+        for role in cfg["em_add_roles"]:
+            if role not in R:
+                raise SystemExit(f"ebitda_guided: no MOD row labelled exactly '{xroles[role]}'.")
+    if EVG:
+        cfg["evg"] = {q: (g["low"] + g["high"]) / 2 for q, g in EVG["rev_guide"].items()}
+        cfg["evg_cash"] = [f"evg_c{i}" for i in range(len(EVG["cash_labels"]))]
+        cfg["evg_debt"] = [f"evg_d{i}" for i in range(len(EVG["debt_labels"]))]
+        for role in ["evg_sh"] + cfg["evg_cash"] + cfg["evg_debt"]:
+            if role not in R:
+                raise SystemExit(f"ev_guided: no MOD row labelled exactly '{xroles[role]}'.")
     if X:
         cfg["x_num_role"], cfg["x_den_role"] = "x_num", ("x_den" if X.get("denominator") else "revenue")
         for role in xroles:
             if role not in R:
                 raise SystemExit(f"extra_overlay: no MOD row labelled exactly '{xroles[role]}'. Use the row's column-B label.")
+    GE = C.get("eps_guidance")           # ESI (user's request 2026-12-09): guided FY adj. EPS midpoint as an NTM-EPS proxy
+    if GE:
+        gl = json.load(open(GE if os.path.isabs(GE) else os.path.join(work, GE)))
+        gl = sorted(({**g, "lo": g["low"] if g.get("low") is not None else g.get("point"),
+                      "hi": g["high"] if g.get("high") is not None else g.get("point")} for g in gl), key=lambda g: g["date"])
+        for g in gl:                                   # 'withdrawn': the guide lapsed (ESI 2020): the line stops (#N/A)
+            g["mid"] = engine.NA if g.get("withdrawn") else (g["lo"] + g["hi"]) / 2
+        cfg["eps_guide_rows"] = gl
+        cfg["eps_guide"] = [(pd.Timestamp(g["date"]), g["mid"]) for g in gl]
     cfg["ttm_key"] = "ttm_n" if cfg["eps_role"] != "eps_gaap" else "ttm_g"
     cfg["ng_role"] = ng_role(cfg["eps_role"])
     cfg["eps_why"] = eps_why(C, cfg, mod.get("valbasis"))
     cfg["eps_text"] = "GAAP diluted" if cfg["eps_role"] == "eps_gaap" else mod["valbasis"]["eps"]["text"]
     cfg["warnings"] = [w for w in [(mod.get("valbasis") or {}).get("eps", {}).get("warning")]
                        if w and cfg["eps_role"] != "eps_gaap"]
+    if ng and cfg["oi_role"] == "oi_gaap":
+        cfg["warnings"].append("No non-GAAP operating income row in MOD: the op. margin overlay is GAAP; the adj. EBITDA margin line is the non-GAAP view.")
     for role in need_roles + [cfg["oi_role"], cfg["roic_role"], cfg["eps_role"]] + \
             ([cfg["ebitda_role"]] if cfg["ebitda_role"] else []):
         if role not in R:
@@ -136,7 +170,7 @@ def prepare(model, work):
             "tick": {k: P["files"][k]["ticker"].upper() for k in files}}
 
 
-def px_data_layout(okeys):
+def px_data_layout(okeys, pe_both=False, guide=False, evg=False):
     """Column letters for every Px Data block, left to right; each block sits next to what it feeds."""
     L, c = {}, 1
 
@@ -146,8 +180,10 @@ def px_data_layout(okeys):
             L[n] = colname(c); c += 1
         c += 1                                                  # one empty column between blocks
     take(["date", "close", "spy", "tr", "ret", "spy_ret", "beta", "idio", "event"] + [f"ov_{k}" for k in okeys]
-         + ["ttm_eps", "pe"])
-    take(["m_date", "m_close", "m_pe", "m_ttm_eps"])
+         + ["ttm_eps", "pe"] + (["ttm_eps_g", "pe_g"] if pe_both else []) + (["g_eps", "pe_fwd"] if guide else []) + (["ev", "ev_ge"] if evg else []))   # pe_both: a GAAP P/E beside the valuation one (user's request, PODD 2026-12-09)
+    take(["m_date", "m_close", "m_pe", "m_ttm_eps"] + (["m_pe_g"] if pe_both else []) + (["m_g_eps"] if guide else []) + (["m_ev_ge", "m_g_ebitda"] if evg else []))
+    if guide:
+        take(["gd_date", "gd_fy", "gd_low", "gd_high", "gd_mid"])   # guided FY adj. EPS, typed from the releases
     take(["a_fy", "a_fcf", "a_bb", "a_pe", "a_n"])
     take(["f_etf", "f_mom", "f_spy_ret", "f_ind_x", "f_mom_x"])
     take(["w_date", "w_close", "w_spy", "w_etf", "w_mom", "w_ret", "w_spy_ret", "w_ind_x", "w_mom_x", "w_end",
@@ -167,12 +203,12 @@ def price_notes(T, src):
             "tr": "stooq Close, already dividend-adjusted." + feeds}
 
 
-def px_events_layout(okeys):
+def px_events_layout(okeys, evg=False):
     L = {k: v for k, v in zip(["period", "date", "eps_g", "eps_n", "fy_g", "fy_n", "ttm_g", "ttm_n"], "ABCDEFGH")}
     L.update(zip(["e_date", "e_type", "e_name", "e_timing", "e_react", "e_r", "e_rs", "e_beta", "e_idio", "e_note"],
                  "JKLMNOPQRS"))
     c = colnum("U")
-    for k in ["ttm_rev"] + okeys:
+    for k in ["ttm_rev"] + okeys + (["g_rev", "g_ebitda", "net_debt", "dil_sh"] if evg else []):
         L[k] = colname(c); c += 1
     return L
 
@@ -190,7 +226,8 @@ def build(model, work, out, replace=False, refresh=False):
     basis_note = f"EPS basis: {cfg['eps_text']}. {cfg['eps_why']}"
     roic_lab = mod["rows"][cfg["roic_role"]]["label"]
     roic_word = "ex-cash" if "minus cash" in roic_lab.lower() or "ex" in cfg["roic_role"] else "asset-based"
-    ov_name = {k: OV_NAMES[k].format(b="non-GAAP" if ng_ov else "GAAP", e="adj. EBITDA" if ng_ov else "EBITDA",
+    _ovn = dict(OV_NAMES, em=(C["ebitda_guided"].get("name", "NTM guided EBITDA margin") if C.get("ebitda_guided") else OV_NAMES["em"]))
+    ov_name = {k: _ovn[k].format(b="non-GAAP" if ng_ov and cfg["oi_role"] == "oi_ng" else "GAAP", e="adj. EBITDA" if ng_ov else "EBITDA",
                                      r=roic_word, x=(C.get("extra_overlay") or {}).get("name", "Extra overlay")) for k in okeys}
 
     pkg = Package(model)
@@ -230,8 +267,8 @@ def build(model, work, out, replace=False, refresh=False):
     n = len(dates)
     R0, RB = 5, 5 + b
     RS, RN = RB + 1, 4 + n
-    DL = px_data_layout(okeys)
-    EL = px_events_layout(okeys)
+    DL = px_data_layout(okeys, cfg.get("pe_both"), bool(cfg.get("eps_guide")), bool(cfg.get("evg")))
+    EL = px_events_layout(okeys, bool(cfg.get("evg")))
     rng = lambda key, r0=R0, r1=RN: f"${DL[key]}${r0}:${DL[key]}${r1}"
     A_ = rng("date")
     per = {p["label"]: p for p in mod["periods"]}
@@ -259,14 +296,16 @@ def build(model, work, out, replace=False, refresh=False):
              "e_name": "Event", "e_timing": "Timing", "e_react": "Reaction day", "e_r": f"{T} % chg",
              "e_rs": "SPY % chg", "e_beta": "β (252d)", "e_idio": "Idio % chg",
              "e_note": "What happened / why (your annotation)", "ttm_rev": "TTM revenue ($M)",
-             **{k: (ov_name[k].replace(" (as reported)", "") if k != "roic" else f"{ov_name[k]}") for k in okeys}}
+             **{k: (ov_name[k].replace(" (as reported)", "") if k != "roic" else f"{ov_name[k]}") for k in okeys},
+             **({"g_rev": "Guided FY revenue ($M, midpoint)", "g_ebitda": "Guided FY adj. EBITDA ($M)",
+                 "net_debt": "Net debt ($M; debt - cash - ST investments)", "dil_sh": "Diluted shares (M)"} if cfg.get("evg") else {})}
     widths = {"A": 9, "B": 13, "C": 11, "D": 11, "E": 11, "F": 11, "G": 11, "H": 11, "J": 12, "K": 14, "L": 26, "M": 11,
               "N": 12, "O": 10, "P": 10, "Q": 9, "R": 10, "S": 60}
     for k, h in heads.items():
         ev.set(f"{EL[k]}4", "s", h, sty["hdr"])
     for L_, w in widths.items():
         ev.widths[colnum(L_)] = w
-    for k in ["ttm_rev"] + okeys:
+    for k in ["ttm_rev"] + okeys + (["g_rev", "g_ebitda", "net_debt", "dil_sh"] if cfg.get("evg") else []):
         ev.widths[colnum(EL[k])] = 13
     ev.heights[4] = 34
     ev.comments[f"{EL['ttm_g']}4"] = ("TTM = sum of the last 4 quarterly diluted EPS. If a quarter is missing in MOD, the "
@@ -310,6 +349,17 @@ def build(model, work, out, replace=False, refresh=False):
         for key, role in (("om", cfg["oi_role"]), ("em", cfg["ebitda_role"])):
             if key not in okeys:
                 continue
+            if key == "em" and cfg.get("em_guide") is not None:     # guided: op-margin guide (typed) + TTM (D&A + SBC) / TTM revenue
+                g = cfg["em_guide"].get(lab)
+                if g is None or not prev4:
+                    ev.set(f"{EL[key]}{r}", "f", "NA()", sty["pct1"])
+                else:
+                    adds = [mref(ar, l) for ar in cfg["em_add_roles"] for l in prev4]
+                    ev.set(f"{EL[key]}{r}", "f", f"IFERROR({g}+({'+'.join(adds)})/{U}{r},NA())", sty["pct1"])
+                    gg = C["ebitda_guided"]["guide"][lab]
+                    ev.comments[f"{EL[key]}{r}"] = (f"Guided {gg['basis']} op. margin {g:.2%}: {gg['text']} ({gg['source']}). "
+                                                    f"Plus TTM {' + '.join(mod['rows'][ar]['label'].strip() for ar in cfg['em_add_roles'])} / TTM revenue.")
+                continue
             fb = (f"IF(ISNUMBER({mref(role, fy['label'])}),{mref(role, fy['label'])}/{mref('revenue', fy['label'])},NA())"
                   if fy else "NA()")
             if prev4:
@@ -329,6 +379,22 @@ def build(model, work, out, replace=False, refresh=False):
             ev.set(f"{EL['xm']}{r}", "f", f, sty["pct1"])
         ref = mref(cfg["roic_role"], lab)
         ev.set(f"{EL['roic']}{r}", "f", f"IF(ISNUMBER({ref}),{ref},NA())", sty["g_pct1"])
+        if cfg.get("evg"):                         # guided revenue x guided EBITDA margin; balance sheet as of this quarter
+            gm = cfg["evg"].get(lab)
+            pfy = modmap.fy_of(mod["periods"], p["year"] if p["q"] == 4 else p["year"] - 1)
+            if gm is not None and pfy:
+                pr = mref("revenue", pfy["label"])
+                ev.set(f"{EL['g_rev']}{r}", "f", f"IFERROR({pr}*(1+{gm}),NA())", sty["mny"])
+                gg = C["ev_guided"]["rev_guide"][lab]
+                ev.comments[f"{EL['g_rev']}{r}"] = (f"{pfy['label']} revenue x (1 + {gm:.2%}): FY revenue growth guide "
+                                                    f"{gg['low']:.1%} to {gg['high']:.1%} ({gg['basis']}), {gg['source']}.")
+            else:
+                ev.set(f"{EL['g_rev']}{r}", "f", "NA()", sty["mny"])
+            ev.set(f"{EL['g_ebitda']}{r}", "f", f"IFERROR({EL['g_rev']}{r}*{EL['em']}{r},NA())", sty["mny"])
+            cash = "+".join(mref(x, lab) for x in cfg["evg_cash"]); debt = "+".join(mref(x, lab) for x in cfg["evg_debt"])
+            ev.set(f"{EL['net_debt']}{r}", "f", f"IFERROR(({debt})-({cash}),NA())", sty["mny"])
+            sh = mref("evg_sh", lab)
+            ev.set(f"{EL['dil_sh']}{r}", "f", f"IF(ISNUMBER({sh}),{sh},NA())", sty["num2"])
     ev.cf.append((f"{EL['ttm_rev']}{Q0}:{EL[okeys[-1]]}{QN}", f"ISNA({EL['ttm_rev']}{Q0})", dxf_grey))
     for k, e in enumerate(EVS):
         r = EV0 + k
@@ -357,6 +423,12 @@ def build(model, work, out, replace=False, refresh=False):
           "spy_ret": "SPY daily return", "beta": "β (252d, through prior day)", "idio": f"Idio return  ({T} − β×SPY)",
           "event": "Event (reaction day)", **{f"ov_{k}": ov_name[k] for k in okeys},
           "ttm_eps": f"TTM {epsb} EPS", "pe": f"P/E (TTM {epsb})",
+          "g_eps": "Guided FY adj. EPS (midpoint, as known)", "pe_fwd": "P/E (guided FY adj. EPS)",
+          "ev": "EV ($M)", "ev_ge": "EV / guided adj. EBITDA", "m_ev_ge": "EV / guided adj. EBITDA",
+          "m_g_ebitda": "Guided FY adj. EBITDA ($M)",
+          "m_g_eps": "Guided FY adj. EPS (midpoint)", "gd_date": "Guide date", "gd_fy": "Fiscal year guided",
+          "gd_low": "Guide low", "gd_high": "Guide high", "gd_mid": "Midpoint",
+          "ttm_eps_g": "TTM GAAP EPS (second P/E)", "pe_g": "P/E (TTM GAAP)", "m_pe_g": "P/E (TTM GAAP)",
           "m_date": "Month-end", "m_close": "Close", "m_pe": f"P/E (TTM {epsb})",
           "m_ttm_eps": f"TTM EPS ({epsb})", "a_fy": "Fiscal year", "a_fcf": "Free cash flow ($M)",
           "a_bb": "Net share repurchases ($M; negative = net issuance)", "a_pe": f"Avg P/E (TTM {epsb}, month-ends)",
@@ -372,6 +444,7 @@ def build(model, work, out, replace=False, refresh=False):
           "w_idio3": "Weekly 3-factor idio return", "w_idx3": "3-factor alpha index (weekly)",
           "w_pct3": "3-factor alpha vs S&P, cumulative (%)", **{f"w_ov_{k}": ov_name[k] for k in okeys}}
     for k, h in hd.items():
+        if k not in DL: continue                         # optional blocks (pe_both, guided EPS) not in this model's layout
         pdx.set(f"{DL[k]}4", "s", h, sty["hdr"])
         pdx.widths[colnum(DL[k])] = 12
     pdx.widths[1] = 11; pdx.widths[colnum(DL["event"])] = 28
@@ -393,6 +466,19 @@ def build(model, work, out, replace=False, refresh=False):
     pdx.comments[f"{DL['pe']}4"] = basis_note + " " + ("Close / TTM EPS reported as of that day: trailing, what was known at the time. "
                                     "Not NTM: there is no free history of the consensus estimates of the time. "
                                     "#N/A where TTM EPS is zero or negative.")
+    if cfg.get("pe_both"):
+        pdx.comments[f"{DL['pe_g']}4"] = ("Second P/E on GAAP diluted EPS, shown beside the valuation P/E at the user's request "
+                                          "(price_history.json pe_both): it runs where adjusted EPS was not reported. GAAP EPS "
+                                          "includes one-offs (PODD: the Q2 24 $182.5M tax-allowance release, 2025 debt "
+                                          "extinguishment). #N/A where TTM GAAP EPS is zero or negative.")
+    if cfg.get("evg"):
+        pdx.comments[f"{DL['ev']}4"] = ("Close x diluted shares + net debt (debt - cash - short-term investments), both from the "
+                                        "latest quarter reported before that day (Px Events). Convertible notes count as debt.")
+        pdx.comments[f"{DL['ev_ge']}4"] = ("EV / guided FY adj. EBITDA, an NTM-multiple proxy (user's request, 2026-12-09). Guided "
+                                           "EBITDA = prior FY revenue x (1 + FY revenue-growth guide midpoint) x the guided adj. "
+                                           "EBITDA margin (op.-margin guide midpoint + TTM (D&A + SBC) / revenue). It uses the "
+                                           "current fiscal year's guide, so it is not a 12-month-forward figure; it steps at "
+                                           "each earnings release.")
     fills = run["fills"]
     pdx.comments[f"{DL['f_etf']}4"] = sfile("etf") + (f" Missing dates take the prior close: {', '.join(d.date().isoformat() for d in fills['etf'])}." if fills["etf"] else "")
     pdx.comments[f"{DL['f_mom']}4"] = sfile("mom") + (f" Missing dates take the prior close: {', '.join(d.date().isoformat() for d in fills['mom'])}." if fills["mom"] else "") \
@@ -431,6 +517,20 @@ def build(model, work, out, replace=False, refresh=False):
         pdx.set(f"{D_['ttm_eps']}{r}", "f", pit(cfg["ttm_key"]), sty["eps"])
         e = f"{D_['ttm_eps']}{r}"
         pdx.set(f"{D_['pe']}{r}", "f", f"IF(ISNUMBER({e}),IF({e}>0,{D_['close']}{r}/{e},NA()),NA())", sty["pe"])
+        if cfg.get("pe_both"):
+            pdx.set(f"{D_['ttm_eps_g']}{r}", "f", pit("ttm_g"), sty["eps"])
+            eg = f"{D_['ttm_eps_g']}{r}"
+            pdx.set(f"{D_['pe_g']}{r}", "f", f"IF(ISNUMBER({eg}),IF({eg}>0,{D_['close']}{r}/{eg},NA()),NA())", sty["pe"])
+        if cfg.get("eps_guide"):
+            GN = 4 + len(cfg["eps_guide_rows"])
+            pdx.set(f"{D_['g_eps']}{r}", "f", f"IFERROR(INDEX(${D_['gd_mid']}$5:${D_['gd_mid']}${GN},MATCH({D_['date']}{r}-1,"
+                                              f"${D_['gd_date']}$5:${D_['gd_date']}${GN},1)),NA())", sty["eps"])
+            gg = f"{D_['g_eps']}{r}"
+            pdx.set(f"{D_['pe_fwd']}{r}", "f", f"IF(ISNUMBER({gg}),IF({gg}>0,{D_['close']}{r}/{gg},NA()),NA())", sty["pe"])
+        if cfg.get("evg"):
+            pdx.set(f"{D_['ev']}{r}", "f", f"IFERROR({D_['close']}{r}*{pit('dil_sh')}+{pit('net_debt')},NA())", sty["mny"])
+            ge = pit("g_ebitda")
+            pdx.set(f"{D_['ev_ge']}{r}", "f", f"IFERROR(IF({ge}>0,{D_['ev']}{r}/{ge},NA()),NA())", sty["pe"])
     pdx.cf.append((f"{D_['ov_' + okeys[0]]}{RS}:{D_['pe']}{RN}", f"ISNA({D_['ov_' + okeys[0]]}{RS})", dxf_grey))
 
     # monthly
@@ -445,8 +545,37 @@ def build(model, work, out, replace=False, refresh=False):
         pdx.set(f"{D_['m_date']}{r}", "f", f'_xlfn.MAXIFS({A_},{A_},"<="&EOMONTH({prev},1))', sty["date"])
         mt = f"MATCH({D_['m_date']}{r},{A_},0)"
         pdx.set(f"{D_['m_close']}{r}", "f", f"INDEX({rng('close')},{mt})", sty["eps"])
-        for key, src, s in (("m_pe", "pe", "pe"), ("m_ttm_eps", "ttm_eps", "eps")):
+        for key, src, s in (("m_pe", "pe", "pe"), ("m_ttm_eps", "ttm_eps", "eps")) + ((("m_pe_g", "pe_g", "pe"),) if cfg.get("pe_both") else ()) \
+                + ((("m_g_eps", "g_eps", "eps"),) if cfg.get("eps_guide") else ()) \
+                + ((("m_ev_ge", "ev_ge", "pe"),) if cfg.get("evg") else ()):
             pdx.set(f"{D_[key]}{r}", "f", f"IFERROR(INDEX({rng(src)},{mt}),NA())", sty[s])
+        if cfg.get("evg"):
+            pdx.set(f"{D_['m_g_ebitda']}{r}", "f", f"IFERROR(INDEX({PXE('g_ebitda', Q0, QN)},MATCH({D_['m_date']}{r}-1,{rel_b},1)),NA())",
+                    sty["mny"])
+
+    if cfg.get("eps_guide"):
+        pdx.set(f"{D_['gd_date']}2", "s", "GUIDED FY ADJUSTED EPS — every full-year adjusted EPS guide the company issued "
+                                         "(initial, raise, cut, reaffirm), typed from the release that printed it (each cell's "
+                                         "note names the file and line). Midpoint = (low + high) / 2; a single-number guide is "
+                                         "typed as both. Feeds the daily 'Guided FY adj. EPS' column (steps the day after each "
+                                         "guide) and the P/E chart: a proxy for NTM EPS (user's request, 2026-12-09).", sty["note"])
+        for j, g in enumerate(cfg["eps_guide_rows"]):
+            r = 5 + j
+            src_note = f"{g.get('file', '')} line {g.get('line', '')}: '{g.get('raw', '')}'" + (f". {g['note']}" if g.get("note") else "")
+            pdx.set(f"{D_['gd_date']}{r}", "d", serial(pd.Timestamp(g["date"])), sty["in_date"])
+            pdx.set(f"{D_['gd_fy']}{r}", "n", int(g["fiscal_year"]), sty["int"])
+            if g.get("withdrawn"):
+                pdx.set(f"{D_['gd_low']}{r}", "f", "NA()", sty["in_num"])
+                pdx.set(f"{D_['gd_high']}{r}", "f", "NA()", sty["in_num"])
+            else:
+                pdx.set(f"{D_['gd_low']}{r}", "n", float(g["lo"]), sty["in_num"])
+                pdx.set(f"{D_['gd_high']}{r}", "n", float(g["hi"]), sty["in_num"])
+            pdx.set(f"{D_['gd_mid']}{r}", "f", f"({D_['gd_low']}{r}+{D_['gd_high']}{r})/2", sty["eps"])
+            pdx.comments[f"{D_['gd_low']}{r}"] = src_note
+        pdx.comments[f"{DL['g_eps']}4"] = ("Midpoint of the latest full-year adjusted EPS guide released before that day (steps "
+                                          "the day after each guide, like the TTM columns). A proxy for NTM EPS: it is the "
+                                          "company's guide for the current fiscal year, not a 12-month-forward consensus.")
+        pdx.comments[f"{DL['pe_fwd']}4"] = "Close / guided FY adj. EPS midpoint. Not charted (the chart keeps one P/E)."
 
     # annual
     A = run["annual"]
@@ -571,16 +700,30 @@ def build(model, work, out, replace=False, refresh=False):
     cat_m = (f"'Px Data'!${D_['m_date']}$5:${D_['m_date']}${MN}", [serial(d) for d in M["date"]])
     ser_m = lambda key, vals: (f"'Px Data'!${D_[key]}$4", hd[key], f"'Px Data'!${D_[key]}$5:${D_[key]}${MN}", vals)
     charts.append(chart("pe", f"{T} P/E on TTM {cfg['eps_text']} EPS (month-end), with TTM EPS (right axis)", cat_m,
-                        [ser_m("m_pe", M["pe"]), ser_m("m_ttm_eps", M["ttm_eps"])], okeys, None, epsb=epsb))
+                        [ser_m("m_pe", M["pe"])] + ([ser_m("m_pe_g", M["pe_g"])] if cfg.get("pe_both") else [])
+                        + [ser_m("m_ttm_eps", M["ttm_eps"])] + ([ser_m("m_g_eps", M["g_eps"])] if cfg.get("eps_guide") else []),
+                        okeys, None, epsb=epsb, guide=bool(cfg.get("eps_guide"))))
     cat_a = (f"'Px Data'!${D_['a_fy']}$5:${D_['a_fy']}${AN}", A["fy"])
     ser_a = lambda key, vals: (f"'Px Data'!${D_[key]}$4", hd[key], f"'Px Data'!${D_[key]}$5:${D_[key]}${AN}", vals)
     charts.append(chart("fcf", "Free cash flow vs. net buybacks ($M) with average TTM P/E (right axis)", cat_a,
                         [ser_a("a_fcf", A["fcf"]), ser_a("a_bb", A["bb"]), ser_a("a_pe", A["pe"])], okeys, None))
     cat_w = (f"'Px Data'!${D_['w_date']}$5:${D_['w_date']}${WN}", [serial(d) for d in W["date"]])
     ser_w = lambda key, vals: (f"'Px Data'!${D_[key]}$4", hd[key], f"'Px Data'!${D_[key]}$5:${D_[key]}${WN}", vals)
+    if cfg.get("evg"):
+        cx = chart("pe", f"{T} EV / guided FY adj. EBITDA (month-end), with guided adj. EBITDA (right axis)", cat_m,
+                   [ser_m("m_ev_ge", M["ev_ge"]), ser_m("m_g_ebitda", M["g_ebitda"])], okeys, None)
+        x5 = cx[0].replace("TTM P/E (x)", "EV / guided EBITDA (x)").replace("TTM non-GAAP EPS (right axis)", "Guided adj. EBITDA, $M (right axis)")
+        x5 = re.sub(r'(<c:valAx><c:axId val="200"/>.*?<c:numFmt formatCode=")[^"]*(")', r'\g<1>&quot;$&quot;#,##0\g<2>', x5, count=1, flags=re.S)
+        evv = [v for v in M["ev_ge"] if engine.isnum(v)]
+        cap5 = (int(max(evv) // 25) + 1) * 25 if evv else 150
+        x5 = x5.replace('<c:valAx><c:axId val="100"/><c:scaling><c:orientation val="minMax"/><c:min val="0"/>',
+                        f'<c:valAx><c:axId val="100"/><c:scaling><c:orientation val="minMax"/><c:max val="{cap5}"/><c:min val="0"/>', 1)
+        ch5 = (x5, "evg")
     charts.append(chart("alpha", f"{T} idiosyncratic performance: market, {ind} & momentum stripped (weekly) with TTM "
                                  "fundamentals (right axis)", cat_w,
                         [ser_w("w_pct3", W["pct3"])] + [ser_w("w_ov_" + k, W[k]) for k in okeys], okeys, (lo_a, hi_a)))
+    if cfg.get("evg"):
+        charts.append(ch5)                       # 5th chart, below the alpha chart
 
     # ================= write parts =================
     st_xml = st.render()
@@ -597,7 +740,7 @@ def build(model, work, out, replace=False, refresh=False):
             dpart = f"xl/drawings/drawing{dn}.xml"
             anchors = []
             for k, ((xml_, _), (row, cy)) in enumerate(zip(charts, ((4, 8737600), (47, 7594600), (86, 7569200),
-                                                                    (126, 7569200)))):
+                                                                    (126, 7569200), (166, 7569200)))):
                 cn = pkg.free("xl/charts/chart{}.xml")
                 cpart = f"xl/charts/chart{cn}.xml"
                 pkg.put(cpart, xml_)
@@ -639,9 +782,10 @@ def numcache(vals, fmt):
     return f"<c:numCache><c:formatCode>{esc(fmt)}</c:formatCode><c:ptCount val=\"{len(vals)}\"/>{pts}</c:numCache>"
 
 
-def chart(kind, title, cat, series, okeys, axis, epsb=None):
+def chart(kind, title, cat, series, okeys, axis, epsb=None, guide=False):
     """Fill one template: series refs + caches in template order, title, overlay axis min / max."""
     x = open(os.path.join(ASSETS, f"chart_{kind}.xml"), encoding="utf-8").read()
+    series_all = series
     if epsb:                                                      # the template's right-axis title says non-GAAP
         x = x.replace("TTM non-GAAP EPS (right axis)", f"TTM {esc(epsb)} EPS (right axis)")
     sers = re.findall(r"<c:ser>.*?</c:ser>", x, re.S)
@@ -652,6 +796,24 @@ def chart(kind, title, cat, series, okeys, axis, epsb=None):
         new = sers[2].replace(OV_COLORS["om"], OV_COLORS["xm"]).replace("{00000002-", "{00000009-")
         x = x.replace(sers[-1], sers[-1] + new, 1)
         sers = re.findall(r"<c:ser>.*?</c:ser>", x, re.S)
+    if kind == "pe" and guide:                                     # guided FY EPS: a dashed copy of the TTM EPS series, same right axis
+        new = sers[-1].replace("EB6834", "7F6000").replace('<a:prstDash val="solid"/>', '<a:prstDash val="dash"/>', 1)
+        new = re.sub(r'(c16:uniqueId val="\{)[0-9A-F]{8}', lambda m: m.group(1) + "0000000B", new)
+        x = x.replace(sers[-1], sers[-1] + new, 1)
+        sers = re.findall(r"<c:ser>.*?</c:ser>", x, re.S)
+        series = series[:-1]                                       # the pe_both check below counts P/E series only
+    if kind == "pe" and len(series) == 3:                         # pe_both: a grey dashed GAAP P/E after the main P/E, same axis
+        main = [v for v in series[0][3] if isinstance(v, (int, float)) and v == v]
+        cap = (int(max(main) // 50) + 1) * 50 if main else 200   # cap the P/E axis at the valuation P/E's peak: near break-even the GAAP P/E runs to 100,000x
+        x = x.replace('<c:valAx><c:axId val="100"/><c:scaling><c:orientation val="minMax"/><c:min val="0"/>',
+                      f'<c:valAx><c:axId val="100"/><c:scaling><c:orientation val="minMax"/><c:max val="{cap}"/><c:min val="0"/>', 1)
+        assert f'<c:max val="{cap}"/>' in x
+        new = sers[0].replace("2A78D6", "7F7F7F").replace('<a:prstDash val="solid"/>', '<a:prstDash val="dash"/>', 1)
+        new = re.sub(r'(c16:uniqueId val="\{)[0-9A-F]{8}', lambda m: m.group(1) + "0000000A", new)
+        x = x.replace(sers[0], sers[0] + new, 1)
+        sers = re.findall(r"<c:ser>.*?</c:ser>", x, re.S)
+    if kind == "pe" and guide:
+        series = series_all
     assert len(sers) == len(series), (kind, len(sers), len(series))
     cat_ref, cat_vals = cat
     for k, (s_old, (tx_ref, name, val_ref, vals)) in enumerate(zip(sers, series)):
