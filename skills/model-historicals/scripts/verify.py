@@ -66,12 +66,24 @@ def colour_exceptions(ws, cols, row, per, q4):
     return bad
 
 
+def split_flagged(fails, untied):
+    """-> (real failures, flagged). A failed check in a fiscal year holding a filing that did not tie to its own
+    subtotals (periods.json "untied") is flagged: the model carries that filing's printed numbers, and the report
+    lists the year as not verified. Every check label starts with its period key, so the year is characters 3-5."""
+    years = {k[3:5] for k in untied}
+    flagged = [x for x in fails if x[3:5] in years]
+    return [x for x in fails if x[3:5] not in years], flagged
+
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--work", required=True); ap.add_argument("--model", required=True)
+    ap.add_argument("--allow-untied", action="store_true",
+                    help="flag (not fail) checks in a fiscal year whose filing did not tie; /financial-model uses it")
     a = ap.parse_args()
     P = json.load(open(os.path.join(a.work, "periods.json"))); per, q4 = P["periods"], P["q4"]
     dp = os.path.join(a.work, "decisions.json")
     splits = json.load(open(dp)).get("share_splits", []) if os.path.exists(dp) else []
+    superseded = json.load(open(dp)).get("q4_release_superseded", []) if os.path.exists(dp) else []   # [{"period": "Q4 16", "note": why}]
     if os.path.exists(dp): apply_value_overrides(per, json.load(open(dp)))   # check what build typed
     order = lambda k: (int(k[3:]), 4 if k.startswith("FY") else int(k[1]))
     wb = openpyxl.load_workbook(a.model); ws = wb[wb.sheetnames[0]]; S = Sheet(ws)
@@ -114,7 +126,13 @@ def main():
             if d.get("NI") is not None:                # a release that prints whole millions (NOW Q4 20) rounds by up to $0.5M on its own
                 t4 = rtol + (0.5 if float(d["NI"]).is_integer() else 0)
                 com = val("NI_COMMON", key)             # a release's summary table may print net income attributable to the company (SCL)
-                chk(f"{key} net income vs Q4 release", com if com is not None and abs(com - d["NI"]) <= t4 else val("NI", key), d["NI"], t4)
+                got = com if com is not None and abs(com - d["NI"]) <= t4 else val("NI", key)
+                sup = next((x for x in superseded if x.get("period") == key), None)
+                if sup and (got is None or abs(got - d["NI"]) > t4):   # ESI Q4 16: the 10-K, filed after the release, revised the year
+                    n += 1; warns.append(f"{key} net income vs Q4 release: model {got if got is None else round(got, 2)} vs release {d['NI']} "
+                                         f"(release superseded by the 10-K, decisions.json: {sup.get('note', '')})")
+                else:
+                    chk(f"{key} net income vs Q4 release", got, d["NI"], t4)
             continue
         p = per[key]; Ic, Bc, Cc = p["IS_chk"], p["BS_chk"], p["CF_chk"]
         rev = sum(v for _, v, _ in p["IS"].get("REV", [])); cogs = sum(v for _, v, _ in p["IS"].get("COGS", []))
@@ -149,12 +167,17 @@ def main():
                 chk(f"{key} {role} Q1-Q4 sum", sum(val(role, f"Q{k} {y}") or 0 for k in range(1, 5)), val(role, key))
     # colour convention
     bad_col = colour_exceptions(ws, cols, row, per, q4)
+    untied = P.get("untied", {})
+    fails, flagged = split_flagged(fails, untied if a.allow_untied else {})   # /model-historicals (no flag): nothing is flagged
     with open(os.path.join(a.work, "verify_report.md"), "w") as f:
         f.write(f"# Verification\n\n{n} checks, {len(fails)} failed; colour-convention exceptions: {len(bad_col)}\n\n")
         for x in fails: f.write(f"- FAIL {x}\n")
+        if flagged:
+            f.write(f"\n## Not verified: fiscal years with a filing that did not tie ({len(flagged)} checks)\n\n"
+                    + "".join(f"- {k}: {'; '.join(v)}\n" for k, v in untied.items()) + "\n" + "".join(f"- FLAGGED {x}\n" for x in flagged))
         if bad_col: f.write(f"\nColour exceptions: {', '.join(bad_col[:50])}\n")
         if warns: f.write("\n## Warnings (not failures)\n\n" + "".join(f"- {w}\n" for w in warns))
-    print(f"{n} checks, {len(fails)} failed, colour exceptions {len(bad_col)}, warnings {len(warns)}")
+    print(f"{n} checks, {len(fails)} failed, flagged (untied filings) {len(flagged)}, colour exceptions {len(bad_col)}, warnings {len(warns)}")
     for x in fails[:25]: print("  FAIL", x)
     import modfill
     fill_bad = modfill.check(a.model)                 # the user's MOD fill convention

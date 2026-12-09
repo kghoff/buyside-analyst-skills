@@ -16,6 +16,7 @@ NI_START = r"net \(?(income|earnings|loss)"
 
 def norm(s):
     s = re.sub(r"\s+", " ", (s or "").replace("’", "'")).strip().lower()
+    s = s.replace("non-controlling", "noncontrolling")   # ESI: 'Net income attributable to non-controlling interests'
     s = re.sub(r"\s*\((\d|[a-z])\)", "", s).strip()   # footnote markers: 'net income (1)', 'retained earnings(1)(2)' (SCL)
     return s if re.search(r"[a-z0-9]", s) else ""       # ')' left from an unlabeled subtotal row (SCL) is no label
 
@@ -81,7 +82,7 @@ OPEX_RULES = [
     (r"other operating|other (expense|income|charges|costs)|^other, net|^other$|special (charge|item)", "OTHOPEX", "primary"),
 ]
 COST_RE = r"^(total )?costs? of |^cost of"
-OI_RE = r"(operating (income|loss|profit|earnings))|(income \(loss\) from operations)|(loss from operations)|(income from operations)|((loss|income) from operations)"
+OI_RE = r"(operating \(?(income|loss|profit|earnings)\)?( \(?(income|loss|profit)\)?)?)|(income \(loss\) from operations)|(loss from operations)|(income from operations)|((loss|income) from operations)"
 NONOP_RULES = [
     (r"^interest expense|interest expense, net|^interest and debt expense|^interest, net|^interest \((income|expense)\) (expense|income)", "INTEXP"),   # NKE: a net line
     (r"^interest income(?!.*other)|^interest \(income\)$|^investment income|^interest and investment income", "INTINC"),
@@ -150,6 +151,8 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
                 chk.setdefault("SB", x); chk.setdefault("SD", x)
             elif "basic" in l: chk.setdefault("SB", x)
             elif "dilut" in l: chk.setdefault("SD", x)
+            elif "per share" in l and ("loss" in l or "income" in l or "earnings" in l):   # PODD 2016-18: one 'shares used in calculating net loss per share' line = basic and diluted
+                chk.setdefault("SB", x); chk.setdefault("SD", x)
             continue
         if share_hd and (l.startswith("basic") or l.startswith("diluted")):   # bare 'Basic' / 'Diluted' share counts
             if "basic and diluted" in l: chk.setdefault("SB", x); chk.setdefault("SD", x)
@@ -196,8 +199,10 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
                 if len(vals) >= 4: chk["NI_YTD"] = vals[2]
                 continue
             raw = [(norm(a).split(" ")[0], v) for _, a, v, _ in nonop_raw]
+            raw_s = [(norm(a).split(" ")[0], -v if expense_first(norm(a)) else v) for _, a, v, _ in nonop_raw]   # PODD 2016-19: 'Interest expense' printed positive, then 'Interest expense and other income, net'
             first = l.split(" ")[0]
-            if re.search(r"\bnet\b|total", l) and any(abs(abs(sum(v for _, v in raw[-k:])) - abs(x)) <= TOL and
+            if re.search(r"\bnet\b|total", l) and any((abs(abs(sum(v for _, v in raw[-k:])) - abs(x)) <= TOL or
+                                                      abs(abs(sum(v for _, v in raw_s[-k:])) - abs(x)) <= TOL) and
                                                      any(w == first for w, _ in raw[-k:]) for k in range(2, min(4, len(raw)) + 1)):
                 continue                             # 'Interest expense, net' under interest income + interest expense
             nonop_raw.append([None, lab, x, None])
@@ -219,7 +224,12 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
             if "preferred" in l and "dividend" in l or "preferred stock" in l:
                 chk["PREF_RAW"] = [lab, x]; continue
             if re.search(r"available to common|attributable to common|to common (stock|share)holders", l):
-                chk["NI_COMMON"] = x; continue
+                chk["NI_COMMON"] = x
+                if "NI" not in chk and "NCI_RAW" not in chk and "PREF_RAW" not in chk and re.match(NI_START, l):
+                    chk["NI"] = x                    # ESI Q1-Q2 21: no 'Net income' line, and no NCI or preferred: to common = consolidated
+                    if len(vals) >= 4: chk["NI_YTD"] = vals[2]
+                    state = "DONE"
+                continue
             if re.match(NI_START, l) and "attributable" in l:
                 if "NI" in chk: chk["NI_PARENT"] = x
                 else: chk["NI"] = x; chk["NI_PARENT"] = x
@@ -407,6 +417,24 @@ def map_cf(rows, ov):
         if re.match(r"(19|20)\d\d ?as (adjusted|restated|revised)", l): continue   # SCL 2019 10-Qs: a '2018 As Adjusted' column header read as a row
         if re.match(r"changes? in (certain )?(working capital|operating assets|assets and liabilities|operating capital)", l):   # NKE: 'certain working capital components'
             sect = "OPWC"; continue
+        if "discontinued operations" in l and x is not None:
+            # ESI: the statement starts from consolidated net income, subtracts discontinued-ops income (natural sign) to reach
+            # continuing NI, and lists discontinued-ops cash flows by activity after financing. The model's CFO / CFI / CFF are
+            # totals including discontinued operations: the income line is subtracted in OTHNC and each activity's
+            # discontinued cash goes to its block's Other row (fold), and to the reported total it is checked against.
+            m2 = re.match(r"(net )?cash\b.*\b(operating|investing|financing) activities", l)
+            if m2:
+                role, orow = {"operating": ("CFO", "OTHNC"), "investing": ("CFI", "OTHINV"), "financing": ("CFF", "OTHFIN")}[m2.group(2)]
+                add(orow, lab, x, "fold"); chk["DISC_" + role] = chk.get("DISC_" + role, 0) + x
+                continue
+            if l.startswith("net cash") or l.startswith("cash"):
+                if not any(k.startswith("DISC_") for k in chk):   # ESI FY21: only the total is printed, no split by activity: operating
+                    add("OTHNC", lab, x, "fold"); chk["DISC_CFO"] = x
+                continue                               # 'Net cash flows used in discontinued operations': the sum of the lines above
+            if sect == "OPNC" and re.search(r"(income|loss|earnings).*from discontinued", l):
+                add("OTHNC", lab, -x, "fold"); continue
+        if sect == "OPNC" and re.fullmatch(r"net (income|loss|earnings|\(loss\) income|income \(loss\)|loss \(income\))( \(loss\))? from continuing operations", l):
+            continue                                   # ESI: the continuing-ops subtotal under net income (counted already)
         if l.startswith("net cash") and "operating" in l or l.startswith("cash provided by operating") or l.startswith("cash generated by operating") \
                 or l.startswith("cash flows from operating activities") and x is not None:
             chk["CFO"] = x; sect = "INV"; continue
@@ -483,6 +511,9 @@ def map_cf(rows, ov):
             elif "contingent consideration" in l or "noncontrolling" in l or "minority" in l: add("OTHFIN", lab, x, "fold")
             elif "other" in l: add("OTHFIN", lab, x)
             else: add("OTHFIN", lab, x, "fallback")
+    for role in ("CFO", "CFI", "CFF"):                 # ESI: reported continuing-ops total + discontinued = the model's total
+        if "DISC_" + role in chk and role in chk and chk[role] is not None:
+            chk[role] += chk.pop("DISC_" + role)
     return out, chk
 
 
@@ -530,7 +561,10 @@ def scale_q4(q4out, periods):
         fy = periods.get("FY " + k[3:], {}).get("IS_chk", {})
         if not v.get("missing") and fy.get("SB") and v["SB"] / fy["SB"] > 300:
             v["SB"] /= 1000; v["SD"] /= 1000; v["source"] += " (shares scaled from thousands)"
-        if not v.get("missing") and v.get("NI") and fy.get("NI") and abs(v["NI"]) / abs(fy["NI"]) > (3 if "shares scaled" in v["source"] else 30):   # SCL Q4 23: a small quarterly loss in thousands is under 30x the year
+        qn = [periods.get(f"Q{i} {k[3:]}", {}).get("IS_chk", {}).get("NI") for i in (1, 2, 3)]
+        imp = fy["NI"] - sum(qn) if fy.get("NI") is not None and None not in qn else None   # PODD Q4 18 / Q4 22: Q4 > 3x a small year
+        if imp is not None and v.get("NI") and abs(v["NI"] - imp) <= abs(v["NI"] / 1000 - imp): pass
+        elif not v.get("missing") and v.get("NI") and fy.get("NI") and abs(v["NI"]) / abs(fy["NI"]) > (3 if "shares scaled" in v["source"] else 30):   # SCL Q4 23: a small quarterly loss in thousands is under 30x the year
             v["NI"] /= 1000; v["source"] += " (net income scaled from thousands)"
 
 
@@ -632,6 +666,7 @@ def main():
     files = discover(a.src)
     periods, raw, report, fails, report_units = {}, {}, [], 0, []
     recast_log = []
+    untied, unread = {}, {}       # period -> reasons: read but does not tie / statements not found (/financial-model flags them)
     keyof = lambda k: (f"FY {k[1] % 100:02d}" if k[0] == "10-K" else f"Q{k[2]} {k[1] % 100:02d}")
     tenks = sorted(x for x in files if x[0] == "10-K")
     if tenks:                                   # banks, insurers and REITs don't fit this template (house default)
@@ -656,7 +691,9 @@ def main():
                 t[st] = [[lab, ([y for i in range(0, len(v), 2) for y in (v[i + 1], v[i])] if len(v) == n and n % 2 == 0 else v)] for lab, v in t2[st]]
             recast_log.append(f"{key}: income statement and cash flow taken from the prior-year columns of {os.path.basename(files[src_k][0])} ({rc.get('note', '')}); balance sheet as filed")
         if set(t) != {"IS", "BS", "CF"}:
-            fails += 1; report.append(f"| {key} | {os.path.basename(path)} | **could not find statements: missing {sorted({'IS','BS','CF'} - set(t))}** |"); continue
+            why = f"could not find statements: missing {sorted({'IS','BS','CF'} - set(t))}"
+            unread[key] = [why]
+            fails += 1; report.append(f"| {key} | {os.path.basename(path)} | **{why}** |"); continue
         unit = max(unit_of(t["IS"]), unit_of(t["BS"]), unit_of(t["CF"])); rtol = 3 * unit + TOL
         ex = TOL if unit >= 0.1 else 1.5 * unit      # thousands reporters (SCL): $0.15M would hide a small line with the wrong sign
         I, Ic = map_is(t["IS"], ov, rtol, ex); B, Bc = map_bs(t["BS"], ov); C, Cc = map_cf(t["CF"], ov)
@@ -664,22 +701,30 @@ def main():
         if "SB" not in Ic or "SD" not in Ic:          # NKE: share counts only in the EPS note
             sb, sd = shares_from_note(text)
             if sb is not None: Ic.setdefault("SB", sb); Ic.setdefault("SD", sd); Ic["SHARES_SOURCE"] = "EPS note"
+        ni_e = Ic.get("NI_COMMON", Ic.get("NI"))
+        if Ic.get("SB") and Ic.get("EPSB") and ni_e and abs(Ic["EPSB"]) >= 0.05:   # PODD 2019-26: shares printed in units or thousands under an 'in millions' header
+            f = min((1.0, 1e-3, 1e-6), key=lambda f: abs(ni_e / (Ic["SB"] * f) - Ic["EPSB"]))
+            if f != 1.0 and abs(ni_e / (Ic["SB"] * f) - Ic["EPSB"]) <= max(0.02, 0.05 * abs(Ic["EPSB"])):
+                Ic["SB"] *= f
+                if Ic.get("SD"): Ic["SD"] *= f
+                Ic["SHARES_RESCALED"] = f
         Cc["_RTOL"] = rtol
         plug_rounding(I, IS_SUM, "OTHOPEX", Ic.get("OI"), unit, "operating income", ex)
         if Ic.get("OI") is not None:
             plug_rounding(I, IS_SUM + NONOP_ROLES, "OTHINC", Ic.get("PRETAX_USED"), unit, "pre-tax income", ex)
-        plug_rounding(B, CA, "OCA", Bc.get("TCA"), unit, "current assets", ex)
-        plug_rounding(B, CA + NCA, "OTHA", Bc.get("TA"), unit, "total assets", ex)
-        plug_rounding(B, CL, "OCL", Bc.get("TCL"), unit, "current liabilities", ex)
+        exb = 0.5 * unit + 1e-9 if unit >= 0.1 else ex   # PODD 2025-26: a one-unit ($0.1M) gap on the cash flow / balance sheet compounds through linked beginning cash
+        plug_rounding(B, CA, "OCA", Bc.get("TCA"), unit, "current assets", exb)
+        plug_rounding(B, CA + NCA, "OTHA", Bc.get("TA"), unit, "total assets", exb)
+        plug_rounding(B, CL, "OCL", Bc.get("TCL"), unit, "current liabilities", exb)
         plug_rounding(B, CL + NCL, "OTHLTL", Bc.get("TL") if Bc.get("TL") is not None else
-                      (Bc.get("TA") or 0) - tot(B, "MEZZ", "EQ", "NCTL"), unit, "total liabilities", ex)
-        plug_rounding(B, CL + NCL + ["MEZZ", "EQ", "NCTL"], "OTHLTL", Bc.get("TA"), unit, "total assets (the filing's own totals differ)", ex)
-        plug_rounding(C, CFO_R, "OTHNC", Cc.get("CFO"), unit, "operating cash flow", ex)
-        plug_rounding(C, CFI_R, "OTHINV", Cc.get("CFI"), unit, "investing cash flow", ex)
-        plug_rounding(C, CFF_R, "OTHFIN", Cc.get("CFF"), unit, "financing cash flow", ex)
+                      (Bc.get("TA") or 0) - tot(B, "MEZZ", "EQ", "NCTL"), unit, "total liabilities", exb)
+        plug_rounding(B, CL + NCL + ["MEZZ", "EQ", "NCTL"], "OTHLTL", Bc.get("TA"), unit, "total assets (the filing's own totals differ)", exb)
+        plug_rounding(C, CFO_R, "OTHNC", Cc.get("CFO"), unit, "operating cash flow", exb)
+        plug_rounding(C, CFI_R, "OTHINV", Cc.get("CFI"), unit, "investing cash flow", exb)
+        plug_rounding(C, CFF_R, "OTHFIN", Cc.get("CFF"), unit, "financing cash flow", exb)
         if "BEG" in Cc and "END" in Cc:            # the filing's own roll-forward can be a unit off: absorb it in FX
             d = round(Cc["END"] - (Cc["BEG"] + sum(Cc.get(k) or 0 for k in ("CFO", "CFI", "CFF", "FX"))), 6)
-            if ex < abs(d) <= 3 * unit + 1e-9:
+            if exb < abs(d) <= 3 * unit + 1e-9:
                 Cc["FX"] = round((Cc.get("FX") or 0) + d, 6)
                 C["FX_ROUND"] = [["Cash roll-forward rounding, put in Exchange Rate Effects", d, "rounding"]]
         rc = derive_rc(Cc, B)
@@ -687,7 +732,7 @@ def main():
         e = tie_out(key, I, Ic, B, Bc, C, Cc, ex)
         if any(u != "millions" for u in units.values()): report_units.append(f"{key}: {units} (scaled to $ millions)")
         periods[key] = {"source": os.path.basename(path), "units": units, "IS": I, "IS_chk": Ic, "BS": B, "BS_chk": Bc, "CF": C, "CF_chk": Cc}
-        if e: fails += 1
+        if e: fails += 1; untied[key] = e
         report.append(f"| {key} | {os.path.basename(path)} | {'OK' if not e else '**' + '; '.join(e) + '**'} |")
     # the model's cash flow starts from the income statement's quarterly net income; when those quarters add up to a
     # unit or two less than the cash flow's year-to-date net income (each filing rounds on its own), put the
@@ -701,6 +746,16 @@ def main():
         d = round(ytd - sum(qs), 6)
         if TOL < abs(d) <= p["CF_chk"].get("_RTOL", TOL):
             p["CF"].setdefault("OTHNC", []).append(["Rounding: quarterly net income vs year-to-date cash-flow net income", d, "rounding"])
+    # share counts a unit off (PODD Q1 18 / Q1 20 / Q1 21: EPS too small to fix it above): scale to the other periods' level
+    _sb = sorted(p["IS_chk"]["SB"] for p in periods.values() if p["IS_chk"].get("SB"))
+    if _sb:
+        _med = _sb[len(_sb) // 2]
+        for key, p in periods.items():
+            c = p["IS_chk"]
+            while c.get("SB") and c["SB"] / _med > 300:
+                c["SB"] /= 1000
+                if c.get("SD"): c["SD"] /= 1000
+                c["SHARES_RESCALED"] = c.get("SHARES_RESCALED", 1.0) / 1000
     two_class_skipped = two_class(periods)
     # Q4 share counts from Q4 press releases (3-month column); fall back to next year's release prior-year column
     q4 = {}
@@ -730,7 +785,7 @@ def main():
             else:
                 q4out[f"Q4 {yy}"] = {"missing": True}
     scale_q4(q4out, periods)
-    json.dump({"periods": periods, "q4": q4out}, open(os.path.join(a.work, "periods.json"), "w"), indent=1)
+    json.dump({"periods": periods, "q4": q4out, "untied": untied, "unread": unread}, open(os.path.join(a.work, "periods.json"), "w"), indent=1)
     json.dump(raw, open(os.path.join(a.work, "filings.json"), "w"))
     # mapping log: every fold / fallback / override, grouped by filing label
     calls = {}

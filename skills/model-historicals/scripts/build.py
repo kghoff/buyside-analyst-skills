@@ -237,6 +237,23 @@ def apply_value_overrides(per, dec):
     return log
 
 
+def contiguous_partial(per, last_fy):
+    """-> (kept, dropped) quarter numbers of the current partial year (the year after the last 10-K). Only the unbroken
+    run from Q1 is built: cash flow is reported year-to-date (Q3 = YTD9M - Q2 - Q1, beginning cash = the prior quarter's
+    ending cash), so a quarter after a missing one would silently carry the missing quarter's cash flow too."""
+    have = sorted(int(k[1]) for k in per if not k.startswith("FY") and 2000 + int(k[3:]) == last_fy + 1)
+    kept = [q for q in have if all(k in have for k in range(1, q))]
+    return kept, [q for q in have if q not in kept]
+
+
+def dropped_log(kept, dropped, est_y):
+    """judgment-call log entries for the partial-year quarters contiguous_partial left out, naming the gap"""
+    yy = f"{est_y % 100:02d}"; gap = len(kept) + 1
+    return [("Quarter not built", f"Q{q} {yy} not built: Q{gap} {yy} is missing",
+             f"cash flow is reported year-to-date, so Q{q} cannot be separated from Q{gap}; collect or fix the Q{gap} {yy} 10-Q and rebuild")
+            for q in dropped]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--work", required=True); ap.add_argument("--template", required=True)
@@ -254,6 +271,9 @@ def main():
     HDR = 2
     _fys = sorted(2000 + int(k[3:]) for k in per if k.startswith("FY"))
     _years = set(range(_fys[-1] - a.years + 1, _fys[-1] + 2))
+    partial, dropped = contiguous_partial(per, _fys[-1])       # partial-year quarters after a missing one are not built:
+    log.extend(dropped_log(partial, dropped, _fys[-1] + 1))    # logged, and taken out of per so no row, note or log line counts them
+    for q in dropped: del per[f"Q{q} {(_fys[-1] + 1) % 100:02d}"]
     _row = find_rows(ws, HDR)
     _missing = [r for r in REQUIRED if r not in _row]
     if _missing:
@@ -308,7 +328,6 @@ def main():
     fys = sorted(2000 + int(k[3:]) for k in per if k.startswith("FY"))
     last_fy = fys[-1]; first_fy = last_fy - a.years + 1
     basis_log = apply_basis_plugs(per, first_fy)
-    partial = sorted(int(k[1]) for k in per if not k.startswith("FY") and 2000 + int(k[3:]) == last_fy + 1)
     need = [f"Q{q} {y % 100:02d}" for y in range(first_fy, last_fy + 1) for q in (1, 2, 3)] + [f"FY {y % 100:02d}" for y in range(first_fy, last_fy + 1)]
     gaps = [k for k in need if k not in per]
     if gaps: raise SystemExit(f"Missing filings for {gaps} - run /collect-documents first.")
@@ -467,7 +486,7 @@ def main():
         for (st, lab, role, tag), ks in sorted(calls.items()):
             ks = sorted(ks, key=order)
             f.write(f"| {st} | {lab} | {role} | {tag} | {ks[0]} - {ks[-1]} ({len(ks)}) |\n")
-    print(f"built {a.out}: FY{first_fy}-FY{last_fy}, partial {est_y} quarters {partial}, {n_annual} annual estimate cols, {len(calls)} mapped-line calls, {len(log)} decisions logged")
+    print(f"built {a.out}: FY{first_fy}-FY{last_fy}, partial {est_y} quarters {partial}{f" (NOT built, a quarter before them is missing: {dropped})" if dropped else ""}, {n_annual} annual estimate cols, {len(calls)} mapped-line calls, {len(log)} decisions logged")
 
 
 def map_roles(st):
