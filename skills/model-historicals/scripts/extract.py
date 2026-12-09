@@ -263,6 +263,7 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
                     parts = [p[2] for p in post if p[0] == "DISCOPS"]
                     if len(parts) >= 2 and abs(sum(parts) - x) <= tol: continue      # the parts' own subtotal (ABT 2016-19)
                     post.append(["DISCOPS", lab, x, "primary"]); continue
+                if " before " in l and re.match(r"(net )?\(?(income|earnings|loss)", l): continue   # RH: 'Income before equity method investments', a subtotal between the tax line and the equity-method line
                 if re.search(NONOP_RULES[3][0], l): post.append(["EQAFF_AT", lab, -x if expense_first(l) and not neg else x, "primary"]); continue
                 post.append(["DISCOPS" if "discontinued" in l else "EQAFF_AT", lab, x, "fallback"])
     # revenue / cost: prefer the reported total; if there is none, sum the parts
@@ -290,7 +291,9 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
         psum = sum(v for _, _, v, _ in post)
         tax_exp = round(pre + psum - ni, 3)              # expense positive
         if post and "TAX_RAW" in chk and abs(abs(chk["TAX_RAW"]) - abs(tax_exp)) > tol:
-            pst = solve_signs([[lab, v, t] for _, lab, v, t in post], pre - abs(chk["TAX_RAW"]), ni, tol, exact)
+            for sg in (-1, 1):                           # the tax line as an expense, then as a benefit (RH Q1 22)
+                pst = solve_signs([[lab, v, t] for _, lab, v, t in post], pre + sg * abs(chk["TAX_RAW"]), ni, tol, exact)
+                if abs(pre + sg * abs(chk["TAX_RAW"]) + sum(v for _, v, _ in pst) - ni) <= tol: break
             post = [[r, lab, v, t] for (r, _, _, _), (lab, v, t) in zip(post, pst)]
             tax_exp = round(pre + sum(v for _, _, v, _ in post) - ni, 3)
         for role, lab, v, t in post: add(role, lab, v, t)
@@ -357,14 +360,14 @@ def map_bs(rows, ov):
         if l.startswith("total current liabilities"): chk["TCL"] = x; sect = "NCL"; continue
         if l.startswith("total liabilities and") or l.startswith("total liabilities, ") or l.startswith("total liabilities & "): chk["TLE"] = x; continue
         if l.startswith("total liabilities"): chk["TL"] = x; sect = "MEZZ"; continue
-        if re.match(r"total (stockholders|shareholders)'? ?(equity|deficit|investment)|total .* (stockholders|shareholders)'? ?(equity|deficit|investment)", l) \
+        if re.match(r"total (stockholders|shareholders)'? ?\(?(equity|deficit|investment)|total .* (stockholders|shareholders)'? ?\(?(equity|deficit|investment)", l) \
                 or re.match(r"total (net )?parent('s)?( company)? (net )?(equity|investment)", l):   # CNXC 2020, a carve-out: 'Total Parent equity' stands in for shareholders' equity
             chk.setdefault("EQ", x); sect = "POSTEQ"; continue
         if l.startswith("total equity") or l.startswith("total deficit"): chk["EQ_TOTAL"] = x; continue
         if l.startswith("total") and x is not None and (sect in ("CA", "NCA", "CL", "NCL") or sect == "MEZZ" and out.get("MEZZ")): continue   # a sub-total (e.g. "Total debt"; SNDR: 'Total temporary equity' under its lines)
         if x is None:
             if re.search(r"temporary equity|mezzanine", l) and sect == "NCL": sect = "MEZZ"   # SNDR before its IPO: a 'TEMPORARY EQUITY' block and no total-liabilities line
-            if (re.search(r"(stockholders|shareholders)'? ?(equity|deficit|investment)", l) or re.match(r"equity\b", l)) and sect in ("NCL", "MEZZ"): sect = "EQ"   # SCL: 'Equity (Note 10):', no total-liabilities line
+            if (re.search(r"(stockholders|shareholders)'? ?\(?(equity|deficit|investment)", l) or re.match(r"equity\b", l)) and sect in ("NCL", "MEZZ"): sect = "EQ"   # RH 2019: "Stockholders' (deficit):"; SCL: 'Equity (Note 10):', no total-liabilities line
             continue
         if sect in ("NCL", "MEZZ") and re.match(r"(common|ordinary) (stock|shares)\b", l) and not re.search(r"liabilit|warrant|redeem|redemption", l):
             sect = "EQ"                                # CE 2025: no equity heading and no total-liabilities line; equity starts at 'Common stock'
@@ -399,7 +402,7 @@ def map_bs(rows, ov):
             if l.startswith("accounts payable") or l.startswith("trade payable") or l.startswith("trade accounts payable"): add("AP", lab, x)
             elif l.startswith("accrued payroll") or "compensation" in l or "employee" in l or "salaries" in l: add("PAY", lab, x)
             elif re.search(r"income tax|taxes payable|accrued taxes", l): add("TAXPAY", lab, x)
-            elif any(k in l for k in ("debt", "borrowing", "convertible", "notes payable", "senior notes", "commercial paper", "credit facility")): add("CURDEBT", lab, x)
+            elif any(k in l for k in ("debt", "borrowing", "convertible", "notes payable", "senior notes", "commercial paper", "credit facility", "promissory note")) or re.search(r"\bloans?\b", l): add("CURDEBT", lab, x)
             elif "finance lease" in l or "capital lease" in l: add("CURDEBT", lab, x, "fold")   # 'capital lease': the name before 2019 (SNDR)
             elif "operating lease" in l: add("OPLLC", lab, x)
             elif re.search(r"deferred revenue|contract liabilit|unearned revenue|customer deposits|deferred income", l): add("CLOTH", lab, x)
@@ -412,7 +415,7 @@ def map_bs(rows, ov):
         elif sect == "NCL":
             if re.search(r"income tax|tax liabilit|deferred tax|deferred income tax", l): add("DTL", lab, x)
             elif "finance lease" in l: add("LTDEBT", lab, x, "fold")
-            elif any(k in l for k in ("debt", "borrowing", "convertible", "senior notes", "notes payable")): add("LTDEBT", lab, x)
+            elif any(k in l for k in ("debt", "borrowing", "convertible", "senior notes", "notes payable", "credit facility", "promissory note")) or re.search(r"\bloans?\b", l): add("LTDEBT", lab, x)   # RH: 'Term loan B—net', 'Asset based credit facility'; a loan is debt
             elif "capital lease" in l: add("LTDEBT", lab, x, "fold")   # the name before 2019 (SNDR)
             elif "operating lease" in l: add("OPLLLT", lab, x)
             elif re.search(r"deferred revenue|contract liabilit|unearned revenue", l): add("DEFREVLT", lab, x)
@@ -444,6 +447,7 @@ def map_bs(rows, ov):
 # ------------------------------------------------------------------ cash flow
 def map_cf(rows, ov):
     out, chk, sect = {}, {}, "OPNC"
+    begs, ends = [], []                                # every beginning / ending cash line after financing, in order
     add = lambda role, lab, v, tag="primary": out.setdefault(role, []).append([lab, v, tag])
     disc, beg_parts = False, []
     for lab, vals in rows:
@@ -500,8 +504,8 @@ def map_cf(rows, ov):
         if l.startswith("cash") and ("end of" in l or "ending balance" in l): sect = "POST"   # the roll-forward closes the statement
         if sect == "POST":
             if l.startswith("effect of exchange") or "exchange rate" in l or re.match(r"(foreign )?currency effect|effect of (foreign )?currency", l): chk["FX"] = x   # NOW: 'Foreign currency effect on cash...'
-            elif "beginning of" in l: chk.setdefault("BEG", x)
-            elif "end of" in l or "ending of" in l or "ending balance" in l: chk.setdefault("END", x); chk.setdefault("END_LABEL", lab)
+            elif "beginning of" in l: chk.setdefault("BEG", x); begs.append(x)
+            elif "end of" in l or "ending of" in l or "ending balance" in l: chk.setdefault("END", x); chk.setdefault("END_LABEL", lab); ends.append([lab, x])
             elif l.startswith("restricted cash") and "included in" in l: chk["RC"] = chk.get("RC", 0) + x   # NOW 2026: current + non-current component lines add up
             elif l == "restricted cash" or l.startswith("restricted cash"): chk.setdefault("RC", x)
             continue
@@ -551,7 +555,7 @@ def map_cf(rows, ov):
             if "dividend" in l and not ("noncontrolling" in l or "minority" in l): add("DIV", lab, x)
             elif "net share settlement" in l or "withholding" in l and "tax" in l: add("STOCK", lab, x, "fold")
             elif "finance lease" in l: add("DEBT", lab, x, "fold")
-            elif any(k in l for k in ("debt", "borrowing", "convertible", "note hedge", "warrant", "capped call", "term loan", "credit facilit", "long-term obligations", "line of credit", "revolving credit", "senior notes", "commercial paper", "current debt obligations", "notes payable", " notes")): add("DEBT", lab, x)
+            elif any(k in l for k in ("debt", "borrowing", "convertible", "note hedge", "warrant", "capped call", "term loan", "credit facilit", "long-term obligations", "line of credit", "revolving credit", "senior notes", "commercial paper", "current debt obligations", "notes payable", " notes")) or re.search(r"\bloans?\b", l): add("DEBT", lab, x)   # RH: 'Repayments under real estate loans'
             elif re.search(r"repurchase|treasury|buyback|buy-back|^purchases? of (common|ordinary) (shares|stock)", l): add("BUYBACK", lab, x)
             elif re.search(r"common stock|ordinary shares|issuance of (common|ordinary|shares)|stock option|employee stock|stock plans|exercise", l) \
                     or re.match(r"proceeds from (the |our )?(ipo|initial public offering)\b(?! of\b)", l): add("STOCK", lab, x)   # SNDR: its own IPO; a subsidiary's (MDT, FMC) names the subsidiary
@@ -559,6 +563,12 @@ def map_cf(rows, ov):
             elif "other" in l: add("OTHFIN", lab, x)
             else: add("OTHFIN", lab, x, "fallback")
     if "BEG" not in chk and beg_parts: chk["BEG"] = round(sum(beg_parts), 6)
+    # RH from 2018: cash, then restricted cash, then their total, for the beginning and again for the end. The total is
+    # the roll-forward's cash; the restricted parts of the ending total are what the balance sheet's cash line leaves out.
+    if len(begs) >= 3 and abs(sum(begs[:-1]) - begs[-1]) <= TOL and chk.get("BEG") == begs[0]: chk["BEG"] = begs[-1]
+    if len(ends) >= 3 and abs(sum(v for _, v in ends[:-1]) - ends[-1][1]) <= TOL and chk.get("END") == ends[0][1] and "RC" not in chk:
+        chk["END_LABEL"], chk["END"] = ends[-1]
+        chk["RC"] = round(sum(v for a, v in ends[:-1] if "restricted" in norm(a)), 6)
     for role in ("CFO", "CFI", "CFF"):                 # ESI: reported continuing-ops total + discontinued = the model's total
         if "DISC_" + role in chk and role in chk and chk[role] is not None:
             chk[role] += chk.pop("DISC_" + role)
@@ -608,7 +618,8 @@ def scale_q4(q4out, periods):
     for k, v in q4out.items():
         fy = periods.get("FY " + k[3:], {}).get("IS_chk", {})
         if not v.get("missing") and fy.get("SB") and v["SB"] / fy["SB"] > 300:
-            v["SB"] /= 1000; v["SD"] /= 1000; v["source"] += " (shares scaled from thousands)"
+            d = 1e6 if v["SB"] / fy["SB"] > 300000 else 1000   # RH: the release prints share counts in units
+            v["SB"] /= d; v["SD"] /= d; v["source"] += " (shares scaled from units)" if d == 1e6 else " (shares scaled from thousands)"
         qn = [periods.get(f"Q{i} {k[3:]}", {}).get("IS_chk", {}).get("NI") for i in (1, 2, 3)]
         imp = fy["NI"] - sum(qn) if fy.get("NI") is not None and None not in qn else None   # PODD Q4 18 / Q4 22: Q4 > 3x a small year
         if imp is not None and v.get("NI") and abs(v["NI"] - imp) <= abs(v["NI"] / 1000 - imp): pass

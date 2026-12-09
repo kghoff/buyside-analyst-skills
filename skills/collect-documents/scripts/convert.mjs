@@ -46,13 +46,15 @@ function getTurndown() {
       emDelimiter: '*',
     });
 
-    // Custom table rule for complex EDGAR tables; must precede the gfm plugin.
+    turndownInstance.use(gfm);
+
+    // Custom table rule for complex EDGAR tables. Rules added later are checked first, so it goes after the gfm
+    // plugin: gfm's own table rule takes any table whose first row is all <th> and breaks a cell holding a <p>
+    // across several lines.
     turndownInstance.addRule('edgarTables', {
       filter: 'table',
       replacement: (_content, node) => tableToMarkdown(node),
     });
-
-    turndownInstance.use(gfm);
 
     // gfm's table rule crashes on a <table> with no rows (old EDGAR 10-Qs have them).
     // Rules added later are checked first, so this one runs before gfm's.

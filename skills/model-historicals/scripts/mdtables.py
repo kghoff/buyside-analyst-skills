@@ -14,7 +14,8 @@ HEADS = {                                              # 'combined': a carve-out
 HEAD_PRE = r"([\w.,&'’ -]{1,60}?\b(inc|corp|corporation|company|co|ltd|plc|llc)\.?( and subsidiaries)? )?(unaudited )?(interim )?"
 NUM = re.compile(r"^\(?-?[\d,]*\.?\d+\)?$")
 DASH = {"—", "-", "–", "— )", "—)"}
-SKIP_LABEL = re.compile(r"^\(?(in millions|in thousands|unaudited|dollars in)", re.I)
+# a unit line, or a page footer where a statement's table runs across a page break (RH: 'PART I. FINANCIAL INFORMATION | FORM 10-Q | 7')
+SKIP_LABEL = re.compile(r"^\(?(in millions|in thousands|unaudited|dollars in)|^part [ivx]+\b|^form 10-[kq]\b", re.I)
 ZW = re.compile("[\u200b\u200c\u200d\ufeff]")                      # invisible characters some filings put in empty cells
 PER_SHARE = re.compile(r"per (common |ordinary )?share", re.I)
 YEAR_HEAD = re.compile(r"(19|20)\d\d\s*(\(?\s*as (adjusted|restated|revised|recast|reported)\b[^)]*\)?)?$", re.I)   # a column header: '2017 (as adjusted)'
@@ -112,7 +113,11 @@ def find_tables(text, min_rows=12):
                 j += 1                                 # COLM from the 2021 10-K: the heading is a one-cell table of its own; the
                 while j < len(lines) and not lines[j].lstrip().startswith("|"):   # statement (and its unit line) is the next table
                     j += 1
-            head = " ".join(lines[i:j + 4]).lower()
+            h = j                                      # RH from 2022: '(in thousands)' is the last of five header rows: read on
+            while h < len(lines) and h < j + 12 and lines[h].lstrip().startswith("|") and \
+                    all(v == int(v) and 1990 <= v <= 2100 for v in parse_row(lines[h])[1]):   # to the first row with a value (a year is a header)
+                h += 1
+            head = " ".join(lines[i:max(j + 4, h)]).lower()
             scale, shares = _scales(head)
             if key == "BS": shares = scale             # SNDR Q1 17: a balance sheet's share counts sit in its labels ('Redeemable common
                                                        # shares ... outstanding: 83,029,500 | 630,471'); every value is dollars
@@ -122,14 +127,16 @@ def find_tables(text, min_rows=12):
             if key == "IS" and not any(re.search(r"\bcosts?\b|expense", r[0], re.I) for r in rows):
                 spare = spare or (rows, scale)         # CE 10-Ks 2016-20: the selected quarterly data (sales, gross profit, operating
                 continue                               # profit, earnings) sits under the statement's own heading; a statement lists its costs
-            if key == "BS" and not any("liabilit" in r[0].lower() for r in rows) or \
-                    key == "CF" and not any("financing activities" in r[0].lower() for r in rows):   # ESI Q2 16: the cash flow runs onto a second page
-                nxt = next((h for h in heads[n + 1:] if h >= end), None)
-                if nxt is not None:
-                    k = nxt + 1
-                    while k < len(lines) and not lines[k].lstrip().startswith("|"):
-                        k += 1
-                    rows += _rows(lines, k, scale, shares, 0)[0]
+            need = key == "BS" and not any("liabilit" in r[0].lower() for r in rows) or \
+                key == "CF" and not any("financing activities" in r[0].lower() for r in rows)   # ESI Q2 16: the cash flow runs onto a second page
+            for nxt in heads[n + 1:]:                  # RH 10-Ks: three pages, the second and third headed '... (continued)'
+                if nxt < end: continue
+                if not (need or re.search(r"\(continued\)$", re.sub(r"[|*\s]+", " ", lines[nxt]).strip(), re.I)): break
+                k = nxt + 1
+                while k < len(lines) and not lines[k].lstrip().startswith("|"):
+                    k += 1
+                more, end = _rows(lines, k, scale, shares, 0)
+                rows += more; need = False
             if key == "CF" and any(QTR_THEN_YTD.search(l) for l in lines[j:j + 3]):
                 rows = [(lab, v[2:] if len(v) == 4 else v) for lab, v in rows]   # the model's cash flow is year to date: keep those two columns
             out[key] = rows

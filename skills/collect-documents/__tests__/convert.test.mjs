@@ -29,6 +29,19 @@ describe('EDGAR HTML → Markdown', () => {
     expect(out).toContain('Net sales rose');
     expect(out).toContain('| Sales | 1,000 |');
   });
+  // A statement whose first row is all <th> cells, each cell's text inside a <p> (RH's cash flow statement from
+  // 2019), used to go through the gfm plugin's table rule, which puts every cell on several lines: no reader can
+  // find the statement. Every table takes the one-line-per-row rule, whatever its first row is made of.
+  it('keeps each row of a table with a <th> first row and <p> cells on one line', () => {
+    const out = convertToMarkdown(cleanEdgarHtml(
+      '<table><tr><th><div><p><span>x</span></p></div></th><th><p><b>YEAR ENDED</b></p></th></tr>'
+      + '<tr><td><p><b>CASH FLOWS FROM OPERATING ACTIVITIES</b></p></td><td><p></p></td></tr>'
+      + '<tr><td><p>Net income</p></td><td><p>127,561</p></td></tr></table>'));
+    expect(out).toContain('| x | YEAR ENDED |');
+    expect(out).toContain('| CASH FLOWS FROM OPERATING ACTIVITIES |  |');
+    expect(out).toContain('| Net income | 127,561 |');
+    expect(out.split('\n').filter((l) => l.trim()).every((l) => l.startsWith('| ') && l.endsWith(' |'))).toBe(true);
+  });
 });
 
 // The IR agent converts saved HTML pages with this CLI so it never types out
