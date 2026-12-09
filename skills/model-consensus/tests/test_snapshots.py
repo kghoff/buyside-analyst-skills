@@ -43,6 +43,41 @@ def test_rows_add_nasdaq_only_for_periods_yahoo_lacks():
     assert rows[0]["up30"] == 2 and rows[0]["down30"] == 5 and rows[0]["mean_pt"] == 98.6
 
 
+def _with_nasdaq(q_rows=(), y_rows=()):
+    s = json.loads(json.dumps(SNAP))
+    s["nasdaq"]["forecast"] = {"quarterlyForecast": {"rows": list(q_rows)}, "yearlyForecast": {"rows": list(y_rows)}}
+    return s
+
+
+def _nrow(end, eps, n=4):
+    return {"fiscalEnd": end, "consensusEPSForecast": eps, "highEPSForecast": eps, "lowEPSForecast": eps, "noOfEstimates": n}
+
+
+def test_nasdaq_on_yahoos_basis_keeps_its_extra_periods():
+    s = _with_nasdaq(y_rows=[_nrow("Dec 2026", 2.75), _nrow("Dec 2027", 3.05), _nrow("Dec 2028", 3.6)])
+    nb = snapshots.nasdaq_basis(s, 12)
+    assert nb["ok"] is True and nb["worst"] == pytest.approx(0.0185, abs=1e-3)
+    assert [p for p, _, _ in nb["pairs"]] == ["FY 26", "FY 27"]
+    assert "FY 28" in [r["period"] for r in snapshots.rows(s, 12)]
+
+
+def test_nasdaq_on_another_eps_basis_drops_its_extra_periods():
+    # ServiceNow 2026-12-09: Zacks FY 26 2.11 vs Yahoo 3.95; its FY 28 (3.57) sat below Yahoo's FY 27 (4.79)
+    s = _with_nasdaq(q_rows=[_nrow("Dec 2026", 0.4), _nrow("Jun 2027", 0.42)],
+                     y_rows=[_nrow("Dec 2026", 1.5), _nrow("Dec 2027", 1.8), _nrow("Dec 2028", 2.3)])
+    nb = snapshots.nasdaq_basis(s, 12)
+    assert nb["ok"] is False and nb["worst"] > snapshots.NASDAQ_BASIS_TOL
+    rows = snapshots.rows(s, 12)
+    assert [r["period"] for r in rows] == ["Q4 26", "Q1 27", "FY 26", "FY 27"]
+    assert all(r["source"] == "Yahoo" for r in rows)
+
+
+def test_nasdaq_with_no_shared_period_is_unchecked_and_kept():
+    s = _with_nasdaq(y_rows=[_nrow("Dec 2028", 3.6)])
+    assert snapshots.nasdaq_basis(s, 12) == {"ok": None, "pairs": [], "worst": None}
+    assert "FY 28" in [r["period"] for r in snapshots.rows(s, 12)]
+
+
 def test_load_all_sorts_by_date_and_changes_compares_the_last_two(tmp_path):
     d = tmp_path / "snapshots"; d.mkdir()
     old = json.loads(json.dumps(SNAP)); old["asof"] = "2026-10-01"

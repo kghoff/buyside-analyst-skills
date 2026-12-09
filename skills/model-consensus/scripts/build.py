@@ -324,6 +324,7 @@ def build(model, work, ticker, out, relink=()):
     if not snaps:
         sys.exit("no snapshots in W/snapshots: run fetch.mjs first")
     snap = snaps[-1]
+    nasdaq_basis = {"ok": None, "pairs": [], "worst": None}
     asof = date.fromisoformat(snap["asof"])
     F = FM.Firms()
     acts = ratings.actions(snap, F)
@@ -879,7 +880,9 @@ def build(model, work, ticker, out, relink=()):
     for c, h in zip("ABCDEFGHIJKLMNOPQ", sh_hdr):
         put(f"{c}{rr + 1}", "s", h, sty["th"])
     sh.heights[rr + 1] = 51                                # three-line wrapped headers
-    notes[f"A{rr + 1}"] = "One block per run, from W/snapshots/<date>.json (Yahoo; Nasdaq/Zacks only for periods Yahoo lacks)."
+    notes[f"A{rr + 1}"] = ("One block per run, from W/snapshots/<date>.json (Yahoo; Nasdaq/Zacks only for periods Yahoo "
+                           "lacks, and only when its EPS on the periods both carry is within 10% of Yahoo's: otherwise "
+                           "it is another EPS basis and its extra periods are left out).")
     notes[f"C{rr + 1}"] = STREET_EPS
     sr = rr + 2
     keys = ["eps_mean", "eps_low", "eps_high", "eps_n", "rev_mean", "rev_low", "rev_high", "rev_n", "up30", "down30",
@@ -889,9 +892,20 @@ def build(model, work, ticker, out, relink=()):
     for s in snaps:
         try:
             srows = snapshots.rows(s, periods.fye_month(s) or fye)
+            nb = snapshots.nasdaq_basis(s, periods.fye_month(s) or fye)
         except ValueError as e:
             warnings.append(f"Snapshot {s['asof']} skipped in the snapshot block: {e}.")
             continue
+        if s is snaps[-1]:
+            nasdaq_basis = nb
+            if nb["ok"] is False:
+                shown = "; ".join(f"{p} Zacks {n:.2f} vs Yahoo {y:.2f}" for p, y, n in nb["pairs"])
+                warnings.append(f"Nasdaq (Zacks) EPS is on another basis than Yahoo's ({shown}; worst gap "
+                                f"{nb['worst']:.0%}, over {snapshots.NASDAQ_BASIS_TOL:.0%}), so its extra periods are "
+                                "left out of the snapshot block; those Street years show n/a downstream.")
+            elif nb["ok"] is None and any(r["source"].startswith("Nasdaq") for r in srows):
+                warnings.append("Nasdaq (Zacks) extra periods are in the snapshot block but share no period with "
+                                "Yahoo, so their EPS basis could not be checked.")
         for row in srows:
             put(f"A{sr}", "d", serial(date.fromisoformat(row["asof"])), sty["date_t"])
             put(f"B{sr}", "s", row["period"], sty["lab"])
@@ -1051,6 +1065,8 @@ def build(model, work, ticker, out, relink=()):
                "unknown_grades": sorted({a["to"] for a in rated if a["bucket"] is None}),
                "dropped": [d["firm"] for d in an_dropped], "log_rows": len(lg), "snapshots": len(snaps),
                "chart": chart_xml is not None, "variance_carried_over": bool(old), "warnings": warnings,
+               "nasdaq_basis": {"ok": nasdaq_basis["ok"], "worst": nasdaq_basis["worst"],
+                                "pairs": [list(p) for p in nasdaq_basis["pairs"]]},
                "revisions": {"periods": len(rv_rows), "chart_points": len(hist["points"]),
                              "skipped_no_trend": hist["skipped"]},
                "standard_rows": {"filled": std_filled, "kept_yours": std_kept, "basis": (std or {}).get("basis"),

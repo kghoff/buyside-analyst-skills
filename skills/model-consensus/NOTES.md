@@ -131,3 +131,12 @@ when present and stay empty otherwise. Basis: non-GAAP where both MOD and the ve
 apples); EPS by evidence when cached values allow (the MOD row closest to the Street's FY mean). A cell the user types
 is theirs: looks_generated() tells a link from a typed value, so reruns regenerate links and keep typed cells.
 model-earnings-before recognises a linked table (status `linked`) and puts its grid on the Earnings tab.
+
+## Nasdaq (Zacks) extra periods: basis check (2026-12-09)
+Zacks prints its own "EPS before non-recurring items", which can be far from the adjusted EPS most brokers (and so
+Yahoo) report. ServiceNow 2026-12-09: Zacks FY 26 2.11 vs Yahoo 3.95; its FY 28 (3.57, 4 estimates) and FY 29 (4.92,
+1) entered the snapshot block, and SUM read them as Street EPS against our non-GAAP: +73% and +55% gaps that were
+not real. `snapshots.nasdaq_basis()` now compares Zacks with Yahoo on the periods both carry (Yahoo's 0q / +1q / 0y /
++1y); any one more than 10% apart (`NASDAQ_BASIS_TOL`) and `rows()` leaves every Nasdaq-only period out, so those
+Street years show n/a downstream. No shared period: kept, with a warning that the basis is unchecked. Never rescale
+Zacks to Yahoo's basis: that would be an estimate nobody printed. The build summary carries `nasdaq_basis`.

@@ -74,6 +74,46 @@ def _month_end(s):
     return date(y, m, calendar.monthrange(y, m)[1])
 
 
+NASDAQ_BASIS_TOL = 0.10       # Zacks EPS more than 10% off Yahoo's on a shared period = a different EPS basis
+
+
+def _nasdaq_rows(snap, fye):
+    """(label, row) for every Nasdaq (Zacks) forecast row whose fiscal end reads; quarters first, then years."""
+    fc = (snap.get("nasdaq") or {}).get("forecast") or {}
+    out = []
+    for key, lab in (("quarterlyForecast", periods.qlabel), ("yearlyForecast", periods.fylabel)):
+        for x in (fc.get(key) or {}).get("rows") or []:
+            try:
+                p = lab(_month_end(x["fiscalEnd"]), fye) if fye else None
+            except (KeyError, ValueError):
+                continue
+            if p:
+                out.append((p, x))
+    return out
+
+
+def nasdaq_basis(snap, fye):
+    """Is Nasdaq's (Zacks) EPS on Yahoo's basis? Zacks prints its own 'EPS before non-recurring items', which for some
+    companies is far from the adjusted EPS most brokers (and so Yahoo) report: ServiceNow 2026-12-09, FY 26 Zacks 2.11
+    vs Yahoo 3.95. Checked on the periods both sources carry (Yahoo's 0q / +1q / 0y / +1y): any one more than
+    NASDAQ_BASIS_TOL apart and the Nasdaq-only periods are a different basis, so rows() leaves them out.
+    {"ok": True / False / None (no shared period: unchecked), "pairs": [(label, yahoo, nasdaq)], "worst": gap}"""
+    yh = {}
+    for t in snap["yahoo"].get("trend") or []:
+        if t.get("endDate") and fye and t["period"] in ("0q", "+1q", "0y", "+1y"):
+            lab = _label(t, fye)
+            v = _est(t.get("earningsEstimate"))["mean"]
+            if v is not None and lab not in yh:
+                yh[lab] = v
+    pairs = [(p, yh[p], num(x.get("consensusEPSForecast"))) for p, x in _nasdaq_rows(snap, fye)
+             if p in yh and num(x.get("consensusEPSForecast")) is not None]
+    if not pairs:
+        return {"ok": None, "pairs": [], "worst": None}
+    gaps = [abs(n / y - 1) if y else (0.0 if n == y else float("inf")) for _, y, n in pairs]
+    worst = max(gaps)
+    return {"ok": worst <= NASDAQ_BASIS_TOL, "pairs": pairs, "worst": worst}
+
+
 def rows(snap, fye):
     buy, hold, sell = _counts(snap)
     pt = (snap["yahoo"].get("financial") or {}).get("targetMeanPrice")
@@ -90,22 +130,18 @@ def rows(snap, fye):
                     "eps_high": e["high"], "eps_n": e["n"], "rev_mean": r["mean"], "rev_low": r["low"], "rev_high": r["high"],
                     "rev_n": r["n"], "up30": rv.get("upLast30days"), "down30": rv.get("downLast30days"), "mean_pt": pt,
                     "buy": buy, "hold": hold, "sell": sell, "source": "Yahoo"})
+    if nasdaq_basis(snap, fye)["ok"] is False:     # Zacks on another EPS basis: its extra periods would mislead
+        return out
     have = {r["period"] for r in out}
-    fc = (snap.get("nasdaq") or {}).get("forecast") or {}
-    for key, lab in (("quarterlyForecast", periods.qlabel), ("yearlyForecast", periods.fylabel)):
-        for x in (fc.get(key) or {}).get("rows") or []:
-            try:
-                p = lab(_month_end(x["fiscalEnd"]), fye) if fye else None
-            except (KeyError, ValueError):
-                continue
-            if not p or p in have:
-                continue
-            have.add(p)
-            out.append({"asof": snap["asof"], "period": p, "eps_mean": num(x.get("consensusEPSForecast")),
-                        "eps_low": num(x.get("lowEPSForecast")), "eps_high": num(x.get("highEPSForecast")),
-                        "eps_n": x.get("noOfEstimates"), "rev_mean": None, "rev_low": None, "rev_high": None, "rev_n": None,
-                        "up30": x.get("up"), "down30": x.get("down"), "mean_pt": None, "buy": None, "hold": None,
-                        "sell": None, "source": "Nasdaq (Zacks)"})
+    for p, x in _nasdaq_rows(snap, fye):
+        if p in have:
+            continue
+        have.add(p)
+        out.append({"asof": snap["asof"], "period": p, "eps_mean": num(x.get("consensusEPSForecast")),
+                    "eps_low": num(x.get("lowEPSForecast")), "eps_high": num(x.get("highEPSForecast")),
+                    "eps_n": x.get("noOfEstimates"), "rev_mean": None, "rev_low": None, "rev_high": None, "rev_n": None,
+                    "up30": x.get("up"), "down30": x.get("down"), "mean_pt": None, "buy": None, "hold": None,
+                    "sell": None, "source": "Nasdaq (Zacks)"})
     return out
 
 
