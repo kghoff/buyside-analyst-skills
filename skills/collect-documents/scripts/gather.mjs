@@ -16,7 +16,7 @@ import { parseArgs } from 'node:util';
 import { secFetch } from './http.mjs';
 import { researchDir } from '../../../lib/settings.mjs';
 import {
-  resolveCik, fetchSubmissions, fetchFiscalTags, selectFilings, fetchExhibits, classifyExhibit, filingUrl, newsLabel,
+  resolveCik, fetchSubmissions, fetchFiscalTags, selectFilings, fetchExhibits, classifyExhibit, filingUrl, newsLabel, looksLikeEarningsRelease,
 } from './sec.mjs';
 import { cleanEdgarHtml, convertToMarkdown, plainTextToMarkdown } from './convert.mjs';
 import {
@@ -157,7 +157,7 @@ async function main() {
   // releases into News Releases, its decks into Investor Decks, the 8-K itself when it has no EX-99). The index
   // entry lists its exhibit ids; it reruns until every one of them is done
   // (done exhibits still skip individually). Returns the categories saved.
-  async function save8kExhibits(f, labelFor, keep, { prefix = '8k', releaseCategory = 'Press Releases', bare = null } = {}) {
+  async function save8kExhibits(f, labelFor, keep, { prefix = '8k', releaseCategory = 'Press Releases', bare = null, check = null } = {}) {
     const id = `${prefix}:${f.accn}`;
     const indexDone = indexDoneFor(mdOk, done, manifest.items);
     const idx = await step(id, { category: '_index', label: `8-K ${f.accn}`, url: filingUrl(company.cik, f) }, async () => {
@@ -169,6 +169,7 @@ async function main() {
       let allFound = true;
       for (const ex of exhibits) {
         const kind = classifyExhibit(ex);
+        if (check && kind !== 'deck' && !(await check(ex))) continue;
         const category = kind === 'deck' ? 'Investor Decks' : releaseCategory;
         const docFilename = ex.url.split('/').pop();
         const exId = `ex:${f.accn}:${docFilename}`;
@@ -233,6 +234,21 @@ async function main() {
         (kind) => !baseRun || kind !== 'deck');
       // A failed index fetch is already a gap; don't also call the quarter release-less.
       for (const c of cats || ['Press Releases']) covered[c]?.add(quarterKey(f));
+    }
+    // A quarter with no earnings 8-K: some companies attach the release to the 10-Q or 10-K itself as Exhibit 99.
+    // It is taken only when it reads like an earnings release. Not on a targeted run.
+    const inWindow = new Set(sel.releaseWindow.map(quarterKey));
+    const isRelease = async (ex) => !/\.pdf$/i.test(ex.url)
+      && looksLikeEarningsRelease(convertToMarkdown(cleanEdgarHtml(await (await secFetch(ex.url)).text())));
+    for (const f of targeted ? [] : [...sel.tenKs, ...sel.tenQs]) {
+      const key = quarterKey(f);
+      if (!inWindow.has(key) || covered['Press Releases'].has(key)) continue;
+      const q = shortLabel(f);
+      const cats = await save8kExhibits(f, (kind, ex) => (kind === 'deck'
+        ? `${q} ${ticker} deck ${f.filingDate} ${ex.type}`
+        : `${q} ${ticker} release ${f.filingDate}${/^EX-99(\.1)?$/.test(ex.type) ? '' : ` ${ex.type}`}`),
+        (kind) => !baseRun || kind !== 'deck', { prefix: 'periodic', check: isRelease });
+      for (const c of cats || []) covered[c]?.add(key);
     }
     // 3. The company's other news: every 8-K but the earnings ones (the Reg FD decks included, under the names
     // they always had), so the brain sees every release, not only the earnings ones.

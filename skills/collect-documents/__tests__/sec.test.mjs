@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  rowsFromColumns, parseFiscalTags, selectFilings, selectProxies, parseExhibitIndex, classifyExhibit, filingUrl, newsLabel,
+  rowsFromColumns, parseFiscalTags, selectFilings, looksLikeEarningsRelease, selectProxies, parseExhibitIndex, classifyExhibit, filingUrl, newsLabel,
 } from '../scripts/sec.mjs';
 
 // A December-year-end company filing on a normal cadence, 2013–2025.
@@ -248,6 +248,42 @@ describe('selectFilings and a fiscal tag out of step with its neighbours', () =>
       ...run.map((r) => (['k-21', 'q3-21'].includes(r[0]) ? [...r.slice(0, 4), 2020, r[5]] : r))];
     const sel = selectFilings({ filings: runFilings(rows), fiscalTags: runTags(rows), fiscalYearEnd: '0131' });
     expect(sel.retagged).toEqual([]);
+  });
+
+  // W. R. Berkley (December year end): five of the six filings from the 2021 10-K to the 2023 Q1 10-Q carry a wrong
+  // fy, by one year or by two, and the one right tag among them (2022 Q3) sits between wrong ones. Taken by its
+  // nearest neighbours that right filing was relabelled 2021 Q3 and fiscal 2022 vanished. A stretch whose tags are
+  // out of step with each other cannot be a naming, so the years in step on both sides decide. Tags as on EDGAR.
+  const mixed = [
+    ['q1-24', '10-Q', '2024-03-31', 2024, 1], ['k-23', '10-K', '2023-12-31', 2023, 4], ['q3-23', '10-Q', '2023-09-30', 2023, 3],
+    ['q2-23', '10-Q', '2023-06-30', 2023, 2],
+    ['q1-23', '10-Q', '2023-03-31', 2022, 1], ['k-22', '10-K', '2022-12-31', 2020, 4], ['q3-22', '10-Q', '2022-09-30', 2022, 3],
+    ['q2-22', '10-Q', '2022-06-30', 2021, 2], ['q1-22', '10-Q', '2022-03-31', 2021, 1], ['k-21', '10-K', '2021-12-31', 2020, 4],
+    ['q3-21', '10-Q', '2021-09-30', 2021, 3], ['q2-21', '10-Q', '2021-06-30', 2021, 2], ['q1-21', '10-Q', '2021-03-31', 2021, 1],
+    ['k-20', '10-K', '2020-12-31', 2020, 4], ['q3-20', '10-Q', '2020-09-30', 2020, 3],
+  ];
+  it('relabels a longer stretch of tags out of step with each other from the years in step on both sides, and keeps the right tag inside it', () => {
+    const f = mixed.map(([accn, form, reportDate]) => mk(accn, form, reportDate, reportDate));
+    const t = new Map(mixed.map(([accn, , , fy, fq]) => [accn, { fy, fq }]));
+    const sel = selectFilings({ filings: f, fiscalTags: t, fiscalYearEnd: '1231' });
+    expect(sel.tenKs.map((x) => `${x.reportDate} ${x.fy}`)).toEqual(['2023-12-31 2023', '2022-12-31 2022', '2021-12-31 2021', '2020-12-31 2020']);
+    expect(sel.tenQs.map((x) => `${x.fy}Q${x.fq}`)).toEqual([
+      '2024Q1', '2023Q3', '2023Q2', '2023Q1', '2022Q3', '2022Q2', '2022Q1', '2021Q3', '2021Q2', '2021Q1', '2020Q3']);
+    expect(sel.retagged.map((r) => r.accn)).toEqual(['q1-23', 'k-22', 'q2-22', 'q1-22', 'k-21']);
+  });
+});
+
+// Graco files no earnings 8-K for its first three quarters: the release is Exhibit 99 of the 10-Q itself, so 30 of
+// 40 quarters had no release. A 10-Q's or 10-K's Exhibit 99 is taken as the quarter's release only when it reads
+// like one, because the same exhibit number also carries other things (an oil company's reserve report).
+describe('looksLikeEarningsRelease', () => {
+  it('takes a release that reports the results of a quarter or a year', () => {
+    expect(looksLikeEarningsRelease('| Exhibit 99.1 | GRACO INC. |\n\nFOR IMMEDIATE RELEASE\n\nGraco Reports Third Quarter Results\n')).toBe(true);
+    expect(looksLikeEarningsRelease('Acme Announces Record Earnings for Fiscal Year 2025\n')).toBe(true);
+  });
+  it('leaves other exhibits alone, and a mention far below the opening does not count', () => {
+    expect(looksLikeEarningsRelease('Exhibit 99.1\n\nReport of independent petroleum engineers\n\nEstimates of proved reserves as of December 31\n')).toBe(false);
+    expect(looksLikeEarningsRelease('Exhibit 99\n\nMine safety disclosures\n' + 'x'.repeat(4000) + '\nthird quarter results\n')).toBe(false);
   });
 });
 

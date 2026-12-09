@@ -4,10 +4,10 @@ Each row becomes (label, [values...]) where values are floats in the order the c
 Parentheses = negative, em-dash = 0. Values keep the filing's own sign (costs usually positive)."""
 import re
 
-HEADS = {
-    "BS": r"(condensed )?consolidated balance sheets?",
-    "IS": r"(condensed )?consolidated statements? of (operations|income|earnings|operations and comprehensive (income|loss)|comprehensive (income|loss))",   # NOW prints one combined 'Statements of Comprehensive Income'; a separate short OCI statement (< min_rows) is skipped
-    "CF": r"(condensed )?consolidated statements? of cash flows",
+HEADS = {                                              # 'combined': a carve-out's statements before its spin-off (CNXC 2020)
+    "BS": r"(condensed )?(consolidated|combined) balance sheets?",
+    "IS": r"(condensed )?(consolidated|combined) statements? of (operations|income|earnings|operations and comprehensive (income|loss)|comprehensive (income|loss))",   # NOW prints one combined 'Statements of Comprehensive Income'; a separate short OCI statement (< min_rows) is skipped
+    "CF": r"(condensed )?(consolidated|combined) statements? of cash flows",
 }
 # 'UNAUDITED CONDENSED CONSOLIDATED ...', 'Acme, Inc. Consolidated ...', 'Acme, Inc. Unaudited ...' (NKE) or 'UNAUDITED INTERIM
 # CONSOLIDATED ...' (CE 10-Qs): an optional prefix; a sentence is not a heading
@@ -138,9 +138,13 @@ def find_tables(text, min_rows=12):
 def shares_from_release(text):
     """Q4 press release: first-column basic/diluted share counts and net income (3 months)."""
     sb = sd = ni = ni_cont = None
+    pair = None                                        # GGG: the first table that prints both counts (so both are in one unit)
+    tsb = tsd = None
     share_hd = False                                   # under a 'Weighted average shares outstanding:' heading
-    for line in text.split("\n"):
+    for line in text.split("\n") + [""]:
         if not line.startswith("|"):
+            if tsb and tsd: pair = pair or (tsb, tsd)
+            tsb = tsd = None
             continue
         lab, v = parse_row(line)
         if not lab:
@@ -150,21 +154,22 @@ def shares_from_release(text):
             share_hd = bool(re.search(r"weighted.average|\bshares\b", l))
             continue
         if share_hd and (l.startswith("basic") or l.startswith("diluted")):   # bare 'Basic' / 'Diluted' share counts
-            if "basic and diluted" in l: sb = sb or v; sd = sd or v
-            elif "dilut" in l: sd = sd or v
-            else: sb = sb or v
+            if "basic and diluted" in l: sb = sb or v; sd = sd or v; tsb = tsb or v; tsd = tsd or v
+            elif "dilut" in l: sd = sd or v; tsd = tsd or v
+            else: sb = sb or v; tsb = tsb or v
             continue
         # "Shares used in ... basic", "Weighted average shares - basic", or MDT's "Basic weighted average shares outstanding"
         share_row = "shares used" in l or "weighted average" in l
         if share_row and "basic and diluted" in l:
-            sb = sb or v; sd = sd or v
+            sb = sb or v; sd = sd or v; tsb = tsb or v; tsd = tsd or v
         elif share_row and "basic" in l:
-            sb = sb or v
+            sb = sb or v; tsb = tsb or v
         elif share_row and "dilut" in l:
-            sd = sd or v
+            sd = sd or v; tsd = tsd or v
         elif re.match(r"net \(?(income|loss|earnings)", l) and "per share" not in l:
             # AVNT: a highlights table prints 'Net income from continuing operations attributable to ...' before the
             # income statement's own 'Net income'; the total is the one the model's Q4 is checked against
             if "continuing operations" in l: ni_cont = ni_cont or v
             else: ni = ni or v
+    if pair: sb, sd = pair
     return sb, sd, ni or ni_cont

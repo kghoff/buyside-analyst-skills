@@ -25,8 +25,11 @@ def prev_key(key):
 
 def summary(t, k=0):
     I, Ic = map_is(shifted(t["IS"], k), []); B, Bc = map_bs(shifted(t["BS"], k), []); C, Cc = map_cf(shifted(t["CF"], k), [])
+    # GGG: no share counts on the income statement (they are in the EPS note), so a split would go unseen; net income
+    # over basic EPS stands in for the count, which is exact enough for a split's ratio
+    sb = Ic.get("SB") or (Ic["NI"] / Ic["EPSB"] if Ic.get("NI") and Ic.get("EPSB") else None)
     return {"IS": {"Revenue": tot(I, "REV"), "Cost of sales": tot(I, "COGS"), "Operating income": Ic.get("OI"),
-                   "Net income": Ic.get("NI"), "Shares basic": Ic.get("SB"), "Shares diluted": Ic.get("SD")},
+                   "Net income": Ic.get("NI"), "Shares basic": sb, "Shares diluted": Ic.get("SD")},
             "BS": {"Total assets": Bc.get("TA"), "Total liabilities": Bc.get("TL"), "Equity": tot(B, "EQ"), "Cash": tot(B, "CASH")},
             "CF": {"CFO": Cc.get("CFO"), "CFI": Cc.get("CFI"), "CFF": Cc.get("CFF")}}
 

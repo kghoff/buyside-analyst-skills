@@ -77,7 +77,9 @@ function uniqBy(list, keyFn) {
 // less the quarters elapsed since the oldest period end, the same number for every filing in step. A run of up to
 // three filings (under a year) between two filings that share a step takes that step; four or more in step with each
 // other are a naming, and a run with nothing in step after it is left alone. Last, the newest or oldest filing alone
-// against the two next to it, as before.
+// against the two next to it, as before. Before any of that: a stretch of up to eight filings whose steps differ from
+// each other (so it is no naming), between two stretches of four or more in step that share a step, takes that step;
+// taken by nearest neighbours instead, a right tag between wrong ones was made wrong.
 export function outOfStepTags(periodic, fiscalTags) {
   const rank = (t) => t.fy * 4 + t.fq;
   const tagged = uniqBy(periodic.filter((f) => fiscalTags.has(f.accn)), (f) => f.reportDate)
@@ -93,6 +95,17 @@ export function outOfStepTags(periodic, fiscalTags) {
     for (let k = from; k < to; k++) if (tagged[k].form === '10-K' && quarterAt(k, step).fq !== 4) return; // a 10-K is always the fourth quarter
     steps.fill(step, from, to);
   };
+  const settled = [];
+  for (let i = 0; i < n;) {
+    let j = i;
+    while (j < n && steps[j] === steps[i]) j++;
+    if (j - i >= 4) settled.push([i, j]);
+    i = j;
+  }
+  for (let k = 0; k + 1 < settled.length; k++) {
+    const from = settled[k][1], to = settled[k + 1][0];
+    if (steps[from - 1] === steps[to] && to - from <= 8 && new Set(steps.slice(from, to)).size > 1) setStep(from, to, steps[to]);
+  }
   for (let len = 1; len < 4; len++) {
     for (let i = 1; i + len < n; i++) {
       if (steps[i] !== steps[i - 1] && steps[i + len] === steps[i - 1]) setStep(i, i + len, steps[i - 1]);
@@ -229,6 +242,14 @@ export async function fetchExhibits(cik, accn) {
 export function newsLabel(f, ticker, ex) {
   const items = String(f.items || '').split(',').map((x) => x.trim()).filter((x) => x && x !== '9.01').join(' ');
   return `${f.filingDate} ${ticker} 8-K ${items}${ex ? ` ${ex.type}` : ''}`;
+}
+
+// Is this Exhibit 99 of a 10-Q or 10-K the quarter's earnings release? Some companies file no earnings 8-K and
+// attach the release to the periodic report. Its opening names the results of a quarter or a year; other things
+// filed under the same exhibit number (a reserve report, mine safety) do not.
+const RESULTS_RE = /(quarter|year)[^\n|]{0,60}(results|earnings)|(results|earnings)[^\n|]{0,60}(quarter|year)/i;
+export function looksLikeEarningsRelease(md) {
+  return RESULTS_RE.test(String(md).slice(0, 3000));
 }
 
 const DECK_RE = /presentation|slides|deck|investor\s*day/i;

@@ -68,7 +68,7 @@ def apply_overrides(stmt, label, overrides):
 # Opex lines, in order (first match wins). Each one gets its own model row (house default: one row per common
 # item); a line no rule knows goes to Other Operating Expense as a logged fallback.
 OPEX_RULES = [
-    (r"in-process research", "RD", "fold"), (r"research and development|research, development|^r&d", "RD", "primary"),
+    (r"in-process research", "RD", "fold"), (r"research and development|research, development|^r&d|^product development", "RD", "primary"),
     (r"selling, general|sales, general|^sg&a|selling, administrative|selling and administrative", "SGA", "primary"),
     (r"sales and marketing|selling and marketing|marketing and sales|^marketing|^selling|^sales$", "SM", "primary"),
     (r"general and administrative|general, and administrative|^administrative", "GA", "primary"),
@@ -229,6 +229,9 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
         if state in ("POST", "DONE"):
             if "noncontrolling" in l or "minority" in l:
                 if "including" in l and re.match(NI_START, l): chk.setdefault("NI", x); state = "DONE"
+                elif re.fullmatch(NI_RE + " before noncontrolling interests?", l):   # CNXC 2022-23: 'Net income before non-controlling interest' is consolidated
+                    if "NI" not in chk and len(vals) >= 4: chk["NI_YTD"] = vals[2]   # net income; 'Less: ...' and the parent's line follow
+                    chk.setdefault("NI", x); state = "DONE"
                 elif state == "DONE": chk["NCI_RAW"] = [lab, x]
                 continue
             if "preferred" in l and "dividend" in l or "preferred stock" in l:
@@ -314,6 +317,8 @@ def shares_from_note(text):
         if not line.lstrip().startswith("|"): continue
         lab, v = parse_row(line)
         l = norm(lab)
+        if v and re.search(r"weighted.average\b.*\bshares\b.*\bbasic and diluted", l) and "per share" not in l:   # CNXC 2020 (carve-out):
+            sb = sb if sb is not None else v[0]; sd = sd if sd is not None else v[0]; continue                  # one row, 'Weighted average common shares (basic and diluted)'
         if not v or not re.search(r"weighted.average\b.*\bshares outstanding", l): continue
         if "dilut" in l: sd = sd if sd is not None else v[0]
         else: sb = sb if sb is not None else v[0]
@@ -342,7 +347,8 @@ def map_bs(rows, ov):
         if l.startswith("total current liabilities"): chk["TCL"] = x; sect = "NCL"; continue
         if l.startswith("total liabilities and") or l.startswith("total liabilities, ") or l.startswith("total liabilities & "): chk["TLE"] = x; continue
         if l.startswith("total liabilities"): chk["TL"] = x; sect = "MEZZ"; continue
-        if re.match(r"total (stockholders|shareholders)'? ?(equity|deficit|investment)|total .* (stockholders|shareholders)'? ?(equity|deficit|investment)", l):
+        if re.match(r"total (stockholders|shareholders)'? ?(equity|deficit|investment)|total .* (stockholders|shareholders)'? ?(equity|deficit|investment)", l) \
+                or re.match(r"total (net )?parent('s)?( company)? (net )?(equity|investment)", l):   # CNXC 2020, a carve-out: 'Total Parent equity' stands in for shareholders' equity
             chk.setdefault("EQ", x); sect = "POSTEQ"; continue
         if l.startswith("total equity") or l.startswith("total deficit"): chk["EQ_TOTAL"] = x; continue
         if l.startswith("total") and x is not None and sect in ("CA", "NCA", "CL", "NCL"): continue   # a sub-total (e.g. "Total debt")
@@ -477,7 +483,7 @@ def map_cf(rows, ov):
         if sect == "OPNC" and re.match(r"(trade |accounts )?receivables?$|inventor(y|ies)$|prepaid|(trade )?accounts payable", l):
             sect = "OPWC"                              # working-capital lines with no heading of their own (ABT)
         if sect == "OPNC":
-            if "NI_CF" not in out and re.fullmatch(NI_RE + r"( including noncontrolling interests?)?", l): add("NI_CF", lab, x)
+            if "NI_CF" not in out and re.fullmatch(NI_RE + r"( (including|before) noncontrolling interests?)?", l): add("NI_CF", lab, x)
             elif "debt issuance" in l or "debt discount" in l or "non-cash interest" in l or "accretion of debt" in l: add("NCI", lab, x)
             elif l.startswith("depreciation") or l.startswith("amortization"): add("DA", lab, x)
             elif "share-based" in l or "stock-based" in l or "stock compensation" in l or "equity-based compensation" in l: add("SBC", lab, x)
@@ -517,7 +523,7 @@ def map_cf(rows, ov):
             if "dividend" in l and not ("noncontrolling" in l or "minority" in l): add("DIV", lab, x)
             elif "net share settlement" in l or "withholding" in l and "tax" in l: add("STOCK", lab, x, "fold")
             elif "finance lease" in l: add("DEBT", lab, x, "fold")
-            elif any(k in l for k in ("debt", "borrowing", "convertible", "note hedge", "warrant", "capped call", "credit facility", "senior notes", "commercial paper", "current debt obligations", "notes payable", " notes")): add("DEBT", lab, x)
+            elif any(k in l for k in ("debt", "borrowing", "convertible", "note hedge", "warrant", "capped call", "credit facility", "line of credit", "senior notes", "commercial paper", "current debt obligations", "notes payable", " notes")): add("DEBT", lab, x)
             elif re.search(r"repurchase|treasury|buyback|buy-back|^purchases? of (common|ordinary) (shares|stock)", l): add("BUYBACK", lab, x)
             elif re.search(r"common stock|ordinary shares|issuance of (common|ordinary|shares)|stock option|employee stock|stock plans|exercise", l): add("STOCK", lab, x)
             elif "contingent consideration" in l or "noncontrolling" in l or "minority" in l: add("OTHFIN", lab, x, "fold")
@@ -640,20 +646,38 @@ def allocated_to_common(text):
     return round(float(num) * 1000, 3) if re.fullmatch(r"\d+\.\d{3}", num) else None
 
 
+def allocated_in_note(text, scale):
+    """two-class EPS printed as a table (CNXC): the first-column 'Net income attributable to common stockholders' under a
+    '... allocated to participating securities' row of the basic block, in $M (scale = the statements' unit); else None"""
+    prev = hd = ""
+    for line in text.split("\n"):
+        if not line.lstrip().startswith("|"): continue
+        lab, v = parse_row(line); l = norm(lab)
+        if not l: continue
+        if not v: hd = l
+        elif "participating securities" in prev and re.match(NI_START + r".*\b(attributable|allocated|available) to common\b", l) \
+                and not ("dilut" in hd and "basic" not in hd):
+            return round(v[0] * scale, 6)
+        prev = l
+    return None
+
+
 def two_class(periods):
     """add the earnings allocated to participating securities (= allocated to common - net earnings, both printed) for
-    every year whose 10-K and 10-Qs all print the allocation to the million. A year is all or nothing because the model's
+    every year whose 10-K (when filed) and 10-Qs all print the allocation to the million. A year is all or nothing because the model's
     Q4 is FY - Q1 - Q2 - Q3. -> {yy: why skipped} for years with some but not all periods printed"""
     skipped = {}
     for yy in sorted({k[3:] for k in periods}):
         keys = [k for k in periods if k[3:] == yy]
         got = {k: periods[k]["IS_chk"].get("ALLOC_COMMON") for k in keys}
-        if None in got.values() or f"FY {yy}" not in keys:
-            skipped[yy] = "not printed to the million in " + ", ".join(sorted(k for k, v in got.items() if v is None) or ["(no 10-K yet)"])
+        if None in got.values():                      # a year with no 10-K yet has no Q4 to protect: filled when its 10-Qs all print it (CNXC 2026)
+            skipped[yy] = "not printed to the million in " + ", ".join(sorted(k for k, v in got.items() if v is None))
             continue
         for k in keys:
             periods[k]["IS"]["PARTSEC"] = [["Net earnings allocated to common shares (EPS note)", got[k], "two-class"],
                                            ["Less: net earnings", -periods[k]["IS_chk"]["NI"], "two-class"]]
+            less = tot(periods[k]["IS"], "NCI_IS", "PREFDIV")   # CNXC 2022: the allocation starts from the parent's net income,
+            if less: periods[k]["IS"]["PARTSEC"][1][1] = -round(periods[k]["IS_chk"]["NI"] + less, 6)   # after the minority share
     if all(v.startswith("not printed to the million in") and len(v.split(", ")) == len([k for k in periods if k[3:] == y])
            for y, v in skipped.items()) and not any(p["IS"].get("PARTSEC") for p in periods.values()):
         return {}                                      # the company never prints it: not a two-class reporter
@@ -710,6 +734,8 @@ def main():
         ex = TOL if unit >= 0.1 else 1.5 * unit      # thousands reporters (SCL): $0.15M would hide a small line with the wrong sign
         I, Ic = map_is(t["IS"], ov, rtol, ex); B, Bc = map_bs(t["BS"], ov); C, Cc = map_cf(t["CF"], ov)
         Ic["ALLOC_COMMON"] = allocated_to_common(text)
+        if Ic["ALLOC_COMMON"] is None:              # CNXC: the allocation is a row of the EPS note's table, in the statements' unit
+            Ic["ALLOC_COMMON"] = allocated_in_note(text, {"thousands": 0.001, "billions": 1000.0}.get(units.get("IS"), 1.0))
         if "SB" not in Ic or "SD" not in Ic:          # NKE: share counts only in the EPS note
             sb, sd = shares_from_note(text)
             if sb is not None: Ic.setdefault("SB", sb); Ic.setdefault("SD", sd); Ic["SHARES_SOURCE"] = "EPS note"
