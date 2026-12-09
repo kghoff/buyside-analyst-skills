@@ -199,6 +199,56 @@ describe('selectFilings and a fiscal tag out of step with its neighbours', () =>
     expect(sel.retagged).toEqual([]);
     expect(sel.tenQs.map((x) => `${x.fy}Q${x.fq}`)).toEqual(['2016Q2', '2016Q1', '2015Q3']);
   });
+
+  // Nvidia (fiscal year ends late January): the 10-Qs for the periods ended 2020-04-26 and 2020-07-26 are both tagged
+  // fy 2020 (they are fiscal 2021 Q1 and Q2), so each has a wrong neighbour and the two collided with the real
+  // fiscal 2020 Q1 and Q2 of a year earlier; their earnings releases took the wrong label too. Period ends and tags
+  // as on EDGAR.
+  const run = [
+    ['q1-22', '10-Q', '2021-05-02', '2021-05-26', 2022, 1], ['k-21', '10-K', '2021-01-31', '2021-02-26', 2021, 4],
+    ['q3-21', '10-Q', '2020-10-25', '2020-11-18', 2021, 3],
+    ['q2-21', '10-Q', '2020-07-26', '2020-08-19', 2020, 2], ['q1-21', '10-Q', '2020-04-26', '2020-05-21', 2020, 1], // the slips
+    ['k-20', '10-K', '2020-01-26', '2020-02-20', 2020, 4], ['q3-20', '10-Q', '2019-10-27', '2019-11-20', 2020, 3],
+    ['q2-20', '10-Q', '2019-07-28', '2019-08-15', 2020, 2], ['q1-20', '10-Q', '2019-04-28', '2019-05-16', 2020, 1],
+    ['k-19', '10-K', '2019-01-27', '2019-02-21', 2019, 4],
+  ];
+  const runFilings = (rows = run) => rows.map(([accn, form, reportDate, filingDate]) => mk(accn, form, reportDate, filingDate));
+  const runTags = (rows = run) => new Map(rows.map(([accn, , , , fy, fq]) => [accn, { fy, fq }]));
+  it('relabels two mis-tagged 10-Qs in a row from the filings in step on either side, so no two quarters share a label', () => {
+    const sel = selectFilings({ filings: runFilings(), fiscalTags: runTags(), fiscalYearEnd: '0131' });
+    expect(sel.tenQs.map((f) => `${f.reportDate} ${f.fy}Q${f.fq}`)).toEqual([
+      '2021-05-02 2022Q1', '2020-10-25 2021Q3', '2020-07-26 2021Q2', '2020-04-26 2021Q1',
+      '2019-10-27 2020Q3', '2019-07-28 2020Q2', '2019-04-28 2020Q1',
+    ]);
+    expect(sel.tenKs.map((f) => f.fy)).toEqual([2021, 2020, 2019]);
+    expect(sel.retagged).toEqual([
+      { accn: 'q2-21', form: '10-Q', reportDate: '2020-07-26', tagged: { fy: 2020, fq: 2 }, fy: 2021, fq: 2 },
+      { accn: 'q1-21', form: '10-Q', reportDate: '2020-04-26', tagged: { fy: 2020, fq: 1 }, fy: 2021, fq: 1 },
+    ]);
+  });
+  it("labels those two quarters' earnings releases by the corrected quarter (the releases follow the 10-Qs)", () => {
+    const filings = [...runFilings(),
+      { ...mk('r2', '8-K', '', '2020-08-19'), items: '2.02,9.01' }, { ...mk('r1', '8-K', '', '2020-05-21'), items: '2.02,9.01' }];
+    const sel = selectFilings({ filings, fiscalTags: runTags(), fiscalYearEnd: '0131' });
+    expect(sel.releases.map((f) => `${f.filingDate} ${f.fy}Q${f.fq}`)).toEqual(['2020-08-19 2021Q2', '2020-05-21 2021Q1']);
+  });
+  it('leaves the first right filing after the run alone when it is the newest (its two nearest neighbours are the slips)', () => {
+    const rows = run.slice(2);
+    const sel = selectFilings({ filings: runFilings(rows), fiscalTags: runTags(rows), fiscalYearEnd: '0131' });
+    expect(sel.tenQs.slice(0, 3).map((f) => `${f.reportDate} ${f.fy}Q${f.fq}`))
+      .toEqual(['2020-10-25 2021Q3', '2020-07-26 2021Q2', '2020-04-26 2021Q1']);
+  });
+  it('keeps a run with nothing in step after it: a change of naming or of year end looks like that', () => {
+    const rows = run.slice(3);
+    const sel = selectFilings({ filings: runFilings(rows), fiscalTags: runTags(rows), fiscalYearEnd: '0131' });
+    expect(sel.retagged).toEqual([]);
+  });
+  it('keeps a full year of filings in step with each other: four in a row is a naming, not a slip', () => {
+    const rows = [['q2-22', '10-Q', '2021-08-01', '2021-08-20', 2022, 2],
+      ...run.map((r) => (['k-21', 'q3-21'].includes(r[0]) ? [...r.slice(0, 4), 2020, r[5]] : r))];
+    const sel = selectFilings({ filings: runFilings(rows), fiscalTags: runTags(rows), fiscalYearEnd: '0131' });
+    expect(sel.retagged).toEqual([]);
+  });
 });
 
 describe('parsers', () => {

@@ -72,21 +72,38 @@ function uniqBy(list, keyFn) {
 // nearest tagged neighbours say which quarter it should be (their quarter plus the quarters between the period ends).
 // When both say the same quarter and the tag says another, the neighbours win. One disagreeing neighbour changes
 // nothing (a change of year end looks like that), and the company's naming (year by its start or its end) is kept.
+// The slip can also be a run: two 10-Qs in a row tagged with last year's fy claim quarters that the 10-Qs of a year
+// earlier already hold, and each has a wrong neighbour. So filings are compared by their step: the tagged quarter
+// less the quarters elapsed since the oldest period end, the same number for every filing in step. A run of up to
+// three filings (under a year) between two filings that share a step takes that step; four or more in step with each
+// other are a naming, and a run with nothing in step after it is left alone. Last, the newest or oldest filing alone
+// against the two next to it, as before.
 export function outOfStepTags(periodic, fiscalTags) {
   const rank = (t) => t.fy * 4 + t.fq;
-  const tagged = uniqBy(periodic.filter((f) => fiscalTags.has(f.accn)), (f) => f.reportDate);
-  const fixes = new Map();
-  for (const f of tagged) {
-    const implied = tagged
-      .filter((o) => o.reportDate !== f.reportDate)
-      .map((o) => ({ days: daysBetween(o.reportDate, f.reportDate), o }))
-      .sort((x, y) => Math.abs(x.days) - Math.abs(y.days))
-      .slice(0, 2)
-      .map(({ days, o }) => rank(o) + Math.round(days / 91.3));
-    if (implied.length !== 2 || implied[0] !== implied[1] || implied[0] === rank(f)) continue;
-    const fix = { fy: Math.floor((implied[0] - 1) / 4), fq: ((implied[0] - 1) % 4) + 1 };
-    if (f.form !== '10-K' || fix.fq === 4) fixes.set(f.reportDate, fix); // a 10-K is always the fourth quarter
+  const tagged = uniqBy(periodic.filter((f) => fiscalTags.has(f.accn)), (f) => f.reportDate)
+    .sort((a, b) => a.reportDate.localeCompare(b.reportDate));
+  const n = tagged.length;
+  const elapsed = (f) => Math.round(daysBetween(tagged[0].reportDate, f.reportDate) / 91.3);
+  const steps = tagged.map((f) => rank(f) - elapsed(f));
+  const quarterAt = (k, step) => {
+    const r = step + elapsed(tagged[k]);
+    return { fy: Math.floor((r - 1) / 4), fq: ((r - 1) % 4) + 1 };
+  };
+  const setStep = (from, to, step) => {
+    for (let k = from; k < to; k++) if (tagged[k].form === '10-K' && quarterAt(k, step).fq !== 4) return; // a 10-K is always the fourth quarter
+    steps.fill(step, from, to);
+  };
+  for (let len = 1; len < 4; len++) {
+    for (let i = 1; i + len < n; i++) {
+      if (steps[i] !== steps[i - 1] && steps[i + len] === steps[i - 1]) setStep(i, i + len, steps[i - 1]);
+    }
   }
+  if (n >= 3 && steps[n - 1] !== steps[n - 2] && steps[n - 2] === steps[n - 3]) setStep(n - 1, n, steps[n - 2]);
+  if (n >= 3 && steps[0] !== steps[1] && steps[1] === steps[2]) setStep(0, 1, steps[1]);
+  const fixes = new Map();
+  tagged.forEach((f, k) => {
+    if (steps[k] !== rank(f) - elapsed(f)) fixes.set(f.reportDate, quarterAt(k, steps[k]));
+  });
   return fixes;
 }
 
