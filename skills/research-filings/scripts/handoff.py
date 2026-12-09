@@ -58,6 +58,38 @@ def load_mod(work):
     return out
 
 
+def alias_moved(M, wanted):
+    """A configured metric is named by its MOD section path ('KEY OPERATING METRICS | Stores, End of Period'). When a
+    later skill moves the row to another section (model-forecast lifts KPI rows into its driver blocks), the path
+    changes and the block that needs it would be dropped without a word. Where the old name is gone and exactly one
+    row carries the same line label, read that row under the old name. Returns {old name: new name}."""
+    have = {m for m, _ in M}
+    leaf = {}
+    for m in have:
+        leaf.setdefault(m.split(" | ")[-1].strip().rstrip(": "), set()).add(m)
+    moved = {}
+    for name in wanted:
+        hits = leaf.get(name.split(" | ")[-1].strip().rstrip(": "), set())
+        if name not in have and len(hits) == 1:
+            moved[name] = next(iter(hits))
+    for old, new in moved.items():
+        for (m, y), v in list(M.items()):
+            if m == new:
+                M[(old, y)] = v
+    return moved
+
+
+def _metric_names(x):
+    """Every MOD metric path named anywhere in the config or the handoff file."""
+    if isinstance(x, str):
+        return {x} if " | " in x else set()
+    if isinstance(x, dict):
+        return set().union(*[_metric_names(v) for v in x.values()]) if x else set()
+    if isinstance(x, (list, tuple)):
+        return set().union(*[_metric_names(v) for v in x]) if x else set()
+    return set()
+
+
 def check_rows(model, M, metrics):
     """model_series.csv must point at today's MOD rows (it goes stale when rows are inserted)."""
     wb = openpyxl.load_workbook(model, read_only=True)   # read-only keeps the file open (Windows locks it)
@@ -388,6 +420,7 @@ def block_guidance(T, M, work, spec, cfg, take, comments):
     years = sorted(y for y in paths if paths[y] and _actual(M, act, y) is not None)
     if len(years) < 3:
         return False
+    running = open_years(paths, M, act, cfg["last_year"])
     T.title(f"Guidance vs actual: {spec['title']}")
     T.para(take)
     fmt = PTS if pct else MNY
@@ -413,6 +446,14 @@ def block_guidance(T, M, work, spec, cfg, take, comments):
         vals["lo"].append(l0), vals["rng"].append(h0 - l0), vals["last"].append((l1 + h1) / 2), vals["act"].append(av)
         vals["beat"].append(av - (l0 + h0) / 2 if pct else av / ((l0 + h0) / 2) - 1)
     end = T.r - 1
+    for y in running:                         # a year still in progress: its guides, no actual yet; kept off the charts
+        p = paths[y]
+        (d0, l0, h0, s0), (d1, l1, h1, s1) = p[0], p[-1]
+        path = " → ".join(f"{_d(d)}: {_fmt(lo, hi, pct)}" for d, lo, hi, _ in p)
+        comments[f"{c(1)}{T.r}"] = "First guide: " + s0 + ("\nLast guide: " + s1 if s1 != s0 else "")
+        T.row(str(y), [("s", d0, T.style(BLUE, "General")), ("n", l0, ty), ("n", h0, ty), ("s", d1, T.style(BLUE, "General")),
+                       ("n", l1, ty), ("n", h1, ty), ("s", "in progress", T.style(GREY, "General")), None,
+                       ("n", len(p) - 1, T.style(BLACK, "0")), ("s", path, T.style(BLACK, "General"))])
     # helper columns for the chart: range = high - low, last mid
     T.r += 1
     hh = T.header("Chart helper", years)
@@ -450,9 +491,17 @@ def block_guidance(T, M, work, spec, cfg, take, comments):
                                                       "vals": vals["beat"], "color": "3F78D1", "labels": "+0.0;-0.0" if pct else "+0%;-0%"}]}],
                          {"fmt": "0.0" if pct else "0%"})
     T.note("Blue = typed from the company's releases, decks and calls (sources in the note on each first guide). "
-           "Guides dated after the year ended are actuals and left out.")
+           "Guides dated after the year ended are actuals and left out."
+           + (" A year marked 'in progress' has no actual yet: its guides are listed and it is left off the charts."
+              if running else ""))
     T.charts_row([ch1, ch2])
     return True
+
+
+def open_years(paths, M, act, last_year):
+    """Guided years after the last reported one that have no actual in the model yet (the year in progress, and the
+    next one once it is guided): the table lists their guides so a cut made this year is visible before the year closes."""
+    return sorted(y for y in paths if paths[y] and y > last_year and _actual(M, act, y) is None)
 
 
 def _actual(M, act, y):
@@ -511,7 +560,8 @@ def _d(iso):
 
 
 def _fmt(lo, hi, pct):
-    f = (lambda v: f"{v:g}") if pct else (lambda v: f"{v:,.0f}")
+    # a per-share guide ($5.28-$5.44) needs its cents; whole dollars printed every EPS guide as "5–5"
+    f = (lambda v: f"{v:g}") if pct else (lambda v: f"{v:,.2f}" if abs(v) < 100 else f"{v:,.0f}")
     return f(lo) if abs(hi - lo) < 1e-9 else f"{f(lo)}–{f(hi)}"
 
 
@@ -1096,6 +1146,7 @@ def main():
     cfg = json.load(open(os.path.join(work, "drivers_math.json")))["config"]
     H = json.load(open(os.path.join(work, "model_handoff.json")))
     M = load_mod(work)
+    moved = alias_moved(M, sorted(_metric_names(cfg) | _metric_names({k: H.get(k) for k in ("guidance", "company_blocks")})))
     check_rows(a.model, M, [cfg["revenue"], cfg["cogs"], cfg["operating_income"]])
     pkg = Package(a.model)
     st = Styles(pkg.text("xl/styles.xml"))
@@ -1120,6 +1171,8 @@ def main():
         block_custom(T, M, b)
         built.append(b["title"])
     out = {"tab": TAB, "blocks": built}
+    if moved:
+        out["rows_found_in_a_new_section"] = moved
     part = None if a.charts_only else _sheet_part(pkg, "Idio Chart")
     if part:
         ss = _strings(pkg)

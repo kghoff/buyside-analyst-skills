@@ -202,3 +202,42 @@ def test_percent_guidance_actual_from_a_model_row_is_scaled_like_its_chart():
     M = {("Comp", 2024): ("BD", 5, 0.076)}
     assert handoff.act_formula(M, {"metric": "Comp"}, 2024, True) == "MOD!BD5*100"
     assert handoff.act_formula(M, {"metric": "Comp"}, 2024, False) == "MOD!BD5"
+
+
+def test_a_year_in_progress_is_listed_so_this_years_guide_cuts_show_before_it_closes(tmp_path):
+    # the user looked for 2026's guide cuts on Filings Charts and found the table stopped at 2025: a year with no
+    # actual was dropped whole, so the cut the pitch leaned on was nowhere in the model
+    work = _guides(tmp_path, [
+        ["FY2025", "EPS ($)", "reported", "hard", "2025-02-20", "4.52", "4.68", "", "rel A"],
+        ["FY2026", "EPS ($)", "reported", "hard", "2026-02-19", "5.28", "5.44", "", "rel B"],
+        ["FY2026", "EPS ($)", "reported", "hard", "2026-10-28", "4.80", "4.80", "", "rel C"]])
+    spec = {"names": ["EPS ($)"], "scale": {}, "basis": ["reported"]}
+    paths = guide_paths(work, spec, 2025)
+    M = {("EPS", 2025): ("BH", 9, 5.31)}
+    assert handoff.open_years(paths, M, {"metric": "EPS"}, 2025) == [2026]
+    assert [(d, lo, hi) for d, lo, hi, _ in paths[2026]] == [("2026-02-19", 5.28, 5.44), ("2026-10-28", 4.8, 4.8)]
+    # once the year has an actual it is an ordinary row again, and an old year the model simply lacks is not "in progress"
+    assert handoff.open_years(paths, {**M, ("EPS", 2026): ("BP", 9, 5.01)}, {"metric": "EPS"}, 2025) == []
+    assert handoff.open_years({2019: paths[2025]}, {}, {"metric": "EPS"}, 2025) == []
+
+
+def test_a_per_share_guide_keeps_its_cents_in_the_path_text():
+    # SFM's EPS path read "5–5 → 5–5 → 5–5": dollars were rounded to whole numbers, so every revision looked the same
+    assert handoff._fmt(5.28, 5.44, False) == "5.28–5.44"
+    assert handoff._fmt(4.8, 4.8, False) == "4.80"
+    assert handoff._fmt(4600, 4625, False) == "4,600–4,625"
+    assert handoff._fmt(-1, 1, True) == "-1–1"
+
+
+def test_a_row_moved_to_another_section_is_still_found_by_its_line_label():
+    # model-forecast lifted SFM's store count and comp rows out of KEY OPERATING METRICS into its revenue build; the
+    # handoff config still named the old section, so a rerun silently dropped the price-vs-volume and comp-guide blocks
+    M = {("REVENUE BUILD | Stores | Stores, End of Period", 2025): ("BJ", 32, 477.0),
+         ("INCOME STATEMENT | Revenue", 2025): ("BJ", 262, 8806.2),
+         ("A | Margin", 2025): ("BJ", 5, 1.0), ("B | Margin", 2025): ("BJ", 9, 2.0)}
+    moved = handoff.alias_moved(M, ["KEY OPERATING METRICS | Stores, End of Period", "INCOME STATEMENT | Revenue",
+                                    "OLD | Margin"])
+    assert moved == {"KEY OPERATING METRICS | Stores, End of Period": "REVENUE BUILD | Stores | Stores, End of Period"}
+    assert M[("KEY OPERATING METRICS | Stores, End of Period", 2025)] == ("BJ", 32, 477.0)
+    assert ("OLD | Margin", 2025) not in M          # two rows share the label: never guess
+    assert handoff._metric_names({"a": ["X | Y", "plain"], "b": {"c": "P | Q"}}) == {"X | Y", "P | Q"}
