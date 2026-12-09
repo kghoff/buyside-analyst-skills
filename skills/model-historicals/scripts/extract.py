@@ -15,7 +15,9 @@ NI_START = r"net \(?(income|earnings|loss)"
 
 
 def norm(s):
-    return re.sub(r"\s+", " ", (s or "").replace("’", "'")).strip().lower()
+    s = re.sub(r"\s+", " ", (s or "").replace("’", "'")).strip().lower()
+    s = re.sub(r"\s*\((\d|[a-z])\)", "", s).strip()   # footnote markers: 'net income (1)', 'retained earnings(1)(2)' (SCL)
+    return s if re.search(r"[a-z0-9]", s) else ""       # ')' left from an unlabeled subtotal row (SCL) is no label
 
 
 # ------------------------------------------------------------------ locate filings
@@ -102,13 +104,13 @@ def expense_first(l):
     return pe >= 0 and (pi < 0 or pe < pi)
 
 
-def solve_signs(items, base, target, tol):
+def solve_signs(items, base, target, tol, exact=TOL):
     """items [[lab, value, tag]] with default signs already applied: flip the fewest so base + sum == target"""
     from itertools import combinations
     n = len(items)
     if target is None or n == 0: return items
     hint = [(-1 if expense_first(norm(a)) else 1 if re.search(r"income|gain|benefit", norm(a)) else 0) for a, _, _ in items]
-    for t in (TOL, tol):                          # an exact tie first; a rounding-sized one only if nothing ties exactly
+    for t in (exact, tol):                        # an exact tie first (at the filing's precision); a rounding-sized one only if nothing ties exactly
         for k in range(0, min(n, 4) + 1):
             ok = []
             for flip in combinations(range(n), k):
@@ -121,7 +123,7 @@ def solve_signs(items, base, target, tol):
     return items
 
 
-def map_is(rows, ov, tol=TOL):
+def map_is(rows, ov, tol=TOL, exact=TOL):
     out, state, chk, sub, share_hd = {}, "REV", {}, None, False
     add = lambda role, lab, v, tag="primary": out.setdefault(role, []).append([lab, v, tag])
     rev_parts, cost_parts, opex, nonop, post, nonop_raw = [], [], [], [], [], []
@@ -247,20 +249,20 @@ def map_is(rows, ov, tol=TOL):
     oi = chk.get("OI")
     if oi is None and "TOPEX" in chk:                  # no operating income line (NKE): gross profit - the opex subtotal
         base = rev + cogs + tot(out, *OPEX_ROLES)       # opex placed by label overrides is already in out
-        opx = solve_signs([[lab, v, t] for _, lab, v, t in opex], base, chk.get("GP", rev + cogs) - abs(chk["TOPEX"]), tol)
+        opx = solve_signs([[lab, v, t] for _, lab, v, t in opex], base, chk.get("GP", rev + cogs) - abs(chk["TOPEX"]), tol, exact)
         oi = chk["OI"] = round(base + sum(v for _, v, _ in opx), 6); chk["OI_DERIVED"] = True
-    else: opx = solve_signs([[lab, v, t] for _, lab, v, t in opex], rev + cogs, oi, tol)
+    else: opx = solve_signs([[lab, v, t] for _, lab, v, t in opex], rev + cogs, oi, tol, exact)
     for (role, _, _, _), (lab, v, t) in zip(opex, opx): add(role, lab, v, t)
     pre = chk.get("PRETAX")
     if pre is None and "TAX_RAW" not in chk: pre = chk.get("NI")
-    nop = solve_signs([[lab, v, t] for _, lab, v, t in nonop], oi or 0, pre, tol)
+    nop = solve_signs([[lab, v, t] for _, lab, v, t in nonop], oi or 0, pre, tol, exact)
     for (role, _, _, _), (lab, v, t) in zip(nonop, nop): add(role, lab, v, t)
     ni = chk.get("NI")
     if pre is not None and ni is not None:
         psum = sum(v for _, _, v, _ in post)
         tax_exp = round(pre + psum - ni, 3)              # expense positive
         if post and "TAX_RAW" in chk and abs(abs(chk["TAX_RAW"]) - abs(tax_exp)) > tol:
-            pst = solve_signs([[lab, v, t] for _, lab, v, t in post], pre - abs(chk["TAX_RAW"]), ni, tol)
+            pst = solve_signs([[lab, v, t] for _, lab, v, t in post], pre - abs(chk["TAX_RAW"]), ni, tol, exact)
             post = [[r, lab, v, t] for (r, _, _, _), (lab, v, t) in zip(post, pst)]
             tax_exp = round(pre + sum(v for _, _, v, _ in post) - ni, 3)
         for role, lab, v, t in post: add(role, lab, v, t)
@@ -276,9 +278,9 @@ def map_is(rows, ov, tol=TOL):
         add(role, lab, -abs(x) if x > 0 or "less" in norm(lab) else x)
     if target is not None and ni is not None and (out.get("NCI_IS") or out.get("PREFDIV")):
         got = ni + tot(out, "NCI_IS", "PREFDIV")
-        if abs(got - target) > tol:
+        if abs(got - target) > exact:                  # SCL: a 0.05 minority loss printed positive is inside the rounding tolerance
             for role in ("NCI_IS", "PREFDIV"):
-                if out.get(role) and abs(ni + tot(out, "NCI_IS", "PREFDIV") - 2 * tot(out, role) - target) <= tol:
+                if out.get(role) and abs(ni + tot(out, "NCI_IS", "PREFDIV") - 2 * tot(out, role) - target) < abs(ni + tot(out, "NCI_IS", "PREFDIV") - target) - 1e-9:
                     out[role] = [[a, -v, t] for a, v, t in out[role]]
     chk["PRETAX_USED"] = pre
     return out, chk
@@ -314,7 +316,7 @@ def map_bs(rows, ov):
             if x is not None and "TA" not in chk and any(t.startswith("liabilities") for t in nxt): chk["TA"] = x; sect = "CL"
             continue
         if x is None: sub = l                          # a heading such as 'Inventories:' or 'Property and equipment, at cost:'
-        elif l.startswith("total") or l.startswith("net "): sub = None   # the heading's block ends at its total / net line
+        elif l.startswith("total") or l.startswith("net ") or sub and "property" in sub and re.search(r"\bnet$", l): sub = None   # the heading's block ends at its total / net line (SCL: 'Property, plant and equipment, net')
         if l.startswith("total current assets"): chk["TCA"] = x; sect = "NCA"; continue
         if l.startswith("total assets"): chk["TA"] = x; sect = "CL"; continue
         if l.startswith("total current liabilities"): chk["TCL"] = x; sect = "NCL"; continue
@@ -325,7 +327,7 @@ def map_bs(rows, ov):
         if l.startswith("total equity") or l.startswith("total deficit"): chk["EQ_TOTAL"] = x; continue
         if l.startswith("total") and x is not None and sect in ("CA", "NCA", "CL", "NCL"): continue   # a sub-total (e.g. "Total debt")
         if x is None:
-            if re.search(r"(stockholders|shareholders)'? ?(equity|deficit|investment)", l) and sect in ("NCL", "MEZZ"): sect = "EQ"
+            if (re.search(r"(stockholders|shareholders)'? ?(equity|deficit|investment)", l) or re.match(r"equity\b", l)) and sect in ("NCL", "MEZZ"): sect = "EQ"   # SCL: 'Equity (Note 10):', no total-liabilities line
             continue
         r = apply_overrides("BS", lab, ov)
         if r: add(r, lab, x, "override"); continue
@@ -402,6 +404,7 @@ def map_cf(rows, ov):
     for lab, vals in rows:
         l = norm(lab); x = vals[0] if vals else None
         if not l: continue                             # an unlabeled subtotal
+        if re.match(r"(19|20)\d\d ?as (adjusted|restated|revised)", l): continue   # SCL 2019 10-Qs: a '2018 As Adjusted' column header read as a row
         if re.match(r"changes? in (certain )?(working capital|operating assets|assets and liabilities|operating capital)", l):   # NKE: 'certain working capital components'
             sect = "OPWC"; continue
         if l.startswith("net cash") and "operating" in l or l.startswith("cash provided by operating") or l.startswith("cash generated by operating") \
@@ -423,9 +426,10 @@ def map_cf(rows, ov):
             chk.setdefault("BEG", x); continue
         if l.startswith("cash") and ("end of" in l or "ending balance" in l): sect = "POST"   # the roll-forward closes the statement
         if sect == "POST":
-            if l.startswith("effect of exchange") or "exchange rate" in l: chk["FX"] = x
+            if l.startswith("effect of exchange") or "exchange rate" in l or re.match(r"(foreign )?currency effect|effect of (foreign )?currency", l): chk["FX"] = x   # NOW: 'Foreign currency effect on cash...'
             elif "beginning of" in l: chk.setdefault("BEG", x)
             elif "end of" in l or "ending of" in l or "ending balance" in l: chk.setdefault("END", x); chk.setdefault("END_LABEL", lab)
+            elif l.startswith("restricted cash") and "included in" in l: chk["RC"] = chk.get("RC", 0) + x   # NOW 2026: current + non-current component lines add up
             elif l == "restricted cash" or l.startswith("restricted cash"): chk.setdefault("RC", x)
             continue
         r = apply_overrides("CF", lab, ov)
@@ -503,12 +507,12 @@ def unit_of(*tables):
     return 0.001
 
 
-def plug_rounding(out, roles, plug, reported, unit, what):
+def plug_rounding(out, roles, plug, reported, unit, what, low=TOL):
     """a company's own subtotal can differ from the sum of its rounded lines by a unit or two: put the difference in
     the block's catch-all row (tag 'rounding', logged) so the model's subtotal equals the reported one"""
     if reported is None: return
     d = round(reported - tot(out, *roles), 6)
-    if TOL < abs(d) <= 3 * unit + 1e-9:
+    if low < abs(d) <= 3 * unit + 1e-9:
         out.setdefault(plug, []).append([f"Rounding to the reported {what}", d, "rounding"])
 
 
@@ -526,11 +530,11 @@ def scale_q4(q4out, periods):
         fy = periods.get("FY " + k[3:], {}).get("IS_chk", {})
         if not v.get("missing") and fy.get("SB") and v["SB"] / fy["SB"] > 300:
             v["SB"] /= 1000; v["SD"] /= 1000; v["source"] += " (shares scaled from thousands)"
-        if not v.get("missing") and v.get("NI") and fy.get("NI") and abs(v["NI"]) / abs(fy["NI"]) > 30:
+        if not v.get("missing") and v.get("NI") and fy.get("NI") and abs(v["NI"]) / abs(fy["NI"]) > (3 if "shares scaled" in v["source"] else 30):   # SCL Q4 23: a small quarterly loss in thousands is under 30x the year
             v["NI"] /= 1000; v["source"] += " (net income scaled from thousands)"
 
 
-def tie_out(key, I, Ic, B, Bc, C, Cc):
+def tie_out(key, I, Ic, B, Bc, C, Cc, TOL=TOL):
     e = []
     if "GP" in Ic and abs(tot(I, "REV", "COGS") - Ic["GP"]) > TOL: e.append("gross profit")
     oi_m = tot(I, *IS_SUM)
@@ -627,6 +631,7 @@ def main():
     ov = dec.get("label_overrides", [])
     files = discover(a.src)
     periods, raw, report, fails, report_units = {}, {}, [], 0, []
+    recast_log = []
     keyof = lambda k: (f"FY {k[1] % 100:02d}" if k[0] == "10-K" else f"Q{k[2]} {k[1] % 100:02d}")
     tenks = sorted(x for x in files if x[0] == "10-K")
     if tenks:                                   # banks, insurers and REITs don't fit this template (house default)
@@ -642,35 +647,44 @@ def main():
         key = keyof(k)
         raw[key] = {"file": os.path.basename(path), "tables": t}
         units = t.pop("_units", {})
+        rc = next((r for r in dec.get("recast_from", []) if r["period"] == key), None)
+        if rc:                                      # SCL 2016: a standard adopted in Q4 back to January 1 (ASU 2016-09), so the
+            src_k = next(x for x in files if x[0] in ("10-K", "10-Q") and keyof(x) == rc["from"])   # quarters as filed don't add to the year
+            t2 = find_tables(open(files[src_k][0], encoding="utf-8", errors="ignore").read())
+            for st in rc.get("statements", ["IS", "CF"]):
+                n = max(len(v) for _, v in t2[st])
+                t[st] = [[lab, ([y for i in range(0, len(v), 2) for y in (v[i + 1], v[i])] if len(v) == n and n % 2 == 0 else v)] for lab, v in t2[st]]
+            recast_log.append(f"{key}: income statement and cash flow taken from the prior-year columns of {os.path.basename(files[src_k][0])} ({rc.get('note', '')}); balance sheet as filed")
         if set(t) != {"IS", "BS", "CF"}:
             fails += 1; report.append(f"| {key} | {os.path.basename(path)} | **could not find statements: missing {sorted({'IS','BS','CF'} - set(t))}** |"); continue
         unit = max(unit_of(t["IS"]), unit_of(t["BS"]), unit_of(t["CF"])); rtol = 3 * unit + TOL
-        I, Ic = map_is(t["IS"], ov, rtol); B, Bc = map_bs(t["BS"], ov); C, Cc = map_cf(t["CF"], ov)
+        ex = TOL if unit >= 0.1 else 1.5 * unit      # thousands reporters (SCL): $0.15M would hide a small line with the wrong sign
+        I, Ic = map_is(t["IS"], ov, rtol, ex); B, Bc = map_bs(t["BS"], ov); C, Cc = map_cf(t["CF"], ov)
         Ic["ALLOC_COMMON"] = allocated_to_common(text)
         if "SB" not in Ic or "SD" not in Ic:          # NKE: share counts only in the EPS note
             sb, sd = shares_from_note(text)
             if sb is not None: Ic.setdefault("SB", sb); Ic.setdefault("SD", sd); Ic["SHARES_SOURCE"] = "EPS note"
         Cc["_RTOL"] = rtol
-        plug_rounding(I, IS_SUM, "OTHOPEX", Ic.get("OI"), unit, "operating income")
+        plug_rounding(I, IS_SUM, "OTHOPEX", Ic.get("OI"), unit, "operating income", ex)
         if Ic.get("OI") is not None:
-            plug_rounding(I, IS_SUM + NONOP_ROLES, "OTHINC", Ic.get("PRETAX_USED"), unit, "pre-tax income")
-        plug_rounding(B, CA, "OCA", Bc.get("TCA"), unit, "current assets")
-        plug_rounding(B, CA + NCA, "OTHA", Bc.get("TA"), unit, "total assets")
-        plug_rounding(B, CL, "OCL", Bc.get("TCL"), unit, "current liabilities")
+            plug_rounding(I, IS_SUM + NONOP_ROLES, "OTHINC", Ic.get("PRETAX_USED"), unit, "pre-tax income", ex)
+        plug_rounding(B, CA, "OCA", Bc.get("TCA"), unit, "current assets", ex)
+        plug_rounding(B, CA + NCA, "OTHA", Bc.get("TA"), unit, "total assets", ex)
+        plug_rounding(B, CL, "OCL", Bc.get("TCL"), unit, "current liabilities", ex)
         plug_rounding(B, CL + NCL, "OTHLTL", Bc.get("TL") if Bc.get("TL") is not None else
-                      (Bc.get("TA") or 0) - tot(B, "MEZZ", "EQ", "NCTL"), unit, "total liabilities")
-        plug_rounding(B, CL + NCL + ["MEZZ", "EQ", "NCTL"], "OTHLTL", Bc.get("TA"), unit, "total assets (the filing's own totals differ)")
-        plug_rounding(C, CFO_R, "OTHNC", Cc.get("CFO"), unit, "operating cash flow")
-        plug_rounding(C, CFI_R, "OTHINV", Cc.get("CFI"), unit, "investing cash flow")
-        plug_rounding(C, CFF_R, "OTHFIN", Cc.get("CFF"), unit, "financing cash flow")
+                      (Bc.get("TA") or 0) - tot(B, "MEZZ", "EQ", "NCTL"), unit, "total liabilities", ex)
+        plug_rounding(B, CL + NCL + ["MEZZ", "EQ", "NCTL"], "OTHLTL", Bc.get("TA"), unit, "total assets (the filing's own totals differ)", ex)
+        plug_rounding(C, CFO_R, "OTHNC", Cc.get("CFO"), unit, "operating cash flow", ex)
+        plug_rounding(C, CFI_R, "OTHINV", Cc.get("CFI"), unit, "investing cash flow", ex)
+        plug_rounding(C, CFF_R, "OTHFIN", Cc.get("CFF"), unit, "financing cash flow", ex)
         if "BEG" in Cc and "END" in Cc:            # the filing's own roll-forward can be a unit off: absorb it in FX
             d = round(Cc["END"] - (Cc["BEG"] + sum(Cc.get(k) or 0 for k in ("CFO", "CFI", "CFF", "FX"))), 6)
-            if TOL < abs(d) <= 3 * unit + 1e-9:
+            if ex < abs(d) <= 3 * unit + 1e-9:
                 Cc["FX"] = round((Cc.get("FX") or 0) + d, 6)
                 C["FX_ROUND"] = [["Cash roll-forward rounding, put in Exchange Rate Effects", d, "rounding"]]
         rc = derive_rc(Cc, B)
         if rc: Cc["RC"] = round(sum(rc), 6); Cc["RC_COMPONENTS"] = rc
-        e = tie_out(key, I, Ic, B, Bc, C, Cc)
+        e = tie_out(key, I, Ic, B, Bc, C, Cc, ex)
         if any(u != "millions" for u in units.values()): report_units.append(f"{key}: {units} (scaled to $ millions)")
         periods[key] = {"source": os.path.basename(path), "units": units, "IS": I, "IS_chk": Ic, "BS": B, "BS_chk": Bc, "CF": C, "CF_chk": Cc}
         if e: fails += 1
@@ -736,6 +750,7 @@ def main():
             f.write("\n## Two-class EPS (earnings allocated to participating securities)\n\n"
                     f"- filled: {', '.join('20' + y for y in filled) or 'none'}\n")
             for yy, why in two_class_skipped.items(): f.write(f"- **20{yy} left at zero** (EPS = net income / shares): {why}\n")
+        if recast_log: f.write("\n## Recast periods (decisions.json recast_from)\n\n" + "\n".join("- " + x for x in recast_log) + "\n")
         oi_keys = [k for k, p in periods.items() if p["IS_chk"].get("OI_DERIVED")]
         if oi_keys:
             f.write("\n## Operating income derived\n\n")

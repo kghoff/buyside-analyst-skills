@@ -111,3 +111,19 @@ the split adjustment no longer lines up with the current DXCM folder). Not cause
   DXCM 1,105 checks, 0 failed, 0 colour exceptions, no orange cells (one-decimal reporter, Q4 releases for every
   year; the 25 pre-split EPS failures above no longer appear); MDT 1,095 checks, 0 failed, 0 colour exceptions,
   78 orange rounding-plug cells. Test: `tests/test_derived_cells.py`.
+
+## 2026-12-04 - fixes from the NOW (ServiceNow) run
+- mdtables.HEADS: the income statement may be titled only "Consolidated Statements of Comprehensive Income" (NOW prints one
+  combined statement). A separate, short OCI statement is still skipped by min_rows.
+- mdtables._scales: "(in thousands, except share and per share data)" with no unit for shares = share counts printed in
+  units (scale 1e-6). NOW filings through Q3 2019.
+- extract.map_cf: FX line "Foreign currency effect on cash, ..." is recognised; restricted cash printed as several
+  "Restricted cash included in ..." component lines is summed (NOW 2026: current + other assets).
+- build.apply_basis_plugs (also used by verify): when a filing's beginning cash differs from the prior year's ending cash
+  (ASU 2016-18 adding restricted cash to the opening balance; a thousands -> millions switch), the difference goes into
+  Exchange Rate Effects, tagged 'basis', orange with a "derived, not printed" note, and is logged. Q2/Q3 YTD carry the
+  same plug so it nets out of the quarter.
+- verify: Q4 net income vs a release printed in whole millions allows an extra $0.5M.
+- Regression after these changes: DXCM, ABT, MDT, AAPL, NKE extraction unchanged (0 tie-out failures); a DXCM build with
+  the reference decisions gives the same 25 verify failures as before (pre-existing: reference decisions vs the current
+  DXCM folder).

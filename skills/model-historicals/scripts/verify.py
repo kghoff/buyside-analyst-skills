@@ -15,7 +15,7 @@ Writes <work>/verify_report.md; exit code 1 on any failure."""
 import argparse, json, os, re, sys
 import openpyxl
 from openpyxl.utils import get_column_letter as L, column_index_from_string as CI
-from build import ROLE_PATTERNS, IS_IN, CF_IN, BS_IN, INPUT_ROLES, norm, apply_value_overrides, cell_color, derived_note, DERIVED
+from build import ROLE_PATTERNS, IS_IN, CF_IN, BS_IN, INPUT_ROLES, norm, apply_value_overrides, apply_basis_plugs, cell_color, derived_note, DERIVED
 
 TOL = 0.11
 
@@ -96,6 +96,7 @@ def main():
         h = ws.cell(2, c).value
         if isinstance(h, int): cols[f"FY {h % 100:02d}"] = c
         elif isinstance(h, str) and re.fullmatch(r"Q[1-4] \d\d", h): cols[h] = c
+    apply_basis_plugs(per, min(2000 + int(k[3:]) for k in cols if k.startswith("FY")))   # same opening-cash plugs build typed
     fails, n, warns = [], 0, []
     def chk(label, got, exp, tol=TOL):
         nonlocal n; n += 1
@@ -110,7 +111,10 @@ def main():
             # Q4 = FY - Q1 - Q2 - Q3, four filings each rounded on its own: allow the year's rounding tolerance
             # (3 units at the filing's precision, e.g. $1-3M for whole-million reporters like MDT)
             rtol = per.get(f"FY {key[3:]}", {}).get("CF_chk", {}).get("_RTOL", TOL)
-            if d.get("NI") is not None: chk(f"{key} net income vs Q4 release", val("NI", key), d["NI"], rtol)
+            if d.get("NI") is not None:                # a release that prints whole millions (NOW Q4 20) rounds by up to $0.5M on its own
+                t4 = rtol + (0.5 if float(d["NI"]).is_integer() else 0)
+                com = val("NI_COMMON", key)             # a release's summary table may print net income attributable to the company (SCL)
+                chk(f"{key} net income vs Q4 release", com if com is not None and abs(com - d["NI"]) <= t4 else val("NI", key), d["NI"], t4)
             continue
         p = per[key]; Ic, Bc, Cc = p["IS_chk"], p["BS_chk"], p["CF_chk"]
         rev = sum(v for _, v, _ in p["IS"].get("REV", [])); cogs = sum(v for _, v, _ in p["IS"].get("COGS", []))

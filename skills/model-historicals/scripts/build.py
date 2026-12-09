@@ -144,6 +144,10 @@ def derived_note(per, q4, key, role):
     p = per.get(key) or {}
     items = [x for st in ("IS", "BS", "CF") for x in (p.get(st) or {}).get(role, [])]
     if role == "FX": items += (p.get("CF") or {}).get("FX_ROUND", [])
+    basis = [(lab, v) for lab, v, tag in items if tag == "basis"]
+    if basis:                                          # NOW FY 17: ASU 2016-18 put restricted cash into the opening balance
+        return DERIVED + "; ".join(f"includes {fmt(v) if v < 0 else '+' + fmt(v)} {lab[0].lower() + lab[1:]}" for lab, v in basis) + \
+            " (the filing's beginning cash differs from the prior period's ending cash: a change in what counts as cash, not a cash flow)."
     plugs = [(lab, v) for lab, v, tag in items if tag == "rounding"]
     if not plugs: return None
     return DERIVED + "; ".join(f"includes {fmt(v) if v < 0 else '+' + fmt(v)} {lab[0].lower() + lab[1:]}" for lab, v in plugs) + \
@@ -201,6 +205,26 @@ def prune(ws, row, used, log):
                 ", ".join(gone)))
 
 
+def apply_basis_plugs(per, first_fy):
+    """a filing whose beginning cash differs from the prior year's ending cash (NOW FY 17: ASU 2016-18 added restricted cash
+    to the opening balance; NOW 2021: thousands -> millions) gets the difference as an Exchange Rate Effects item tagged
+    'basis', so the model's ending cash ties. Q2/Q3 are year-to-date and carry the year's own plug (it nets out of the
+    quarter). Applied in place; returns the FY / Q1 entries for the judgment-call log. Used by build.py and verify.py."""
+    out = []
+    for key, p in per.items():
+        y, q = 2000 + int(key[3:]), (5 if key.startswith("FY") else int(key[1]))
+        if q == 4 or y <= first_fy: continue
+        prev = per.get(f"FY {(y - 1) % 100:02d}", {}).get("CF_chk", {}).get("END")
+        beg = p["CF_chk"].get("BEG")
+        if prev is None or beg is None or abs(beg - prev) <= 0.0005: continue
+        if any(t == "basis" for _, _, t in p["CF"].get("FX_ROUND", [])): continue
+        d = round(beg - prev, 6)
+        p["CF"].setdefault("FX_ROUND", []).append(
+            ["Opening-cash basis change (filing's beginning cash less prior year's ending cash), put in Exchange Rate Effects", d, "basis"])
+        if q in (1, 5): out.append(f"{key}: {d:+.3f}")
+    return out
+
+
 def apply_value_overrides(per, dec):
     """value overrides from decisions.json, applied to the periods in place; returns the judgment-call log entries"""
     log = []
@@ -208,6 +232,8 @@ def apply_value_overrides(per, dec):
         st = next(s for s in ("IS", "BS", "CF") if o["role"] in [*map_roles(s)])
         per[o["period"]][st][o["role"]] = [[o.get("label", "decisions.json override"), c, "override"] for c in o["components"]]
         log.append(("Value override", f"{o['period']} {o['role']} = {expr(o['components'])}", o.get("note", "")))
+        if o.get("chk"):      # AVNT: a quarter restated from a later filing brings that filing's subtotals (OI, PRETAX...) with it
+            per[o["period"]][st + "_chk"].update(o["chk"])
     return log
 
 
@@ -281,6 +307,7 @@ def main():
     # ---------------------------------------------------------------- periods to build
     fys = sorted(2000 + int(k[3:]) for k in per if k.startswith("FY"))
     last_fy = fys[-1]; first_fy = last_fy - a.years + 1
+    basis_log = apply_basis_plugs(per, first_fy)
     partial = sorted(int(k[1]) for k in per if not k.startswith("FY") and 2000 + int(k[3:]) == last_fy + 1)
     need = [f"Q{q} {y % 100:02d}" for y in range(first_fy, last_fy + 1) for q in (1, 2, 3)] + [f"FY {y % 100:02d}" for y in range(first_fy, last_fy + 1)]
     gaps = [k for k in need if k not in per]
@@ -376,6 +403,7 @@ def main():
             if q == 4:
                 vals[role] = f"={col(5)}{row[role]}-SUM({col(1)}{row[role]}:{col(3)}{row[role]})"; continue
             cs = [per[key]["CF_chk"].get("FX") or 0] if role == "FX" else comps(key, "CF", role)
+            if role == "FX": cs = cs + [v for _, v, tag in per[key]["CF"].get("FX_ROUND", []) if tag == "basis"]
             if q in (1, 5): vals[role] = typed(cs)
             else:
                 e = expr(cs)
@@ -422,6 +450,10 @@ def main():
     for k, d in q4.items():
         if d.get("fallback") and first_fy <= 2000 + int(k[3:]):
             log.append(("Q4 share source", k, f"no Q4 release with share counts for {k}; used {d['source']}"))
+    if basis_log:
+        log.append(("Opening-cash basis change", "; ".join(basis_log),
+                    "the filing's beginning cash differs from the prior year's ending cash (restricted cash added to cash under ASU 2016-18, "
+                    "or a restatement); the difference is put in Exchange Rate Effects (orange, with a note) so ending cash ties"))
     rc_keys = [k for k, p in per.items() if p["CF_chk"].get("RC_COMPONENTS") and first_fy <= 2000 + int(k[3:]) <= last_fy + 1]
     if rc_keys:
         log.append(("Restricted cash derived", f"restricted cash for {', '.join(rc_keys)} = ending cash (cash flow) less balance-sheet cash",

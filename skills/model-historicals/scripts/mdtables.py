@@ -6,7 +6,7 @@ import re
 
 HEADS = {
     "BS": r"(condensed )?consolidated balance sheets?",
-    "IS": r"(condensed )?consolidated statements? of (operations|income|earnings|operations and comprehensive (income|loss))",
+    "IS": r"(condensed )?consolidated statements? of (operations|income|earnings|operations and comprehensive (income|loss)|comprehensive (income|loss))",   # NOW prints one combined 'Statements of Comprehensive Income'; a separate short OCI statement (< min_rows) is skipped
     "CF": r"(condensed )?consolidated statements? of cash flows",
 }
 # 'UNAUDITED CONDENSED CONSOLIDATED ...', 'Acme, Inc. Consolidated ...' or 'Acme, Inc. Unaudited ...' (NKE): an optional prefix; a sentence is not a heading
@@ -49,6 +49,8 @@ def _scales(head):
     scale = 0.001 if "in thousands" in dollars else (1000.0 if "in billions" in dollars else 1.0)
     m = re.search(SH, head)
     shares = (0.001 if m.group(2) == "thousands" else 1.0) if m else scale
+    if not m and re.search(r"except (number of )?shares?\b(?! (are|which))", head) and scale != 1.0:
+        shares = 1e-6                                  # NOW to 2019: '(in thousands, except share and per share data)' = share counts printed in units
     return scale, shares
 
 
@@ -111,7 +113,7 @@ def find_tables(text, min_rows=12):
 
 def shares_from_release(text):
     """Q4 press release: first-column basic/diluted share counts and net income (3 months)."""
-    sb = sd = ni = None
+    sb = sd = ni = ni_cont = None
     share_hd = False                                   # under a 'Weighted average shares outstanding:' heading
     for line in text.split("\n"):
         if not line.startswith("|"):
@@ -136,6 +138,9 @@ def shares_from_release(text):
             sb = sb or v
         elif share_row and "dilut" in l:
             sd = sd or v
-        elif re.match(r"net (income|loss|earnings)", l) and "per share" not in l:
-            ni = ni or v
-    return sb, sd, ni
+        elif re.match(r"net \(?(income|loss|earnings)", l) and "per share" not in l:
+            # AVNT: a highlights table prints 'Net income from continuing operations attributable to ...' before the
+            # income statement's own 'Net income'; the total is the one the model's Q4 is checked against
+            if "continuing operations" in l: ni_cont = ni_cont or v
+            else: ni = ni or v
+    return sb, sd, ni or ni_cont
