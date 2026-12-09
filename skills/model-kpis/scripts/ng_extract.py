@@ -121,6 +121,11 @@ PLAIN_GAAP = ("net income", "operating income", "income from operations", "gross
 EBITDA_LONG = "earnings before interest, taxes, depreciation and amortization (ebitda)"
 GUIDE = re.compile(r"\b(guidance|outlook|forecast(ed)?|projected|next quarter)\b", re.I)
 RANGE = re.compile(r"\|\s*\(?\$?\(?\d+\.\d+\)?\s*(-|–|—|to)\s*\(?\$?\(?\d+\.\d+\)?\s*\|")
+# FMC: the basis is a tag at the end of the label ('Net income (loss) (GAAP)' ... 'Adjusted EBITDA (Non-GAAP)'), EBITDA is
+# spelled out ('Adjusted earnings ..., before interest, income taxes, depreciation and amortization, ...') and adjusted
+# net income is 'Adjusted after-tax earnings ...'
+TAG = re.compile(r"\s*\((non-gaap|gaap)\)$")
+EBITDA_WORDS = re.compile(r"before interest, (income )?taxes,? depreciation and amortization")
 
 
 def guidance_lines(text):
@@ -160,17 +165,19 @@ def blocks(rows, guidance=()):
             if re.match(r"^(non-gaap|adjusted) ", l2) and "ebitda" in l2: return True
         return False
     for i, (ln, lab, v) in enumerate(rows):
-        l = norm(clean(lab))
-        start = is_start(l, v)
+        l = norm(clean(lab)); tag = TAG.search(l); bare = TAG.sub("", l)
+        start = is_start(l, v) or bool(v and tag and tag.group(1) == "gaap" and metric_of(bare).startswith("net income") and "per share" not in l)   # FMC
         if start:
-            cur = {"start_metric": metric_of(lab), "rows": [(ln, lab, v)]}; continue
+            cur = {"start_metric": metric_of(bare), "rows": [(ln, lab, v)]}; continue
         if cur is None: continue
         if l.startswith("gaap") and ("used for diluted" in l or "per share" in l):
             cur = None; continue                                    # if-converted / per-share sub-tables are handled separately
         cur["rows"].append((ln, lab, v))
-        end_m = re.match(r"^(non-gaap|adjusted) ", l) or (l in ("ebitda", EBITDA_LONG) and not adjusted_ebitda_follows(i))
+        end_m = re.match(r"^(non-gaap|adjusted) ", l) or (tag and tag.group(1) == "non-gaap") or (l in ("ebitda", EBITDA_LONG) and not adjusted_ebitda_follows(i))
         if end_m and v:
-            m = metric_of(lab)
+            m = metric_of(bare)
+            if EBITDA_WORDS.search(m): m = "ebitda"                  # FMC: EBITDA in words
+            elif re.match(r"(after-tax |net )?earnings\b", m) and "before interest" not in m: m = "net income"   # FMC: 'Adjusted after-tax earnings ...'
             if m == cur["start_metric"] or ("ebitda" in m and cur["start_metric"].startswith("net income")) \
                     or (m.startswith("net income") and cur["start_metric"].startswith("net income")):   # ESI: to common -> 'Adjusted net income'
                 key = ("adjusted ebitda" if "ebitda" in m else "non-gaap " + ("net income" if m.startswith("net income") else m))
@@ -195,10 +202,14 @@ def blocks(rows, guidance=()):
         # NOW from 2024: 'Weighted-average shares used to compute net income per share - diluted' (GAAP = non-GAAP count) under the non-GAAP EPS line
         elif sv and re.match(r"weighted.average shares used to compute .*per share - diluted", l) and 0 < i - last_eps <= 3 and shares_at < last_eps:
             extras.append(("non-gaap diluted shares", [(ln, lab, v)])); shares_at = i
+        # FMC: 'Average number of shares outstanding used in diluted adjusted ... per share computations' under the adjusted EPS line
+        elif sv and "shares" in l and "diluted adjusted" in l and 0 < i - last_eps <= 3 and shares_at < last_eps:
+            extras.append(("non-gaap diluted shares", [(ln, lab, v)])); shares_at = i
         if v and l.startswith("non-gaap net income used for diluted") and i and "convertible" in norm(rows[i - 1][1]):
             extras.append(("if-converted add-back", [rows[i - 1]]))
         if v and re.match(r"non-gaap (diluted )?net (income|loss).*per (diluted |basic )?share|non-gaap diluted net income.*per share"
-                          r"|adjusted (diluted earnings per share|diluted eps|earnings per diluted share|earnings per share( from continuing operations)?$|eps$)", l) \
+                          r"|adjusted (diluted earnings per share|diluted eps|earnings per diluted share|earnings per share( from continuing operations)?$|eps$)"
+                          r"|diluted adjusted .*earnings.* per share", l) \
                 and not (re.search(r"\bbasic\b", l) and "diluted" not in l):     # NOW prints '... per share - basic' above '- diluted'
             extras.append(("reported non-gaap eps", [(ln, lab, v)])); last_eps = i
     return out + extras
@@ -638,7 +649,7 @@ def interleaved_shares(text, s, P):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--src", required=True); ap.add_argument("--model", required=True); ap.add_argument("--work", required=True)
-    ap.add_argument("--gaap-rows", default='{"gross profit": "^gross profit", "operating income": "^operating income", "net income": "^net income", "discontinued operations": "discontinued operations"}',
+    ap.add_argument("--gaap-rows", default='{"gross profit": "^gross profit", "operating income": "^operating income", "net income": "^net income", "discontinued operations": "discontinued operations", "noncontrolling interests": "noncontrolling interests"}',
                     help="JSON: block start metric -> regex of the model's GAAP row label (income statement section)")
     a = ap.parse_args(); os.makedirs(a.work, exist_ok=True)
     srcs, pdf_only = discover(a.src)
@@ -744,15 +755,24 @@ def main():
                     unresolved.append((s["path"], key, per, "items do not add up")); continue
                 if 0.05 < abs(start + sum(x for _, x, _ in items) - end) <= 0.15:      # PODD: a one-decimal table a unit off its own total
                     items = items + rounding_item(start, items, end, [start, end] + [x for _, x, _ in items])
-                mv = model_val(start_metric, per) if start_metric in gaap else None
+                sm = start_metric
+                if sm.startswith("net income attributable to") and "common" not in sm and sm not in gaap and "noncontrolling interests" in gaap:
+                    # FMC: the walk starts from 'Net income (loss) attributable to FMC stockholders (GAAP)'; the built bridge starts
+                    # at the model's consolidated Net Income row, so the minority holders' share becomes the first line
+                    mvn, nci = model_val("net income", per), model_val("noncontrolling interests", per)
+                    if mvn is not None and nci is not None and abs(mvn + nci - start) <= 0.15:
+                        if abs(start - mvn) > 0.049:
+                            items = [("Net income attributable to noncontrolling interests (the walk starts from the shareholders' share)", round(start - mvn, 6), first[0])] + items
+                        start, sm = mvn, "net income"
+                mv = model_val(sm, per) if sm in gaap else None
                 btol = 3 if all(float(x).is_integer() for x in [start, end] + [x for _, x, _ in items]) else 0.15   # whole millions: Q4 = FY - 9M is a unit or two off
                 if mv is not None and abs(mv - start) >= btol: off_basis.add((per, basis))
                 elif mv is not None and btol == 3 and abs(mv - start) > 0.15:      # the bridge starts from the model's figure: put the unit of rounding on its own line
                     items = items + rounding_item(mv, items, end, [start, end] + [x for _, x, _ in items])
                 cands.append({"metric": key, "period": per, "basis": basis, "vintage": vint, "source": s["path"], "type": s["type"],
                               "line": first[0], "page": page_of(text, first[0]), "start": start, "end": end, "items": items,
-                              "start_label": clean(first[1]), "end_label": clean(rows[-1][1]), "start_metric": start_metric,
-                              "model_start": mv, "start_matches_model": (mv is not None and abs(mv - start) < btol) if start_metric in gaap else None,
+                              "start_label": clean(first[1]), "end_label": clean(rows[-1][1]), "start_metric": sm,
+                              "model_start": mv, "start_matches_model": (mv is not None and abs(mv - start) < btol) if sm in gaap else None,
                               "col": i, "ncols": n, **({"scale": scale_of[first[0]]} if scale_of.get(first[0], 1.0) != 1.0 else {})})
         wc, wu = wide_candidates(text, s, P, rev_of)
         stc, stu = stage_candidates(text, s, P, page_of) if s["type"] == "release" else ([], [])   # PODD: GAAP / adjustments / Non-GAAP rows, metrics across

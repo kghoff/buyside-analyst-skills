@@ -163,7 +163,7 @@ def shares_from_release(text):
             else: sb = sb or v; tsb = tsb or v
             continue
         # "Shares used in ... basic", "Weighted average shares - basic", or MDT's "Basic weighted average shares outstanding"
-        share_row = "shares used" in l or "weighted average" in l
+        share_row = "shares used" in l or "weighted average" in l or "average number of shares" in l   # FMC: 'Average number of shares outstanding used in basic ...'
         if share_row and "basic and diluted" in l:
             sb = sb or v; sd = sd or v; tsb = tsb or v; tsd = tsd or v
         elif share_row and "basic" in l:

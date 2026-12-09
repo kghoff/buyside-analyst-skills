@@ -83,6 +83,9 @@ OPEX_RULES = [
 ]
 COST_RE = r"^(total )?costs? of |^cost of"
 OI_RE = r"(operating \(?(income|loss|profit|earnings)\)?( \(?(income|loss|profit)\)?)?)|(income \(loss\) from operations)|(loss from operations)|(income from operations)|((loss|income) from operations)"
+# FMC: no line is called operating income; 'Income (loss) from continuing operations before non-operating pension ...,
+# interest expense, net and income taxes' is income before interest and taxes (one year's filings drop the word 'before')
+EBIT_RE = r"(net )?\(?(income|earnings|loss)\b.*\b(?<!noncontrolling )(?<!minority )interest\b.*\band (income )?taxes$"
 NONOP_RULES = [
     (r"^interest expense|interest expense, net|^interest and debt expense|^interest, net|^interest \((income|expense)\) (expense|income)", "INTEXP"),   # NKE: a net line
     (r"^interest income(?!.*other)|^interest \(income\)$|^investment income|^interest and investment income", "INTINC"),
@@ -130,17 +133,17 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
     rev_parts, cost_parts, opex, nonop, post, nonop_raw = [], [], [], [], [], []
     seg = []                                           # opex values (overrides too) since gross profit / the last opex subtotal
     # NKE: no operating income line; what follows the opex subtotal (interest, other) is non-operating
-    has_oi = any(vals and re.match(OI_RE, norm(lab)) and "before" not in norm(lab) for lab, vals in rows)
+    has_oi = any(vals and (re.match(OI_RE, norm(lab)) and "before" not in norm(lab) or re.match(EBIT_RE, norm(lab))) for lab, vals in rows)
     # CE: every cost is printed as a negative in parentheses ('Cost of sales (7,592)'), so each line already carries its
     # sign; read from the first cost-of-sales line. The subtotals still decide (solve_signs) where a line disagrees.
     neg = next((vals[0] < 0 for lab, vals in rows if vals and re.search(COST_RE, norm(lab))), False)
-    eps_hd = False                                     # under a per-share heading such as 'Earnings (loss) per common share - basic'
+    eps_hd = ""                                        # the per-share heading we are under, such as 'Earnings (loss) per common share - basic'
     for lab, vals in rows:
         l = norm(lab)
         if not l: continue                             # an unlabeled subtotal
         if not vals or l.endswith(":") and all(v == 0 for v in vals):   # a heading: 'Cost of sales:' (a stray '-' parses as 0)
             share_hd = bool(re.search(r"weighted.average|\bshares\b", l))   # 'Weighted average shares outstanding:'
-            eps_hd = bool(re.search(r"per (common |ordinary )?share", l))
+            eps_hd = l if re.search(r"per (common |ordinary )?share", l) else ""
             if re.search(COST_RE, l): sub = "COST"
             elif re.search(r"revenue|sales", l) and state == "REV": sub = "REV"
             elif re.search(r"operating expenses|costs and expenses|expenses", l): sub = "OPEX"
@@ -164,9 +167,10 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
             elif "dilut" in l: chk.setdefault("SD", x)
             else: chk.setdefault("SB", x)
             continue
-        if eps_hd and re.match(NI_START, l) and re.search(r"basic|dilut", l):   # CE: under the heading 'Earnings (loss) per common share - basic'
-            if "basic" in l: chk.setdefault("EPSB", x)                         # the total is 'Net earnings (loss) - basic': EPS, not net income
-            if "dilut" in l: chk.setdefault("EPSD", x)
+        if eps_hd and re.match(NI_START, l) and re.search(r"basic|dilut", l + " " + eps_hd):   # CE: under the heading 'Earnings (loss) per common share - basic'
+            k = l if re.search(r"basic|dilut", l) else eps_hd                  # the total is 'Net earnings (loss) - basic': EPS, not net income
+            if "basic" in k: chk.setdefault("EPSB", x)                         # FMC: only the heading says basic / diluted; the line is
+            if "dilut" in k: chk.setdefault("EPSD", x)                         # 'Net income (loss) attributable to ... stockholders'
             continue
         if "per share" in l or "per common share" in l or "per ordinary share" in l or l.startswith("basic") or l.startswith("diluted"):
             if "dividend" not in l and "continuing" not in l and "discontinued" not in l:
@@ -182,7 +186,7 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
         if "before income tax" in l or "before provision for income taxes" in l or "before taxes" in l or "before tax" in l or "pretax" in l or "pre-tax" in l \
                 or re.search(r"before (\(?(benefit|provision)( from| for)?\)? )+income tax", l):   # CRM: 'Income before benefit from (provision for) income taxes'; NVDA: 'Income before income tax'
             chk["PRETAX"] = x; state = "TAX"; continue
-        if re.match(OI_RE, l):
+        if re.match(OI_RE, l) or re.match(EBIT_RE, l):
             chk["OI"] = x; state = "NONOP"; continue
         if state in ("REV", "COST", "OPEX"):
             if sub == "COST" and not re.search(COST_RE, l) and not opex_role(l) or re.search(COST_RE, l):
@@ -319,7 +323,8 @@ def shares_from_note(text):
         l = norm(lab)
         if v and re.search(r"weighted.average\b.*\bshares\b.*\bbasic and diluted", l) and "per share" not in l:   # CNXC 2020 (carve-out):
             sb = sb if sb is not None else v[0]; sd = sd if sd is not None else v[0]; continue                  # one row, 'Weighted average common shares (basic and diluted)'
-        if not v or not re.search(r"weighted.average\b.*\bshares outstanding", l): continue
+        if v and re.match(r"shares\s*[-–—]\s*diluted", l): sd = sd if sd is not None else v[0]; continue   # FMC: 'Shares – diluted basis'
+        if not v or not re.search(r"weighted.average\b.*\bshares\b.*\boutstanding", l): continue   # FMC: '... number of shares of common stock outstanding - Basic'
         if "dilut" in l: sd = sd if sd is not None else v[0]
         else: sb = sb if sb is not None else v[0]
     return (sb, sd) if sb is not None and sd is not None else (None, None)
@@ -429,9 +434,16 @@ def map_bs(rows, ov):
 def map_cf(rows, ov):
     out, chk, sect = {}, {}, "OPNC"
     add = lambda role, lab, v, tag="primary": out.setdefault(role, []).append([lab, v, tag])
+    disc, beg_parts = False, []
     for lab, vals in rows:
         l = norm(lab); x = vals[0] if vals else None
         if not l: continue                             # an unlabeled subtotal
+        # FMC: the discontinued operations' cash is listed line by line under a heading for each activity ('Cash provided
+        # (required) by operating activities of discontinued operations:'), then the block's total. Only the total counts.
+        disc_tot = re.match(r"(net )?cash\b.*\b(operating|investing|financing) activities\b.*\bdiscontinued operations", l)
+        if x is None: disc = bool(disc_tot)
+        elif disc and not disc_tot: continue
+        elif disc_tot: disc = False
         if re.match(r"(19|20)\d\d ?as (adjusted|restated|revised)", l): continue   # SCL 2019 10-Qs: a '2018 As Adjusted' column header read as a row
         if re.match(r"changes? in (certain )?(working capital|operating assets|assets and liabilities|operating capital)", l):   # NKE: 'certain working capital components'
             sect = "OPWC"; continue
@@ -451,7 +463,8 @@ def map_cf(rows, ov):
                 continue                               # 'Net cash flows used in discontinued operations': the sum of the lines above
             if sect == "OPNC" and re.search(r"(income|loss|earnings).*from discontinued", l):
                 add("OTHNC", lab, -x, "fold"); continue
-        if sect == "OPNC" and re.fullmatch(r"net (income|loss|earnings|\(loss\) income|income \(loss\)|loss \(income\))( \(loss\))? from continuing operations", l):
+        if sect == "OPNC" and re.fullmatch(r"(net )?(income|loss|earnings|\(loss\) income|income \(loss\)|loss \(income\))( \(loss\))? from continuing operations", l) \
+                and (l.startswith("net ") or "NI_CF" in out):   # FMC: 'Income (loss) from continuing operations', only when net income is above it
             continue                                   # ESI: the continuing-ops subtotal under net income (counted already)
         if l.startswith("net cash") and "operating" in l or l.startswith("cash provided by operating") or l.startswith("cash generated by operating") \
                 or l.startswith("cash flows from operating activities") and x is not None:
@@ -469,7 +482,10 @@ def map_cf(rows, ov):
         if x is None:
             continue
         if l.startswith("cash") and ("beginning of" in l or "beginning balance" in l):   # Apple opens the statement with it
-            chk.setdefault("BEG", x); continue
+            if re.search(r"of (continuing|discontinued) operations", l): beg_parts.append(x)   # FMC: the parts of the total printed below them
+            else: chk.setdefault("BEG", x)
+            continue
+        if l.startswith("less") and "discontinued operations" in l and "end of" in l: continue   # FMC: taken off total cash to reach the ending cash line
         if l.startswith("cash") and ("end of" in l or "ending balance" in l): sect = "POST"   # the roll-forward closes the statement
         if sect == "POST":
             if l.startswith("effect of exchange") or "exchange rate" in l or re.match(r"(foreign )?currency effect|effect of (foreign )?currency", l): chk["FX"] = x   # NOW: 'Foreign currency effect on cash...'
@@ -529,6 +545,7 @@ def map_cf(rows, ov):
             elif "contingent consideration" in l or "noncontrolling" in l or "minority" in l: add("OTHFIN", lab, x, "fold")
             elif "other" in l: add("OTHFIN", lab, x)
             else: add("OTHFIN", lab, x, "fallback")
+    if "BEG" not in chk and beg_parts: chk["BEG"] = round(sum(beg_parts), 6)
     for role in ("CFO", "CFI", "CFF"):                 # ESI: reported continuing-ops total + discontinued = the model's total
         if "DISC_" + role in chk and role in chk and chk[role] is not None:
             chk[role] += chk.pop("DISC_" + role)
@@ -666,14 +683,15 @@ def allocated_to_common(text):
 
 def allocated_in_note(text, scale):
     """two-class EPS printed as a table (CNXC): the first-column 'Net income attributable to common stockholders' under a
-    '... allocated to participating securities' row of the basic block, in $M (scale = the statements' unit); else None"""
+    '... allocated to participating securities' row (FMC: '... allocable to restricted award holders') of the basic block, in $M (scale = the statements' unit); else None"""
     prev = hd = ""
     for line in text.split("\n"):
         if not line.lstrip().startswith("|"): continue
         lab, v = parse_row(line); l = norm(lab)
         if not l: continue
         if not v: hd = l
-        elif "participating securities" in prev and re.match(NI_START + r".*\b(attributable|allocated|available) to common\b", l) \
+        elif re.search(r"participating securities|\b(allocable|allocated) to (restricted|unvested|non-?vested)", prev) \
+                and re.match(NI_START + r".*\b(attributable|allocated|allocable|available) to common\b", l) \
                 and not ("dilut" in hd and "basic" not in hd):
             return round(v[0] * scale, 6)
         prev = l
