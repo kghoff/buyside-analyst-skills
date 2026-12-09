@@ -129,6 +129,8 @@ Follow it, with these changes:
 - The discovery and reader agents read only what Stage 1 collected: 10-Ks, 10-Qs and earnings releases. Take the
   lines about decks, call transcripts and investor events out of the discovery prompt before sending it.
 - Segment-level rows: only as the company reports them; where the segments changed, each period as reported.
+- If the non-GAAP extract prints `NOT READ` (releases that print adjusted figures in a table the reader could not
+  read), go on, and name those periods and measures in the report under "Not verified".
 
 ## Step 5: Report
 
@@ -139,6 +141,8 @@ One message, in this order, in plain English:
    could not be read. If the newest year could not be read (`unread_recent`), say so first: "the FY X 10-K could
    not be read, so the model ends at FY `last_fy`". For the older years left out, say which reason applies: a
    filing could not be read (`stopped_unread`, name it), or the filings do not exist or were not collected.
+   Then any `NOT READ` releases from Stage 4: "the company publishes adjusted <measures> in its releases, but in a
+   table layout this skill cannot read, so the model has no non-GAAP rows for <periods>".
 3. **Check results:** each stage's verify line.
 4. **Every judgment call**, with the size of its effect: from `JUDGMENT_CALLS.md` and `ANALYZE_JUDGMENT_CALLS.md`
    in the work folder (`_model_work`, beside the model), and `NONGAAP_JUDGMENT_CALLS.md` in its `nongaap` subfolder.

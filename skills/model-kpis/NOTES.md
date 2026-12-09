@@ -139,6 +139,11 @@ ng_verify 226 checks, 0 other tabs changed. /model-ratios rerun: no "edited" sto
 
 ## Known limitations / next steps
 
+- **A layout no reader knows is said, not passed over (2026-12-09, from the STE run).** `ng_extract.py` lists every
+  release that prints a non-GAAP / adjusted figure in a table row but gave no candidate (`not_read` in
+  candidates.json, a section in inventory.md, a `NOT READ` line). Before, such a run ended "candidates: 0", which
+  reads as "the company publishes none". Known unread layouts on the day it was added: STE (metrics across the
+  columns, a row of years beneath), GGG ("Net Earnings, as reported ... adjusted" rows) and about half of CE's releases.
 - **Reconciliation blocks follow "GAAP X → adjustments → Non-GAAP X".** Non-GAAP opex by line, free cash flow
   and organic growth don't fit that pattern; the KPI step picks those up as company metrics instead.
 - **Fiscal years come from file names**, as /collect-documents names them: year-first ("2026 Q3 ...") since 2026-11-06, quarter-first ("Q3 26 ...") in older folders. Both parse. The DXCM reference `values/` cite the year-first names.

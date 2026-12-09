@@ -75,6 +75,18 @@ def discover(src):
     return out, pdf_only
 
 
+NG_ROW = re.compile(r"^\|(\s*\|)*\s*[^|]*\b(non-gaap|adjusted)\b[^|]*\|.*\d", re.I)   # a table row labelled non-GAAP / adjusted, with a number
+
+
+def not_read(srcs, cands):
+    """releases that print a non-GAAP / adjusted figure in a table but gave no candidate: a reconciliation in a layout
+    no reader knows (STE: metrics across the columns, a row of years beneath). The run must say so; 'candidates: 0'
+    alone reads as 'the company publishes none'."""
+    read = {c["source"] for c in cands}
+    return [s["path"] for s in srcs if s["type"] == "release" and s["hits"] and s["path"] not in read
+            and any(NG_ROW.match(l) for l in open(s["path"], encoding="utf-8", errors="ignore").read().split("\n"))]
+
+
 EXTRAS = ("non-gaap diluted shares", "if-converted add-back", "reported non-gaap eps")
 PER_SHARE = re.compile(r"per (diluted |basic )?(common |ordinary )?share|\beps\b")
 UNITS = re.compile(r"\bin (thousands|millions|billions)\b", re.I)
@@ -811,7 +823,8 @@ def main():
         if wc and s["type"] == "release":
             cands += [dict(x, start_matches_model=False if (x["period"], x["basis"]) in off_basis else None)
                       for x in (interleaved_shares(text, s, P) if ic else spec_shares(text, s, P) if sc else wide_shares(text, s, P))]
-    json.dump({"candidates": cands, "unresolved": unresolved, "gaap_rows": gaap, "restatement_bridges": bridges}, open(os.path.join(a.work, "candidates.json"), "w"), indent=1)
+    unread = not_read(srcs, cands)
+    json.dump({"candidates": cands, "unresolved": unresolved, "gaap_rows": gaap, "restatement_bridges": bridges, "not_read": unread}, open(os.path.join(a.work, "candidates.json"), "w"), indent=1)
     # ---------------- inventory report
     by = {}
     for c in cands: by.setdefault(c["metric"], []).append(c)
@@ -845,9 +858,18 @@ def main():
                     "Their columns are bases, not periods. They show which periods were restated and why; the restated "
                     "comparatives themselves are read from the regular tables.\n\n")
             f.write("".join(f"- {os.path.basename(b['source'])}" + (f", page {b['page']}" if b['page'] else "") + f" (md lines {b['lines'][0]}-{b['lines'][1]}): {b['header']}\n" for b in bridges) + "\n")
+        if unread:
+            f.write("## Releases with non-GAAP figures in a table that were not read\n\nThese releases print a non-GAAP / adjusted "
+                    "figure in a table, but no reconciliation was read from them: the layout is one the reader does not know. "
+                    "Nothing from them is in the model. Say so in the report, with the periods.\n\n" +
+                    "".join(f"- {os.path.basename(u)}\n" for u in unread) + "\n")
         if unresolved: f.write("## Blocks that did not add up (check the table by hand)\n\n" + "\n".join(f"- {u}" for u in unresolved) + "\n")
     print(f"files: {len(srcs)}, with hits: {sum(1 for s in srcs if s['hits'])}, pdf-only: {len(pdf_only)}, candidates: {len(cands)}, "
           f"unresolved: {len(unresolved)}, restatement bridges skipped: {len(bridges)}")
+    if unread:
+        nrel = sum(1 for s in srcs if s["type"] == "release")
+        print(f"NOT READ: {len(unread)} of {nrel} release{'s' if nrel != 1 else ''} print non-GAAP / adjusted figures in a table but gave no "
+              f"reconciliation (a layout the reader does not know): {os.path.basename(unread[0])} .. {os.path.basename(unread[-1])}. See inventory.md.")
     for m, cs in sorted(by.items()): print(f"  {m}: {len({c['period'] for c in cs})} periods")
 
 

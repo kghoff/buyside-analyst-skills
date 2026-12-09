@@ -54,6 +54,11 @@ Skills and agents are named here without a prefix. Installed as a plugin, Claude
    - **"Restatement bridges":** tables walking old figures to restated ones. They aren't used as data, but they
      tell you what was restated and why. Say so in the report.
 
+   - **"Releases with non-GAAP figures in a table that were not read"** (the run also prints a `NOT READ` line): the
+     company prints adjusted figures in a layout no reader knows, so nothing from those releases is in the model. Open
+     one to see what was missed, never type the figures by hand, and tell the user which periods and which measures
+     (write it in `plan.json` `notes` too). This is different from a company that publishes none.
+
    If the company publishes no reconciliations, skip to Step 3 with a plan of `{"metrics": [], "eps": null}`.
 2. **Plan:** write `$W/plan.json`, starting from `reference/dxcm_example/plan.json`.
    - **`metrics`:** each reconciliation the company publishes consistently (gross profit, operating income,
