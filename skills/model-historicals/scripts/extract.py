@@ -131,11 +131,16 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
     seg = []                                           # opex values (overrides too) since gross profit / the last opex subtotal
     # NKE: no operating income line; what follows the opex subtotal (interest, other) is non-operating
     has_oi = any(vals and re.match(OI_RE, norm(lab)) and "before" not in norm(lab) for lab, vals in rows)
+    # CE: every cost is printed as a negative in parentheses ('Cost of sales (7,592)'), so each line already carries its
+    # sign; read from the first cost-of-sales line. The subtotals still decide (solve_signs) where a line disagrees.
+    neg = next((vals[0] < 0 for lab, vals in rows if vals and re.search(COST_RE, norm(lab))), False)
+    eps_hd = False                                     # under a per-share heading such as 'Earnings (loss) per common share - basic'
     for lab, vals in rows:
         l = norm(lab)
         if not l: continue                             # an unlabeled subtotal
         if not vals or l.endswith(":") and all(v == 0 for v in vals):   # a heading: 'Cost of sales:' (a stray '-' parses as 0)
             share_hd = bool(re.search(r"weighted.average|\bshares\b", l))   # 'Weighted average shares outstanding:'
+            eps_hd = bool(re.search(r"per (common |ordinary )?share", l))
             if re.search(COST_RE, l): sub = "COST"
             elif re.search(r"revenue|sales", l) and state == "REV": sub = "REV"
             elif re.search(r"operating expenses|costs and expenses|expenses", l): sub = "OPEX"
@@ -143,7 +148,7 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
         x = vals[0]
         r = apply_overrides("IS", lab, ov)
         if r:
-            add(r, lab, -x if r in OPEX_ROLES + ["COGS"] else x, "override")
+            add(r, lab, (x if neg else -x) if r in OPEX_ROLES + ["COGS"] else x, "override")
             if r in OPEX_ROLES: seg.append(-x)
             continue
         if l.startswith("shares used") or l.startswith("weighted average") or "shares outstanding" in l or "weighted-average" in l:
@@ -159,6 +164,10 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
             elif "dilut" in l: chk.setdefault("SD", x)
             else: chk.setdefault("SB", x)
             continue
+        if eps_hd and re.match(NI_START, l) and re.search(r"basic|dilut", l):   # CE: under the heading 'Earnings (loss) per common share - basic'
+            if "basic" in l: chk.setdefault("EPSB", x)                         # the total is 'Net earnings (loss) - basic': EPS, not net income
+            if "dilut" in l: chk.setdefault("EPSD", x)
+            continue
         if "per share" in l or "per common share" in l or "per ordinary share" in l or l.startswith("basic") or l.startswith("diluted"):
             if "dividend" not in l and "continuing" not in l and "discontinued" not in l:
                 if "basic and diluted" in l: chk.setdefault("EPSB", x); chk.setdefault("EPSD", x)
@@ -170,7 +179,8 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
         if re.match(r"total operating (costs?|expenses)|total costs? and expenses|total expenses", l) \
                 or state == "OPEX" and l.startswith("total") and seg and abs(x + sum(seg)) <= tol:   # ABT: 'Total Operating Cost and Expenses'; NKE: 'Total selling and administrative expense' = the lines above
             chk["TOPEX"] = x; chk["TOPEX_LABEL"] = lab; state = "OPEX" if has_oi else "NONOP"; seg = []; continue
-        if "before income taxes" in l or "before provision for income taxes" in l or "before taxes" in l or "before tax" in l or "pretax" in l or "pre-tax" in l:
+        if "before income taxes" in l or "before provision for income taxes" in l or "before taxes" in l or "before tax" in l or "pretax" in l or "pre-tax" in l \
+                or re.search(r"before (\(?(benefit|provision)( from| for)?\)? )+income tax", l):   # CRM: 'Income before benefit from (provision for) income taxes'
             chk["PRETAX"] = x; state = "TAX"; continue
         if re.match(OI_RE, l):
             chk["OI"] = x; state = "NONOP"; continue
@@ -189,7 +199,7 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
                 continue
             state = "OPEX"
             role, tag = o or ("OTHOPEX", "fallback")
-            opex.append([role, lab, -x, tag]); seg.append(-x)   # costs are positive in a cost list; solve_signs fixes the rest
+            opex.append([role, lab, x if neg else -x, tag]); seg.append(-x)   # costs are positive in a cost list (unless printed negative, CE); solve_signs fixes the rest
             continue
         if state == "NONOP":
             if l.startswith("total other") or l.startswith("total non-operating") or l.startswith("other income (expense), net:"):
@@ -210,7 +220,7 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
             if role == "OTHINC" and opex_role(l) and opex_role(l)[0] in ("RESTR", "IMPAIR", "LITIG", "ACQEXP"):
                 tag = "fold"
             else: tag = "primary"
-            nonop.append([role, lab, -x if expense_first(l) else x, tag])
+            nonop.append([role, lab, -x if expense_first(l) and not neg else x, tag])
             continue
         if state == "TAX":
             if "tax" in l:
@@ -230,7 +240,7 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
                     if len(vals) >= 4: chk["NI_YTD"] = vals[2]
                     state = "DONE"
                 continue
-            if re.match(NI_START, l) and "attributable" in l:
+            if re.match(NI_START, l) and ("attributable" in l or "available to" in l):   # CE 2022-25: 'Net earnings (loss) available to Celanese Corporation'
                 if "NI" in chk: chk["NI_PARENT"] = x
                 else: chk["NI"] = x; chk["NI_PARENT"] = x
                 state = "DONE"; continue
@@ -245,15 +255,15 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
                     parts = [p[2] for p in post if p[0] == "DISCOPS"]
                     if len(parts) >= 2 and abs(sum(parts) - x) <= tol: continue      # the parts' own subtotal (ABT 2016-19)
                     post.append(["DISCOPS", lab, x, "primary"]); continue
-                if re.search(NONOP_RULES[3][0], l): post.append(["EQAFF_AT", lab, -x if expense_first(l) else x, "primary"]); continue
+                if re.search(NONOP_RULES[3][0], l): post.append(["EQAFF_AT", lab, -x if expense_first(l) and not neg else x, "primary"]); continue
                 post.append(["DISCOPS" if "discontinued" in l else "EQAFF_AT", lab, x, "fallback"])
     # revenue / cost: prefer the reported total; if there is none, sum the parts
     if "REV_TOTAL" in chk: add("REV", "Total revenue", chk["REV_TOTAL"])
     else:
         for lab, x in rev_parts: add("REV", lab, x, "fold" if len(rev_parts) > 1 else "primary")
-    if "COGS_TOTAL" in chk: add("COGS", "Cost of sales", -chk["COGS_TOTAL"])
+    if "COGS_TOTAL" in chk: add("COGS", "Cost of sales", chk["COGS_TOTAL"] if neg else -chk["COGS_TOTAL"])
     else:
-        for lab, x in cost_parts: add("COGS", lab, -x, "fold" if len(cost_parts) > 1 else "primary")
+        for lab, x in cost_parts: add("COGS", lab, x if neg else -x, "fold" if len(cost_parts) > 1 else "primary")
     rev, cogs = tot(out, "REV"), tot(out, "COGS")
     # signs from the company's own subtotals, never from labels alone
     oi = chk.get("OI")
@@ -261,11 +271,11 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
         base = rev + cogs + tot(out, *OPEX_ROLES)       # opex placed by label overrides is already in out
         opx = solve_signs([[lab, v, t] for _, lab, v, t in opex], base, chk.get("GP", rev + cogs) - abs(chk["TOPEX"]), tol, exact)
         oi = chk["OI"] = round(base + sum(v for _, v, _ in opx), 6); chk["OI_DERIVED"] = True
-    else: opx = solve_signs([[lab, v, t] for _, lab, v, t in opex], rev + cogs, oi, tol, exact)
+    else: opx = solve_signs([[lab, v, t] for _, lab, v, t in opex], rev + cogs + tot(out, *OPEX_ROLES), oi, tol, exact)   # as above (CE: without it an override's amount was made up by flipping another line)
     for (role, _, _, _), (lab, v, t) in zip(opex, opx): add(role, lab, v, t)
     pre = chk.get("PRETAX")
     if pre is None and "TAX_RAW" not in chk: pre = chk.get("NI")
-    nop = solve_signs([[lab, v, t] for _, lab, v, t in nonop], oi or 0, pre, tol, exact)
+    nop = solve_signs([[lab, v, t] for _, lab, v, t in nonop], (oi or 0) + tot(out, *NONOP_ROLES), pre, tol, exact)
     for (role, _, _, _), (lab, v, t) in zip(nonop, nop): add(role, lab, v, t)
     ni = chk.get("NI")
     if pre is not None and ni is not None:
@@ -339,6 +349,8 @@ def map_bs(rows, ov):
         if x is None:
             if (re.search(r"(stockholders|shareholders)'? ?(equity|deficit|investment)", l) or re.match(r"equity\b", l)) and sect in ("NCL", "MEZZ"): sect = "EQ"   # SCL: 'Equity (Note 10):', no total-liabilities line
             continue
+        if sect in ("NCL", "MEZZ") and re.match(r"(common|ordinary) (stock|shares)\b", l) and not re.search(r"liabilit|warrant|redeem|redemption", l):
+            sect = "EQ"                                # CE 2025: no equity heading and no total-liabilities line; equity starts at 'Common stock'
         r = apply_overrides("BS", lab, ov)
         if r: add(r, lab, x, "override"); continue
         if sub and sub.startswith("inventor") and sect == "CA": add("INV", lab, x); continue          # finished goods, materials...

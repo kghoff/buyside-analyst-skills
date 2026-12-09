@@ -9,13 +9,17 @@ HEADS = {
     "IS": r"(condensed )?consolidated statements? of (operations|income|earnings|operations and comprehensive (income|loss)|comprehensive (income|loss))",   # NOW prints one combined 'Statements of Comprehensive Income'; a separate short OCI statement (< min_rows) is skipped
     "CF": r"(condensed )?consolidated statements? of cash flows",
 }
-# 'UNAUDITED CONDENSED CONSOLIDATED ...', 'Acme, Inc. Consolidated ...' or 'Acme, Inc. Unaudited ...' (NKE): an optional prefix; a sentence is not a heading
-HEAD_PRE = r"([\w.,&'’ -]{1,60}?\b(inc|corp|corporation|company|co|ltd|plc|llc)\.?( and subsidiaries)? )?(unaudited )?"
+# 'UNAUDITED CONDENSED CONSOLIDATED ...', 'Acme, Inc. Consolidated ...', 'Acme, Inc. Unaudited ...' (NKE) or 'UNAUDITED INTERIM
+# CONSOLIDATED ...' (CE 10-Qs): an optional prefix; a sentence is not a heading
+HEAD_PRE = r"([\w.,&'’ -]{1,60}?\b(inc|corp|corporation|company|co|ltd|plc|llc)\.?( and subsidiaries)? )?(unaudited )?(interim )?"
 NUM = re.compile(r"^\(?-?[\d,]*\.?\d+\)?$")
 DASH = {"—", "-", "–", "— )", "—)"}
 SKIP_LABEL = re.compile(r"^\(?(in millions|in thousands|unaudited|dollars in)", re.I)
 ZW = re.compile("[\u200b\u200c\u200d\ufeff]")                      # invisible characters some filings put in empty cells
 PER_SHARE = re.compile(r"per (common |ordinary )?share", re.I)
+YEAR_HEAD = re.compile(r"(19|20)\d\d\s*(\(?\s*as (adjusted|restated|revised|recast|reported)\b[^)]*\)?)?$", re.I)   # a column header: '2017 (as adjusted)'
+# CRM 10-Qs: the cash flow's column header is 'Three Months Ended July 31, | Six Months Ended July 31,' (the quarter, then the year to date)
+QTR_THEN_YTD = re.compile(r"\b(three months|quarter|(twelve|thirteen|sixteen|12|13|16) weeks) ended\b.*\b((six|nine) months|(twenty|thirty|forty|\d\d)[\w-]* weeks) ended\b", re.I)
 
 
 def parse_row(line):
@@ -26,7 +30,8 @@ def parse_row(line):
         if label is None:
             if c2 and not NUM.match(c2) and c2 not in DASH:
                 label = c2
-                continue
+                if re.search(r"[A-Za-z]", c2): vals = []   # CRM: a number left of the label ('| 4 | Fiscal Year Ended January 31, |',
+                continue                               # '| | 2019 | | 2018 (as adjusted) |') is a stray cell or a column header, not this line's value
             if not c2:
                 continue
         if c2 in ("", ")", "%", ")%"):
@@ -65,6 +70,8 @@ def _rows(lines, j, scale, shares, min_rows):
             lab, vals = parse_row(L)
             if lab is None and vals and not all(v == int(v) and 1990 <= v <= 2100 for v in vals):
                 lab = ""
+            if lab is not None and vals and YEAR_HEAD.match(lab.strip()) and all(v == int(v) and 1990 <= v <= 2100 for v in vals):
+                vals = []                              # CRM 2019 10-Qs: '| | 2018 | | 2017 (as adjusted) | | 2018 | ...' is the row of years too
             if lab is not None and not SKIP_LABEL.match(lab.strip()) and lab.strip() != "---":
                 lab = re.sub(r"\s+", " ", lab).strip()
                 low = lab.lower()
@@ -92,6 +99,7 @@ def find_tables(text, min_rows=12):
         # ESI: the table of contents is a markdown table whose rows are statement names ('|  | Condensed Consolidated
         # Balance Sheets |  |'), and the page numbers parse as values. Try headings outside a table first.
         heads = [i for i in heads if not lines[i].lstrip().startswith("|")] + [i for i in heads if lines[i].lstrip().startswith("|")]
+        spare = None                                   # an income-statement table with no cost line, kept in case nothing better follows
         for n, i in enumerate(heads):
             j = i + 1
             while j < len(lines) and not lines[j].lstrip().startswith("|"):
@@ -101,6 +109,9 @@ def find_tables(text, min_rows=12):
             rows, end = _rows(lines, j, scale, shares, min_rows)
             if len(rows) <= min_rows:
                 continue
+            if key == "IS" and not any(re.search(r"\bcosts?\b|expense", r[0], re.I) for r in rows):
+                spare = spare or (rows, scale)         # CE 10-Ks 2016-20: the selected quarterly data (sales, gross profit, operating
+                continue                               # profit, earnings) sits under the statement's own heading; a statement lists its costs
             if key == "BS" and not any("liabilit" in r[0].lower() for r in rows) or \
                     key == "CF" and not any("financing activities" in r[0].lower() for r in rows):   # ESI Q2 16: the cash flow runs onto a second page
                 nxt = next((h for h in heads[n + 1:] if h >= end), None)
@@ -109,9 +120,14 @@ def find_tables(text, min_rows=12):
                     while k < len(lines) and not lines[k].lstrip().startswith("|"):
                         k += 1
                     rows += _rows(lines, k, scale, shares, 0)[0]
+            if key == "CF" and any(QTR_THEN_YTD.search(l) for l in lines[j:j + 3]):
+                rows = [(lab, v[2:] if len(v) == 4 else v) for lab, v in rows]   # the model's cash flow is year to date: keep those two columns
             out[key] = rows
             out.setdefault("_units", {})[key] = {0.001: "thousands", 1.0: "millions", 1000.0: "billions"}[scale]
             break
+        if key not in out and spare:
+            out[key] = spare[0]
+            out.setdefault("_units", {})[key] = {0.001: "thousands", 1.0: "millions", 1000.0: "billions"}[spare[1]]
     return out
 
 
