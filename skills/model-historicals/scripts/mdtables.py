@@ -89,6 +89,9 @@ def find_tables(text, min_rows=12):
     out = {}
     for key, pat in HEADS.items():
         heads = [i for i, l in enumerate(lines) if re.fullmatch(HEAD_PRE + pat + r"(\s*\(.*\))?", re.sub(r"[|*\s]+", " ", l).strip(), re.I)]
+        # ESI: the table of contents is a markdown table whose rows are statement names ('|  | Condensed Consolidated
+        # Balance Sheets |  |'), and the page numbers parse as values. Try headings outside a table first.
+        heads = [i for i in heads if not lines[i].lstrip().startswith("|")] + [i for i in heads if lines[i].lstrip().startswith("|")]
         for n, i in enumerate(heads):
             j = i + 1
             while j < len(lines) and not lines[j].lstrip().startswith("|"):
@@ -98,7 +101,8 @@ def find_tables(text, min_rows=12):
             rows, end = _rows(lines, j, scale, shares, min_rows)
             if len(rows) <= min_rows:
                 continue
-            if key == "BS" and not any("liabilit" in r[0].lower() for r in rows):
+            if key == "BS" and not any("liabilit" in r[0].lower() for r in rows) or \
+                    key == "CF" and not any("financing activities" in r[0].lower() for r in rows):   # ESI Q2 16: the cash flow runs onto a second page
                 nxt = next((h for h in heads[n + 1:] if h >= end), None)
                 if nxt is not None:
                     k = nxt + 1
