@@ -159,6 +159,7 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
                 chk.setdefault("SB", x); chk.setdefault("SD", x)
             elif "basic" in l: chk.setdefault("SB", x)
             elif "dilut" in l: chk.setdefault("SD", x)
+            elif re.fullmatch(r"weighted[- ]average (number of )?(common )?shares outstanding", l): chk.setdefault("SB", x)   # SNDR 2017: the basic count, named without 'basic'; a diluted line follows
             elif "per share" in l and ("loss" in l or "income" in l or "earnings" in l):   # PODD 2016-18: one 'shares used in calculating net loss per share' line = basic and diluted
                 chk.setdefault("SB", x); chk.setdefault("SD", x)
             continue
@@ -206,7 +207,7 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
             opex.append([role, lab, x if neg else -x, tag]); seg.append(-x)   # costs are positive in a cost list (unless printed negative, CE); solve_signs fixes the rest
             continue
         if state == "NONOP":
-            if l.startswith("total other") or l.startswith("total non-operating") or l.startswith("other income (expense), net:"):
+            if l.startswith("total other") or l.startswith("total non-operating") or l.startswith("total nonoperating") or l.startswith("other income (expense), net:"):
                 continue
             if re.fullmatch(NI_RE, l):               # no pre-tax line (e.g. a company paying no tax)
                 chk["NI"] = x; state = "DONE"
@@ -347,6 +348,10 @@ def map_bs(rows, ov):
             continue
         if x is None: sub = l                          # a heading such as 'Inventories:' or 'Property and equipment, at cost:'
         elif l.startswith("total") or l.startswith("net ") or sub and "property" in sub and re.search(r"\bnet$", l): sub = None   # the heading's block ends at its total / net line (SCL: 'Property, plant and equipment, net')
+        if l == "total" and x is not None:             # SNDR 2017-18: both grand totals are a bare 'TOTAL'; one inside a block stays a subtotal
+            nxt = [norm(a) for a, _ in rows[n + 1:] if norm(a)][:3]
+            if "TA" not in chk and any(t.startswith("liabilities") for t in nxt): chk["TA"] = x; sect = "CL"; continue
+            if "TA" in chk and abs(x - chk["TA"]) <= TOL: chk["TLE"] = x; continue
         if l.startswith("total current assets"): chk["TCA"] = x; sect = "NCA"; continue
         if l.startswith("total assets"): chk["TA"] = x; sect = "CL"; continue
         if l.startswith("total current liabilities"): chk["TCL"] = x; sect = "NCL"; continue
@@ -356,8 +361,9 @@ def map_bs(rows, ov):
                 or re.match(r"total (net )?parent('s)?( company)? (net )?(equity|investment)", l):   # CNXC 2020, a carve-out: 'Total Parent equity' stands in for shareholders' equity
             chk.setdefault("EQ", x); sect = "POSTEQ"; continue
         if l.startswith("total equity") or l.startswith("total deficit"): chk["EQ_TOTAL"] = x; continue
-        if l.startswith("total") and x is not None and sect in ("CA", "NCA", "CL", "NCL"): continue   # a sub-total (e.g. "Total debt")
+        if l.startswith("total") and x is not None and (sect in ("CA", "NCA", "CL", "NCL") or sect == "MEZZ" and out.get("MEZZ")): continue   # a sub-total (e.g. "Total debt"; SNDR: 'Total temporary equity' under its lines)
         if x is None:
+            if re.search(r"temporary equity|mezzanine", l) and sect == "NCL": sect = "MEZZ"   # SNDR before its IPO: a 'TEMPORARY EQUITY' block and no total-liabilities line
             if (re.search(r"(stockholders|shareholders)'? ?(equity|deficit|investment)", l) or re.match(r"equity\b", l)) and sect in ("NCL", "MEZZ"): sect = "EQ"   # SCL: 'Equity (Note 10):', no total-liabilities line
             continue
         if sect in ("NCL", "MEZZ") and re.match(r"(common|ordinary) (stock|shares)\b", l) and not re.search(r"liabilit|warrant|redeem|redemption", l):
@@ -374,6 +380,7 @@ def map_bs(rows, ov):
             elif l.startswith("prepaid"): add("PRE", lab, x)
             elif l.startswith("other current assets") or l.startswith("other current"): add("OCA", lab, x)
             elif re.search(r"tax|held for sale|restricted cash|deferred|contract assets|derivative", l): add("OCA", lab, x, "fold")
+            elif sub and "receivable" in sub: add("AR", lab, x, "fold")   # SNDR Q1 17: 'Trade', 'Managed freight', 'Other' under 'Receivables:'
             else: add("OCA", lab, x, "fallback")
         elif sect == "NCA":
             if ("property" in l and "equipment" in l) or l.startswith("property, plant") or "pp&e" in l: add("PPE", lab, x)
@@ -393,17 +400,20 @@ def map_bs(rows, ov):
             elif l.startswith("accrued payroll") or "compensation" in l or "employee" in l or "salaries" in l: add("PAY", lab, x)
             elif re.search(r"income tax|taxes payable|accrued taxes", l): add("TAXPAY", lab, x)
             elif any(k in l for k in ("debt", "borrowing", "convertible", "notes payable", "senior notes", "commercial paper", "credit facility")): add("CURDEBT", lab, x)
-            elif "finance lease" in l: add("CURDEBT", lab, x, "fold")
+            elif "finance lease" in l or "capital lease" in l: add("CURDEBT", lab, x, "fold")   # 'capital lease': the name before 2019 (SNDR)
             elif "operating lease" in l: add("OPLLC", lab, x)
             elif re.search(r"deferred revenue|contract liabilit|unearned revenue|customer deposits|deferred income", l): add("CLOTH", lab, x)
             elif l.startswith("accrued") or l.startswith("other accrued"): add("ACCR", lab, x)
             elif l.startswith("other current liabilities") or l.startswith("other current"): add("OCL", lab, x)
             elif "held for sale" in l: add("OCL", lab, x, "fold")
+            elif sub and sub.startswith("payable"): add("AP", lab, x, "fold")       # SNDR Q1 17: 'Trade' under 'Payables:'
+            elif sub and sub.startswith("accrued"): add("ACCR", lab, x, "fold")     # 'Claims accruals', 'Other' under 'Accrued liabilities:'
             else: add("OCL", lab, x, "fallback")
         elif sect == "NCL":
             if re.search(r"income tax|tax liabilit|deferred tax|deferred income tax", l): add("DTL", lab, x)
             elif "finance lease" in l: add("LTDEBT", lab, x, "fold")
             elif any(k in l for k in ("debt", "borrowing", "convertible", "senior notes", "notes payable")): add("LTDEBT", lab, x)
+            elif "capital lease" in l: add("LTDEBT", lab, x, "fold")   # the name before 2019 (SNDR)
             elif "operating lease" in l: add("OPLLLT", lab, x)
             elif re.search(r"deferred revenue|contract liabilit|unearned revenue", l): add("DEFREVLT", lab, x)
             elif re.search(r"pension|retirement|postretirement|post-retirement", l): add("PENSION", lab, x)
@@ -426,6 +436,7 @@ def map_bs(rows, ov):
     if "EQ" not in chk and "EQ_TOTAL" in chk: chk["EQ"] = chk["EQ_TOTAL"] - tot(out, "NCTL")
     if "EQ_TOTAL" in chk and chk.get("EQ") is not None and not out.get("NCTL") and abs(chk["EQ_TOTAL"] - chk["EQ"]) > TOL:
         add("NCTL", "Noncontrolling interests (total equity - shareholders' equity)", round(chk["EQ_TOTAL"] - chk["EQ"], 3), "fold")
+    if chk.get("EQ") is None and sect == "MEZZ" and out.get("MEZZ"): chk["EQ"] = 0.0   # SNDR before its IPO: the statement ends inside the temporary-equity block
     out["EQ"] = [["Total stockholders' equity", chk.get("EQ"), "primary"]]
     return out, chk
 
@@ -517,7 +528,7 @@ def map_cf(rows, ov):
             if "receivable" in l and "tax" not in l: add("W_AR", lab, x)
             elif l.startswith("inventor") or "merchandise inventor" in l: add("W_INV", lab, x)
             elif l.startswith("prepaid"): add("W_PRE", lab, x)      # a combined line is named by its first item (before the lease check)
-            elif l.startswith("accounts payable") or l.startswith("trade payable") or l.startswith("trade accounts payable"): add("W_AP", lab, x)
+            elif l.startswith("accounts payable") or l.startswith("trade payable") or l.startswith("trade accounts payable") or l == "payables": add("W_AP", lab, x)   # SNDR: bare 'Payables'
             elif "right-of-use" in l or "lease liabilit" in l or "operating lease" in l: add("W_ROU", lab, x)
             elif l.startswith("accrued payroll") or "compensation" in l or "employee" in l: add("W_PAY", lab, x)
             elif re.search(r"income tax|taxes payable", l): add("W_TAX", lab, x)
@@ -531,7 +542,8 @@ def map_cf(rows, ov):
             elif re.search(r"capitalized software|internal-use software|software development costs|capitalized internal", l): add("CAPSW", lab, x)
             elif l.startswith("proceeds") and re.search(r"sale of (property|business|assets|equipment)|divest|disposal|business disposition", l) or "divestiture" in l: add("DIVEST", lab, x)
             elif (l.startswith("proceeds") or l.startswith("sales and maturities") or l.startswith("maturities") or l.startswith("sales of")) and ("securities" in l or "investments" in l): add("SALESEC", lab, x)
-            elif ("property" in l and "equipment" in l) or "capital expenditure" in l or l.startswith("purchases of property") or l.startswith("additions to property"): add("CAPEX", lab, x)
+            elif ("property" in l and "equipment" in l) or "capital expenditure" in l or l.startswith("purchases of property") or l.startswith("additions to property") \
+                    or re.match(r"purchases? of .*\bequipment\b", l): add("CAPEX", lab, x)   # SNDR: 'Purchases of transportation equipment' (its trucks)
             elif l.startswith("acquisition") or "business combination" in l or "net of cash acquired" in l or "acquisitions" in l: add("ACQ", lab, x)
             elif "other" in l: add("OTHINV", lab, x)
             else: add("OTHINV", lab, x, "fallback")
@@ -539,9 +551,10 @@ def map_cf(rows, ov):
             if "dividend" in l and not ("noncontrolling" in l or "minority" in l): add("DIV", lab, x)
             elif "net share settlement" in l or "withholding" in l and "tax" in l: add("STOCK", lab, x, "fold")
             elif "finance lease" in l: add("DEBT", lab, x, "fold")
-            elif any(k in l for k in ("debt", "borrowing", "convertible", "note hedge", "warrant", "capped call", "term loan", "credit facilit", "long-term obligations", "line of credit", "senior notes", "commercial paper", "current debt obligations", "notes payable", " notes")): add("DEBT", lab, x)
+            elif any(k in l for k in ("debt", "borrowing", "convertible", "note hedge", "warrant", "capped call", "term loan", "credit facilit", "long-term obligations", "line of credit", "revolving credit", "senior notes", "commercial paper", "current debt obligations", "notes payable", " notes")): add("DEBT", lab, x)
             elif re.search(r"repurchase|treasury|buyback|buy-back|^purchases? of (common|ordinary) (shares|stock)", l): add("BUYBACK", lab, x)
-            elif re.search(r"common stock|ordinary shares|issuance of (common|ordinary|shares)|stock option|employee stock|stock plans|exercise", l): add("STOCK", lab, x)
+            elif re.search(r"common stock|ordinary shares|issuance of (common|ordinary|shares)|stock option|employee stock|stock plans|exercise", l) \
+                    or re.match(r"proceeds from (the |our )?(ipo|initial public offering)\b(?! of\b)", l): add("STOCK", lab, x)   # SNDR: its own IPO; a subsidiary's (MDT, FMC) names the subsidiary
             elif "contingent consideration" in l or "noncontrolling" in l or "minority" in l: add("OTHFIN", lab, x, "fold")
             elif "other" in l: add("OTHFIN", lab, x)
             else: add("OTHFIN", lab, x, "fallback")
@@ -619,6 +632,17 @@ def plug_ytd_net_income(periods):
         d = round(tot(p["CF"], "NI_CF") - sum(qs), 6)
         if TOL < abs(d) <= p["CF_chk"].get("_RTOL", TOL):
             p["CF"].setdefault("OTHNC", []).append(["Rounding: quarterly net income vs year-to-date cash-flow net income", d, "rounding"])
+
+
+def rescale_shares(Ic):
+    """PODD 2019-26: shares printed in units or thousands under an 'in millions' header; basic EPS says which"""
+    ni_e = Ic.get("NI_COMMON", Ic.get("NI"))
+    if Ic.get("SB") and Ic.get("EPSB") and ni_e and abs(Ic["EPSB"]) >= 0.05:
+        f = min((1.0, 1e-3, 1e-6), key=lambda f: abs(ni_e / (Ic["SB"] * f) - Ic["EPSB"]))
+        if f != 1.0 and abs(ni_e / (Ic["SB"] * f) - Ic["EPSB"]) <= max(0.02, 0.05 * abs(Ic["EPSB"])):
+            sb0 = Ic["SB"]; Ic["SB"] *= f
+            if Ic.get("SD") and Ic["SD"] > sb0 / 300: Ic["SD"] *= f   # SNDR Q1 17: diluted read elsewhere, already in millions, stays
+            Ic["SHARES_RESCALED"] = f
 
 
 def tie_out(key, I, Ic, B, Bc, C, Cc, TOL=TOL):
@@ -775,13 +799,7 @@ def main():
         if "SB" not in Ic or "SD" not in Ic:          # NKE: share counts only in the EPS note
             sb, sd = shares_from_note(text)
             if sb is not None: Ic.setdefault("SB", sb); Ic.setdefault("SD", sd); Ic["SHARES_SOURCE"] = "EPS note"
-        ni_e = Ic.get("NI_COMMON", Ic.get("NI"))
-        if Ic.get("SB") and Ic.get("EPSB") and ni_e and abs(Ic["EPSB"]) >= 0.05:   # PODD 2019-26: shares printed in units or thousands under an 'in millions' header
-            f = min((1.0, 1e-3, 1e-6), key=lambda f: abs(ni_e / (Ic["SB"] * f) - Ic["EPSB"]))
-            if f != 1.0 and abs(ni_e / (Ic["SB"] * f) - Ic["EPSB"]) <= max(0.02, 0.05 * abs(Ic["EPSB"])):
-                Ic["SB"] *= f
-                if Ic.get("SD"): Ic["SD"] *= f
-                Ic["SHARES_RESCALED"] = f
+        rescale_shares(Ic)
         Cc["_RTOL"] = rtol
         plug_rounding(I, IS_SUM, "OTHOPEX", Ic.get("OI"), unit, "operating income", ex)
         if Ic.get("OI") is not None:

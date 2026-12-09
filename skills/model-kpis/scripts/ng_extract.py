@@ -101,15 +101,17 @@ def scale_rows(rows, text):
             if UNITS.search(line): unit = _scales(line.lower())
             continue
         if i == 0 or not L[i - 1].lstrip().startswith("|"): top, t0 = unit, i   # a table starts: it keeps the unit above it
-        if i - t0 <= 6 and UNITS.search(line) and not re.search(r"\d", re.sub(r"\(\d\)", "", line)):
-            unit = top = _scales(line.lower())       # NOW 2016-18: the units line is one of the table's own title rows
+        ucell = next((c for c in line.split("|") if UNITS.search(c)), None) if i - t0 <= 6 else None
+        if ucell and not re.search(r"\d", re.sub(r"\(\d\)", "", ucell)):   # SNDR: the cell beside it holds 'Three Months Ended June 30,' or the years
+            unit = top = _scales(ucell.lower())      # NOW 2016-18: the units line is one of the table's own title rows
         units_at[i + 1], table_of[i + 1] = top, t0
     out, used, hd, tbl = [], {}, None, None
     for ln, lab, v in rows:
         scale, shares = units_at.get(ln, (1.0, 1.0))
         if table_of.get(ln) != tbl: hd, tbl = None, table_of.get(ln)          # a heading only reaches the rows of its own table
         low = norm(clean(lab))
-        if not v or low.endswith(":") and all(x == 0 for x in v):          # a heading: 'Weighted average shares outstanding:'
+        if UNITS.search(low) and not v: pass                               # SNDR: the units note '(in thousands, except per share amounts)' is no heading
+        elif not v or low.endswith(":") and all(x == 0 for x in v):        # a heading: 'Weighted average shares outstanding:'
             hd = 1.0 if PER_SHARE.search(low) and "shares" not in low else (shares if re.search(r"shares|weighted.average", low) else None)
         f = 1.0 if PER_SHARE.search(low) and "shares" not in low else (shares if "shares" in low else hd if hd is not None else scale)
         used[ln] = f
@@ -718,7 +720,12 @@ def main():
                 roles = [(f"Q{q} {ty:02d}", "3M", vint if q == 4 else "comparative") for q in (1, 2, 3, 4)] + [(f"FY {ty:02d}", "FY", vint)]
             if key in EXTRAS:
                 if n == 2 and P.startswith("Q4") and fy_only_doc: roles = roles[2:]
-                for i, v in enumerate(first[2][:len(roles)]):
+                vals = first[2]
+                top = first[0] - 1                                         # SNDR: '| 2025 | 2024 | Change | 2025 | 2024 | Change |': on a share-count
+                while top > 0 and lines_[top - 1].lstrip().startswith("|"): top -= 1   # row the change is a plain number, not a period's count
+                if n % 3 == 0 and any(len(re.findall(r"\|\s*change\s*(?=\|)", lines_[j], re.I)) == n // 3 for j in range(top, min(top + 4, len(lines_)))):
+                    vals = [v for i, v in enumerate(vals) if i % 3 != 2]
+                for i, v in enumerate(vals[:len(roles)]):
                     per, basis, vint = roles[i]
                     if basis == "YTD": continue                          # a six/nine-month figure is not the quarter's
                     # shares / add-backs / EPS have no GAAP start of their own: a column whose reconciliation in the same

@@ -114,6 +114,8 @@ def find_tables(text, min_rows=12):
                     j += 1
             head = " ".join(lines[i:j + 4]).lower()
             scale, shares = _scales(head)
+            if key == "BS": shares = scale             # SNDR Q1 17: a balance sheet's share counts sit in its labels ('Redeemable common
+                                                       # shares ... outstanding: 83,029,500 | 630,471'); every value is dollars
             rows, end = _rows(lines, j, scale, shares, min_rows)
             if len(rows) <= min_rows:
                 continue
@@ -170,6 +172,8 @@ def shares_from_release(text):
             sb = sb or v; tsb = tsb or v
         elif share_row and "dilut" in l:
             sd = sd or v; tsd = tsd or v
+        elif re.fullmatch(r"weighted[- ]average (number of )?(common )?shares outstanding", l):
+            sb = sb or v; tsb = tsb or v               # SNDR: the basic count, named without 'basic'; a diluted line follows
         elif re.match(r"net \(?(income|loss|earnings)", l) and "per share" not in l:
             # AVNT: a highlights table prints 'Net income from continuing operations attributable to ...' before the
             # income statement's own 'Net income'; the total is the one the model's Q4 is checked against
