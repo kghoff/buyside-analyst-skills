@@ -69,7 +69,7 @@ def apply_overrides(stmt, label, overrides):
 # item); a line no rule knows goes to Other Operating Expense as a logged fallback.
 OPEX_RULES = [
     (r"in-process research", "RD", "fold"), (r"research and development|research, development|^r&d", "RD", "primary"),
-    (r"selling, general|^sg&a|selling, administrative|selling and administrative", "SGA", "primary"),
+    (r"selling, general|sales, general|^sg&a|selling, administrative|selling and administrative", "SGA", "primary"),
     (r"sales and marketing|selling and marketing|marketing and sales|^marketing|^selling|^sales$", "SM", "primary"),
     (r"general and administrative|general, and administrative|^administrative", "GA", "primary"),
     (r"amortization of (acquired |purchased |acquisition-related )?(intangible|developed technology)|^amortization", "AMORT", "primary"),
@@ -179,8 +179,8 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
         if re.match(r"total operating (costs?|expenses)|total costs? and expenses|total expenses", l) \
                 or state == "OPEX" and l.startswith("total") and seg and abs(x + sum(seg)) <= tol:   # ABT: 'Total Operating Cost and Expenses'; NKE: 'Total selling and administrative expense' = the lines above
             chk["TOPEX"] = x; chk["TOPEX_LABEL"] = lab; state = "OPEX" if has_oi else "NONOP"; seg = []; continue
-        if "before income taxes" in l or "before provision for income taxes" in l or "before taxes" in l or "before tax" in l or "pretax" in l or "pre-tax" in l \
-                or re.search(r"before (\(?(benefit|provision)( from| for)?\)? )+income tax", l):   # CRM: 'Income before benefit from (provision for) income taxes'
+        if "before income tax" in l or "before provision for income taxes" in l or "before taxes" in l or "before tax" in l or "pretax" in l or "pre-tax" in l \
+                or re.search(r"before (\(?(benefit|provision)( from| for)?\)? )+income tax", l):   # CRM: 'Income before benefit from (provision for) income taxes'; NVDA: 'Income before income tax'
             chk["PRETAX"] = x; state = "TAX"; continue
         if re.match(OI_RE, l):
             chk["OI"] = x; state = "NONOP"; continue
@@ -208,9 +208,9 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
                 chk["NI"] = x; state = "DONE"
                 if len(vals) >= 4: chk["NI_YTD"] = vals[2]
                 continue
-            raw = [(norm(a).split(" ")[0], v) for _, a, v, _ in nonop_raw]
+            raw = [(norm(a).split(" ")[0].rstrip(","), v) for _, a, v, _ in nonop_raw]   # NVDA: 'Other, net' under 'Other income (expense), net': the first word is 'other'
             raw_s = [(norm(a).split(" ")[0], -v if expense_first(norm(a)) else v) for _, a, v, _ in nonop_raw]   # PODD 2016-19: 'Interest expense' printed positive, then 'Interest expense and other income, net'
-            first = l.split(" ")[0]
+            first = l.split(" ")[0].rstrip(",")
             if re.search(r"\bnet\b|total", l) and any((abs(abs(sum(v for _, v in raw[-k:])) - abs(x)) <= TOL or
                                                       abs(abs(sum(v for _, v in raw_s[-k:])) - abs(x)) <= TOL) and
                                                      any(w == first for w, _ in raw[-k:]) for k in range(2, min(4, len(raw)) + 1)):
