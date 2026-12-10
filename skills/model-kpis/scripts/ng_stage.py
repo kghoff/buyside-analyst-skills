@@ -11,6 +11,19 @@ MONTHS = {m: i + 1 for i, m in enumerate(["january", "february", "march", "april
                                           "september", "october", "november", "december"])}
 FOOT = re.compile(r"\s*\(\d+\)\s*")
 DASH = ("—", "-", "–", "--")
+# the stage rows: 'GAAP' ... 'Non-GAAP' (PODD), or 'Reported (GAAP)' ... 'Adjusted (non-GAAP)' (ONTO 2026)
+G_ROW = re.compile(r"^(reported\s*\(gaap\)|(u\.s\. )?gaap|reported)$", re.I)
+N_ROW = re.compile(r"^(adjusted\s*\(non-gaap\)|non-gaap|adjusted)$", re.I)
+TOTAL_ADJ = re.compile(r"^total (non-gaap )?adjustments?$", re.I)      # ONTO: the adjustments' own subtotal row
+
+
+def _table_scale(L, i):
+    """$ scale to millions for the table holding line i: 0.001 when the table's first rows, or the lines just above
+    it, say 'in thousands' (ONTO); 1 otherwise (PODD prints millions)"""
+    top = i
+    while top > 0 and L[top - 1].lstrip().startswith("|"): top -= 1
+    above = [l for l in L[max(0, top - 8):top] if l.strip()][-4:]
+    return 0.001 if re.search(r"\bin thousands\b", " ".join(above + L[top:top + 3]), re.I) else 1.0
 
 
 def _hnorm(h):
@@ -65,7 +78,7 @@ def stage_tables(text, fy_end_month=12):
         heads = [_hnorm(c) for c in cells[1:] if c.strip()]
         if not heads or not any(h.startswith("operating income") or h.startswith("net income") for h in heads): continue
         nxt = next((L[k] for k in range(i + 1, min(i + 3, len(L))) if L[k].strip() and not set(L[k].strip()) <= set("|- ")), "")
-        if not re.match(r"^\|\s*gaap\s*\|", nxt, re.I): continue
+        if not G_ROW.match(_cells(nxt)[0]) if nxt else True: continue
         cap = next((L[k] for k in range(i - 1, max(-1, i - 5), -1) if CAP.search(L[k])), "")   # the nearest caption row only
         caps = list(CAP.finditer(cap))
         if not caps: continue
@@ -79,10 +92,10 @@ def stage_tables(text, fy_end_month=12):
             if not s.startswith("|"): break
             if set(s) <= set("|- "): continue
             lab, vals = _cells(L[k])
-            if not lab and not vals: continue
+            if not vals: continue                        # an empty row, or a heading ('Non-GAAP adjustments:')
             rows.append((k + 1, lab, vals))
-            if re.match(r"^non-gaap$", lab.strip(), re.I): break
-        if not rows or not re.match(r"^gaap$", rows[0][1], re.I) or not re.match(r"^non-gaap$", rows[-1][1], re.I): continue
+            if N_ROW.match(lab.strip()): break
+        if not rows or not G_ROW.match(rows[0][1].strip()) or not N_ROW.match(rows[-1][1].strip()): continue
         g_vals = rows[0][2]
         if len(g_vals) != len(heads): continue
         pct = [p for _, p in g_vals]
@@ -92,7 +105,7 @@ def stage_tables(text, fy_end_month=12):
             lo, hi = gi * per_group, (gi + 1) * per_group
             hs = heads[lo:hi]
             tbl = {"period": per[0], "basis": per[1], "caption": re.sub(r"[|\s]+", " ", m.group(0)).strip(), "line": i + 1,
-                   "rows": [], "unresolved": []}
+                   "rows": [], "unresolved": [], "scale": _table_scale(L, i)}
             for ln, lab, vals in rows:
                 # by column position: a two-period table repeats its headers (Net Income | EPS | Net Income | EPS)
                 if len(vals) == len(heads): pos = list(range(len(heads)))
@@ -112,7 +125,8 @@ def stage_candidates(text, s, P, page_of):
         unresolved += [(s["path"], "stage table", t["caption"], f"md line {ln}: '{lab}' has {k} values for {h} columns") for ln, lab, k, h in t["unresolved"]]
         if len(rows) < 2: continue
         g, n = rows[0], rows[-1]
-        adj = rows[1:-1]
+        adj = [r for r in rows[1:-1] if not TOTAL_ADJ.match(r[1].strip())]
+        sc = t.get("scale", 1.0); f = (lambda v: round(v * sc, 6)) if sc != 1.0 else (lambda v: v)
         yy = int(P[3:]); py = int(t["period"][3:])
         vint = "current" if py == yy else "comparative"
         base = {"period": t["period"], "basis": t["basis"], "vintage": vint, "source": s["path"], "type": s["type"], "line": g[0],
@@ -124,9 +138,10 @@ def stage_candidates(text, s, P, page_of):
             elif h == "net income": key = "net income"
             else: key = None
             if key and h in n[2]:
-                items = [(lab, v.get(h, 0.0), ln) for ln, lab, v in adj if v.get(h)]
-                cands.append({**base, "metric": "non-gaap " + key, "start": g[2][h], "end": n[2][h], "items": items,
-                              "start_label": f"GAAP {h}", "end_label": f"Non-GAAP {h}", "start_metric": key})
+                items = [(lab, f(v.get(h, 0.0)), ln) for ln, lab, v in adj if v.get(h)]
+                cands.append({**base, "metric": "non-gaap " + key, "start": f(g[2][h]), "end": f(n[2][h]), "items": items,
+                              "start_label": f"GAAP {h}", "end_label": f"Non-GAAP {h}", "start_metric": key,
+                              **({"scale": sc} if sc != 1.0 else {})})
         eps = next((h for h in n[2] if "earnings per share" in h or h.endswith("eps")), None)
         if eps:
             cands.append({**base, "metric": "reported non-gaap eps", "line": n[0], "label": f"Non-GAAP {eps}", "value": n[2][eps]})
@@ -171,7 +186,7 @@ def stage_eps_inputs(text, s, P, page_of):
         if hd is not None:
             k = next((j for j in range(hd + 1, min(hd + 4, len(L))) if re.match(r"^\|\s*diluted\s*\|", L[j], re.I)), None)
             if k is not None:
-                vals = num_cells(L[k]); thousands = "thousand" in L[hd].lower()
+                vals = num_cells(L[k]); thousands = "thousand" in L[hd].lower() or _table_scale(L, k) == 0.001
                 for role, (v, _) in zip(_roles(P, len(vals)), vals):
                     if not role or role[0] in covered: continue
                     out.append({"metric": "non-gaap diluted shares", "period": role[0], "basis": role[1], "vintage": role[2],

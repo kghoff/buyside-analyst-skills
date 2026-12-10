@@ -194,7 +194,7 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
                 or state == "OPEX" and l.startswith("total") and seg and abs(x + sum(seg)) <= tol:   # ABT: 'Total Operating Cost and Expenses'; NKE: 'Total selling and administrative expense' = the lines above; WAT: 'Total costs and operating expenses'
             chk["TOPEX"] = x; chk["TOPEX_LABEL"] = lab; state = "OPEX" if has_oi else "NONOP"; seg = []; continue
         if "before income tax" in l or "before provision for income taxes" in l or "before taxes" in l or "before tax" in l or "pretax" in l or "pre-tax" in l \
-                or re.search(r"before (\(?(benefit|provision)( from| for)?\)? )+income tax", l):   # CRM: 'Income before benefit from (provision for) income taxes'; NVDA: 'Income before income tax'
+                or re.search(r"before (\(?(benefit|provision)\)?( from| for)?\)? )+income tax", l):   # CRM: 'Income before benefit from (provision for) income taxes'; NVDA: 'Income before income tax'
             chk["PRETAX"] = x; state = "TAX"; continue
         if (re.match(OI_RE, l) or re.match(EBIT_RE, l)) and state not in ("TAX", "POST", "DONE"):   # THC: 'Income (loss) from operations' under
             chk["OI"] = x; state = "NONOP"; continue                      # 'Discontinued operations:' is not operating income
@@ -504,7 +504,7 @@ def map_cf(rows, ov):
     add = lambda role, lab, v, tag="primary": out.setdefault(role, []).append([lab, v, tag])
     disc, beg_parts = False, []
     disc_inc = []                                      # the discontinued-operations income lines among the non-cash items
-    for lab, vals in rows:
+    for n, (lab, vals) in enumerate(rows):
         l = norm(lab); x = vals[0] if vals else None
         if not l: continue                             # an unlabeled subtotal
         # FMC: the discontinued operations' cash is listed line by line under a heading for each activity ('Cash provided
@@ -522,6 +522,9 @@ def map_cf(rows, ov):
             continue
         if re.match(r"(19|20)\d\d ?as (adjusted|restated|revised)", l): continue   # SCL 2019 10-Qs: a '2018 As Adjusted' column header read as a row
         if re.match(r"changes? in (certain )?(working capital|operating assets|assets and liabilities|operating capital)", l):   # NKE: 'certain working capital components'
+            nxt = next((norm(a) for a, v in rows[n + 1:] if v and norm(a)), "")
+            if x is not None and sect in ("OPNC", "OPWC") and re.match(r"(net )?cash\b.*\boperating|(net )?cash\b.*\boperations$", nxt):
+                add("W_OTHAL", lab, x)                 # ONTO 10-Qs: the whole of working capital on this one line, the operating total next
             sect = "OPWC"; continue
         if "discontinued operations" in l and x is not None:
             # ESI: the statement starts from consolidated net income, subtracts discontinued-ops income (natural sign) to reach
