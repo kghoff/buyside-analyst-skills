@@ -43,3 +43,14 @@ def test_a_change_in_operating_assets_heading_with_a_total_and_its_parts_is_not_
                  ("Net cash and cash equivalents provided by (used in) operating activities", [-1.784])] + TAIL
     C, Cc = map_cf(rows, [])
     assert not C.get("W_OTHAL") and round(tot(C, "W_AR", "W_INV"), 3) == -18.17
+
+
+def test_purchases_and_retirement_of_common_stock_is_a_buyback():
+    # ONTO 2026: 'Purchases and retirement of common stock (204,979)'. Only 'Purchase(s) of common stock' was known as
+    # a buyback, so the line fell to the stock issuance row and the model showed no repurchases for the year.
+    rows = CF + [("Net cash and cash equivalents provided by operating activities", [16.386])] + TAIL[:4] + [
+        ("Purchases and retirement of common stock", [-204.979]),
+        ("Issuance of shares through share-based compensation plans", [5.927]),
+        ("Net cash and cash equivalents used in financing activities", [-199.052])]
+    C, Cc = map_cf(rows, [])
+    assert tot(C, "BUYBACK") == -204.979 and tot(C, "STOCK") == 5.927

@@ -622,7 +622,7 @@ def map_cf(rows, ov):
             elif "net share settlement" in l or "withholding" in l and "tax" in l: add("STOCK", lab, x, "fold")
             elif "finance lease" in l: add("DEBT", lab, x, "fold")
             elif any(k in l for k in ("debt", "borrowing", "convertible", "note hedge", "warrant", "capped call", "term loan", "credit facilit", "long-term obligations", "line of credit", "revolving credit", "senior notes", "commercial paper", "current debt obligations", "notes payable", " notes")) or re.search(r"\bloans?\b", l): add("DEBT", lab, x)   # RH: 'Repayments under real estate loans'
-            elif re.search(r"repurchase|treasury|buyback|buy-back|^purchases? of (common|ordinary) (shares|stock)", l): add("BUYBACK", lab, x)
+            elif re.search(r"repurchase|treasury|buyback|buy-back|^purchases?( and retirements?)? of (common|ordinary) (shares|stock)", l): add("BUYBACK", lab, x)
             elif re.search(r"common stock|ordinary shares|issuance of (common|ordinary|shares)|stock option|employee stock|stock plans|exercise", l) \
                     or re.match(r"proceeds from (the |our )?(ipo|((initial|follow-on|secondary) )?(public|equity) offerings?)\b(?! of\b)", l): add("STOCK", lab, x)   # SNDR: its own IPO; a subsidiary's (MDT, FMC) names the subsidiary
             elif "contingent consideration" in l or "noncontrolling" in l or "minority" in l: add("OTHFIN", lab, x, "fold")
