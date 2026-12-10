@@ -855,6 +855,11 @@ def main():
             if any(re.search(r"trailing twelve months|\bLTM\b|net debt to adjusted ebitda", lines0[j], re.I)
                    for j in range(max(first[0] - 9, 0), first[0] - 1)):
                 continue                                                   # ESI: the net-debt / trailing-twelve-month table is not a period's bridge
+            if P[:2] in ("Q1", "Q2", "Q3"):                                # BURL from Q2 22: a Q1-Q3 document has no full-year column of its own; a table headed
+                top = first[0] - 1                                         # 'Three Months Ended | Fiscal Year Ended' restates prior-period figures for the outlook:
+                while top > 0 and lines0[top - 1].lstrip().startswith("|"): top -= 1   # no bridge, shares or EPS from it (header rows only, not a row label)
+                if any(re.search(r"\b(?:year|twelve months) ended\b", lines0[j], re.I) for j in range(top, min(top + 4, first[0] - 1))):
+                    continue
             if P.startswith("Q4") and n == 1 and key not in EXTRAS:
                 mfy = model_val(metric_of(first[1]), f"FY {yy:02d}") if metric_of(first[1]) in gaap else None
                 if mfy is not None and abs(mfy - first[2][0]) < 0.15 or re.search(r"twelve months|year ended", " ".join(lines0[max(first[0] - 6, 0):first[0] - 1]), re.I):
