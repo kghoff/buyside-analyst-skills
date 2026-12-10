@@ -10,7 +10,7 @@ import argparse, glob, json, os, re, sys
 from mdtables import find_tables, shares_from_release, parse_row, PER_SHARE
 
 TOL = 0.15  # $M; filings round to 0.1
-NI_RE = r"(consolidated )?net \(?(income|loss|earnings)\)?( \(?(loss|income)\)?)?( attributable to [a-z .,'&-]+)?"
+NI_RE = r"(consolidated )?net \(?(income|loss|earnings)\)?( \(?(loss|income)\)?)?( attributable to [a-z .,'&-]+| from consolidated operations)?"   # HEI: 'Net income from consolidated operations'
 NI_START = r"(consolidated )?net \(?(income|earnings|loss)"   # CHTR: 'Consolidated net income'
 BY_CLASS = r"\b(basic|diluted)\)?$"                     # BURL: 'Common stock - basic' under a per-share or a share-count heading
 

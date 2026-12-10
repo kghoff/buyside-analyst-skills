@@ -25,6 +25,9 @@ PER_SHARE = re.compile(r"per ((basic |diluted )?(common |ordinary ))?share|per (
 UNIT_COUNT = r"weighted.average.*\bunits outstanding"   # CVNA: an LLC's units are its shares ('Weighted-average Class A Units outstanding')
 YEAR_HEAD = re.compile(r"(19|20)\d\d\s*(\(?\s*as (adjusted|restated|revised|recast|reported)\b[^)]*\)?)?$", re.I)   # a column header: '2017 (as adjusted)'
 # CRM 10-Qs: the cash flow's column header is 'Three Months Ended July 31, | Six Months Ended July 31,' (the quarter, then the year to date)
+HEAD_TAIL = r"(\s*\(.*\)|\s*[-–—]\s*unaudited)?"           # '(Unaudited)', '(in millions)'; HEI: '... – UNAUDITED'
+# HEI 10-Qs: the income statement's header is 'Six months ended April 30, | Three months ended April 30,' (the year to date, then the quarter)
+YTD_THEN_QTR = re.compile(r"\b((six|nine) months|(twenty|thirty|forty|\d\d)[\w-]* weeks) ended\b.*\b(three months|quarter|(twelve|thirteen|sixteen|12|13|16) weeks) ended\b", re.I)
 QTR_THEN_YTD = re.compile(r"\b(three months|quarter|(twelve|thirteen|sixteen|12|13|16) weeks) ended\b.*\b((six|nine) months|(twenty|thirty|forty|\d\d)[\w-]* weeks) ended\b", re.I)
 # STE: a date caption over the row of years: 'March 31, | 2025 | 2024', 'Years Ended March 31,', 'Three Months Ended June 30,', 'As of December 31,'
 DATE_HEAD = re.compile(r"((for the\s+)?(fiscal\s+)?(years?|periods?|quarters?|[\w-]+\s+(months|weeks))\s+ended\s+|as of\s+|at\s+)?(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)\.?\s+\d{1,2},?$", re.I)
@@ -110,9 +113,9 @@ def is_heading(line, pat):
     """a statement's heading line: its name alone, or (VVV) with the period caption beside it in the same table row. A
     contents row that ends in a page number is not one (DXCM: '... for the three months ended March 31, 2020 and 2019 | 7 |')"""
     s = re.sub(r"[|*\s]+", " ", line).strip()
-    if re.fullmatch(HEAD_PRE + pat + r"(\s*\(.*\))?", s, re.I): return True
+    if re.fullmatch(HEAD_PRE + pat + HEAD_TAIL, s, re.I): return True
     cells = [c.strip() for c in line.strip().strip("|").split("|") if c.strip()]
-    return bool(cells) and not re.fullmatch(r"\d{1,3}", cells[-1]) and bool(re.fullmatch(HEAD_PRE + pat + r"(\s*\(.*\))?" + HEAD_CAP, s, re.I))
+    return bool(cells) and not re.fullmatch(r"\d{1,3}", cells[-1]) and bool(re.fullmatch(HEAD_PRE + pat + HEAD_TAIL + HEAD_CAP, s, re.I))
 
 
 def find_tables(text, min_rows=12):
@@ -127,7 +130,7 @@ def find_tables(text, min_rows=12):
             if is_heading(l, pat): heads.append(i)
             elif re.search(r"\bstatements? of$", flat(l), re.I):   # WEX 2016 10-Qs: 'CONDENSED CONSOLIDATED STATEMENTS OF' and, two lines down, 'INCOME'
                 k = next((k for k in range(i + 1, min(i + 4, len(lines))) if flat(lines[k])), None)
-                if k is not None and re.fullmatch(HEAD_PRE + pat + r"(\s*\(.*\))?", flat(l) + " " + flat(lines[k]), re.I): heads.append(k)
+                if k is not None and re.fullmatch(HEAD_PRE + pat + HEAD_TAIL, flat(l) + " " + flat(lines[k]), re.I): heads.append(k)
         # ESI: the table of contents is a markdown table whose rows are statement names ('|  | Condensed Consolidated
         # Balance Sheets |  |'), and the page numbers parse as values. Try headings outside a table first.
         heads = [i for i in heads if not lines[i].lstrip().startswith("|")] + [i for i in heads if lines[i].lstrip().startswith("|")]
@@ -173,10 +176,12 @@ def find_tables(text, min_rows=12):
             if key == "CF" and any("financing activities" in r[0].lower() for r in rows) and not any(end_cash(r[0]) for r in rows):
                 k = end                                # WEX 2016 10-K: the statement stops at the exchange-rate line and the next page opens,
                 while k < min(len(lines), end + 40) and not lines[k].lstrip().startswith("|"):   # with no heading, on 'Net change in cash' ... 'end of year'
-                    if any(re.fullmatch(HEAD_PRE + p2 + r"(\s*\(.*\))?", flat(lines[k]), re.I) for p2 in HEADS.values()): k = len(lines)
+                    if any(re.fullmatch(HEAD_PRE + p2 + HEAD_TAIL, flat(lines[k]), re.I) for p2 in HEADS.values()): k = len(lines)
                     k += 1
                 more = _rows(lines, k, scale, shares, 0)[0] if k < min(len(lines), end + 40) else []
                 if any(end_cash(lab) for lab, _ in more[:6]): rows += more
+            if key == "IS" and any(YTD_THEN_QTR.search(l) for l in lines[j:j + 3]):
+                rows = [(lab, v[2:] + v[:2] if len(v) == 4 else v) for lab, v in rows]   # the model reads the first two columns as the quarter
             if key == "CF" and any(QTR_THEN_YTD.search(l) for l in lines[j:j + 3]):
                 rows = [(lab, v[2:] if len(v) == 4 else v) for lab, v in rows]   # the model's cash flow is year to date: keep those two columns
             out[key] = rows

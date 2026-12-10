@@ -261,7 +261,8 @@ def blocks(rows, guidance=(), outlook=()):
     def holders_ebitda_start(i, l, v):  # UHS: the EBITDA walk starts again from a plain 'Net income attributable to <the company>' row (the share main() can
         if not (v and metric_of(l).startswith("net income attributable to ") and not re.match(r"^(non-gaap|adjusted) ", l)   # bridge to the model: not the minority's, nor
                 and not NCI.search(l) and "common" not in l and not PER_SHARE.search(l)): return False                       # the common holders' after preferred dividends)
-        return next(("ebitda" in l2 for l2, v2 in ((norm(clean(r[1])), r[2]) for r in rows[i + 1:]) if v2 and re.match(r"^(non-gaap|adjusted) ", l2)), False)   # only when the next adjusted total is EBITDA (WEX, SCL: such a row before 'Adjusted net income' is read elsewhere)
+        return next(("ebitda" in l2 for l2, v2 in ((norm(clean(r[1])), r[2]) for r in rows[i + 1:])
+                     if v2 and (re.match(r"^(non-gaap|adjusted) ", l2) or l2 in ("ebitda", EBITDA_LONG))), False)   # HEI: the total is plain 'EBITDA'   # only when the next adjusted total is EBITDA (WEX, SCL: such a row before 'Adjusted net income' is read elsewhere)
     for i, (ln, lab, v) in enumerate(rows):
         l = norm(clean(lab)); tag = TAG.search(l); bare = TAG.sub("", l)
         nm = re.sub(r"^net earnings\b", "net income", metric_of(bare)) if tag else metric_of(bare)   # COHR: 'Net earnings ... on GAAP basis' is net income

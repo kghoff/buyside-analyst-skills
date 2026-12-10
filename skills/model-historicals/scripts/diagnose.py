@@ -72,7 +72,24 @@ def split_ratio(ov, nv):
     if not ov or not nv or ov < 0 or nv < 0: return None
     r = nv / ov
     r /= 1000 ** round(math.log(r, 1000))
-    return r if r > 1.5 or r < 0.67 else None
+    if r > 1.5 or r < 0.67: return r
+    # HEI: a single 5-for-4. Between 1.15 and 1.5 only a common split fraction counts (6-for-5, 5-for-4, 4-for-3)
+    return next((f for f in (1.2, 1.25, 4 / 3) if abs(r / f - 1) <= 0.015), None)
+
+
+def split_steps(keys, own):
+    """share_splits entries from each period's own restatement ratio (own: period -> the next year's comparative over the
+    count as filed). A period's factor to today's basis is its own ratio times the factor of the filing that restated it
+    (HEI: three 5-for-4 splits in 15 months, so Q1 17 needs 1.5625 x 1.25); a step is where that product changes."""
+    nxt = lambda k: f"{k[:3]}{int(k[3:]) + 1:02d}"
+    cum = {}
+    for k in sorted(keys, key=order, reverse=True):
+        cum[k] = own.get(k, 1.0) * cum.get(nxt(k), 1.0)
+    ks, steps = sorted(keys, key=order), []
+    for a, b in zip(ks, ks[1:] + [None]):
+        f = cum[a] / (cum[b] if b else 1.0)
+        if abs(f - 1) > 0.015: steps.append({"through_period": a, "factor": round(f) if abs(f - round(f)) < 0.015 else round(f, 4)})
+    return steps
 
 
 def order(key):
@@ -148,9 +165,14 @@ def main():
                 f.write(f"| {s[0]} | {s[1]} | {s[2]} | {s[3]} | {s[4]} | {s[5]:.2f}x |\n")
             prior = sorted([k for k in raw if order(k) < order(first[0])], key=order)
             through = [k for k in prior if not k.startswith("FY")][-1] if prior else "?"
+            own = {}
+            for s in sorted(splits, key=lambda s: s[2] != "Shares basic"): own.setdefault(s[1], s[5])
+            steps = split_steps([k for k in raw if set(raw[k]["tables"]) == {"IS", "BS", "CF"}], own)
+            for st in steps: st["note"] = "stock split; pre-split share counts multiplied so EPS is comparable (name the split and its date)"
             f.write(f"\nFirst filing with split-adjusted comparatives: **{first[0]}** (ratio {first[5]:.2f}x). Every period whose own filing came "
-                    f"before it needs its share counts multiplied. Suggested decisions.json entry:\n\n"
-                    f"```json\n\"share_splits\": [{{\"through_period\": \"{through}\", \"factor\": {round(first[5])}, \"note\": \"<n>-for-1 split; pre-split share counts multiplied so EPS is comparable\"}}]\n```\n")
+                    f"before a split needs its share counts multiplied; factors compound (a period before two splits gets both). "
+                    f"Check each `through_period` is the last period whose own filing came before that split. Suggested decisions.json entry:\n\n"
+                    f"```json\n\"share_splits\": {json.dumps(steps)}\n```\n")
         f.write("\n## C. Restatements / reclassifications (a later filing shows different numbers for a period)\n\n")
         if not restate: f.write("None detected.\n")
         else:
