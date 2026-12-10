@@ -514,9 +514,11 @@ def map_cf(rows, ov):
         elif disc and not disc_tot: continue
         elif disc_tot: disc = False
         m3 = x is not None and re.match(r"(operating|investing|financing) cash flows? from (continuing|discontinued) operations", l)
-        if m3:                                         # VVV: each activity prints a continuing-ops subtotal (skipped), then the discontinued
-            if m3.group(2) == "discontinued":          # cash flow, a real line already inside the printed total (so not in DISC_*)
-                add({"operating": "OTHNC", "investing": "OTHINV", "financing": "OTHFIN"}[m3.group(1)], lab, x, "fold")
+        m4 = x is not None and re.match(r"(?:net )?cash\b.*\b(continuing|continued|discontinued) (operating|investing|financing) activities", l)   # TEL: 'Net cash used in discontinued investing activities'
+        if m3 or m4:                                   # VVV: each activity prints a continuing-ops subtotal (skipped), then the discontinued
+            act, kind = (m3.group(1), m3.group(2)) if m3 else (m4.group(2), m4.group(1))
+            if kind == "discontinued":                 # cash flow, a real line already inside the printed total (so not in DISC_*)
+                add({"operating": "OTHNC", "investing": "OTHINV", "financing": "OTHFIN"}[act], lab, x, "fold")
             continue
         if re.match(r"(19|20)\d\d ?as (adjusted|restated|revised)", l): continue   # SCL 2019 10-Qs: a '2018 As Adjusted' column header read as a row
         if re.match(r"changes? in (certain )?(working capital|operating assets|assets and liabilities|operating capital)", l):   # NKE: 'certain working capital components'
