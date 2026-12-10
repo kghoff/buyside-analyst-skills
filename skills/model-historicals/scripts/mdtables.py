@@ -17,7 +17,7 @@ DASH = {"—", "-", "–", "— )", "—)"}
 # a unit line, or a page footer where a statement's table runs across a page break (RH: 'PART I. FINANCIAL INFORMATION | FORM 10-Q | 7')
 SKIP_LABEL = re.compile(r"^\(?(in millions|in thousands|unaudited|dollars in)|^part [ivx]+\b|^form 10-[kq]\b", re.I)
 ZW = re.compile("[\u200b\u200c\u200d\ufeff]")                      # invisible characters some filings put in empty cells
-PER_SHARE = re.compile(r"per (common |ordinary )?share", re.I)
+PER_SHARE = re.compile(r"per ((basic |diluted )?(common |ordinary ))?share", re.I)   # WAT: 'Net income per basic common share'
 YEAR_HEAD = re.compile(r"(19|20)\d\d\s*(\(?\s*as (adjusted|restated|revised|recast|reported)\b[^)]*\)?)?$", re.I)   # a column header: '2017 (as adjusted)'
 # CRM 10-Qs: the cash flow's column header is 'Three Months Ended July 31, | Six Months Ended July 31,' (the quarter, then the year to date)
 QTR_THEN_YTD = re.compile(r"\b(three months|quarter|(twelve|thirteen|sixteen|12|13|16) weeks) ended\b.*\b((six|nine) months|(twenty|thirty|forty|\d\d)[\w-]* weeks) ended\b", re.I)
@@ -67,7 +67,7 @@ def _scales(head):
 def _rows(lines, j, scale, shares, min_rows):
     """rows of the table starting at line j; an unlabeled row keeps label "" (ABT prints total assets with no label);
     a row of years (a column header) is dropped"""
-    rows, blanks, hd = [], 0, None                      # hd: the factor a valueless heading sets for the rows under it
+    rows, blanks, hd, hd0 = [], 0, None, None           # hd: the factor a valueless heading sets for the rows under it (hd0: the one before)
     while j < len(lines):
         L = lines[j]
         if L.lstrip().startswith("|"):
@@ -81,9 +81,11 @@ def _rows(lines, j, scale, shares, min_rows):
                 vals = []                              # STE: '| Years Ended March 31, | | 2025 | | 2024 |' is the row of years under its date caption
             if lab is not None and not SKIP_LABEL.match(lab.strip()) and lab.strip() != "---":
                 lab = re.sub(r"\s+", " ", lab).strip()
+                if vals and lab[:1].islower() and rows and rows[-1][0] and not rows[-1][1] and not rows[-1][0].endswith(":"):
+                    lab, hd = rows.pop()[0] + " " + lab, hd0   # WAT: a label wrapped onto the next row ('... and other current' / 'liabilities') is one line
                 low = lab.lower()
                 if lab and (not vals or low.endswith(":") and all(v == 0 for v in vals)):   # a heading: 'Net income per share:'
-                    hd = 1.0 if PER_SHARE.search(low) and "shares" not in low else (shares if re.search(r"shares|weighted.average", low) else None)
+                    hd0, hd = hd, 1.0 if PER_SHARE.search(low) and "shares" not in low else (shares if re.search(r"shares|weighted.average", low) else None)
                     own = re.search(r"\(in (thousands|millions)\)", low)   # THC: 'Weighted average shares ... outstanding (in thousands):'
                     if own and hd == shares: hd = 0.001 if own.group(1) == "thousands" else 1.0   # under a 'dollars in millions' statement
                 f = 1.0 if PER_SHARE.search(low) and "shares" not in low else (shares if "shares" in low else hd if hd is not None else scale)
@@ -131,6 +133,9 @@ def find_tables(text, min_rows=12):
             if key == "IS" and not any(re.search(r"\bcosts?\b|expense", r[0], re.I) for r in rows):
                 spare = spare or (rows, scale)         # CE 10-Ks 2016-20: the selected quarterly data (sales, gross profit, operating
                 continue                               # profit, earnings) sits under the statement's own heading; a statement lists its costs
+            if key == "IS" and re.match(r"net \(?(income|loss|earnings)", next((r[0] for r in rows if r[1]), ""), re.I):
+                spare = spare or (rows, scale)         # WAT 2018: a table that starts at net income is the statement of comprehensive
+                continue                               # income; the income statement under another heading wins
             need = key == "BS" and not any("liabilit" in r[0].lower() for r in rows) or \
                 key == "CF" and not any("financing activities" in r[0].lower() for r in rows)   # ESI Q2 16: the cash flow runs onto a second page
             for nxt in heads[n + 1:]:                  # RH 10-Ks: three pages, the second and third headed '... (continued)'
@@ -176,7 +181,7 @@ def shares_from_release(text):
             else: sb = sb or v; tsb = tsb or v
             continue
         # "Shares used in ... basic", "Weighted average shares - basic", or MDT's "Basic weighted average shares outstanding"
-        share_row = "shares used" in l or "weighted average" in l or "average number of shares" in l   # FMC: 'Average number of shares outstanding used in basic ...'
+        share_row = "shares used" in l or re.search(r"weighted.average", l) or "average number of shares" in l   # FMC: 'Average number of shares outstanding used in basic ...'; WAT: 'Weighted-average number of basic common shares'
         if share_row and "basic and diluted" in l:
             sb = sb or v; sd = sd or v; tsb = tsb or v; tsd = tsd or v
         elif share_row and "basic" in l:

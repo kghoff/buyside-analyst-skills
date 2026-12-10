@@ -50,6 +50,15 @@ def _safe(f, alt):
     except Exception: return alt
 
 
+def eps_tol(Ic, Cc, f):
+    """how far the model's EPS may sit from the printed one: the cent (divided by the split factor f for pre-split
+    periods) plus what rounding net income to the filing's unit does to EPS. The company divides its unrounded income,
+    the model the printed one: a whole-$-million reporter (WAT from 2026) is off by up to half a million, 0.006 a share
+    over ~80 million shares. The unit comes back out of the year's rounding tolerance (extract: _RTOL = 3 units + 0.15)."""
+    unit = max((Cc.get("_RTOL", 0.15) - 0.15) / 3, 0)
+    return 0.0051 / f + 0.0005 + (0.5 * unit / Ic["SB"] if Ic.get("SB") else 0)
+
+
 def colour_exceptions(ws, cols, row, per, q4):
     """cells whose font colour breaks the house convention (blue = printed in a filing, orange + note = derived)"""
     bad = []
@@ -144,9 +153,9 @@ def main():
         for sp in splits:
             if order(key) <= order(sp["through_period"]): f *= sp["factor"]
         if Ic.get("EPSB") is not None:
-            chk(f"{key} EPS basic vs reported", val("EPSB", key), Ic["EPSB"] / f, 0.0051 / f + 0.0005)
+            chk(f"{key} EPS basic vs reported", val("EPSB", key), Ic["EPSB"] / f, eps_tol(Ic, Cc, f))
         got = val("EPSD", key)                     # diluted: the company may add back convertible interest (if-converted)
-        if Ic.get("EPSD") is not None and got is not None and abs(got - Ic["EPSD"] / f) > 0.0051 / f + 0.0005:
+        if Ic.get("EPSD") is not None and got is not None and abs(got - Ic["EPSD"] / f) > eps_tol(Ic, Cc, f):
             warns.append(f"{key} EPS diluted: model {round(got, 3)} vs reported {Ic['EPSD'] / f:g} (model = net income to common / diluted shares; "
                          "the company's numerator likely adds back convertible-note interest - see its EPS note)")
         chk(f"{key} total assets", val("TA", key), Bc.get("TA"))

@@ -7,7 +7,7 @@ Writes <work>/periods.json      every period's mapped values (with filing labels
        <work>/extract_report.md tie-out of every filing to its own subtotals + every non-obvious mapping
 Exit code 1 if any filing fails to tie to its own subtotals (fix that before building)."""
 import argparse, glob, json, os, re, sys
-from mdtables import find_tables, shares_from_release, parse_row
+from mdtables import find_tables, shares_from_release, parse_row, PER_SHARE
 
 TOL = 0.15  # $M; filings round to 0.1
 NI_RE = r"net \(?(income|loss|earnings)\)?( \(?(loss|income)\)?)?( attributable to [a-z .,'&-]+)?"
@@ -72,7 +72,7 @@ OPEX_RULES = [
     (r"selling, general|sales, general|^sg&a|selling, administrative|selling and administrative", "SGA", "primary"),
     (r"sales and marketing|selling and marketing|marketing and sales|^marketing|^selling|^sales$", "SM", "primary"),
     (r"general and administrative|general, and administrative|^administrative", "GA", "primary"),
-    (r"amortization of (acquired |purchased |acquisition-related )?(intangible|developed technology)|^amortization", "AMORT", "primary"),
+    (r"amortization of (acquired |purchased |acquisition-related )?(intangible|developed technology)|^amortization|(purchased|acquired) intangibles? amortization", "AMORT", "primary"),
     (r"^depreciation", "ISDA", "primary"),
     (r"restructuring|severance|reorganization|exit costs", "RESTR", "primary"),
     (r"impairment|write-down|write-off|writedown", "IMPAIR", "primary"),
@@ -180,7 +180,7 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
             if "basic" in k: chk.setdefault("EPSB", x)                         # FMC: only the heading says basic / diluted; the line is
             if "dilut" in k: chk.setdefault("EPSD", x)                         # 'Net income (loss) attributable to ... stockholders'
             continue
-        if "per share" in l or "per common share" in l or "per ordinary share" in l or l.startswith("basic") or l.startswith("diluted"):
+        if PER_SHARE.search(l) or l.startswith("basic") or l.startswith("diluted"):   # WAT: 'Net income per basic common share'
             if "dividend" not in l and "continuing" not in l and "discontinued" not in l:
                 if "basic and diluted" in l: chk.setdefault("EPSB", x); chk.setdefault("EPSD", x)
                 elif "dilut" in l: chk.setdefault("EPSD", x)
@@ -188,8 +188,8 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
             continue
         if l.startswith("gross profit") or l.startswith("gross margin"):
             chk["GP"] = x; state = "OPEX"; seg = []; continue
-        if re.match(r"total operating (costs?|expenses)|total costs? and expenses|total expenses", l) \
-                or state == "OPEX" and l.startswith("total") and seg and abs(x + sum(seg)) <= tol:   # ABT: 'Total Operating Cost and Expenses'; NKE: 'Total selling and administrative expense' = the lines above
+        if re.match(r"total operating (costs?|expenses)|total costs? and (operating )?expenses|total expenses", l) \
+                or state == "OPEX" and l.startswith("total") and seg and abs(x + sum(seg)) <= tol:   # ABT: 'Total Operating Cost and Expenses'; NKE: 'Total selling and administrative expense' = the lines above; WAT: 'Total costs and operating expenses'
             chk["TOPEX"] = x; chk["TOPEX_LABEL"] = lab; state = "OPEX" if has_oi else "NONOP"; seg = []; continue
         if "before income tax" in l or "before provision for income taxes" in l or "before taxes" in l or "before tax" in l or "pretax" in l or "pre-tax" in l \
                 or re.search(r"before (\(?(benefit|provision)( from| for)?\)? )+income tax", l):   # CRM: 'Income before benefit from (provision for) income taxes'; NVDA: 'Income before income tax'
