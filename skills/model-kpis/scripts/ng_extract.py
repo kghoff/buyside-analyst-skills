@@ -734,7 +734,7 @@ def _tables(text):
     return out
 
 
-PER_DILUTED = re.compile(r"\|\s*per\s*diluted\s*share\s*(?=\|)", re.I)   # WEX: '$ | per diluted share' columns ('per dilutedshare' in older releases)
+PER_DILUTED = re.compile(r"\|\s*(per\s*diluted\s*share|earnings\s*per\s*share\s*impact)(\s*\([a-z\d]\))?\s*(?=\|)", re.I)   # WEX: '$ | per diluted share' columns ('per dilutedshare' in older releases); BLCO: 'Income (Expense) | Earnings per Share Impact' (2022-23: '... Impact (b)')
 PERIOD_CAPTION = re.compile(r"\b(three|six|nine|twelve) months ended|\b(quarter|year) ended", re.I)
 WEEKS_CAPTION = re.compile(r"\b(13|26|39|52|53)[- ]?weeks?\s*ended", re.I)   # USFD: '13-WeeksEnded', '26-Weeks Ended'
 
@@ -806,8 +806,8 @@ def interleaved_candidates(text, s, P):
             rows = [(ln, [x + ")" if x.startswith("(") and not x.endswith(")") and k + 1 < len(c) and c[k + 1] == ")" else "" if x == ")" and k and c[k - 1].startswith("(") and not c[k - 1].endswith(")") else x
                           for k, x in enumerate(c)]) for ln, c in rows]
         rows = [(ln, c[0], c) for ln, c in rows if c and c[0] and not set(c[0]) <= set("-: ")]
-        i0 = next((k for k, (_, lab, c) in enumerate(rows) if re.fullmatch(r"net (income|earnings)( \(loss\))? (as )?reported", norm(clean(lab))) or pds and metric_of(lab).replace("net earnings", "net income").startswith("net income attributable to ") and not NCI.search(norm(lab)) and not norm(clean(lab)).startswith("adjusted")), None)   # WEX: 'Net loss / Net (loss) income attributable to shareholders'; UHS: '... attributable to <the company>'
-        i1 = next((k for k, (_, lab, c) in enumerate(rows) if norm(clean(lab)) in ("adjusted net income", "adjusted net income (loss)", "adjusted net income attributable to shareholders") or pds and norm(clean(lab)).startswith("adjusted net income attributable to ") and not NCI.search(norm(lab))), None)
+        i0 = next((k for k, (_, lab, c) in enumerate(rows) if re.fullmatch(r"net (income|earnings)( \(loss\))? (as )?reported", norm(clean(lab))) or pds and re.sub(r" and diluted \S+ per share", "", metric_of(lab)).replace("net earnings", "net income").startswith("net income attributable to ") and not NCI.search(norm(lab)) and not norm(clean(lab)).startswith("adjusted")), None)   # WEX: 'Net loss / Net (loss) income attributable to shareholders'; UHS: '... attributable to <the company>'; BLCO: 'Net loss and Diluted loss per share attributable to ...'
+        i1 = next((k for k, (_, lab, c) in enumerate(rows) if re.sub(r" and adjusted earnings per share$", "", norm(clean(lab)).replace(" (non-gaap)", "")) in ("adjusted net income", "adjusted net income (loss)", "adjusted net income attributable to shareholders") or pds and norm(clean(lab)).startswith("adjusted net income attributable to ") and not NCI.search(norm(lab))), None)   # BLCO: 'Adjusted net income (non-GAAP) and Adjusted earnings per share (non-GAAP)'
         if i0 is None or i1 is None or i1 <= i0: continue
         slots = [j for j, c in enumerate(rows[i0][2]) if j and c and _num(c) is not None]
         n = len(slots)
@@ -823,7 +823,7 @@ def interleaved_candidates(text, s, P):
         roles = _roles(P, n // 2)
         if pds and n // 2 == 2:                        # WEX: one table per period length; its caption says which
             lead = [x for x in L[max(a - 8, 0):a - 1] if x.strip()][::-1][:4]
-            cap = next((m for x in L[a - 1:rows[i0][0] - 1] + lead for m in [PERIOD_CAPTION.search(x)] if m), None)
+            cap = next((m for x in L[a - 1:rows[i0][0] - 1][::-1] + lead for m in [PERIOD_CAPTION.search(x)] if m), None)   # BLCO: nearest first, under a title 'For the Three and Nine Months Ended'
             w = cap.group(0).lower() if cap else ""; yy = int(P[3:])
             if "six" in w or "nine" in w: continue      # year to date
             if "year" in w or "twelve" in w:
