@@ -32,6 +32,18 @@ def nums(text):
     return {str(float(t.replace(",", ""))) for t in NUMTOK.findall(text)}
 
 
+ONES = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen "
+        "eighteen nineteen").split()
+TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
+# BURL: a count spelled out, zero to ninety-nine ('six', 'twenty-one', 'twenty one'); whole words only ('eight' is not in 'freight')
+WORDNUM = re.compile(r"\b(?:(%s)(?:[\s-]+(%s))?|(%s))\b" % ("|".join(TENS), "|".join(ONES[1:10]), "|".join(ONES)), re.I)
+
+
+def wordnum(m):
+    if not m.group(1): return ONES.index(m.group(3).lower())
+    return 20 + 10 * TENS.index(m.group(1).lower()) + (ONES.index(m.group(2).lower()) if m.group(2) else 0)
+
+
 def decimals(raw):
     t = NUMTOK.search(raw or "")
     return len(t.group(0).split(".")[1]) if t and "." in t.group(0) else 0
@@ -59,6 +71,20 @@ def check_entry(e, src, model_periods):
             return f"no dash printed at {e['file']} line {n}"
         if e["value"] != 0: return f"value {e['value']} for a printed dash (zero)"
         dp = period_of(path)
+        e["_quote"] = L[n - 1].strip(); e["_type"] = classify_doc(path); e["_docper"] = dp
+        return None
+    word = None if tok else WORDNUM.fullmatch(str(e["raw"]).strip())
+    flat = not tok and re.fullmatch(r"\s*flat\s*", str(e["raw"]), re.I)
+    if word or flat:      # BURL: 'opened six new stores' is a printed count; 'comparable store sales were flat' a printed zero
+        shown = str(e["raw"]).strip(); want = wordnum(word) * float(e.get("scale", 1)) if word else 0
+        if not 0 < n <= len(L) or not (wordnum(word) in {wordnum(m) for m in WORDNUM.finditer(L[n - 1])} if word
+                                       else re.search(r"\bflat\b", L[n - 1], re.I)):
+            return f"'{shown}' is not printed at {e['file']} line {n}"
+        if not isinstance(e["value"], (int, float)) or abs(abs(e["value"]) - abs(want)) > 1e-9 * max(1, abs(want)):
+            return f"value {e['value']} != {shown} x {e.get('scale', 1)}" if word else f"value {e['value']} for a printed 'flat' (zero)"
+        dp = period_of(path)
+        if dp and order(dp) < order(e["period"]) and not (dp.startswith("Q4") and e["period"] == "FY " + dp[3:]):
+            return f"{e['file']} ({dp}) is older than {e['period']}"
         e["_quote"] = L[n - 1].strip(); e["_type"] = classify_doc(path); e["_docper"] = dp
         return None
     if not tok: return f"no number in raw '{e['raw']}'"
