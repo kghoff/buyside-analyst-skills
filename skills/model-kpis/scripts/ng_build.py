@@ -24,13 +24,31 @@ TYPE_RANK = {"release": 0, "deck": 1, "event": 2, "10-Q": 3, "10-K": 3, "other":
 order = lambda k: (int(k[3:]), 5 if k.startswith("FY") else int(k[1]))
 
 
+def same_start(c, gaap_rows, start_row):
+    """False when the candidate's reconciliation starts from a GAAP line whose model row (gaap_rows, from candidates.json:
+    start metric -> row) is not the row the plan's bridge starts from. A company can walk to the same total from two
+    GAAP lines (CVNA: the release from operating income, the 10-Q from net income); the other walk's items added to
+    this bridge's start give a wrong total. No start metric (shares, add-backs, reported EPS) or one the model has no
+    row for: True, not judged here."""
+    r = gaap_rows.get(c.get("start_metric"))
+    return r is None or start_row is None or r == start_row
+
+
+def start_rows(plan, ws):
+    """bridge metric -> the model row its start links to. Call on the model as ng_extract read it (before any row is
+    inserted or deleted), so the rows compare with candidates.json's gaap_rows."""
+    return {m["key"]: find_row(ws, s["link"]["label"], s["link"].get("section", "INCOME STATEMENT"))
+            for m in plan["metrics"] for s in m["rows"] if s["role"] == "start"}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True); ap.add_argument("--work", required=True); ap.add_argument("--plan", required=True)
     ap.add_argument("--out", required=True); ap.add_argument("--replace", action="store_true")
     a = ap.parse_args()
-    plan = json.load(open(a.plan)); C = json.load(open(os.path.join(a.work, "candidates.json")))["candidates"]
+    plan = json.load(open(a.plan)); CJ = json.load(open(os.path.join(a.work, "candidates.json"))); C = CJ["candidates"]
     wb = openpyxl.load_workbook(a.model); ws = mod_sheet(wb)
+    gaap_rows, start_r = CJ.get("gaap_rows") or {}, start_rows(plan, ws)   # CVNA: a walk from another GAAP line is not this bridge's (same_start)
     log = []
     title = plan.get("section_title", "NON-GAAP METRICS")
     existing = section_bounds(ws, title)
@@ -80,7 +98,7 @@ def main():
     excl = {(x["metric"], x["period"]) for x in plan.get("exclude", [])}
     def pick(metric, key):
         if (metric, key) in excl: return None
-        cs = [c for c in cand.get((metric, key), []) if c.get("start_matches_model") is not False
+        cs = [c for c in cand.get((metric, key), []) if c.get("start_matches_model") is not False and same_start(c, gaap_rows, start_r.get(metric))
               and not any(x.get("source") and x["metric"] == metric and x["period"] == key and x["source"] in c["source"]
                           and x.get("line") in (None, c.get("line")) for x in plan.get("exclude_sources", []))]
         if not cs: return None

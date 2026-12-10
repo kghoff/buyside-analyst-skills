@@ -9,7 +9,7 @@ import argparse, json, os, re, sys
 import openpyxl
 from xlmodel import mod_sheet, PeriodMap, Evaluator, section_bounds, norm, color_for, map_formula, sheet_refs, BLUE, GREEN
 KPI_TITLE = "KEY OPERATING METRICS"
-from ng_build import order
+from ng_build import order, same_start, start_rows
 from ng_extract import period_of
 
 
@@ -94,6 +94,9 @@ def main():
     a = ap.parse_args()
     plan = json.load(open(a.plan)); C = json.load(open(os.path.join(a.work, "candidates.json")))["candidates"]
     wb = openpyxl.load_workbook(a.model); ws = mod_sheet(wb)
+    bwb = openpyxl.load_workbook(a.before) if a.before else None
+    # the builder's choice of walk (same_start): gaap_rows are rows of the model as extracted, so the start rows are read from the before copy
+    gaap_rows, start_r = (json.load(open(os.path.join(a.work, "candidates.json"))).get("gaap_rows") or {}, start_rows(plan, mod_sheet(bwb))) if bwb else ({}, {})
     ev, pm = Evaluator(ws), PeriodMap(ws)
     nb = section_bounds(ws, plan.get("section_title", "NON-GAAP METRICS"))
     if plan["metrics"] and not nb: raise SystemExit("no NON-GAAP METRICS section in the model - run ng_build.py first")
@@ -113,7 +116,7 @@ def main():
         for c in sorted(pm.per):
             if c in pm.estimate or ws.cell(er, c).value is None: continue
             key = pm.key(c)
-            cs = [x for x in by.get((m["key"], key), []) if x.get("start_matches_model") is not False
+            cs = [x for x in by.get((m["key"], key), []) if x.get("start_matches_model") is not False and same_start(x, gaap_rows, start_r.get(m["key"]))
                   and not any(e.get("source") and e["metric"] == m["key"] and e["period"] == key and e["source"] in x["source"]
                               and e.get("line") in (None, x.get("line")) for e in plan.get("exclude_sources", []))]   # same filter as ng_build
             if not cs: continue
@@ -156,7 +159,7 @@ def main():
     moved, tabs = [], []
     if a.before:
         titles = (plan.get("section_title", "NON-GAAP METRICS"), KPI_TITLE)
-        moved, tabs, _ = compare_before(ws, openpyxl.load_workbook(a.before), titles, ev)
+        moved, tabs, _ = compare_before(ws, bwb, titles, ev)
     import modfill
     col_bad += [f"fill convention: {x}" for x in modfill.summary(modfill.check(a.model))]   # quarters plain, years grey
     import notebox; col_bad += [f"squashed note box: {x}" for x in notebox.check(a.model)[:12]]
