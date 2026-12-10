@@ -91,7 +91,7 @@ TOPEX_RE = r"total operating (costs?|expenses)|total costs?,? (and )?(operating 
 REV_TOTAL_RE = r"(total |net )*(sales|revenues?) and (other )?(operating )?revenues?(,? net)?"   # CVNA: 'Net sales and operating revenues'
 OTHER_NET_RE = r"other (non-?operating )?\(?(income|expense)s?\)?( \(?(income|expense)s?\)?)?(,| -| –| —)? ?net$"   # 'Other income - net', 'Other (income) expense, net'
 NONOP_RULES = [
-    (r"^interest expense|interest expense, net|^interest and debt expense|^interest, net|^interest \((income|expense)\) (expense|income)|^net interest (and other financing )?expenses?|^interest and (other )?financing (expenses?|costs?)", "INTEXP"),   # NKE: a net line; VVV: 'Net interest and other financing expenses'
+    (r"^financ(e|ial|ing) (expenses?|costs?)\b|^interest expense|interest expense, net|^interest and debt expense|^interest, net|^interest \((income|expense)\) (expense|income)|^net interest (and other financing )?expenses?|^interest and (other )?financing (expenses?|costs?)", "INTEXP"),   # NKE: a net line; VVV: 'Net interest and other financing expenses'
     (r"^interest income(?!.*other)|^interest \(income\)$|^investment income|^interest and investment income", "INTINC"),
     (r"extinguishment", "DEBTEXT"),
     (r"equity in (net )?(earnings|income|loss|losses)|equity method|equity income|(earnings|income) (from|of) (equity|unconsolidated|affiliates)", "EQAFF"),
@@ -550,6 +550,7 @@ def map_cf(rows, ov):
     disc_inc = []                                      # the discontinued-operations income lines among the non-cash items
     for n, (lab, vals) in enumerate(rows):
         l = norm(lab); x = vals[0] if vals else None
+        l = re.sub(r"\bat(end|beginning)of\b", r"at \1 of", l)   # TEVA: the converter glues '... restricted cash atendof period'
         if not l: continue                             # an unlabeled subtotal
         # FMC: the discontinued operations' cash is listed line by line under a heading for each activity ('Cash provided
         # (required) by operating activities of discontinued operations:'), then the block's total. Only the total counts.
@@ -618,7 +619,7 @@ def map_cf(rows, ov):
         if l.startswith("less") and "discontinued operations" in l and "end of" in l: continue   # FMC: taken off total cash to reach the ending cash line
         if l.startswith("cash") and ("end of" in l or "ending balance" in l): sect = "POST"   # the roll-forward closes the statement
         if sect == "POST":
-            if l.startswith("effect of exchange") or "exchange rate" in l or re.match(r"(foreign )?currency effect|effect of (foreign )?(currency|exchange)", l): chk["FX"] = x   # NOW: 'Foreign currency effect on cash...'; NEU: 'Effect of foreign exchange on cash...'
+            if l.startswith("effect of exchange") or "exchange rate" in l or re.match(r"(foreign )?currency effect|effect of (foreign )?(currency|exchange)|translation adjustments? on cash", l): chk["FX"] = x   # NOW: 'Foreign currency effect on cash...'; NEU: 'Effect of foreign exchange on cash...'
             elif "beginning of" in l or re.match(r"beginning\b.*\bcash", l): chk.setdefault("BEG", x); begs.append(x)   # NTRA: 'Beginning - cash equivalents & restricted cash'
             elif "end of" in l or "ending of" in l or "ending balance" in l or re.match(r"ending\b.*\bcash", l): chk.setdefault("END", x); chk.setdefault("END_LABEL", lab); ends.append([lab, x])
             elif l.startswith("restricted cash") and "included in" in l: chk["RC"] = chk.get("RC", 0) + x   # NOW 2026: current + non-current component lines add up
@@ -828,7 +829,8 @@ def rescale_shares(Ic):
 
 def tie_out(key, I, Ic, B, Bc, C, Cc, TOL=TOL):
     e = []
-    if "GP" in Ic and abs(tot(I, "REV", "COGS") - Ic["GP"]) > TOL: e.append("gross profit")
+    unit = max((Cc.get("_RTOL", 0.15) - 0.15) / 3, 0)   # TEVA: a whole-million reporter's gross profit is a unit off its two lines (16,887 - 9,351 vs 7,537)
+    if "GP" in Ic and abs(tot(I, "REV", "COGS") - Ic["GP"]) > (max(TOL, 3 * unit) if unit >= 1 - 1e-9 else TOL): e.append("gross profit")
     oi_m = tot(I, *IS_SUM)
     if "OI" not in Ic: e.append("no operating income line found")
     elif abs(oi_m - Ic["OI"]) > TOL: e.append(f"operating income model {oi_m:.1f} vs reported {Ic['OI']}")

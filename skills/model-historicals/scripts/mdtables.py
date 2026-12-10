@@ -13,10 +13,11 @@ HEADS = {                                              # 'combined': a carve-out
 # CONSOLIDATED ...' (CE 10-Qs): an optional prefix; a sentence is not a heading
 # VVV 2017-20: the heading shares its table row with the period caption ('| Consolidated Balance Sheets | At September 30 |')
 HEAD_CAP = r"( (at|as of|(for the )?(fiscal )?(years?|(three|six|nine|twelve) months|quarters?) ended)\b[\w ,]{0,40})?"
-HEAD_PRE = r"([\w.,&'’ -]{1,60}?\b(inc|corp|corporation|company|co|ltd|plc|llc)\.?( and subsidiaries)? )?(unaudited )?(interim )?"
+HEAD_PRE = r"([\w.,&'’ -]{1,60}?\b(inc|corp|corporation|company|co|ltd|limited|plc|llc)\.?( and subsidiaries)? )?(limited )?(unaudited )?(interim )?"   # TEVA: the name wraps, so the heading line starts 'LIMITED CONSOLIDATED ...'
 NUM = re.compile(r"^\(?-?[\d,]*\.?\d+\)?$")
 DASH = {"—", "-", "–", "— )", "—)"}
 # a unit line, or a page footer where a statement's table runs across a page break (RH: 'PART I. FINANCIAL INFORMATION | FORM 10-Q | 7')
+SYMBOLS = {"§", "*", "**", "†", "‡"}                     # TEVA: in a value column, an amount too small to print
 SKIP_LABEL = re.compile(r"^\(?(in millions|in thousands|unaudited|dollars in)|^part [ivx]+\b|^form 10-[kq]\b|^\(\$?000\b", re.I)   # COHR: '($000 except per share data)' as a row
 ZW = re.compile("[\u200b\u200c\u200d\ufeff]")                      # invisible characters some filings put in empty cells
 # CVNA: the related-party amounts inside a label ('Cost of sales, including 14, 9, and 5, respectively, to related parties') are not part of its name
@@ -28,7 +29,7 @@ YEAR_HEAD = re.compile(r"(19|20)\d\d\s*(\(?\s*as (adjusted|restated|revised|reca
 HEAD_TAIL = r"(\s*\(.*\)|\s*[-–—]\s*unaudited)?"           # '(Unaudited)', '(in millions)'; HEI: '... – UNAUDITED'
 # HEI 10-Qs: the income statement's header is 'Six months ended April 30, | Three months ended April 30,' (the year to date, then the quarter)
 YTD_THEN_QTR = re.compile(r"\b((six|nine) months|(twenty|thirty|forty|\d\d)[\w-]* weeks) ended\b.*\b(three months|quarter|(twelve|thirteen|sixteen|12|13|16) weeks) ended\b", re.I)
-QTR_THEN_YTD = re.compile(r"\b(three months|quarter|(twelve|thirteen|sixteen|12|13|16) weeks) ended\b.*\b((six|nine) months|(twenty|thirty|forty|\d\d)[\w-]* weeks) ended\b", re.I)
+QTR_THEN_YTD = re.compile(r"\b(three months|quarter|(twelve|thirteen|sixteen|12|13|16) weeks) ended.*\b((six|nine) months|(twenty|thirty|forty|\d\d)[\w-]* weeks) ended", re.I)   # TEVA: 'Three months endedJune 30,' (glued by the converter)
 # STE: a date caption over the row of years: 'March 31, | 2025 | 2024', 'Years Ended March 31,', 'Three Months Ended June 30,', 'As of December 31,'
 DATE_HEAD = re.compile(r"((for the\s+)?(fiscal\s+)?(years?|periods?|quarters?|[\w-]+\s+(months|weeks))\s+ended\s+|as of\s+|at\s+)?(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)\.?\s+\d{1,2},?$", re.I)
 
@@ -77,6 +78,7 @@ def _rows(lines, j, scale, shares, min_rows):
     """rows of the table starting at line j; an unlabeled row keeps label "" (ABT prints total assets with no label);
     a row of years (a column header) is dropped"""
     rows, blanks, hd, hd0 = [], 0, None, None           # hd: the factor a valueless heading sets for the rows under it (hd0: the one before)
+    sym = []                                           # rows holding a lone footnote symbol in a value cell: (row index, label, line, factor)
     while j < len(lines):
         L = lines[j]
         if L.lstrip().startswith("|"):
@@ -98,6 +100,7 @@ def _rows(lines, j, scale, shares, min_rows):
                     own = re.search(r"\(in (thousands|millions)\)", low)   # THC: 'Weighted average shares ... outstanding (in thousands):'
                     if own and hd == shares: hd = 0.001 if own.group(1) == "thousands" else 1.0   # under a 'dollars in millions' statement
                 f = 1.0 if PER_SHARE.search(low) and "shares" not in low else (shares if "shares" in low or re.search(UNIT_COUNT, low) else hd if hd is not None else scale)
+                if any(c.strip() in SYMBOLS for c in L.split("|")): sym.append((len(rows), lab, L, f))
                 rows.append((lab, vals if f == 1.0 else [round(v * f, 4) for v in vals]))
         elif ZW.sub("", L).strip() == "":                  # a line holding only an invisible character is blank too
             blanks += 1
@@ -106,7 +109,26 @@ def _rows(lines, j, scale, shares, min_rows):
         if blanks > 3 and len(rows) > min_rows:
             break
         j += 1
+    if sym:                                            # TEVA: '§' / '*' in a value column is an amount too small to print: 0.0 in its place,
+        cnt = {}                                       # only where the row is otherwise short of the table's usual number of values
+        for _, v in rows:
+            if v: cnt[len(v)] = cnt.get(len(v), 0) + 1
+        n = max(cnt, key=cnt.get) if cnt else 0
+        for i, lab, L, f in sym:
+            if i < len(rows) and rows[i][0] == lab and len(rows[i][1]) < n:
+                z = _symbol_zeros(L, n)
+                if z: rows[i] = (lab, z if f == 1.0 else [round(v * f, 4) for v in z])
     return rows, j
+
+
+def _symbol_zeros(line, n):
+    """the values of a row when each lone footnote symbol after the label counts as 0.0 in its place, if that gives the
+    table's usual n values; else None. TEVA: 'Share in (profits) losses ... | § | (21)' is 0 this year, (21) last year"""
+    cells = [ZW.sub("", c.replace("$", "").replace("\\", "")).strip() for c in line.strip().strip("|").split("|")]
+    k = next((i for i, c in enumerate(cells) if c and not NUM.match(c) and c not in DASH), None)
+    if k is None or not any(c in SYMBOLS for c in cells[k + 1:]): return None
+    _, vals = parse_row("|" + "|".join([cells[k]] + ["—" if c in SYMBOLS else c for c in cells[k + 1:]]) + "|")
+    return vals if len(vals) == n else None
 
 
 def is_heading(line, pat):
@@ -131,6 +153,13 @@ def find_tables(text, min_rows=12):
             elif re.search(r"\bstatements? of$", flat(l), re.I):   # WEX 2016 10-Qs: 'CONDENSED CONSOLIDATED STATEMENTS OF' and, two lines down, 'INCOME'
                 k = next((k for k in range(i + 1, min(i + 4, len(lines))) if flat(lines[k])), None)
                 if k is not None and re.fullmatch(HEAD_PRE + pat + HEAD_TAIL, flat(l) + " " + flat(lines[k]), re.I): heads.append(k)
+            elif re.match(HEAD_PRE + r"(condensed )?(consolidated|combined) (statements? of|balance)\b", flat(l), re.I) and not l.lstrip().startswith("|"):
+                # TEVA 2026 Q1: the heading is cut mid-word over three lines ('... STATEMENTS OF CASH F', 'L', 'OWS')
+                ks, got = [k for k in range(i + 1, min(i + 8, len(lines))) if flat(lines[k])][:2], flat(l)
+                for k in ks:
+                    if not re.fullmatch(r"[A-Za-z]{1,20}", flat(lines[k])): break
+                    got += flat(lines[k])
+                    if re.fullmatch(HEAD_PRE + pat + HEAD_TAIL, got, re.I): heads.append(k); break
         # ESI: the table of contents is a markdown table whose rows are statement names ('|  | Condensed Consolidated
         # Balance Sheets |  |'), and the page numbers parse as values. Try headings outside a table first.
         heads = [i for i in heads if not lines[i].lstrip().startswith("|")] + [i for i in heads if lines[i].lstrip().startswith("|")]
@@ -222,17 +251,27 @@ def shares_from_release(text):
     pair = None                                        # GGG: the first table that prints both counts (so both are in one unit)
     tsb = tsd = None
     share_hd = False                                   # under a 'Weighted average shares outstanding:' heading
-    tbl, ya = [], False                                # the current table's lines; its year-ago column (False = not looked up yet)
+    tbl, ya, bridge = [], False, False                 # the current table's lines; its year-ago column (False = not looked up yet); a restatement walk
     for line in text.split("\n") + [""]:
         if not line.startswith("|"):
             if tsb and tsd: pair = pair or (tsb, tsd)
-            tsb = tsd = None; tbl, ya = [], False
+            tsb = tsd = None; tbl, ya, bridge = [], False, False
             continue
         tbl.append(line)
+        if len(tbl) <= 6 and re.search(r"previously\s*reported", line, re.I) and re.search(r"adjust|revis|restat", line, re.I):
+            bridge = True                              # TEVA: 'As previously reported | Adjustment | As revised': a walk of an earlier period, not this quarter
+        if bridge: continue
         lab, v = parse_row(line)
         if not lab:
             continue
         l = lab.lower()
+        if v and l.rstrip().endswith(":"):             # TEVA: the heading and its first sub-label share a row:
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]   # '| Weighted average number of shares (in millions): | Basic | 1,149 | ...'
+            sub = next((c for c in cells[cells.index(lab) + 1:] if re.match(r"(basic|diluted)\b", c, re.I)), None) if lab in cells else None
+            if sub:
+                share_hd = bool(re.search(r"weighted.average|\bshares\b", l)) and not re.search(r"non-gaap|adjusted|per share", l)
+                if not share_hd: continue              # the per-share heading ('... per share: | Basic ($) | 0.42') and the non-GAAP count
+                l = sub.lower()
         if not v or l.rstrip().endswith(":") and all(x == 0 for x in v):   # a heading (a stray '-' parses as 0)
             share_hd = bool(re.search(r"weighted.average|\bshares\b", l))
             continue

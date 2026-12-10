@@ -250,7 +250,7 @@ def blocks(rows, guidance=(), outlook=()):
     out, cur = [], None
     def is_start(l, v):                 # 'GAAP net income', or a plain GAAP metric row ('Net income') with values
         return v and (re.match(r"^(gaap|u\.s\. gaap|reported|as reported) ", l) and "per share" not in l and "used for diluted" not in l
-                      and "shares" not in l and "margin" not in l or l in PLAIN_GAAP
+                      and "shares" not in l and "margin" not in l or l in PLAIN_GAAP or l.replace(" (loss)", "") in PLAIN_GAAP   # TEVA: 'Operating income (loss)', 'Gross profit (loss)'
                       or not re.match(r"^(non-gaap|adjusted) ", l) and metric_of(l) in ("net income", "net income attributable to common stockholders"))   # ESI to 2020: 'Net (loss) income attributable to common stockholders' 
     def adjusted_ebitda_follows(i):     # a plain EBITDA row is a subtotal when the block goes on to 'Adjusted EBITDA'
         for _, lab2, v2 in rows[i + 1:]:
@@ -263,11 +263,21 @@ def blocks(rows, guidance=(), outlook=()):
                 and not NCI.search(l) and "common" not in l and not PER_SHARE.search(l)): return False                       # the common holders' after preferred dividends)
         return next(("ebitda" in l2 for l2, v2 in ((norm(clean(r[1])), r[2]) for r in rows[i + 1:])
                      if v2 and (re.match(r"^(non-gaap|adjusted) ", l2) or l2 in ("ebitda", EBITDA_LONG))), False)   # HEI: the total is plain 'EBITDA'   # only when the next adjusted total is EBITDA (WEX, SCL: such a row before 'Adjusted net income' is read elsewhere)
+    NUMERATOR = r"\bfor diluted\b|used for diluted"      # TEVA: 'Non-GAAP net income ... for diluted earnings per share' is dollars, a numerator
+    def holders_ni_start(i, l, v):      # TEVA: plain columns, 'Net income (loss) attributable to Teva' ... 'Non-GAAP net income attributable to Teva'
+        if not (v and metric_of(l).startswith("net income attributable to ") and not re.match(r"^(non-gaap|adjusted) ", l)
+                and not NCI.search(l) and "common" not in l and not PER_SHARE.search(l)): return False
+        for l2, v2 in ((norm(clean(r[1])), r[2]) for r in rows[i + 1:]):
+            if not v2: continue
+            if is_start(l2, v2): return False
+            if re.match(r"^(non-gaap|adjusted) ", l2):       # the next adjusted total decides
+                return metric_of(l2) == metric_of(l) and not PER_SHARE.search(l2) and not re.search(NUMERATOR, l2)   # the same holders' share (UHS: not a bare 'Adjusted net income')
+        return False
     for i, (ln, lab, v) in enumerate(rows):
         l = norm(clean(lab)); tag = TAG.search(l); bare = TAG.sub("", l)
         nm = re.sub(r"^net earnings\b", "net income", metric_of(bare)) if tag else metric_of(bare)   # COHR: 'Net earnings ... on GAAP basis' is net income
         phrase = bool(tag) and "basis" in tag.group(0)             # COHR: under the phrase tag, gross margin and operating income start walks too
-        start = is_start(l, v) or holders_ebitda_start(i, l, v) or bool(v and tag and tag.group(1) == "gaap" and "per share" not in l and
+        start = is_start(l, v) or holders_ebitda_start(i, l, v) or holders_ni_start(i, l, v) or bool(v and tag and tag.group(1) == "gaap" and "per share" not in l and
                                        (nm.startswith("net income") or nm in OI_STARTS or phrase and nm == "gross profit"))   # FMC; JKHY 2022: 'Operating income (GAAP)'
         if not start and v and phrase and tag.group(1) == "gaap":   # COHR: 'Research & development on GAAP basis' opens an expense
             cur = None; continue                                    # walk, not an earnings one: the walk above it is over
@@ -282,6 +292,8 @@ def blocks(rows, guidance=(), outlook=()):
         # USFD: 'EBITDA (Non-GAAP)' / 'EBITDA and EBITDA margin (Non-GAAP)' is a tagged subtotal on the way to 'Adjusted EBITDA (Non-GAAP)'
         plain_ebitda = l in ("ebitda", EBITDA_LONG) or bare in ("ebitda", "ebitda and ebitda margin")
         end_m = plain_ebitda and not adjusted_ebitda_follows(i) or not plain_ebitda and (re.match(r"^(non-gaap|adjusted) ", l) or (tag and tag.group(1) == "non-gaap"))
+        if end_m and v and re.search(NUMERATOR, l) and PER_SHARE.search(l):   # TEVA: the statement table's numerator row ends no walk
+            cur = None; continue
         if end_m and v:
             m = metric_of(bare)
             if EBITDA_WORDS.search(m): m = "ebitda"                  # FMC: EBITDA in words
@@ -330,7 +342,9 @@ def blocks(rows, guidance=(), outlook=()):
         if v and re.match(r"non-gaap (diluted )?net (income|loss).*per (diluted |basic )?share|non-gaap diluted net income.*per share"
                           r"|adjusted (diluted earnings per share|diluted eps|earnings per diluted share|earnings per share( from continuing operations)?$|eps$)"
                           r"|diluted adjusted .*earnings.* per share"
-                          r"|continuing operations adjusted (diluted )?earnings per share$", l) \
+                          r"|continuing operations adjusted (diluted )?earnings per share$"
+                          r"|non-gaap diluted eps\b|non-gaap earnings per share\b", l) \
+                and not re.search(r"\bfor diluted\b|used for diluted", l) \
                 and not (re.search(r"\bbasic\b", l) and "diluted" not in l):     # NOW prints '... per share - basic' above '- diluted'
             flush(); extras.append(("reported non-gaap eps", [(ln, lab, v)]))
             # BURL: 'Diluted weighted average shares outstanding (f)' one row above 'Adjusted Earnings per Share'
@@ -413,6 +427,7 @@ def drop_subtotals(start, items):
     """printed subtotals inside a walk are not adjustments: a row equal to the running total (start + items so far) or to
     the items since the last subtotal (at least one) is dropped. Used only when the rows as printed do not add up."""
     out, run, since, sub = [], start, [], None
+    whole = all(float(v).is_integer() for v in [start] + [it[1] for it in items])
     for it in items:
         x = it[1]
         if since and sub is not None and abs(x - sub - sum(since)) <= 0.15:   # VVV from 2023: 'Total adjustments, after tax' = 'Total adjustments, pre-tax' + the tax line after it
@@ -420,6 +435,9 @@ def drop_subtotals(start, items):
         # a subtotal of the lines since the last one. After a lone line it must repeat it exactly (SFM: 'Total special
         # items' under one special item); ESI Q4 21: 6.5 after a lone 6.4 is another item, not a subtotal
         if since and (abs(x - run) <= 0.15 or abs(x - sum(since)) <= (0.15 if len(since) >= 2 else 0.005)):
+            since = []; sub = x; continue
+        # TEVA: a row NAMED as a subtotal ('EBITDA') in a whole-million table sits a unit or two off its lines' own sum
+        if len(since) >= 2 and whole and re.fullmatch(r"ebitda|ebit|(sub)?total\b.*", norm(clean(it[0]))) and abs(x - run) <= 3:
             since = []; sub = x; continue
         out.append(it); run += x; since.append(x)
     return out
@@ -718,6 +736,20 @@ def _tables(text):
 
 PER_DILUTED = re.compile(r"\|\s*per\s*diluted\s*share\s*(?=\|)", re.I)   # WEX: '$ | per diluted share' columns ('per dilutedshare' in older releases)
 PERIOD_CAPTION = re.compile(r"\b(three|six|nine|twelve) months ended|\b(quarter|year) ended", re.I)
+WEEKS_CAPTION = re.compile(r"\b(13|26|39|52|53)[- ]?weeks?\s*ended", re.I)   # USFD: '13-WeeksEnded', '26-Weeks Ended'
+
+
+def first_caption_word(text):
+    """the first period length a caption names, months or weeks ('three' for '13 Weeks Ended'); None if none"""
+    ms = sorted([(m.start(), m.group(0).lower().split()[0]) for m in PERIOD_CAPTION.finditer(text)] +
+                [(m.start(), {"13": "three", "26": "six", "39": "nine"}.get(m.group(1), "twelve")) for m in WEEKS_CAPTION.finditer(text)])
+    return ms[0][1] if ms else None
+
+
+def caption_words(text):
+    """the period lengths a table's caption names: three / six / nine / twelve / quarter / year (weeks as months)"""
+    w = {m.group(0).lower().split()[0] for m in PERIOD_CAPTION.finditer(text)}
+    return w | {{"13": "three", "26": "six", "39": "nine"}.get(m.group(1), "twelve") for m in WEEKS_CAPTION.finditer(text)}
 
 
 def _per_split(x, y):
@@ -897,13 +929,13 @@ def main():
         if not rev_row or not c: return None
         v = ev.v(ws.cell(rev_row, c).coordinate)
         return v if isinstance(v, (int, float)) else None
-    def from_shareholders(start, items, per, line):
+    def from_shareholders(start, items, per, line, tol=0.15):
         """FMC: a walk that starts from the shareholders' net income ('Net income (loss) attributable to FMC stockholders
         (GAAP)'); the built bridge starts at the model's consolidated Net Income row, so the minority holders' share becomes
         the first line. -> (start, items, True tied to the model | False the model has the period and it does not tie | None)"""
         mvn, nci = model_val("net income", per), (model_val("noncontrolling interests", per) if "noncontrolling interests" in gaap else None) or 0.0
         if mvn is None: return start, items, None
-        if abs(mvn + nci - start) > 0.15: return start, items, False
+        if abs(mvn + nci - start) > tol: return start, items, False   # TEVA: tol 3 for a whole-million walk (the model's Q4 is the year less three rounded quarters)
         if abs(start - mvn) > 0.049:
             items = [("Net income attributable to noncontrolling interests (the walk starts from the shareholders' share)", round(start - mvn, 6), line)] + items
         return mvn, items, True
@@ -914,6 +946,7 @@ def main():
         P = s["period"]; yy = int(P[3:])
         fy_only_doc = False
         off_basis = set()          # (period, basis) columns of THIS document whose GAAP start differs from the model
+        foreign = []               # (first line, last line) of one-column tables that belong to another period
         on_basis = set()           # ... whose net income walk starts at the model's net income: EPS and shares belong to that walk (VVV 2020-22: a segment's 'Operating income' walk in the same release is not the model's row)
         off_ni = set()             # ... raised by a net income walk itself (ESI decks: an EBITDA walk on other columns): never cleared
         br = restatement_bridges(text)
@@ -963,6 +996,7 @@ def main():
             if key == "reported non-gaap eps" and growth_row(lines0[first[0] - 1]) and plain_eps:
                 continue                                                   # VVV: a highlights row ('Adjusted EPS | 0.45 | 0.46 | (2 %) | 5 %': results and growth rates) when the
                                                                            # document also prints the reconciliation's own EPS row; SCL prints only rows with a % change column
+            if key in EXTRAS and any(lo <= first[0] <= hi for lo, hi in foreign): continue   # BURL: the EPS / shares of another period's one-column table
             if key in EXTRAS:
                 if n == 2 and P.startswith("Q4") and fy_only_doc: roles = roles[2:]
                 vals = first[2]
@@ -985,12 +1019,15 @@ def main():
             if n == 2 and P.startswith("Q4") and start_metric in gaap:
                 if model_val(start_metric, f"FY {yy:02d}") is not None and abs(model_val(start_metric, f"FY {yy:02d}") - first[2][0]) < 0.15:
                     roles = roles[2:]; fy_only_doc = True
-            if n == 2:                                                     # UHS: one two-column table per period length; its own title rows say which
-                top = first[0] - 1
-                while top > max(first[0] - 11, 0) and lines0[top - 1].lstrip().startswith("|"): top -= 1
-                w = {m.group(0).lower().split()[0] for m in PERIOD_CAPTION.finditer(next((x for x in lines0[top:first[0] - 1][::-1] if PERIOD_CAPTION.search(x)), ""))}
-                if w and w <= {"six", "nine"}: continue                    # year to date: not the quarter's
-                if w and w <= {"twelve", "year"} and P.startswith("Q4"): roles = roles[2:] if len(roles) == 4 else roles
+            top = first[0] - 1                                             # UHS: one table per period length; its own title rows say which
+            while top > max(first[0] - 11, 0) and lines0[top - 1].lstrip().startswith("|"): top -= 1
+            capl = next((x for x in lines0[top:first[0] - 1][::-1] if caption_words(x)), "")
+            w = caption_words(capl)
+            if w and w <= {"six", "nine"}: continue                        # year to date: not the quarter's (USFD: a 26-week table with a Change column)
+            if n == 2 and w and w <= {"twelve", "year"} and P.startswith("Q4"): roles = roles[2:] if len(roles) == 4 else roles
+            if n == 2 and P.startswith("Q4") and w & {"three", "quarter"} and w & {"twelve", "year"}:   # PODD Q4 20: 'Three Months Ended | Year Ended',
+                q = (f"Q4 {yy:02d}", "3M", "current"); fy = (f"FY {yy:02d}", "FY", "current")         # one column each: the quarter and the year,
+                roles = [q, fy] if first_caption_word(capl) in ("three", "quarter") else [fy, q]   # in the caption's order
             for i in range(min(n, len(roles))):
                 per, basis, vint = roles[i]
                 if basis == "YTD": continue
@@ -1012,6 +1049,10 @@ def main():
                 elif abs(start + sum(x for _, x, _ in items) - end) > 0.15 and \
                         rounding_item(start, items, end, [start, end] + [x for _, x, _ in items]):
                     items = items + rounding_item(start, items, end, [start, end] + [x for _, x, _ in items])   # NOW Q3 24: 418+426+23+4 = 871 vs 872 printed
+                elif abs(start + sum(x for _, x, _ in items) - end) > 0.15 and len(drop_subtotals(start, items)) < len(items) and \
+                        rounding_item(start, drop_subtotals(start, items), end, [start, end] + [x for _, x, _ in items]):
+                    items = drop_subtotals(start, items)                  # TEVA: the 'EBITDA' subtotal out, then a unit of whole-million rounding
+                    items = items + rounding_item(start, items, end, [start, end] + [x for _, x, _ in items])
                 elif abs(start + sum(x for _, x, _ in items) - end) > 0.15:
                     unresolved.append((s["path"], key, per, "items do not add up")); continue
                 if 0.05 < abs(start + sum(x for _, x, _ in items) - end) <= 0.15:      # PODD: a one-decimal table a unit off its own total
@@ -1019,7 +1060,8 @@ def main():
                 sm = start_metric
                 off = False
                 if sm.startswith("net income attributable to") and "common" not in sm and sm not in gaap and "net income" in gaap:
-                    start, items, tied = from_shareholders(start, items, per, first[0])
+                    start, items, tied = from_shareholders(start, items, per, first[0],
+                                                           3 if all(float(x).is_integer() for x in [start, end] + [x for _, x, _ in items]) else 0.15)
                     if tied: sm = "net income"
                     elif tied is False: off = True       # WEX: a column the model cannot tie to its own net income is off its basis, not unchecked
                 mv = model_val(sm, per) if sm in gaap else None
@@ -1029,6 +1071,11 @@ def main():
                     start, pre = from_continuing(first[1], start, mv, model_val("discontinued operations", per), first[0], btol)
                     if pre: items = pre + items; items = items + rounding_item(start, items, end, vals)
                 if mv is not None and abs(mv - start) < btol and start_metric == "net income" and not off: on_basis.add((per, basis))
+                if (mv is not None and abs(mv - start) >= btol or off) and n == 1 and not off:
+                    lo = hi = first[0]                                     # TEVA Q3 22: a one-column walk whose period is named only in a footnote (another
+                    while lo > 1 and lines0[lo - 2].lstrip().startswith("|"): lo -= 1   # period's table) is dropped, with the EPS and shares printed
+                    while hi < len(lines0) and lines0[hi].lstrip().startswith("|"): hi += 1   # in the same table; it says nothing about the release's own columns
+                    foreign.append((lo, hi)); continue
                 if mv is not None and abs(mv - start) >= btol or off:
                     off_basis.add((per, basis))
                     if start_metric == "net income": off_ni.add((per, basis))
