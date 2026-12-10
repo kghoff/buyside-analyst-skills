@@ -201,6 +201,8 @@ def test_consumer_copies_are_identical():
     copies = {s: os.path.join(skills, s, "scripts", "valbasis.py") for s in
               ("model-price-history", "model-valuation", "model-multiples", "model-short", "model-earnings-before")}
     missing = [s for s, p in copies.items() if not os.path.exists(p)]
+    if len(missing) == len(copies):
+        pytest.skip("none of the consumers is here: the /financial-model giveaway ships model-kpis on its own")
     assert not missing, missing
     drift = [s for s, p in copies.items() if open(p).read() != src]
     assert not drift, drift

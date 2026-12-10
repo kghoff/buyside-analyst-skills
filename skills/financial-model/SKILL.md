@@ -80,6 +80,51 @@ Read the stage file in full before starting that stage, then follow it with thes
   rounding entries (a difference of up to 3 units at the filing's own precision, put in that block's "Other" row)
   are not yours to make or remove: the scripts log each one and show it in orange.
 
+## When a script fails: fix it on this machine
+
+Filings come in more layouts than the scripts have seen, so a run can hit one they misread. When that happens, fix
+the script in this skill's own folder and carry on: the user has no one else to fix it. Tell the user in one line
+what broke and that you are fixing it, then fix it without asking.
+
+**What to fix:**
+- a script that stops with an error (a Python or Node traceback);
+- a filing that still does not tie after its `label_overrides` (Stage 2), when the filing itself adds up and the
+  script misread it: a statement heading it did not recognise, a line sent to the wrong row, a column or unit taken
+  wrongly, a subtotal counted twice;
+- a statement, table or row the script reports as missing, when the filing's Markdown has it;
+- a verify failure that is not flagged, and a value a check rejects although it is printed on the cited line.
+
+**What not to fix:** a filing that really does not add up (flag it as the stage says); a company out of scope (bank,
+insurer, REIT, foreign filer); a network error from sec.gov (wait a minute and run the same command again); a
+document the company never filed.
+
+**How:**
+1. Find the cause before changing anything: open the filing's Markdown at the failing table and the script that read
+   it. Read the stage's `NOTES.md` (`$STEPS/<stage>/NOTES.md`) first: it says why the scripts work as they do.
+2. Make the smallest change that reads this layout **for any company**: a pattern, a rule, a guard, in
+   `$STEPS/<stage>/scripts/`. Never name the company or ticker in code, never type a number from a filing, never
+   loosen a tolerance or a check so that it passes, and never edit the model by hand. Change a check script
+   (`verify.py`, `kpi_check.py`, `ng_verify.py`) only when the check itself is provably wrong, and say so in the
+   report.
+3. Add a test of a few lines that reproduces the layout to `$STEPS/<stage>/tests/test_local_fixes.py`, as the other
+   test files in that folder do. Then run the stage's tests:
+   `cd "$STEPS/<stage>" && $PY -m pytest tests -q -m "not slow" -p no:cacheprovider`. If pytest is missing, install
+   it first (`$PY -m pip install --user pytest`; the same `--break-system-packages` case as Step 0). Every test must
+   pass: the other tests are the layouts of earlier companies, and a fix that breaks one is the wrong fix.
+4. Rerun the stage from its first step for this company. The fix must not lower the number of filings that tie or
+   checks that pass.
+5. At most 3 attempts per problem. If it is still not fixed, undo your changes to that file
+   (`git -C "$BASE" checkout -- <file>`), go on as the stage says for an unfixed problem (flag the year, leave the
+   section out), and name it in the report.
+6. Add an entry to `$BASE/LOCAL_FIXES.md`: the date, the company, the file changed, what the filing printed, what
+   you changed, and the filings tied before and after.
+
+When this skill runs inside the full toolkit it came from (`$STEPS` is `$BASE/..`), that repository's own rules for
+fixing a script apply instead of steps 3, 5 and 6.
+
+`git -C "$BASE" diff` shows every change made on this machine. If `$BASE` is not a git folder (the skill was copied
+rather than cloned), copy a file into `$BASE/.local_backup/` before its first change, so it can be put back.
+
 ## Stage 1: Collect
 
 ```bash
@@ -96,7 +141,9 @@ Follow its workflow, with these changes:
 
 - **Locate:** if it answers `"gather"` after Stage 1, use `best` (a company with under 10 years of filings).
 - **Extract** exits 1 when a filing does not tie to its own subtotals. Read `extract_report.md`, write
-  `label_overrides` for the lines that explain it, and rerun. **At most 2 rounds.** Then go on whatever the result.
+  `label_overrides` for the lines that explain it, and rerun. **At most 2 rounds.** A filing that still fails
+  because the script misread it (see "When a script fails" above), or a statement reported missing that the
+  filing has: fix the script, then rerun. Then go on whatever the result.
   Exit code 3 (a bank, insurer or REIT): tell the user this skill does not cover them, and stop.
 - **Segment change** (diagnostics section A): do not stop. Keep every period as originally reported, and say so in
   the report.
@@ -130,7 +177,10 @@ Follow it, with these changes:
   lines about decks, call transcripts and investor events out of the discovery prompt before sending it.
 - Segment-level rows: only as the company reports them; where the segments changed, each period as reported.
 - If the non-GAAP extract prints `NOT READ` (releases that print adjusted figures in a table the reader could not
-  read), go on, and name those periods and measures in the report under "Not verified".
+  read), or finds no reconciliation although the releases print adjusted figures: carry the adjusted totals the
+  releases print (adjusted operating income, adjusted EBITDA, adjusted net income, adjusted EPS) as operating-metric
+  rows in the next step, so each value is still checked against its line, and say so in the report. Name the periods
+  and measures that are in neither place under "Not verified".
 
 ## Step 5: Report
 
@@ -147,9 +197,12 @@ One message, in this order, in plain English:
 4. **Every judgment call**, with the size of its effect: from `JUDGMENT_CALLS.md` and `ANALYZE_JUDGMENT_CALLS.md`
    in the work folder (`_model_work`, beside the model), and `NONGAAP_JUDGMENT_CALLS.md` in its `nongaap` subfolder.
 5. **Metrics found but not tracked**, and why.
-6. **What this run does not read:** investor decks and call transcripts, so a metric the company gives only there is
+6. **Scripts fixed on this machine** (if any): each entry this run added to `LOCAL_FIXES.md`, in one line each, and
+   any problem left unfixed. Say that the fixes stay in their copy of the skill, and that the skill's author would
+   welcome them (`git -C "<the skill folder>" diff` shows them).
+7. **What this run does not read:** investor decks and call transcripts, so a metric the company gives only there is
    not in the model.
-7. Open the file in Excel: the formulas calculate there. Blue is a reported number. The statements are tied to each
+8. Open the file in Excel: the formulas calculate there. Blue is a reported number. The statements are tied to each
    filing's own subtotals and their cells carry no note; each non-GAAP and operating-metric number carries a note
    naming its document and line, and the operating-metric values are checked by code against that line. Black is a
    sum, subtotal or ratio; green is a link to another row. Orange is a number no filing prints (a derived Q4 share

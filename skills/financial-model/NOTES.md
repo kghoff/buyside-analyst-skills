@@ -17,8 +17,17 @@
   folder exactly as it was. A rerun keeps `.git` and a top-level `examples/` folder (the owner's hand-added example
   models and screenshots) and replaces everything else; anything added by hand outside `examples/` is removed.
   `examples/` is not scanned for personal terms: check what goes in it by hand.
-- **The personal scan** reads every exported file except binary ones, README.md and LICENSE, for check-refs.sh's
+- **The personal scan** reads every exported file except README.md, LICENSE and binary ones (an `.xlsx` is read
+  part by part), for check-refs.sh's
   fixed terms plus `.refs-blocklist`. Without that file it warns on stderr: the scan then covers machine paths only.
+- **Fixing a script on the user's machine** (the owner's decision, 2026-12-10, after about 30 tickers): parsing will
+  still meet layouts no run has seen, and every user has Claude Code, so SKILL.md's "When a script fails" has their
+  Claude fix the script in its own copy rather than flag and move on. The guard rails: a general rule only (no ticker,
+  no typed number, no loosened check), a test in `tests/test_local_fixes.py`, every shipped test passing, no fewer
+  filings tied, at most 3 attempts then undo with git, and a line in `LOCAL_FIXES.md` that the report repeats. That
+  is why the export now ships each Python stage's `tests/`, `pytest.ini` and `NOTES.md` (pytest is installed only
+  when a fix is made); the collector's tests need vitest and stay behind. A fix a user sends back is a test plus a
+  diff, ready to bring into this repo under the usual rules. Inside this repo the repo's own rules apply instead.
 - **The export's README** is `giveaway/README.md`. It names the install folder, which `check-refs.sh` would flag in
   any file not called README.md.
 - **Not checked on Windows:** long paths. The base model's longest path is about 110 characters.

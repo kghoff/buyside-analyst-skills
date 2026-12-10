@@ -5,7 +5,7 @@ Parentheses = negative, em-dash = 0. Values keep the filing's own sign (costs us
 import re
 
 HEADS = {                                              # 'combined': a carve-out's statements before its spin-off (CNXC 2020)
-    "BS": r"(condensed )?(consolidated|combined)( condensed)? balance sheets?",
+    "BS": r"(condensed )?(consolidated|combined)( condensed)? (balance sheets?|statements? of financial (position|condition))",   # ROL: 'Statements of Financial Position'
     "IS": r"(condensed )?(consolidated|combined)( condensed)? statements? of (operations|(\(loss\) )?(income|earnings)( \(loss\))?|(operations and |income and |earnings and )?comprehensive (\(loss\) )?(income|loss)( \(loss\))?)",   # NOW prints one combined 'Statements of Comprehensive Income'; a separate short OCI statement (< min_rows) is skipped; BURL 2020: 'Statements of (Loss) Income'; GPC: 'Statements of Income and Comprehensive Income'
     "CF": r"(condensed )?(consolidated|combined)( condensed)? statements? of cash flows",
 }

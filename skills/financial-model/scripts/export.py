@@ -10,7 +10,7 @@ then put in --out: a failed export leaves --out exactly as it was. A rerun repla
 things it never touches: .git (the public repo) and a top-level examples/ folder (what the owner adds by hand:
 example models, a screenshot). Anything else added by hand is removed. examples/ is not scanned for personal terms.
 Publishing (git add / commit / push in that folder) is a separate step the owner does by hand."""
-import argparse, glob, json, os, re, shutil, sys, tempfile
+import argparse, glob, json, os, re, shutil, sys, tempfile, zipfile
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 SKILL = os.path.dirname(HERE)
@@ -39,16 +39,23 @@ def files():
            (os.path.join(HERE, "preflight.py"), "scripts/preflight.py"),
            (os.path.join(HERE, "plan_build.py"), "scripts/plan_build.py")]
     out += [(sk("collect-documents", "scripts", f), f"steps/collect-documents/scripts/{f}") for f in COLLECT]
+    out.append((sk("collect-documents", "NOTES.md"), "steps/collect-documents/NOTES.md"))
     for step, extra in MODEL_STEPS.items():
         out += [(p, f"steps/{step}/scripts/{os.path.basename(p)}") for p in sorted(glob.glob(sk(step, "scripts", "*.py")))]
         out.append((sk(step, "SKILL.md"), f"steps/{step}/STEPS.md"))
         out += [(sk(step, *e.split("/")), f"steps/{step}/{e}") for e in extra]
+        # the tests and NOTES.md: when a stranger's filing breaks a script, SKILL.md has Claude fix it there, read
+        # NOTES.md first and prove the fix against every earlier company's layout (the tests) before going on
+        out += [(sk(step, f), f"steps/{step}/{f}") for f in ("NOTES.md", "pytest.ini")]
+        out += [(p, f"steps/{step}/tests/{os.path.relpath(p, sk(step, 'tests')).replace(os.sep, '/')}")
+                for p in sorted(glob.glob(sk(step, "tests", "**", "*"), recursive=True))
+                if os.path.isfile(p) and "__pycache__" not in p.split(os.sep) and not p.endswith(".pyc")]
     return out
 
 
 def personal_hits(out, blocklist=BLOCKLIST):
     """Exported files that name a machine path, a build stage name or a term from the blocklist: [(file, term)].
-    Every file is read except binary ones (a NUL byte: .xlsx), README.md and LICENSE."""
+    Every file is read except README.md, LICENSE and binary ones (a NUL byte); an .xlsx is read part by part."""
     terms = [PERSONAL]
     if os.path.exists(blocklist):
         terms += [t.strip() for t in open(blocklist, encoding="utf-8") if t.strip()]
@@ -62,7 +69,10 @@ def personal_hits(out, blocklist=BLOCKLIST):
         for f in fs:
             if f in NOT_SCANNED: continue
             raw = open(os.path.join(d, f), "rb").read()
-            if b"\0" in raw: continue
+            if f.endswith(".xlsx"):                 # a workbook is a zip of XML: read its parts (a creator name, a note)
+                with zipfile.ZipFile(os.path.join(d, f)) as z:
+                    raw = b"\n".join(z.read(n) for n in z.namelist())
+            elif b"\0" in raw: continue
             m = rx.search(raw.decode("utf-8", errors="replace"))
             if m: hits.append((os.path.relpath(os.path.join(d, f), out).replace(os.sep, "/"), m.group(0)))
     return hits
@@ -79,7 +89,7 @@ def stage(tmp):
     with open(os.path.join(tmp, "steps", "collect-documents", "package.json"), "w", encoding="utf-8") as f:
         json.dump({"name": "financial-model-collect", "private": True, "type": "module", "dependencies": deps}, f, indent=2)
     with open(os.path.join(tmp, ".gitignore"), "w", encoding="utf-8") as f:
-        f.write("node_modules/\npackage-lock.json\n__pycache__/\n.DS_Store\n")
+        f.write("node_modules/\npackage-lock.json\n__pycache__/\n.pytest_cache/\n.local_backup/\n.DS_Store\n")
     open(os.path.join(tmp, MARKER), "w").close()
     hits = personal_hits(tmp)
     if hits:

@@ -37,7 +37,31 @@ def test_the_root_is_the_skill(out):
 def test_nothing_ships_that_needs_chrome_a_key_or_the_full_toolkit(out):
     names = {os.path.basename(f) for f in rel_files(out)}
     assert not names & {"transcripts.mjs", "render.mjs", "slides.mjs", "inbox.mjs", "peer_docs.mjs", "sheet2md.py", "export.py"}
-    assert not [f for f in rel_files(out) if "/tests/" in f or "__tests__" in f or f.endswith(".pyc") or "node_modules" in f]
+    assert not [f for f in rel_files(out) if "__tests__" in f or f.endswith(".pyc") or "__pycache__" in f or "node_modules" in f]
+
+
+def test_each_stage_ships_its_tests_and_notes_for_fixing_a_script_on_the_users_machine(out):
+    # SKILL.md has the stranger's Claude fix a script that misreads a new layout, read the stage's NOTES.md first,
+    # then prove the fix against every earlier company's layout: those layouts are the stage's tests. Without them a
+    # fix for one filing can silently break the next company's. The collector's tests need vitest (a dev install),
+    # so they stay behind; its NOTES.md ships.
+    for s in STAGES:
+        for f in ("NOTES.md", "pytest.ini", "tests/conftest.py"):
+            assert os.path.isfile(os.path.join(out, "steps", s, *f.split("/"))), (s, f)
+        assert len([f for f in rel_files(out) if f.startswith(f"steps/{s}/tests/test_")]) >= 10, s
+    assert os.path.isfile(os.path.join(out, "steps", "collect-documents", "NOTES.md"))
+
+
+@pytest.mark.slow
+def test_the_shipped_tests_pass_inside_the_export(out, tmp_path):
+    # the fix rule says "every test must pass" before going on: a test that fails out of the box (one reaching for a
+    # file only the full toolkit has) would stop a stranger's fix for nothing
+    env = {**os.environ, "PYTHONUTF8": "1", "BUYSIDE_SETTINGS": str(tmp_path / "no-settings.json"), "PYTHONDONTWRITEBYTECODE": "1"}
+    env.pop("PYTHONPATH", None)
+    for s in STAGES:
+        r = subprocess.run([sys.executable, "-m", "pytest", "tests", "-q", "-m", "not slow", "-p", "no:cacheprovider"],
+                           cwd=os.path.join(out, "steps", s), capture_output=True, text=True, env=env)
+        assert r.returncode == 0, f"{s}: {r.stdout[-1500:]}"
 
 
 def test_only_one_skill_is_listed_by_claude_code(out):
@@ -108,6 +132,7 @@ def test_every_script_the_instructions_name_is_shipped(out):
     for doc, home in INSTRUCTIONS.items():
         text = open(os.path.join(out, doc), encoding="utf-8").read()
         for token in sorted(set(MENTION.findall(text))):
+            if token.endswith("test_local_fixes.py"): continue      # the file the fix rule has Claude create
             assert resolve(token, home, shipped) in shipped, f"{doc} names {token}"
             n += 1
     assert n >= 30         # the pattern still finds the mentions (38 when written)
@@ -144,7 +169,7 @@ def test_every_python_module_imports_inside_the_export(out, tmp_path):
         r = subprocess.run([sys.executable, "-c", code, os.path.join(out, folder), *mods],
                            capture_output=True, text=True, env=env, cwd=str(tmp_path))
         assert r.returncode == 0, f"{folder}: {r.stderr[-800:]}"
-    assert seen == len([f for f in rel_files(out) if f.endswith(".py")])      # no module skipped
+    assert seen == len([f for f in rel_files(out) if f.endswith(".py") and "/tests/" not in f])   # no module skipped
     assert "roles" in [f[:-3] for f in os.listdir(os.path.join(out, "steps", "model-ratios", "scripts"))]
 
 
@@ -174,6 +199,17 @@ def test_the_personal_scan_finds_what_is_planted(out, tmp_path, capsys):
     assert ("steps/collect-documents/run.sh", "Zebrafund") not in hits and len(hits) == 2
     err = capsys.readouterr().err
     assert err.count("\n") == 1 and "WARNING" in err and ".refs-blocklist" in err
+
+
+def test_the_personal_scan_reads_inside_a_workbook(tmp_path):
+    # an .xlsx is a zip, so its bytes hold a NUL and a plain read skips it; a name in its document properties or a
+    # cell would then reach the public repo unseen
+    import zipfile
+    d = tmp_path / "x"; d.mkdir()
+    with zipfile.ZipFile(d / "t.xlsx", "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("docProps/core.xml", "<cp:coreProperties><dc:creator>Zebrafund</dc:creator></cp:coreProperties>")
+    bl = tmp_path / "blocklist"; bl.write_text("Zebrafund\n", encoding="utf-8")
+    assert export.personal_hits(str(d), blocklist=str(bl)) == [("t.xlsx", "Zebrafund")]
 
 
 def test_the_owners_own_blocklist_is_what_a_real_export_uses():
