@@ -87,7 +87,7 @@ OI_RE = r"(operating \(?(income|loss|profit|earnings)\)?( \(?(income|loss|profit
 # interest expense, net and income taxes' is income before interest and taxes (one year's filings drop the word 'before')
 EBIT_RE = r"(net )?\(?(income|earnings|loss)\b.*\b(?<!noncontrolling )(?<!minority )interest\b.*\band (income )?taxes$"
 NONOP_RULES = [
-    (r"^interest expense|interest expense, net|^interest and debt expense|^interest, net|^interest \((income|expense)\) (expense|income)|^net interest (and other financing )?expenses?", "INTEXP"),   # NKE: a net line; VVV: 'Net interest and other financing expenses'
+    (r"^interest expense|interest expense, net|^interest and debt expense|^interest, net|^interest \((income|expense)\) (expense|income)|^net interest (and other financing )?expenses?|^interest and (other )?financing (expenses?|costs?)", "INTEXP"),   # NKE: a net line; VVV: 'Net interest and other financing expenses'
     (r"^interest income(?!.*other)|^interest \(income\)$|^investment income|^interest and investment income", "INTINC"),
     (r"extinguishment", "DEBTEXT"),
     (r"equity in (net )?(earnings|income|loss|losses)|equity method|equity income|(earnings|income) (from|of) (equity|unconsolidated|affiliates)", "EQAFF"),
@@ -568,7 +568,7 @@ def map_cf(rows, ov):
         if l.startswith("less") and "discontinued operations" in l and "end of" in l: continue   # FMC: taken off total cash to reach the ending cash line
         if l.startswith("cash") and ("end of" in l or "ending balance" in l): sect = "POST"   # the roll-forward closes the statement
         if sect == "POST":
-            if l.startswith("effect of exchange") or "exchange rate" in l or re.match(r"(foreign )?currency effect|effect of (foreign )?currency", l): chk["FX"] = x   # NOW: 'Foreign currency effect on cash...'
+            if l.startswith("effect of exchange") or "exchange rate" in l or re.match(r"(foreign )?currency effect|effect of (foreign )?(currency|exchange)", l): chk["FX"] = x   # NOW: 'Foreign currency effect on cash...'; NEU: 'Effect of foreign exchange on cash...'
             elif "beginning of" in l or re.match(r"beginning\b.*\bcash", l): chk.setdefault("BEG", x); begs.append(x)   # NTRA: 'Beginning - cash equivalents & restricted cash'
             elif "end of" in l or "ending of" in l or "ending balance" in l or re.match(r"ending\b.*\bcash", l): chk.setdefault("END", x); chk.setdefault("END_LABEL", lab); ends.append([lab, x])
             elif l.startswith("restricted cash") and "included in" in l: chk["RC"] = chk.get("RC", 0) + x   # NOW 2026: current + non-current component lines add up
