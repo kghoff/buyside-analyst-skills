@@ -333,7 +333,7 @@ def blocks(rows, guidance=(), outlook=()):
         if sv and ("shares" in l) and ("non-gaap" in l or l.startswith("adjusted common shares")) and "reconciliation" not in l:   # ESI: 'Adjusted common shares outstanding' 
             extras.append(("non-gaap diluted shares", [(ln, lab, v)])); shares_at = i
         # SFM: 'Diluted weighted average shares outstanding' right under 'Adjusted diluted earnings per share'
-        elif sv and "diluted" in l and "shares" in l and "per share" not in l and not l.startswith(("gaap", "u.s. gaap")) and 0 < i - last_eps <= 3 and shares_at < last_eps:
+        elif sv and re.search(r"\bdilut(ed|ion)\b", l) and "shares" in l and "per share" not in l and not l.startswith(("gaap", "u.s. gaap")) and 0 < i - last_eps <= 3 and shares_at < last_eps:   # GPC: '... - assuming dilution'
             extras.append(("non-gaap diluted shares", [(ln, lab, v)])); shares_at = i
         # NOW from 2024: 'Weighted-average shares used to compute net income per share - diluted' (GAAP = non-GAAP count) under the non-GAAP EPS line
         elif sv and re.match(r"weighted.average shares used to compute .*per share - diluted", l) and 0 < i - last_eps <= 3 and shares_at < last_eps:
@@ -347,7 +347,8 @@ def blocks(rows, guidance=(), outlook=()):
                           r"|adjusted (diluted earnings per share|diluted eps|earnings per diluted share|earnings per share( from continuing operations)?$|eps$)"
                           r"|diluted adjusted .*earnings.* per share"
                           r"|continuing operations adjusted (diluted )?earnings per share$"
-                          r"|non-gaap diluted eps\b|non-gaap earnings per share\b", l) \
+                          r"|non-gaap diluted eps\b|non-gaap earnings per share\b"
+                          r"|adjusted diluted net (income|earnings) per (common )?share$", l) \
                 and not re.search(r"\bfor diluted\b|used for diluted", l) \
                 and not (re.search(r"\bbasic\b", l) and "diluted" not in l):     # NOW prints '... per share - basic' above '- diluted'
             flush(); extras.append(("reported non-gaap eps", [(ln, lab, v)]))

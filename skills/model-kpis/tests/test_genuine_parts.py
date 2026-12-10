@@ -48,3 +48,28 @@ def test_a_per_share_row_further_down_a_walk_is_still_kept():
     got = [b for b in blocks(table_rows(t + "| Adjusted net income (non-GAAP) |  | $ | 66 |  |  | $ | 46 |  |\n"))
            if b[0] == "non-gaap net income"]
     assert len(got) == 1 and any("per share" in lab for _, lab, _ in got[0][1])
+
+
+def test_adjusted_diluted_net_income_per_common_share_and_the_count_assuming_dilution_are_read():
+    # GPC releases from 2024 Q2: the per-share walk ends at 'Adjusted diluted net income per common share' and the next
+    # row is 'Weighted average common shares outstanding – assuming dilution'. Neither was recognised (the EPS rule wanted
+    # 'adjusted diluted earnings per share', the count rule the word 'diluted'), so the model's non-GAAP EPS and diluted
+    # share rows were empty for every period
+    t = ("| GAAP diluted net income per common share |  | $ | 1.62 |  |  | $ | 1.62 |  |\n"
+         "| Adjustments: |  |  |  |  |  |  |\n"
+         "| Restructuring and other costs (1) |  | 0.48 |  |  | 0.29 |  |\n"
+         "| Tax impact of adjustments (3) |  | (0.12) |  |  | (0.06) |  |\n"
+         "| Adjusted diluted net income per common share |  | $ | 1.98 |  |  | $ | 1.88 |  |\n"
+         "| Weighted average common shares outstanding – assuming dilution |  | 139,406 |  |  | 139,599 |  |\n")
+    got = blocks(table_rows(t))
+    eps = [b for b in got if b[0] == "reported non-gaap eps"]
+    sh = [b for b in got if b[0] == "non-gaap diluted shares"]
+    assert len(eps) == 1 and eps[0][1][0][2] == [1.98, 1.88]
+    assert len(sh) == 1 and sh[0][1][0][2] == [139406.0, 139599.0]
+
+
+def test_a_gaap_count_assuming_dilution_far_from_any_adjusted_eps_line_is_not_taken():
+    # the statement's own 'assuming dilution' count is the GAAP one: it is taken only right under an adjusted EPS line
+    t = ("| Diluted net income per common share |  | $ | 1.62 |  |  | $ | 1.62 |  |\n"
+         "| Weighted average common shares outstanding – assuming dilution |  | 139,406 |  |  | 139,599 |  |\n")
+    assert [b for b in blocks(table_rows(t)) if b[0] == "non-gaap diluted shares"] == []
