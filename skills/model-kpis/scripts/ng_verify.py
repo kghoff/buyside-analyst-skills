@@ -13,6 +13,12 @@ from ng_build import order
 from ng_extract import period_of
 
 
+def tie_tol(key, want):
+    """how far a built total may sit from the reported one. A full year is SUM(Q1:Q4): 3 units for a whole-million
+    reporter. A quarter: 0.15, the gap under which ng_extract adds no rounding line (USFD Q4 18: 296.864 vs 297)"""
+    return 3 if key.startswith("FY") and float(want).is_integer() else 0.15 + 1e-9
+
+
 def section_cell_checks(ws, ev, pm, ours):
     """(errors, colour breaks, missing notes) inside the sections. Errors in every column; colours and notes only for
     what this skill writes: the reported columns, and the "(SBC as a cost)" rows' formulas in every column. The
@@ -116,7 +122,7 @@ def main():
             got = ev.v(ws.cell(er, c).coordinate); n += 1
             # a full year is SUM(Q1:Q4); for a whole-million reporter that sum can be a unit or three off the
             # reported full year (each figure rounded on its own)
-            tol = 3 if key.startswith("FY") and float(want).is_integer() else 0.11
+            tol = tie_tol(key, want)
             if not isinstance(got, (int, float)) or abs(got - want) > tol:
                 fails.append(f"{m['key']} {key}: model {got} vs reported {want}")
     if plan.get("eps"):

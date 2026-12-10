@@ -155,6 +155,13 @@ def growth_row(line):
 RANGE_CELLS = re.compile(r"\|\s*\$?\d+\.\d+\s*\|(\s*\|)?\s*(-|–|—|to)\s*\|(\s*\|)?\s*\$?\d+\.\d+")   # VVV: '| $2.06 | — | $2.18 |', the two ends in separate cells
 
 
+def start_metric_of(label):
+    """the GAAP metric a walk starts from, as the model names it: USFD's 'Net income (GAAP)' and 'Net income and Net
+    income margin (GAAP)' are the model's net income (the basis tag and the margin shown beside it are not part of it)"""
+    m = metric_of(TAG.sub("", norm(clean(label))))
+    return re.sub(r"^(.+?) and \1 margin$", r"\1", m)
+
+
 def guidance_lines(text):
     """1-based line numbers of the tables that reconcile guidance, not results. CRM FY21-23: 'The following is a per
     share reconciliation of ... non-GAAP diluted earnings per share guidance for the next quarter and the full year:'
@@ -217,7 +224,9 @@ def blocks(rows, guidance=(), outlook=()):
         if l.startswith("gaap") and ("used for diluted" in l or "per share" in l):
             cur = None; continue                                    # if-converted / per-share sub-tables are handled separately
         cur["rows"].append((ln, lab, v))
-        end_m = re.match(r"^(non-gaap|adjusted) ", l) or (tag and tag.group(1) == "non-gaap") or (l in ("ebitda", EBITDA_LONG) and not adjusted_ebitda_follows(i))
+        # USFD: 'EBITDA (Non-GAAP)' / 'EBITDA and EBITDA margin (Non-GAAP)' is a tagged subtotal on the way to 'Adjusted EBITDA (Non-GAAP)'
+        plain_ebitda = l in ("ebitda", EBITDA_LONG) or bare in ("ebitda", "ebitda and ebitda margin")
+        end_m = plain_ebitda and not adjusted_ebitda_follows(i) or not plain_ebitda and (re.match(r"^(non-gaap|adjusted) ", l) or (tag and tag.group(1) == "non-gaap"))
         if end_m and v:
             m = metric_of(bare)
             if EBITDA_WORDS.search(m): m = "ebitda"                  # FMC: EBITDA in words
@@ -871,7 +880,7 @@ def main():
                                   "start_matches_model": False if (per, basis) in off_basis - (on_basis - off_ni) else None,
                                   **({"scale": scale_of[first[0]]} if scale_of.get(first[0], 1.0) != 1.0 else {})})
                 continue
-            start_metric = metric_of(first[1])
+            start_metric = start_metric_of(first[1])
             # resolve 2-column tables in Q4 documents (Q4-only vs full-year) by matching the model
             if n == 2 and P.startswith("Q4") and start_metric in gaap:
                 if model_val(start_metric, f"FY {yy:02d}") is not None and abs(model_val(start_metric, f"FY {yy:02d}") - first[2][0]) < 0.15:

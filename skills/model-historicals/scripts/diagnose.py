@@ -8,7 +8,7 @@ Reads <work>/filings.json (from extract.py) and the 10-K markdown, writes <work>
   C. RESTATEMENTS         -> later filings showing different numbers for an already-reported period
   D. ACCOUNTING CHANGES   -> ASUs each 10-K says were adopted (read the note for any flagged in C)
   E. STATEMENT STRUCTURE  -> income-statement lines that appear / disappear between 10-Ks"""
-import argparse, json, os, re
+import math, argparse, json, os, re
 from extract import map_is, map_bs, map_cf, tot, discover, norm
 
 
@@ -54,7 +54,7 @@ def segments_in(txt):
     """(stated counts, set of named segment lists, first mention) from one 10-K's text"""
     txt = re.sub(r"\b([A-Z])\.([A-Z])\.", r"\1\2", txt)      # 'U.S.' would end the sentence
     hits = re.findall(r"[^.|]{0,120}\b(?:reportable|operating) segments?\b[^.|]{0,80}", txt, re.I)
-    nums = sorted({SEG_SYN.get(m.lower(), m.lower()) for h in hits for m in re.findall(r"\b(one|single|two|three|four|five|six|seven|\d+)\s+(?:reportable\s+|operating\s+)?segments?\b", h, re.I)})
+    nums = sorted({SEG_SYN.get(m.lower(), m.lower()) for h in hits for m in re.findall(r"(?<![-\u2013\d])\b(one|single|two|three|four|five|six|seven|\d+)\s+(?:reportable\s+|operating\s+)?segments?\b", h, re.I)})
     lists = {n for m in SEG_LIST.finditer(txt) if len(n := seg_names(m.group(1))) >= 2}
     return nums, lists, (hits[0].strip()[:160] if hits else "(no segment language found)")
 
@@ -63,6 +63,16 @@ def segment_change(seg):
     """seg: [(year, counts, lists)]. A change = the stated counts or the named lists differ between 10-Ks (a 10-K
     naming both the old and the announced new segments differs from the years either side of it)"""
     return len({tuple(n) for _, n, _ in seg if n}) > 1 or len({frozenset(l) for _, _, l in seg if l}) > 1
+
+
+def split_ratio(ov, nv):
+    """a share count as first filed (ov) against a later filing's comparative (nv): the split factor, or None. USFD prints
+    counts in thousands in one filing and in units or millions in the next, so the units are taken out first (the
+    nearest power of 1,000); what is left is a split only when it is clear of ordinary drift"""
+    if not ov or not nv or ov < 0 or nv < 0: return None
+    r = nv / ov
+    r /= 1000 ** round(math.log(r, 1000))
+    return r if r > 1.5 or r < 0.67 else None
 
 
 def order(key):
@@ -88,8 +98,8 @@ def main():
                 ov = o.get(item)
                 if nv is None or ov is None: continue
                 if item.startswith("Shares"):
-                    if ov and nv / ov > 1.5 or ov and nv / ov < 0.67:
-                        splits.append((key, pk[st], item, ov, nv, nv / ov))
+                    r = split_ratio(ov, nv)
+                    if r: splits.append((key, pk[st], item, ov, nv, r))
                     continue
                 if abs(nv - ov) > max(0.2, 0.005 * abs(ov)):
                     restate.append((pk[st], item, ov, nv, key))

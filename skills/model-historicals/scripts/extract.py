@@ -567,6 +567,7 @@ def map_cf(rows, ov):
             elif "beginning of" in l or re.match(r"beginning\b.*\bcash", l): chk.setdefault("BEG", x); begs.append(x)   # NTRA: 'Beginning - cash equivalents & restricted cash'
             elif "end of" in l or "ending of" in l or "ending balance" in l or re.match(r"ending\b.*\bcash", l): chk.setdefault("END", x); chk.setdefault("END_LABEL", lab); ends.append([lab, x])
             elif l.startswith("restricted cash") and "included in" in l: chk["RC"] = chk.get("RC", 0) + x   # NOW 2026: current + non-current component lines add up
+            elif re.search(r"transfer|reclassifi|released", l): pass   # USFD 2016: 'Restricted cash transferred to Cash and cash equivalents', a non-cash movement, not a balance
             elif l == "restricted cash" or l.startswith("restricted cash"): chk.setdefault("RC", x)
             continue
         r = apply_overrides("CF", lab, ov)
