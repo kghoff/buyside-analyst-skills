@@ -54,3 +54,15 @@ def test_an_ebitda_walk_from_the_shareholders_net_income_to_plain_ebitda_is_read
     assert abs(e["start"] + sum(x[1] for x in e["items"]) - 316.448) < 0.001
     assert by[("adjusted ebitda", "Q3 24", "3M")]["end"] == 261.415
     assert ("adjusted ebitda", "Q3 25", "YTD") not in by                  # the nine-month table is not a quarter
+
+
+def test_a_number_printed_without_a_leading_zero_is_read_whole(tmp_path):
+    # HEI prints leverage ratios below one as '.98' and '.25'. The check read '.98' as 98, so 22 correctly cited
+    # values were rejected ('value 0.98 != 98 x 1').
+    from kpi_check import check_entry
+    d = tmp_path / "Press Releases" / "_md"; d.mkdir(parents=True)
+    (d / "2019 Q2 TEST release 2019-05-28.md").write_text("| Net debt to EBITDA ratio (a) | .98 |  |  | 1.04 |  |\n")
+    e = {"period": "Q2 19", "value": 0.98, "raw": ".98", "scale": 1, "file": "Press Releases/_md/2019 Q2 TEST release 2019-05-28.md", "line": 1}
+    assert check_entry(e, str(tmp_path), None) is None
+    e2 = dict(e, value=98.0)                                     # and 98 is still not what the line prints
+    assert check_entry(e2, str(tmp_path), None) is not None

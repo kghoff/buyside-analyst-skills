@@ -23,7 +23,7 @@ from xlmodel import mod_sheet, PeriodMap, Evaluator, section_bounds, norm
 
 KPI_TITLE = "KEY OPERATING METRICS"
 PER = re.compile(r"^(Q[1-4]|FY) \d\d$")
-NUMTOK = re.compile(r"\d[\d,]*(?:\.\d+)?")
+NUMTOK = re.compile(r"(?:\d[\d,]*)?\.\d+|\d[\d,]*")   # HEI: ratios below one printed without a leading zero ('.98')
 TYPE_RANK = {"release": 0, "deck": 1, "10-Q": 2, "10-K": 2, "call": 3, "event": 4, "recast": 5, "other": 6}
 order = lambda k: (int(k[3:]), 5 if k.startswith("FY") else int(k[1]))
 
