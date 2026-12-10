@@ -807,7 +807,7 @@ def interleaved_candidates(text, s, P):
                           for k, x in enumerate(c)]) for ln, c in rows]
         rows = [(ln, c[0], c) for ln, c in rows if c and c[0] and not set(c[0]) <= set("-: ")]
         i0 = next((k for k, (_, lab, c) in enumerate(rows) if re.fullmatch(r"net (income|earnings)( \(loss\))? (as )?reported", norm(clean(lab))) or pds and re.sub(r" and diluted \S+ per share", "", metric_of(lab)).replace("net earnings", "net income").startswith("net income attributable to ") and not NCI.search(norm(lab)) and not norm(clean(lab)).startswith("adjusted")), None)   # WEX: 'Net loss / Net (loss) income attributable to shareholders'; UHS: '... attributable to <the company>'; BLCO: 'Net loss and Diluted loss per share attributable to ...'
-        i1 = next((k for k, (_, lab, c) in enumerate(rows) if re.sub(r" and adjusted earnings per share$", "", norm(clean(lab)).replace(" (non-gaap)", "")) in ("adjusted net income", "adjusted net income (loss)", "adjusted net income attributable to shareholders") or pds and norm(clean(lab)).startswith("adjusted net income attributable to ") and not NCI.search(norm(lab))), None)   # BLCO: 'Adjusted net income (non-GAAP) and Adjusted earnings per share (non-GAAP)'
+        i1 = next((k for k, (_, lab, c) in enumerate(rows) if re.sub(r" and adjusted earnings( \(loss\))? per share$", "", norm(clean(lab)).replace(" (non-gaap)", "")) in ("adjusted net income", "adjusted net income (loss)", "adjusted net income attributable to shareholders") or pds and norm(clean(lab)).startswith("adjusted net income attributable to ") and not NCI.search(norm(lab))), None)   # BLCO: 'Adjusted net income (non-GAAP) and Adjusted earnings per share (non-GAAP)' (a loss quarter: '... (loss) ...')
         if i0 is None or i1 is None or i1 <= i0: continue
         slots = [j for j, c in enumerate(rows[i0][2]) if j and c and _num(c) is not None]
         n = len(slots)
@@ -838,7 +838,10 @@ def interleaved_candidates(text, s, P):
                               "col": i, "ncols": n // 2})
             d = lambda v: round(v[2 * i] * scale, 6)
             items = [(clean(lab), d(v), ln) for ln, lab, v in blk[1:-1]]
-            if pds and abs(d(blk[0][2]) + sum(x for _, x, _ in items) - d(blk[-1][2])) > 0.15 and abs(d(blk[0][2]) + sum(x for _, x, _ in drop_subtotals(d(blk[0][2]), items)) - d(blk[-1][2])) <= 0.15:
+            adds = lambda it: abs(d(blk[0][2]) + sum(x for _, x, _ in it) - d(blk[-1][2])) <= 0.15
+            named = [t for t in items if not re.match(r"(sub)?total\b", norm(t[0]))]   # BLCO: a row named as a total goes first, before one that equals the running total by chance
+            if pds and not adds(items) and adds(named): items = named
+            elif pds and not adds(items) and adds(drop_subtotals(d(blk[0][2]), items)):
                 items = drop_subtotals(d(blk[0][2]), items)   # UHS: a printed 'Subtotal adjustments' (2016: 'After-tax impact of ...') is not an adjustment
             cands.append({"metric": "non-gaap net income", "period": per, "basis": basis, "vintage": vint, "source": s["path"], "type": s["type"],
                           "line": blk[0][0], "page": page_of(text, blk[0][0]), "start": d(blk[0][2]), "end": d(blk[-1][2]), "items": items,
@@ -886,7 +889,7 @@ def interleaved_shares(text, s, P):
     prints no separate count for adjusted EPS, and its adjusted EPS divides by this one"""
     out = []; rows = table_rows(text)
     for i, (ln, lab, v) in enumerate(rows):
-        own = bool(v) and re.search(r"^weighted.average number of (common )?shares\b.* - diluted$", norm(clean(lab)))   # UHS: 'Weighted average number of common shares and equiv. - diluted', the count on its own row
+        own = bool(v) and re.search(r"^weighted.average number of (common )?shares\b.* - diluted$|^diluted weighted.average (number of )?(common )?shares\b", norm(clean(lab)))   # UHS: 'Weighted average number of common shares and equiv. - diluted', the count on its own row; BLCO: 'Diluted weighted-average common shares'
         if "shares used to compute" not in norm(lab) and not (not v and re.search(r"weighted.average\b.*\bshares outstanding", norm(lab))) and not own: continue   # WEX: 'Weighted average common shares outstanding:'
         for ln2, lab2, v2 in ([rows[i]] if own else rows[i + 1:i + 4]):
             if (own or norm(clean(lab2)) == "diluted") and v2:

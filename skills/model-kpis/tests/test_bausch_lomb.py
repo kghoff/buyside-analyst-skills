@@ -4,7 +4,7 @@ and the walk's first and last rows name the dollar and per-share figures togethe
 income (loss) per share attributable to <the company>' ... 'Adjusted net income (non-GAAP) and Adjusted earnings per
 share (non-GAAP)'). Read as plain columns the '$' cells of the first and last rows shift every figure, so no
 period's adjusted net income added up and none reached the model."""
-from ng_extract import interleaved_tables, interleaved_candidates
+from ng_extract import interleaved_tables, interleaved_candidates, interleaved_shares
 
 S = {"path": "Press Releases/_md/2026 Q3 TEST release 2026-10-28.md", "type": "release"}
 
@@ -73,3 +73,45 @@ def test_a_footnote_tag_on_the_per_share_header_and_a_loss_first_label_are_the_s
     cands, _ = interleaved_candidates(text, S, "Q3 26")
     ni = {(c["period"], c["basis"]): c for c in cands if c["metric"] == "non-gaap net income"}
     assert set(ni) == {("Q3 26", "3M"), ("Q3 25", "3M")} and ni[("Q3 26", "3M")]["end"] == 123
+
+
+def test_a_loss_quarters_end_row_names_the_loss_too():
+    # Q1 releases: 'Adjusted net income (loss) (non-GAAP) and Adjusted earnings (loss) per share (non-GAAP)'
+    text = Q3.replace("Adjusted net income (non-GAAP) and Adjusted earnings per share (non-GAAP)",
+                      "Adjusted net income (loss) (non-GAAP) and Adjusted earnings (loss) per share (non-GAAP)")
+    cands, _ = interleaved_candidates(text, S, "Q3 26")
+    ni = {(c["period"], c["basis"]): c for c in cands if c["metric"] == "non-gaap net income"}
+    assert set(ni) == {("Q3 26", "3M"), ("Q3 25", "3M")} and ni[("Q3 25", "3M")]["end"] == 66
+
+
+def test_the_diluted_weighted_average_row_is_the_share_count_adjusted_eps_uses():
+    # the income statement in the same release; there is no separate count for adjusted EPS
+    text = ("| Basic weighted-average common shares |  | 357.6 |  |  | 354.2 |  |  | 356.6 |  |  | 353.6 |  |\n"
+            "| Diluted weighted-average common shares |  | 361.5 |  |  | 354.2 |  |  | 356.6 |  |  | 353.6 |  |\n")
+    sh = {(c["period"], c["basis"]): c["value"] for c in interleaved_shares(text, S, "Q3 26")}
+    assert sh == {("Q3 26", "3M"): 361.5, ("Q3 25", "3M"): 354.2}             # the nine-month counts are not the quarter's
+
+
+def test_an_adjustment_equal_to_the_running_total_by_chance_is_kept_and_the_named_total_dropped():
+    # Q1 26: -71 + 57 + 17 = 3, and the next adjustment is 3; the printed subtotal is the row named 'Total ...'
+    text = """|  |  | Three Months Ended March 31, |
+|  |  | 2026 |  | 2025 |
+| (in millions, except per share amounts) |  | Income (Expense) |  | Earnings per Share Impact |  | Income (Expense) |  | Earnings per Share Impact |
+| Net loss and Diluted loss per share attributable to Test Corporation |  | $ | (71) |  |  | $ | (0.20) |  |  | $ | (212) |  |  | $ | (0.60) |  |
+| Non-GAAP adjustments: (a) |  |  |  |  |  |  |  |  |
+| Amortization of intangible assets |  | 57 |  |  | 0.16 |  |  | 67 |  |  | 0.19 |  |
+| Restructuring, integration and transformation costs |  | 17 |  |  | 0.05 |  |  | 38 |  |  | 0.11 |  |
+| Acquisition-related costs and adjustments (excluding amortization of intangible assets) |  | 3 |  |  | 0.01 |  |  | 14 |  |  | 0.04 |  |
+| Loss on extinguishment of debt and write-down of financing fees |  | 7 |  |  | 0.02 |  |  | — |  |  | — |  |
+| Separation costs and separation-related costs |  | 1 |  |  | — |  |  | — |  |  | — |  |
+| Gain on sale of assets |  | (3) |  |  | (0.01) |  |  | — |  |  | — |  |
+| Other |  | 7 |  |  | 0.02 |  |  | 2 |  |  | 0.01 |  |
+| Tax effect of non-GAAP adjustments |  | 1 |  |  | — |  |  | 37 |  |  | 0.10 |  |
+| Total non-GAAP adjustments |  | 90 |  |  | 0.25 |  |  | 158 |  |  | 0.45 |  |
+| Adjusted net income (loss) (non-GAAP) and Adjusted earnings (loss) per share (non-GAAP) |  | $ | 19 |  |  | $ | 0.05 |  |  | $ | (54) |  |  | $ | (0.15) |  |
+"""
+    cands, _ = interleaved_candidates(text, dict(S, path="Press Releases/_md/2026 Q1 TEST release 2026-04-29.md"), "Q1 26")
+    q = next(c for c in cands if c["metric"] == "non-gaap net income" and c["period"] == "Q1 26")
+    labels = [lab for lab, _, _ in q["items"]]
+    assert "Total non-GAAP adjustments" not in labels and any(l.startswith("Acquisition-related") for l in labels)
+    assert q["start"] + sum(v for _, v, _ in q["items"]) == q["end"] == 19
