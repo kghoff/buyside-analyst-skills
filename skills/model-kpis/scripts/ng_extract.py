@@ -134,6 +134,7 @@ def scale_rows(rows, text):
     return out, used
 
 
+NCI = re.compile(r"non-?controlling|minority")
 PLAIN_GAAP = ("net income", "operating income", "income from operations", "gross profit")
 EBITDA_LONG = "earnings before interest, taxes, depreciation and amortization (ebitda)"
 GUIDE = re.compile(r"\b(guidance|outlook|forecast(ed)?|projected|next quarter)\b", re.I)
@@ -226,7 +227,7 @@ def low_high_lines(text):
         if not L[i].lstrip().startswith("|"): i += 1; continue
         j = i
         while j + 1 < len(L) and L[j + 1].lstrip().startswith("|"): j += 1
-        if any({"low", "high"} <= {c.strip().lower() for c in x.split("|")} for x in L[i:min(i + 4, j + 1)]):
+        if any({"low", "high"} <= {c.strip().lower() for c in x.split("|")} for x in L[i:min(i + 8, j + 1)]):   # UHS: the forecast table's title rows sit above its 'Low | High' header
             out.update(range(i + 1, j + 2))
         i = j + 1
     return out
@@ -247,11 +248,15 @@ def blocks(rows, guidance=(), outlook=()):
             if is_start(l2, v2): return False
             if re.match(r"^(non-gaap|adjusted) ", l2) and "ebitda" in l2: return True
         return False
+    def holders_ebitda_start(i, l, v):  # UHS: the EBITDA walk starts again from a plain 'Net income attributable to <the company>' row (the share main() can
+        if not (v and metric_of(l).startswith("net income attributable to ") and not re.match(r"^(non-gaap|adjusted) ", l)   # bridge to the model: not the minority's, nor
+                and not NCI.search(l) and "common" not in l and not PER_SHARE.search(l)): return False                       # the common holders' after preferred dividends)
+        return next(("ebitda" in l2 for l2, v2 in ((norm(clean(r[1])), r[2]) for r in rows[i + 1:]) if v2 and re.match(r"^(non-gaap|adjusted) ", l2)), False)   # only when the next adjusted total is EBITDA (WEX, SCL: such a row before 'Adjusted net income' is read elsewhere)
     for i, (ln, lab, v) in enumerate(rows):
         l = norm(clean(lab)); tag = TAG.search(l); bare = TAG.sub("", l)
         nm = re.sub(r"^net earnings\b", "net income", metric_of(bare)) if tag else metric_of(bare)   # COHR: 'Net earnings ... on GAAP basis' is net income
         phrase = bool(tag) and "basis" in tag.group(0)             # COHR: under the phrase tag, gross margin and operating income start walks too
-        start = is_start(l, v) or bool(v and tag and tag.group(1) == "gaap" and "per share" not in l and
+        start = is_start(l, v) or holders_ebitda_start(i, l, v) or bool(v and tag and tag.group(1) == "gaap" and "per share" not in l and
                                        (nm.startswith("net income") or phrase and nm in ("gross profit",) + OI_STARTS))   # FMC
         if not start and v and phrase and tag.group(1) == "gaap":   # COHR: 'Research & development on GAAP basis' opens an expense
             cur = None; continue                                    # walk, not an earnings one: the walk above it is over
@@ -692,8 +697,13 @@ PER_DILUTED = re.compile(r"\|\s*per\s*diluted\s*share\s*(?=\|)", re.I)   # WEX: 
 PERIOD_CAPTION = re.compile(r"\b(three|six|nine|twelve) months ended|\b(quarter|year) ended", re.I)
 
 
+def _per_split(x, y):
+    """UHS: the 'Amount | Per Diluted Share' header over two rows, '| Per |' above '| Amount | Diluted Share |'"""
+    return len(re.findall(r"\|\s*per\s*(?=\|)", x, re.I)) >= 2 and len(re.findall(r"\|\s*diluted\s*share\s*(?=\|)", y, re.I)) >= 2
+
+
 def interleaved_tables(text):
-    """tables whose header has two or more 'EPS' (or, WEX, 'per diluted share') cells -> [(first_line, last_line, dollar scale)]"""
+    """tables whose header has two or more 'EPS' (or, WEX, 'per diluted share'; UHS, 'Per' above 'Diluted Share') cells -> [(first_line, last_line, dollar scale)]"""
     L = text.split("\n"); out = []
     for a, b in _tables(text):
         head = [x for x in L[a - 1:min(b, a + 3)] if len(re.findall(r"\|\s*EPS\s*(?=\|)", x)) >= 2]
@@ -702,7 +712,11 @@ def interleaved_tables(text):
             # WEX: the unit is in the table's first rows or on the nearest units line above it ('(in thousands, except per share data)')
             # (a later table of the same exhibit keeps the units stated above the first one)
             unit = next((x for x in L[a - 1:min(b, a + 7)] + L[:a - 1][::-1] if UNITS.search(x)), "")
-            out.append((a, b, 0.001 if "in thousands" in unit.lower() else 1.0))
+            out.append((a, b, 0.001 if "in thousands" in unit.lower() else 1.0)); continue
+        k = next((k for k in range(a, b) if _per_split(L[k - 1], L[k])), None)
+        if k:                                          # UHS: the walk is the lower part of a table (an EBITDA walk in plain columns sits above it): from its header down
+            unit = next((x for x in L[:k][::-1] if UNITS.search(x)), "")
+            out.append((k, b, 0.001 if "in thousands" in unit.lower() else 1.0))
     return out
 
 
@@ -731,14 +745,14 @@ def interleaved_candidates(text, s, P):
     if not P or P.startswith("FY"): return cands, unresolved
     L = text.split("\n")
     for a, b, scale in interleaved_tables(text):
-        pds = any(len(PER_DILUTED.findall(x)) >= 2 for x in L[a - 1:min(b, a + 7)])   # WEX's layout
+        pds = any(len(PER_DILUTED.findall(x)) >= 2 for x in L[a - 1:min(b, a + 7)]) or _per_split(L[a - 1], L[a])   # WEX's layout; UHS: the header on two rows
         rows = [(ln, _cells(L[ln - 1])) for ln in range(a, b + 1)]
         if pds:                                        # WEX: a negative printed over two cells, '(2,565 | )': close it in place
             rows = [(ln, [x + ")" if x.startswith("(") and not x.endswith(")") and k + 1 < len(c) and c[k + 1] == ")" else "" if x == ")" and k and c[k - 1].startswith("(") and not c[k - 1].endswith(")") else x
                           for k, x in enumerate(c)]) for ln, c in rows]
         rows = [(ln, c[0], c) for ln, c in rows if c and c[0] and not set(c[0]) <= set("-: ")]
-        i0 = next((k for k, (_, lab, c) in enumerate(rows) if re.fullmatch(r"net (income|earnings)( \(loss\))? (as )?reported", norm(clean(lab))) or pds and metric_of(lab).replace("net earnings", "net income") == "net income attributable to shareholders"), None)   # WEX: 'Net loss / Net (loss) income attributable to shareholders'
-        i1 = next((k for k, (_, lab, c) in enumerate(rows) if norm(clean(lab)) in ("adjusted net income", "adjusted net income (loss)", "adjusted net income attributable to shareholders")), None)
+        i0 = next((k for k, (_, lab, c) in enumerate(rows) if re.fullmatch(r"net (income|earnings)( \(loss\))? (as )?reported", norm(clean(lab))) or pds and metric_of(lab).replace("net earnings", "net income").startswith("net income attributable to ") and not NCI.search(norm(lab)) and not norm(clean(lab)).startswith("adjusted")), None)   # WEX: 'Net loss / Net (loss) income attributable to shareholders'; UHS: '... attributable to <the company>'
+        i1 = next((k for k, (_, lab, c) in enumerate(rows) if norm(clean(lab)) in ("adjusted net income", "adjusted net income (loss)", "adjusted net income attributable to shareholders") or pds and norm(clean(lab)).startswith("adjusted net income attributable to ") and not NCI.search(norm(lab))), None)
         if i0 is None or i1 is None or i1 <= i0: continue
         slots = [j for j, c in enumerate(rows[i0][2]) if j and c and _num(c) is not None]
         n = len(slots)
@@ -748,7 +762,7 @@ def interleaved_candidates(text, s, P):
             def vals(c):
                 seq = [_num(x) for x in c[1:] if x.replace(" ", "") and _num(x) is not None]
                 return seq if len(seq) == n else pos(c)
-        blk = [(ln, lab, vals(c)) for ln, lab, c in rows[i0:i1 + 1]]
+        blk = [(ln, lab, vals(c)) for ln, lab, c in rows[i0:i1 + 1] if not pds or any(x.replace(" ", "") for x in c[1:])]   # UHS: 'Plus/minus after-tax adjustments:' is a heading
         if n % 2 or n < 4 or any(x is None for _, _, v in blk for x in v):
             unresolved.append((s["path"], "non-gaap net income", P, "interleaved $ / EPS columns could not be read by position")); continue
         roles = _roles(P, n // 2)
@@ -769,10 +783,12 @@ def interleaved_candidates(text, s, P):
                               "col": i, "ncols": n // 2})
             d = lambda v: round(v[2 * i] * scale, 6)
             items = [(clean(lab), d(v), ln) for ln, lab, v in blk[1:-1]]
+            if pds and abs(d(blk[0][2]) + sum(x for _, x, _ in items) - d(blk[-1][2])) > 0.15 and abs(d(blk[0][2]) + sum(x for _, x, _ in drop_subtotals(d(blk[0][2]), items)) - d(blk[-1][2])) <= 0.15:
+                items = drop_subtotals(d(blk[0][2]), items)   # UHS: a printed 'Subtotal adjustments' (2016: 'After-tax impact of ...') is not an adjustment
             cands.append({"metric": "non-gaap net income", "period": per, "basis": basis, "vintage": vint, "source": s["path"], "type": s["type"],
                           "line": blk[0][0], "page": page_of(text, blk[0][0]), "start": d(blk[0][2]), "end": d(blk[-1][2]), "items": items,
                           "start_label": clean(blk[0][1]), "end_label": clean(blk[-1][1]), "start_metric": "net income", "col": i, "ncols": n // 2,
-                          **({"scale": scale} if scale != 1.0 else {}), **({"shareholders": True} if pds and "shareholders" in norm(blk[0][1]) else {})})
+                          **({"scale": scale} if scale != 1.0 else {}), **({"shareholders": True} if pds and "attributable to" in norm(blk[0][1]) else {})})
     return cands, unresolved
 
 
@@ -815,9 +831,10 @@ def interleaved_shares(text, s, P):
     prints no separate count for adjusted EPS, and its adjusted EPS divides by this one"""
     out = []; rows = table_rows(text)
     for i, (ln, lab, v) in enumerate(rows):
-        if "shares used to compute" not in norm(lab) and not (not v and re.search(r"weighted.average\b.*\bshares outstanding", norm(lab))): continue   # WEX: 'Weighted average common shares outstanding:'
-        for ln2, lab2, v2 in rows[i + 1:i + 4]:
-            if norm(clean(lab2)) == "diluted" and v2:
+        own = bool(v) and re.search(r"^weighted.average number of (common )?shares\b.* - diluted$", norm(clean(lab)))   # UHS: 'Weighted average number of common shares and equiv. - diluted', the count on its own row
+        if "shares used to compute" not in norm(lab) and not (not v and re.search(r"weighted.average\b.*\bshares outstanding", norm(lab))) and not own: continue   # WEX: 'Weighted average common shares outstanding:'
+        for ln2, lab2, v2 in ([rows[i]] if own else rows[i + 1:i + 4]):
+            if (own or norm(clean(lab2)) == "diluted") and v2:
                 f = 0.001 if max(v2) > 1000 else 1.0
                 for k, (per, basis, vint) in enumerate(_roles(P, len(v2))):
                     if basis == "YTD": continue
@@ -945,6 +962,12 @@ def main():
             if n == 2 and P.startswith("Q4") and start_metric in gaap:
                 if model_val(start_metric, f"FY {yy:02d}") is not None and abs(model_val(start_metric, f"FY {yy:02d}") - first[2][0]) < 0.15:
                     roles = roles[2:]; fy_only_doc = True
+            if n == 2:                                                     # UHS: one two-column table per period length; its own title rows say which
+                top = first[0] - 1
+                while top > max(first[0] - 11, 0) and lines0[top - 1].lstrip().startswith("|"): top -= 1
+                w = {m.group(0).lower().split()[0] for m in PERIOD_CAPTION.finditer(next((x for x in lines0[top:first[0] - 1][::-1] if PERIOD_CAPTION.search(x)), ""))}
+                if w and w <= {"six", "nine"}: continue                    # year to date: not the quarter's
+                if w and w <= {"twelve", "year"} and P.startswith("Q4"): roles = roles[2:] if len(roles) == 4 else roles
             for i in range(min(n, len(roles))):
                 per, basis, vint = roles[i]
                 if basis == "YTD": continue

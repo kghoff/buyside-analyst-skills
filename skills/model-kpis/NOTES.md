@@ -238,3 +238,26 @@ Tests: `tests/test_valvoline.py`. Before: no adjusted EBITDA after fiscal 2022 a
 - kpi_check accepts only an em or en dash as a printed zero, not a plain hyphen (VVV Q1 17 release). Not fixed.
 - Notes on link rows cite the linked row's number as it was when the section was built; a section inserted above later
   (KEY OPERATING METRICS) moves the row but not the number in the note. Not fixed.
+
+## UHS (2026-12-09, a /financial-model run)
+
+Tests: `tests/test_universal_health.py`. Before: 0 candidates from 46 releases ('NOT READ: 43 of 46').
+- The layout: a 'Schedule of Non-GAAP Supplemental Information', one markdown table per period length (three, six /
+  nine, twelve months), two columns each, holding a plain EBITDA walk from 'Net income attributable to <company>' and,
+  below it in the same table, an adjusted net income walk in 'Amount | Per Diluted Share' columns whose header is split
+  over two rows.
+- blocks(): a plain 'Net income attributable to <holder>' row restarts a walk only when the next adjusted row is an
+  EBITDA row and the holder is neither the minority nor 'common' (any wider and WEX, SCL, AVNT and THC gain junk walks
+  from per-share and trend tables).
+- main(): a two-column walk under a 'six months' / 'nine months' caption in its own table is year to date and skipped;
+  'twelve months' in a Q4 document is the year. This also drops year-to-date tables that had been read as the quarter at
+  SNDR (40 candidates) and PODD (8).
+- interleaved reader (WEX's): the split 'Per' / 'Diluted Share' header; any 'attributable to <holder>' start and end;
+  printed subtotals dropped; the GAAP diluted count from the EPS footnote stands in for an adjusted count.
+- low_high_lines: the forecast table's 'Low | High' header is looked for in the first 8 rows (4 title rows sit above it).
+- Left: the cash flow statement's 'Net income' still opens a walk that runs to the statistics table's 'Adjusted EBITDA'
+  row (2 'did not add up' entries per release). A walk should not cross into another table; not fixed.
+- sbc_cost matches 'stock compensation' in a plan row label: a tax-effect row named that way got an 'SBC as a cost' row.
+  Name such rows otherwise. Not fixed.
+- kpi_check has no way to accept a year the company prints that differs from its own four quarters (UHS patient days,
+  3 to 19 in 1.4 million); they stay listed as model problems.

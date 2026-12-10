@@ -152,3 +152,16 @@ No filing tied on the first read. Tests: `tests/test_valvoline.py`.
 - Regression on all 45 research folders (decisions frozen, main against this change): identical except TNDM (2 failing
   filings to 0: 'Sales'), KR ('Sales' is revenue, 'Net interest expense' is interest expense; still no share counts)
   and JNJ (the balance sheet heading is now found; the other two statements still are not).
+
+## UHS (2026-12-09, a /financial-model run)
+
+Every 10-Q tied on the first read; no 10-K did. Tests: `tests/test_universal_health.py`.
+- extract.map_bs: a property block whose net is printed only on unlabeled rows ('Property and Equipment' heading; land,
+  buildings, equipment, leased property; accumulated depreciation; construction in progress; three unlabeled subtotals).
+  A look-ahead at the heading asks whether the block prints a labeled net / total line; if not, its labeled lines are the
+  PPE lines and add to the net (a contra line is subtracted whatever sign it is printed with). A block that prints its
+  net line is read as before.
+- extract.allocated_in_note: two-class EPS worded 'Less: Net income attributable to unvested restricted share grants',
+  then 'Net income attributable to <company>—basic and diluted'. Without it basic EPS was 1 to 4 cents high in 14 periods.
+- A hospital income statement (no cost of sales; salaries, supplies and other operating expenses) lands in Other
+  Operating Expense with a 100% gross margin, as at THC: a template limit, said in the report, not fixed.

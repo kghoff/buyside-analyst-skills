@@ -402,7 +402,7 @@ LT_ASSET_RE = r"property|equipment|capitalized software|goodwill|intangible|righ
 LT_LIAB_RE = r"deferred (income )?tax|long-term|non-?current|pension|retirement|^other liabilities|tax receivable"
 DEBT_WORDS_RE = r"debt|borrowing|term loan|\bnotes\b|convertible|credit facilit|line[- ]of[- ]credit"
 def map_bs(rows, ov):
-    out, chk, sect, sub = {}, {}, "CA", None
+    out, chk, sect, sub, subnet = {}, {}, "CA", None, True
     add = lambda role, lab, v, tag="primary": out.setdefault(role, []).append([lab, v, tag])
     # WEX 2016-17: a balance sheet with no current / long-term split. A line is placed by what it names.
     no_tca = not any(norm(a).startswith("total current assets") for a, _ in rows)
@@ -414,7 +414,11 @@ def map_bs(rows, ov):
             nxt = [norm(a) for a, _ in rows[n + 1:] if norm(a)][:3]       # a repeated 'December 31' header may sit between
             if x is not None and "TA" not in chk and any(t.startswith("liabilities") for t in nxt): chk["TA"] = x; sect = "CL"
             continue
-        if x is None: sub = l                          # a heading such as 'Inventories:' or 'Property and equipment, at cost:'
+        if x is None:                                  # a heading such as 'Inventories:' or 'Property and equipment, at cost:'
+            sub, subnet = l, True                      # UHS 10-Ks: does the heading's block (up to the next heading or total assets) print a labeled net / total line?
+            if "property" in l:
+                end = next((k for k in range(n + 1, len(rows)) if norm(rows[k][0]) and (not rows[k][1] or rows[k][1][0] is None or norm(rows[k][0]).startswith("total assets"))), len(rows))
+                subnet = any(v and v[0] is not None and re.search(r"\bnet\b|^total", norm(a)) for a, v in rows[n + 1:end])
         elif l.startswith("total") or l.startswith("net ") or sub and "property" in sub and re.search(r"\bnet$", l): sub = None   # the heading's block ends at its total / net line (SCL: 'Property, plant and equipment, net')
         if l == "total" and x is not None:             # SNDR 2017-18: both grand totals are a bare 'TOTAL'; one inside a block stays a subtotal
             nxt = [norm(a) for a, _ in rows[n + 1:] if norm(a)][:3]
@@ -441,6 +445,7 @@ def map_bs(rows, ov):
         r = apply_overrides("BS", lab, ov)
         if r: add(r, lab, x, "override"); continue
         if sub and sub.startswith("inventor") and sect == "CA": add("INV", lab, x); continue          # finished goods, materials...
+        if sub and "property" in sub and sect == "NCA" and not subnet: add("PPE", lab, -abs(x) if "accumulated" in l or l.startswith("less") else x); continue   # UHS 10-Ks: classes under 'Property and Equipment', subtotals and net unlabeled: the labeled lines add up to the net
         if sub and "property" in sub and sect == "NCA" and not l.startswith("less"): continue    # gross parts of net PP&E
         s = sect
         if sect == "CA" and no_tca and re.search(LT_ASSET_RE, l): s = "NCA"
@@ -857,15 +862,16 @@ def allocated_to_common(text):
 
 def allocated_in_note(text, scale):
     """two-class EPS printed as a table (CNXC): the first-column 'Net income attributable to common stockholders' under a
-    '... allocated to participating securities' row (FMC: '... allocable to restricted award holders') of the basic block, in $M (scale = the statements' unit); else None"""
+    '... allocated to participating securities' row (FMC: '... allocable to restricted award holders'; UHS: '... attributable to
+    unvested restricted share grants', then 'Net income attributable to UHS—basic and diluted') of the basic block, in $M (scale = the statements' unit); else None"""
     prev = hd = ""
     for line in text.split("\n"):
         if not line.lstrip().startswith("|"): continue
         lab, v = parse_row(line); l = norm(lab)
         if not l: continue
         if not v: hd = l
-        elif re.search(r"participating securities|\b(allocable|allocated) to (restricted|unvested|non-?vested)", prev) \
-                and re.match(NI_START + r".*\b(attributable|allocated|allocable|available) to common\b", l) \
+        elif re.search(r"participating securities|\b(allocable|allocated|attributable) to (restricted|unvested|non-?vested)", prev) \
+                and re.match(NI_START + r".*\b(attributable|allocated|allocable|available) to (common\b|.*\bbasic\b)", l) \
                 and not ("dilut" in hd and "basic" not in hd):
             return round(v[0] * scale, 6)
         prev = l
