@@ -6,7 +6,7 @@ import re
 
 HEADS = {                                              # 'combined': a carve-out's statements before its spin-off (CNXC 2020)
     "BS": r"(condensed )?(consolidated|combined)( condensed)? balance sheets?",
-    "IS": r"(condensed )?(consolidated|combined)( condensed)? statements? of (operations|(\(loss\) )?(income|earnings)( \(loss\))?|(operations and )?comprehensive (\(loss\) )?(income|loss)( \(loss\))?)",   # NOW prints one combined 'Statements of Comprehensive Income'; a separate short OCI statement (< min_rows) is skipped; BURL 2020: 'Statements of (Loss) Income'
+    "IS": r"(condensed )?(consolidated|combined)( condensed)? statements? of (operations|(\(loss\) )?(income|earnings)( \(loss\))?|(operations and |income and |earnings and )?comprehensive (\(loss\) )?(income|loss)( \(loss\))?)",   # NOW prints one combined 'Statements of Comprehensive Income'; a separate short OCI statement (< min_rows) is skipped; BURL 2020: 'Statements of (Loss) Income'; GPC: 'Statements of Income and Comprehensive Income'
     "CF": r"(condensed )?(consolidated|combined)( condensed)? statements? of cash flows",
 }
 # 'UNAUDITED CONDENSED CONSOLIDATED ...', 'Acme, Inc. Consolidated ...', 'Acme, Inc. Unaudited ...' (NKE) or 'UNAUDITED INTERIM
@@ -62,6 +62,7 @@ def _scales(head):
     thousands', so the dollar unit is read with the shares phrase removed, and share rows get their own unit. Apple says
     'in millions, except number of shares, which are reflected in thousands'; THC 'dollars in millions, share amounts in
     thousands'."""
+    head = re.sub(r"\s+", " ", head)   # GPC: '(In\xa0Thousands,\xa0Except ...)'
     SH = r"(?:shares|share amounts)(,? which are reflected)? in (thousands|millions)"
     dollars = re.sub(SH, "", head)
     if not re.search(r"in\s+(thousands|millions|billions)", dollars): dollars = head   # CNXC: 'currency and share amounts in thousands' is the unit of both
@@ -95,11 +96,12 @@ def _rows(lines, j, scale, shares, min_rows):
                 if vals and lab[:1].islower() and rows and rows[-1][0] and not rows[-1][1] and not rows[-1][0].endswith(":"):
                     lab, hd = rows.pop()[0] + " " + lab, hd0   # WAT: a label wrapped onto the next row ('... and other current' / 'liabilities') is one line
                 low = lab.lower()
+                per_sh = PER_SHARE.search(low) and "shares" not in low and "par value" not in low   # GPC 10-Qs 2016-18: 'Common stock, par value – $1 per share' heads the equity rows; a par value is not a per-share amount
                 if lab and (not vals or low.endswith(":") and all(v == 0 for v in vals)):   # a heading: 'Net income per share:'
-                    hd0, hd = hd, 1.0 if PER_SHARE.search(low) and "shares" not in low else (shares if re.search(r"shares|weighted.average", low) else None)
+                    hd0, hd = hd, 1.0 if per_sh else (shares if re.search(r"shares|weighted.average", low) else None)
                     own = re.search(r"\(in (thousands|millions)\)", low)   # THC: 'Weighted average shares ... outstanding (in thousands):'
                     if own and hd == shares: hd = 0.001 if own.group(1) == "thousands" else 1.0   # under a 'dollars in millions' statement
-                f = 1.0 if PER_SHARE.search(low) and "shares" not in low else (shares if "shares" in low or re.search(UNIT_COUNT, low) else hd if hd is not None else scale)
+                f = 1.0 if per_sh else (shares if "shares" in low or re.search(UNIT_COUNT, low) else hd if hd is not None else scale)
                 if any(c.strip() in SYMBOLS for c in L.split("|")): sym.append((len(rows), lab, L, f))
                 rows.append((lab, vals if f == 1.0 else [round(v * f, 4) for v in vals]))
         elif ZW.sub("", L).strip() == "":                  # a line holding only an invisible character is blank too

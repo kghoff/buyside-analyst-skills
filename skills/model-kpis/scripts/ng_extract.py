@@ -24,14 +24,16 @@ def clean(lab): return FOOT.sub(" ", lab).replace("’", "'").strip()
 
 def metric_of(text):
     t = norm(clean(text))
+    gaap = bool(re.match(r"(gaap|u\.s\. gaap) ", t))
     t = re.sub(r"^((gaap|u\.s\. gaap|reported|as reported|non-gaap|adjusted)\s+)+", "", t)   # JKHY: 'Non-GAAP Adjusted Operating Income', both words
     t = re.sub(r"^consolidated (?=net (income|loss|\())", "", t)   # CHTR: 'Consolidated net income' is net income before noncontrolling interests
     t = t.replace("income (loss)", "income").replace("net loss", "net income").replace("operating loss", "operating income").replace("loss from operations", "income from operations") \
          .replace("(loss)", "").replace("gross margin", "gross profit")
     t = re.sub(r"\s+", " ", t).strip()
     # VVV from 2023: the walk starts from continuing operations (the whole label, not '... per share' / '... before income
-    # taxes'). Not THC's 'Net loss from continuing operations, net of tax': that is the shareholders' share, after minorities
-    return re.sub(r"^income from continuing operations$", "net income", t)
+    # taxes'). Not THC's 'Net loss from continuing operations, net of tax': that is the shareholders' share, after minorities.
+    # GPC 2020: 'GAAP net income from continuing operations' too, only with the GAAP tag (THC's plain row is not a walk start)
+    return re.sub(r"^(net )?income from continuing operations$" if gaap else r"^income from continuing operations$", "net income", t)
 
 
 DOC_TYPES = [("call", r"\bcalls?\b|transcript"), ("release", r"release|press|earnings"), ("deck", r"deck|presentation|slides"),
@@ -288,6 +290,8 @@ def blocks(rows, guidance=(), outlook=()):
         if cur is None: continue
         if l.startswith("gaap") and ("used for diluted" in l or "per share" in l):
             cur = None; continue                                    # if-converted / per-share sub-tables are handled separately
+        if len(cur["rows"]) == 1 and re.match(r"(gaap|u\.s\. gaap) ", norm(clean(cur["rows"][0][1]))) and PER_SHARE.search(l) and not re.match(r"^(non-gaap|adjusted) ", l) and not (tag and tag.group(1) == "non-gaap"):
+            continue                                                # GPC 2017-19: 'Diluted net income per common share' right under 'GAAP net income' is the GAAP EPS, not an adjustment (BLCO: a per-share row further down is kept; SCL's untagged highlights table is left as it was)
         cur["rows"].append((ln, lab, v))
         # USFD: 'EBITDA (Non-GAAP)' / 'EBITDA and EBITDA margin (Non-GAAP)' is a tagged subtotal on the way to 'Adjusted EBITDA (Non-GAAP)'
         plain_ebitda = l in ("ebitda", EBITDA_LONG) or bare in ("ebitda", "ebitda and ebitda margin")
