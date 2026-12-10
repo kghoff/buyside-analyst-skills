@@ -25,6 +25,7 @@ def clean(lab): return FOOT.sub(" ", lab).replace("’", "'").strip()
 def metric_of(text):
     t = norm(clean(text))
     t = re.sub(r"^(gaap|u\.s\. gaap|reported|as reported|non-gaap|adjusted)\s+", "", t)
+    t = re.sub(r"^consolidated (?=net (income|loss|\())", "", t)   # CHTR: 'Consolidated net income' is net income before noncontrolling interests
     t = t.replace("income (loss)", "income").replace("net loss", "net income").replace("operating loss", "operating income").replace("loss from operations", "income from operations") \
          .replace("(loss)", "").replace("gross margin", "gross profit")
     t = re.sub(r"\s+", " ", t).strip()

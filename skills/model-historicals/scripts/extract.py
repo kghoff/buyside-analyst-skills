@@ -10,8 +10,8 @@ import argparse, glob, json, os, re, sys
 from mdtables import find_tables, shares_from_release, parse_row, PER_SHARE
 
 TOL = 0.15  # $M; filings round to 0.1
-NI_RE = r"net \(?(income|loss|earnings)\)?( \(?(loss|income)\)?)?( attributable to [a-z .,'&-]+)?"
-NI_START = r"net \(?(income|earnings|loss)"
+NI_RE = r"(consolidated )?net \(?(income|loss|earnings)\)?( \(?(loss|income)\)?)?( attributable to [a-z .,'&-]+)?"
+NI_START = r"(consolidated )?net \(?(income|earnings|loss)"   # CHTR: 'Consolidated net income'
 BY_CLASS = r"\b(basic|diluted)\)?$"                     # BURL: 'Common stock - basic' under a per-share or a share-count heading
 
 
@@ -468,7 +468,7 @@ def map_bs(rows, ov):
             elif "right-of-use" in l or "operating lease" in l: add("ROU", lab, x)
             elif l.startswith("goodwill"): add("GWI", lab, x)
             elif "and other assets" in l: add("OTHA", lab, x, "fallback")     # 'Intangibles and other assets' (combined)
-            elif "intangible" in l or "accumulated amortization" in l or re.match(r"trade ?names?\b|trademarks?\b", l): add("GWI", lab, x)   # BURL: 'Tradenames'
+            elif "intangible" in l or "accumulated amortization" in l or re.match(r"trade ?names?\b|trademarks?\b|franchises?\b|customer relationships\b", l): add("GWI", lab, x)   # BURL: 'Tradenames'; CHTR: 'Franchises', 'Customer relationships, net'
             elif "accumulated depreciation" in l: add("PPE", lab, x)
             elif l.startswith("deferred tax") or l.startswith("deferred income tax") or l in ("tax assets", "income tax assets"): add("DTA", lab, x)
             elif re.search(r"investment|marketable securities|equity method|affiliates", l): add("LTINV", lab, x)
@@ -606,7 +606,7 @@ def map_cf(rows, ov):
             sect = "OPWC"                              # working-capital lines with no heading of their own (ABT)
         if sect == "OPNC":
             if "NI_CF" not in out and re.fullmatch(NI_RE + r"( (including|before) noncontrolling interests?)?", l): add("NI_CF", lab, x)
-            elif "debt issuance" in l or "debt discount" in l or "non-cash interest" in l or "accretion of debt" in l: add("NCI", lab, x)
+            elif "debt issuance" in l or "debt discount" in l or "non-cash interest" in l or "noncash interest" in l or "accretion of debt" in l: add("NCI", lab, x)
             elif l.startswith("depreciation") or l.startswith("amortization"): add("DA", lab, x)
             elif "share-based" in l or "stock-based" in l or "stock compensation" in l or "equity-based compensation" in l: add("SBC", lab, x)
             elif "deferred tax" in l or "deferred income tax" in l or "valuation allowance" in l: add("DT", lab, x)
@@ -639,7 +639,8 @@ def map_cf(rows, ov):
             elif (l.startswith("proceeds") or l.startswith("sales and maturities") or l.startswith("maturities") or l.startswith("sales of")) and ("securities" in l or "investments" in l): add("SALESEC", lab, x)
             elif ("property" in l and "equipment" in l) or "capital expenditure" in l or l.startswith("purchases of property") or l.startswith("additions to property") \
                     or re.match(r"purchases? of .*\bequipment\b", l): add("CAPEX", lab, x)   # SNDR: 'Purchases of transportation equipment' (its trucks)
-            elif l.startswith("acquisition") or "business combination" in l or "net of cash acquired" in l or "acquisitions" in l: add("ACQ", lab, x)
+            elif l.startswith("acquisition") or "business combination" in l or "net of cash acquired" in l or "acquisitions" in l \
+                    or re.match(r"purchases? of (a )?business(es)?\b", l): add("ACQ", lab, x)   # CHTR: 'Purchase of businesses ..., net of cash assumed'
             elif "other" in l: add("OTHINV", lab, x)
             else: add("OTHINV", lab, x, "fallback")
         elif sect == "FIN":
@@ -648,7 +649,7 @@ def map_cf(rows, ov):
             elif "finance lease" in l: add("DEBT", lab, x, "fold")
             elif any(k in l for k in ("debt", "borrowing", "convertible", "note hedge", "warrant", "capped call", "term loan", "credit facilit", "long-term obligations", "line of credit", "revolving credit", "senior notes", "commercial paper", "current debt obligations", "notes payable", " notes")) or re.search(r"\bloans?\b", l): add("DEBT", lab, x)   # RH: 'Repayments under real estate loans'
             elif re.search(r"repurchase|treasury|buyback|buy-back|^purchases?( and retirements?)? of (common|ordinary) (shares|stock)", l): add("BUYBACK", lab, x)
-            elif re.search(r"common stock|ordinary shares|issuance of (common|ordinary|shares)|stock option|employee stock|stock plans|exercise", l) \
+            elif re.search(r"common stock|ordinary shares|issuance of (common|ordinary|shares)|^(proceeds from (the )?)?issuance of equity(, net)?$|stock option|employee stock|stock plans|exercise", l) \
                     or re.match(r"proceeds from (the |our )?(ipo|((initial|follow-on|secondary) )?(public|equity) offerings?)\b(?! of\b)", l): add("STOCK", lab, x)   # SNDR: its own IPO; a subsidiary's (MDT, FMC) names the subsidiary
             elif "contingent consideration" in l or "noncontrolling" in l or "minority" in l: add("OTHFIN", lab, x, "fold")
             elif "other" in l: add("OTHFIN", lab, x)
@@ -791,7 +792,7 @@ def q4_counts(q4, periods):
 
 def rescale_shares(Ic):
     """PODD 2019-26: shares printed in units or thousands under an 'in millions' header; basic EPS says which"""
-    ni_e = Ic.get("NI_COMMON", Ic.get("NI"))
+    ni_e = Ic.get("NI_COMMON", Ic.get("NI_PARENT", Ic.get("NI")))   # CHTR: EPS is on the parent's share, after noncontrolling interests
     if Ic.get("SB") and Ic.get("EPSB") and ni_e and abs(Ic["EPSB"]) >= 0.05:
         f = min((1.0, 1e-3, 1e-6), key=lambda f: abs(ni_e / (Ic["SB"] * f) - Ic["EPSB"]))
         if f != 1.0 and abs(ni_e / (Ic["SB"] * f) - Ic["EPSB"]) <= max(0.02, 0.05 * abs(Ic["EPSB"])):
