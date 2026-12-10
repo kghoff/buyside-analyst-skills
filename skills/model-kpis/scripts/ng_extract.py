@@ -435,6 +435,18 @@ def company_walk(key, start_metric, start, model_start):
     return model_start is not None and abs(model_start - start) < (3 if float(start).is_integer() else 0.15)
 
 
+def with_aliases(gaap, label_of):
+    """the model's GAAP rows by the other names a reconciliation starts from: STX's 'GAAP Income From Operations' is the
+    model's operating income, so its columns can be checked against the model like any other bridge. Only when the row
+    found is the model's own 'Operating Income' line (label_of: row -> its label); a hand-built model may have another
+    row that merely starts with those words (NOW: 'Operating income after stock pay')."""
+    out = dict(gaap)
+    r = out.get("operating income")
+    if r is not None and re.sub(r"[^a-z ]", "", str(label_of.get(r, "")).lower()).strip() == "operating income":
+        out.setdefault("income from operations", r)
+    return out
+
+
 def less_walk(start, items):
     """THC: 'Net income ... Less: <lines> ... Adjusted EBITDA' lists the amounts taken OUT, each in its income-statement
     sign (interest expense (203), a gain 10), so the total is start - lines, and a row equal to where the walk stands
@@ -868,6 +880,7 @@ def main():
     for m, pat in json.loads(a.gaap_rows).items():
         r = find_row(ws, pat, "INCOME STATEMENT")
         if r: gaap[m] = r
+    gaap = with_aliases(gaap, {r: next((ws.cell(r, c).value for c in (1, 2) if ws.cell(r, c).value), "") for r in gaap.values()})
     def model_val(metric, key):
         r = gaap.get(metric.replace("net income", "net income")); c = pm.by_key(key)
         if not r or not c: return None
