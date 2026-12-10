@@ -19,7 +19,10 @@ DASH = {"—", "-", "–", "— )", "—)"}
 # a unit line, or a page footer where a statement's table runs across a page break (RH: 'PART I. FINANCIAL INFORMATION | FORM 10-Q | 7')
 SKIP_LABEL = re.compile(r"^\(?(in millions|in thousands|unaudited|dollars in)|^part [ivx]+\b|^form 10-[kq]\b|^\(\$?000\b", re.I)   # COHR: '($000 except per share data)' as a row
 ZW = re.compile("[\u200b\u200c\u200d\ufeff]")                      # invisible characters some filings put in empty cells
-PER_SHARE = re.compile(r"per ((basic |diluted )?(common |ordinary ))?share", re.I)   # WAT: 'Net income per basic common share'
+# CVNA: the related-party amounts inside a label ('Cost of sales, including 14, 9, and 5, respectively, to related parties') are not part of its name
+RELATED_ASIDE = re.compile(r"\s*,\s*including [\d.,\s]*(and [\d.,\s]*)?(respectively\s*,?\s*)?(due to|due from|from leases with|to|from|with) related part(y|ies)(,? respectively)?", re.I)
+PER_SHARE = re.compile(r"per ((basic |diluted )?(common |ordinary ))?share|per (class [a-z] )?unit\b", re.I)   # WAT: 'Net income per basic common share'; CVNA (an LLC): 'Net loss per Class A Unit'
+UNIT_COUNT = r"weighted.average.*\bunits outstanding"   # CVNA: an LLC's units are its shares ('Weighted-average Class A Units outstanding')
 YEAR_HEAD = re.compile(r"(19|20)\d\d\s*(\(?\s*as (adjusted|restated|revised|recast|reported)\b[^)]*\)?)?$", re.I)   # a column header: '2017 (as adjusted)'
 # CRM 10-Qs: the cash flow's column header is 'Three Months Ended July 31, | Six Months Ended July 31,' (the quarter, then the year to date)
 QTR_THEN_YTD = re.compile(r"\b(three months|quarter|(twelve|thirteen|sixteen|12|13|16) weeks) ended\b.*\b((six|nine) months|(twenty|thirty|forty|\d\d)[\w-]* weeks) ended\b", re.I)
@@ -62,8 +65,8 @@ def _scales(head):
     if scale == 1.0 and "in millions" not in dollars and re.search(r"\(\$?000\b", dollars): scale = 0.001   # COHR: '($000, except per share data)', '(000, ...)'
     m = re.search(SH, head)
     shares = (0.001 if m.group(2) == "thousands" else 1.0) if m else scale
-    if not m and re.search(r"except (number of )?shares?\b(?! (are|which))", head) and scale != 1.0:
-        shares = 1e-6                                  # NOW to 2019: '(in thousands, except share and per share data)' = share counts printed in units
+    if not m and re.search(r"except (number of )?(shares?|units?)\b(?! (are|which))", head) and scale != 1.0:
+        shares = 1e-6                                  # NOW to 2019: '(in thousands, except share and per share data)' = share counts printed in units; CVNA: 'except unit and per unit amounts'
     return scale, shares
 
 
@@ -83,7 +86,7 @@ def _rows(lines, j, scale, shares, min_rows):
             if lab is not None and vals and DATE_HEAD.match(lab.strip()) and all(v == int(v) and 1990 <= v <= 2100 for v in vals):
                 vals = []                              # STE: '| Years Ended March 31, | | 2025 | | 2024 |' is the row of years under its date caption
             if lab is not None and not SKIP_LABEL.match(lab.strip()) and lab.strip() != "---":
-                lab = re.sub(r"\s+", " ", lab).strip()
+                lab = RELATED_ASIDE.sub("", re.sub(r"\s+", " ", lab)).strip()
                 if vals and lab[:1].islower() and rows and rows[-1][0] and not rows[-1][1] and not rows[-1][0].endswith(":"):
                     lab, hd = rows.pop()[0] + " " + lab, hd0   # WAT: a label wrapped onto the next row ('... and other current' / 'liabilities') is one line
                 low = lab.lower()
@@ -91,7 +94,7 @@ def _rows(lines, j, scale, shares, min_rows):
                     hd0, hd = hd, 1.0 if PER_SHARE.search(low) and "shares" not in low else (shares if re.search(r"shares|weighted.average", low) else None)
                     own = re.search(r"\(in (thousands|millions)\)", low)   # THC: 'Weighted average shares ... outstanding (in thousands):'
                     if own and hd == shares: hd = 0.001 if own.group(1) == "thousands" else 1.0   # under a 'dollars in millions' statement
-                f = 1.0 if PER_SHARE.search(low) and "shares" not in low else (shares if "shares" in low else hd if hd is not None else scale)
+                f = 1.0 if PER_SHARE.search(low) and "shares" not in low else (shares if "shares" in low or re.search(UNIT_COUNT, low) else hd if hd is not None else scale)
                 rows.append((lab, vals if f == 1.0 else [round(v * f, 4) for v in vals]))
         elif ZW.sub("", L).strip() == "":                  # a line holding only an invisible character is blank too
             blanks += 1
@@ -145,6 +148,8 @@ def find_tables(text, min_rows=12):
             scale, shares = _scales(head)
             if key == "BS": shares = scale             # SNDR Q1 17: a balance sheet's share counts sit in its labels ('Redeemable common
                                                        # shares ... outstanding: 83,029,500 | 630,471'); every value is dollars
+            if key == "BS" and not any(v for _, vals in _rows(lines, j, scale, shares, 0)[0] for v in vals):
+                continue                               # CVNA's pre-IPO 10-Q: an empty shell company's balance sheet (every value a dash) comes first; the real one has its own heading and unit line
             rows, end = _rows(lines, j, scale, shares, min_rows)
             if len(rows) <= min_rows:
                 continue
@@ -243,9 +248,10 @@ def shares_from_release(text):
             sd = sd or v; tsd = tsd or v
         elif re.fullmatch(r"weighted[- ]average (number of )?(common )?shares outstanding", l):
             sb = sb or v; tsb = tsb or v               # SNDR: the basic count, named without 'basic'; a diluted line follows
-        elif re.match(r"net \(?(income|loss|earnings)\b", l) and "per share" not in l \
+        elif re.match(r"net \(?(income|loss|earnings)\b", l) and "per share" not in l and not re.search(r" before .*(tax|provision)", l) \
                 and not re.search(r"from (discontinued )?operations", l) and not re.match(r"net \(?(loss|gain)\)? on\b", l):   # THC: 'Net losses (gains) on sales ...' and the
             # discontinued block's 'Net loss from operations' are not net income; VVV: nor is 'Net loss on acquisition'
+            # CVNA Q4 25: nor is 'Net (loss) income before income taxes', the pre-tax line
             # AVNT: a highlights table prints 'Net income from continuing operations attributable to ...' before the
             # income statement's own 'Net income'; the total is the one the model's Q4 is checked against
             if "continuing operations" in l: ni_cont = ni_cont or v

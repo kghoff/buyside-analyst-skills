@@ -88,6 +88,7 @@ OI_RE = r"(operating \(?(income|loss|profit|earnings)\)?( \(?(income|loss|profit
 # interest expense, net and income taxes' is income before interest and taxes (one year's filings drop the word 'before')
 EBIT_RE = r"(net )?\(?(income|earnings|loss)\b.*\b(?<!noncontrolling )(?<!minority )interest\b.*\band (income )?taxes$"
 TOPEX_RE = r"total operating (costs?|expenses)|total costs?,? (and )?(operating )?expenses|total expenses"   # COHR: 'Total Costs, Expenses and Other Expense'
+REV_TOTAL_RE = r"(total |net )*(sales|revenues?) and (other )?(operating )?revenues?(,? net)?"   # CVNA: 'Net sales and operating revenues'
 OTHER_NET_RE = r"other (non-?operating )?\(?(income|expense)s?\)?( \(?(income|expense)s?\)?)?(,| -| –| —)? ?net$"   # 'Other income - net', 'Other (income) expense, net'
 NONOP_RULES = [
     (r"^interest expense|interest expense, net|^interest and debt expense|^interest, net|^interest \((income|expense)\) (expense|income)|^net interest (and other financing )?expenses?|^interest and (other )?financing (expenses?|costs?)", "INTEXP"),   # NKE: a net line; VVV: 'Net interest and other financing expenses'
@@ -141,6 +142,8 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
     # BURL: no operating income line, and interest, debt extinguishment and other income sit inside 'Total costs and expenses'
     in_tot = not has_oi and any(vals and re.match(TOPEX_RE, norm(lab)) for lab, vals in rows)
     inop = []                                          # those lines: non-operating, signed like the costs around them
+    no_tot = not has_oi and not in_tot                 # CVNA: no cost total either; below gross profit the same split, down to the pre-tax line
+    no_tax = no_tot and not any(vals and re.search(r"\btax", norm(lab)) for lab, vals in rows)   # CVNA as an LLC: no tax and no pre-tax line; the net loss is the pre-tax loss
     # CE: every cost is printed as a negative in parentheses ('Cost of sales (7,592)'), so each line already carries its
     # sign; read from the first cost-of-sales line. The subtotals still decide (solve_signs) where a line disagrees.
     neg = next((vals[0] < 0 for lab, vals in rows if vals and re.search(COST_RE, norm(lab))), False)
@@ -204,6 +207,10 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
             chk["PRETAX"] = x; state = "TAX"; continue
         if (re.match(OI_RE, l) or re.match(EBIT_RE, l)) and state not in ("TAX", "POST", "DONE"):   # THC: 'Income (loss) from operations' under
             chk["OI"] = x; state = "NONOP"; continue                      # 'Discontinued operations:' is not operating income
+        if state == "OPEX" and no_tax and "GP" in chk and re.fullmatch(NI_RE, l):   # CVNA as an LLC: net loss straight after the cost lines
+            chk["NI"] = x; state = "DONE"
+            if len(vals) >= 4: chk["NI_YTD"] = vals[2]
+            continue
         if state in ("REV", "COST", "OPEX"):
             if cost_block:                             # WEX: every line down to the block's total is part of it, 'Depreciation and
                 state = "COST" if state == "REV" else state   # amortization' included: the total carries it, so it is not an operating expense too
@@ -216,13 +223,14 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
                     chk["COGS_TOTAL"] = x
                 else: cost_parts.append([lab, x])
                 continue
-            nr = next((rl for pat, rl in NONOP_RULES if re.search(pat, l)), "OTHINC" if re.match(OTHER_NET_RE, l) else None) if in_tot and state != "REV" else None
+            nr = next((rl for pat, rl in NONOP_RULES if re.search(pat, l)), "OTHINC" if re.match(OTHER_NET_RE, l) else None) if (in_tot or no_tot and "GP" in chk) and state != "REV" else None
             if nr:                                     # BURL: inside the cost total, so a positive number is a cost
                 inop.append([nr, lab, x if neg else -x, "primary"]); seg.append(-x); continue
             o = opex_role(l)
             if state == "REV" and (not o or o[0] in ("OTHOPEX", "GAINOP") or l == "sales" and "REV_TOTAL" not in chk and not rev_parts) and sub != "OPEX":   # 'Other' revenue; VVV: a bare 'Sales' first line
                 if l.startswith("total") or l in ("revenue", "revenues", "net revenue", "net revenues", "net sales", "total net sales", "sales",
-                                                  "operating revenues", "net operating revenues"):
+                                                  "operating revenues", "net operating revenues") \
+                        or re.fullmatch(REV_TOTAL_RE, l) and rev_parts and abs(sum(v for _, v in rev_parts) - x) <= tol:   # CVNA: the total of the revenue lines above it
                     chk["REV_TOTAL"] = x
                 elif "REV_TOTAL" in chk:
                     # THC: 'Grant income', 'Equity in earnings of unconsolidated affiliates', 'Revenue from contract
@@ -270,7 +278,7 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
                 elif state == "DONE": chk["NCI_RAW"] = [lab, x]; chk.setdefault("NCI_RAWS", []).append([lab, x])   # WEX: two lines (the minority share, then 'Accretion of non-controlling interest')
                 continue
             if "preferred" in l and "dividend" in l or "preferred stock" in l:
-                chk["PREF_RAW"] = [lab, x]; continue
+                chk["PREF_RAW"] = [lab, x]; chk.setdefault("PREF_RAWS", []).append([lab, x]); continue   # CVNA 2017-18: two lines (the dividends, then the accretion of the beneficial conversion feature)
             if re.search(r"available to (the )?common|attributable to (the )?common|to (the )?common (stock|share)holders", l):   # COHR: '... Available to the Common Shareholders'
                 chk["NI_COMMON"] = x
                 if "NI" not in chk and "NCI_RAW" not in chk and "PREF_RAW" not in chk and re.match(NI_START, l):
@@ -319,12 +327,23 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
             return (round(abs(base + sum(v for _, v, _ in sol) - oi), 6),                    # lines reversed tie too)
                     sum(1 for (_, _, v0, _), (_, v1, _) in zip(ops, sol) if v0 != v1))
         if fit(opex + after_rev)[0] <= tol and fit(opex + after_rev) < fit(opex): opex += after_rev
+    tgt = chk.get("PRETAX", chk.get("NI") if no_tax else None)   # CVNA as an LLC: no tax line at all, so net income is the pre-tax result
+    if inop and no_tot and ("TOPEX" in chk or tgt is None):   # a subtotal found by its sum (NKE), or no pre-tax line: operating costs, as before
+        opex += [[o[0], lab, v, o[1]] for o, lab, v in ((opex_role(norm(lab)) or ("OTHOPEX", "fallback"), lab, v) for _, lab, v, _ in inop)]; inop = []
     if oi is None and "TOPEX" in chk:                  # no operating income line (NKE): gross profit - the opex subtotal
         base = rev + cogs + tot(out, *OPEX_ROLES)       # opex placed by label overrides is already in out
         opx = solve_signs([[lab, v, t] for _, lab, v, t in opex + inop], base, chk.get("GP", rev + cogs) - abs(chk["TOPEX"]), tol, exact)
         nonop = [[r, lab, v, t] for (r, _, _, _), (lab, v, t) in zip(inop, opx[len(opex):])] + nonop; opx = opx[:len(opex)]   # BURL: the total's non-operating lines are signed with it, then left out of operating income
         oi = chk["OI"] = round(base + sum(v for _, v, _ in opx), 6); chk["OI_DERIVED"] = True
         if inop: chk["OI_NONOP_IN_TOTAL"] = [lab for _, lab, _, _ in inop]
+    elif oi is None and no_tot and "GP" in chk and tgt is not None:   # CVNA: no operating income line and no cost total: gross profit - the operating lines
+        base = rev + cogs + tot(out, *OPEX_ROLES)       # both groups are signed against the company's own pre-tax line
+        opx = solve_signs([[lab, v, t] for _, lab, v, t in opex + inop], base + tot(out, *NONOP_ROLES), tgt, tol, exact)
+        tied = abs(base + tot(out, *NONOP_ROLES) + sum(v for _, v, _ in opx) - tgt) <= tol
+        nonop = [[r, lab, v, t] for (r, _, _, _), (lab, v, t) in zip(inop, opx[len(opex):])] + nonop; opx = opx[:len(opex)]
+        if tied:                                       # no tie: no operating income, and the filing fails loudly
+            oi = chk["OI"] = round(base + sum(v for _, v, _ in opx), 6); chk["OI_DERIVED"] = True
+            chk["OI_NO_TOTAL"] = [[lab for _, lab, _, _ in opex], [lab for _, lab, _, _ in inop]]
     else: opx = solve_signs([[lab, v, t] for _, lab, v, t in opex], rev + cogs + tot(out, *OPEX_ROLES), oi, tol, exact)   # as above (CE: without it an override's amount was made up by flipping another line)
     for (role, _, _, _), (lab, v, t) in zip(opex, opx): add(role, lab, v, t)
     pre = chk.get("PRETAX")
@@ -350,8 +369,8 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
     target = chk.get("NI_COMMON", chk.get("NI_PARENT"))
     for key, role in (("NCI_RAW", "NCI_IS"), ("PREF_RAW", "PREFDIV")):
         if key not in chk: continue
-        raws = chk.get("NCI_RAWS", []) if key == "NCI_RAW" else []
-        raws = [r for r in raws if r[1]] if len(raws) > 1 else []      # WEX: every minority line is kept (a zero one adds nothing)
+        raws = chk.get(key + "S", [])
+        raws = [r for r in raws if r[1]] if len(raws) > 1 else []      # WEX: every minority line is kept (a zero one adds nothing); CVNA: every preferred line too
         for lab, x in (raws or [chk[key]]):
             add(role, lab, -abs(x) if x > 0 or "less" in norm(lab) else x)
     if target is not None and ni is not None and len(out.get("NCI_IS", [])) > 1:   # WEX: several minority lines, each with its own sign
@@ -456,7 +475,7 @@ def map_bs(rows, ov):
             if l.startswith("cash and cash equivalents") or l.startswith("cash, cash equivalents") or l in ("cash", "cash and equivalents"): add("CASH", lab, x)
             elif re.match(r"short-term (marketable|investments)|marketable securities|^investments$|^short-term investments|^investments,? current", l): add("STSEC", lab, x)
             elif "receivable" in l and "tax" not in l: add("AR", lab, x)
-            elif l.startswith("inventor") or l.startswith("merchandise inventor"): add("INV", lab, x)
+            elif re.search(r"\binventor(y|ies)\b", l): add("INV", lab, x)   # CVNA: 'Vehicle inventory'
             elif l.startswith("prepaid"): add("PRE", lab, x)
             elif l.startswith("other current assets") or l.startswith("other current"): add("OCA", lab, x)
             elif re.search(r"tax|held for sale|restricted cash|deferred|contract assets|derivative", l): add("OCA", lab, x, "fold")
@@ -479,7 +498,7 @@ def map_bs(rows, ov):
             if l.startswith("accounts payable") or l.startswith("trade payable") or l.startswith("trade accounts payable"): add("AP", lab, x)
             elif l.startswith("accrued payroll") or "compensation" in l or "employee" in l or "salaries" in l: add("PAY", lab, x)
             elif re.search(r"income tax|taxes payable|accrued taxes", l): add("TAXPAY", lab, x)
-            elif any(k in l for k in ("debt", "borrowing", "convertible", "notes payable", "senior notes", "commercial paper", "credit facility", "promissory note")) or re.search(r"\bloans?\b", l): add("CURDEBT", lab, x)
+            elif any(k in l for k in ("debt", "borrowing", "convertible", "notes payable", "senior notes", "commercial paper", "credit facilit", "promissory note", "floor plan", "revolving", "term loan")) or re.search(r"\bloans?\b", l): add("CURDEBT", lab, x)   # CVNA: 'Floor plan facility', 'Short-term revolving facilities'
             elif "finance lease" in l or "capital lease" in l: add("CURDEBT", lab, x, "fold")   # 'capital lease': the name before 2019 (SNDR)
             elif "operating lease" in l: add("OPLLC", lab, x)
             elif re.search(r"deferred revenue|contract liabilit|unearned revenue|customer deposits|deferred income", l): add("CLOTH", lab, x)
@@ -492,7 +511,7 @@ def map_bs(rows, ov):
         elif s == "NCL":
             if re.search(r"income tax|tax liabilit|deferred tax|deferred income tax", l): add("DTL", lab, x)
             elif "finance lease" in l: add("LTDEBT", lab, x, "fold")
-            elif any(k in l for k in ("debt", "borrowing", "convertible", "senior notes", "notes payable", "credit facility", "promissory note")) or re.search(r"\bloans?\b", l): add("LTDEBT", lab, x)   # RH: 'Term loan B—net', 'Asset based credit facility'; a loan is debt
+            elif any(k in l for k in ("debt", "borrowing", "convertible", "notes payable", "credit facilit", "promissory note", "revolving", "term loan")) or re.search(r"senior (un)?secured notes|senior notes|\bloans?\b", l): add("LTDEBT", lab, x)   # CVNA: 'Senior unsecured notes'; RH: 'Term loan B—net', 'Asset based credit facility'; a loan is debt
             elif "capital lease" in l: add("LTDEBT", lab, x, "fold")   # the name before 2019 (SNDR)
             elif "operating lease" in l: add("OPLLLT", lab, x)
             elif re.search(r"deferred revenue|contract liabilit|unearned revenue", l): add("DEFREVLT", lab, x)
@@ -546,7 +565,8 @@ def map_cf(rows, ov):
                 add({"operating": "OTHNC", "investing": "OTHINV", "financing": "OTHFIN"}[act], lab, x, "fold")
             continue
         if re.match(r"(19|20)\d\d ?as (adjusted|restated|revised)", l): continue   # SCL 2019 10-Qs: a '2018 As Adjusted' column header read as a row
-        if re.match(r"changes? in (certain )?(working capital|operating assets|assets and liabilities|operating capital)", l):   # NKE: 'certain working capital components'
+        if re.match(r"changes? in (certain )?(working capital|operating assets|assets and liabilities|operating capital)", l) \
+                or x is None and re.match(r"other changes? in (operating )?assets and liabilities", l):   # NKE: 'certain working capital components'; CVNA: the heading 'Other changes in assets and liabilities:'
             nxt = next((norm(a) for a, v in rows[n + 1:] if v and norm(a)), "")
             if x is not None and sect in ("OPNC", "OPWC") and re.match(r"(net )?cash\b.*\boperating|(net )?cash\b.*\boperations$", nxt):
                 add("W_OTHAL", lab, x)                 # ONTO 10-Qs: the whole of working capital on this one line, the operating total next
@@ -626,7 +646,7 @@ def map_cf(rows, ov):
         elif sect == "OPWC":
             l = re.sub(r"^(\(?(increase|decrease)\)? ?)+in ", "", l)   # NKE: '(Increase) decrease in inventories'
             if "receivable" in l and "tax" not in l: add("W_AR", lab, x)
-            elif l.startswith("inventor") or "merchandise inventor" in l: add("W_INV", lab, x)
+            elif re.search(r"\binventor(y|ies)\b", l): add("W_INV", lab, x)   # CVNA: 'Vehicle inventory'
             elif l.startswith("prepaid"): add("W_PRE", lab, x)      # a combined line is named by its first item (before the lease check)
             elif l.startswith("accounts payable") or l.startswith("trade payable") or l.startswith("trade accounts payable") or l == "payables": add("W_AP", lab, x)   # SNDR: bare 'Payables'
             elif "right-of-use" in l or "lease liabilit" in l or "operating lease" in l: add("W_ROU", lab, x)
@@ -652,10 +672,10 @@ def map_cf(rows, ov):
             if "dividend" in l and not ("noncontrolling" in l or "minority" in l): add("DIV", lab, x)
             elif "net share settlement" in l or "withholding" in l and "tax" in l: add("STOCK", lab, x, "fold")
             elif "finance lease" in l: add("DEBT", lab, x, "fold")
-            elif any(k in l for k in ("debt", "borrowing", "convertible", "note hedge", "warrant", "capped call", "term loan", "credit facilit", "long-term obligations", "line of credit", "revolving credit", "senior notes", "commercial paper", "current debt obligations", "notes payable", " notes")) or re.search(r"\bloans?\b", l): add("DEBT", lab, x)   # RH: 'Repayments under real estate loans'
+            elif any(k in l for k in ("debt", "borrowing", "convertible", "note hedge", "warrant", "capped call", "term loan", "credit facilit", "long-term obligations", "line of credit", "revolving credit", "floor plan", "revolving facilit", "senior notes", "commercial paper", "current debt obligations", "notes payable", " notes")) or re.search(r"\bloans?\b", l): add("DEBT", lab, x)   # RH: 'Repayments under real estate loans'
             elif re.search(r"repurchase|treasury|buyback|buy-back|^purchases?( and retirements?)? of (common|ordinary) (shares|stock)", l): add("BUYBACK", lab, x)
-            elif re.search(r"common stock|ordinary shares|issuance of (common|ordinary|shares)|^(proceeds from (the )?)?issuance of equity(, net)?$|stock option|employee stock|stock plans|exercise", l) \
-                    or re.match(r"proceeds from (the |our )?(ipo|((initial|follow-on|secondary) )?(public|equity) offerings?)\b(?! of\b)", l): add("STOCK", lab, x)   # SNDR: its own IPO; a subsidiary's (MDT, FMC) names the subsidiary
+            elif re.search(r"common stock|ordinary shares|issuance of (common|ordinary|shares)|^(proceeds from (the )?)?issuance of equity(, net)?$|stock option|employee stock|stock plans|exercise|equity-based compensation", l) \
+                    or re.match(r"((net )?proceeds from|payments? of costs related to) (the |our |planned )?(ipo|((initial|follow-on|secondary) )?(public|equity) offerings?)\b(?! of\b)", l): add("STOCK", lab, x)   # SNDR: its own IPO (CVNA: 'Net proceeds from ...', and the costs of it); a subsidiary's (MDT, FMC) names the subsidiary
             elif "contingent consideration" in l or "noncontrolling" in l or "minority" in l: add("OTHFIN", lab, x, "fold")
             elif "other" in l: add("OTHFIN", lab, x)
             else: add("OTHFIN", lab, x, "fallback")
@@ -1039,6 +1059,10 @@ def main():
                 if inside:                             # BURL
                     f.write(f"- {k}: no operating income line; operating income = revenue - the operating costs inside {periods[k]['IS_chk'].get('TOPEX_LABEL')}; "
                             f"the non-operating lines inside that total ({', '.join(inside)}) were taken out and treated as non-operating\n"); continue
+                parts = periods[k]["IS_chk"].get("OI_NO_TOTAL")
+                if parts:                              # CVNA
+                    f.write(f"- {k}: no operating income line; operating income = gross profit - the operating lines ({', '.join(parts[0]) or 'none'}); "
+                            f"{', '.join(parts[1]) or 'no lines'} treated as non-operating\n"); continue
                 f.write(f"- {k}: no operating income line; operating income = gross profit - {periods[k]['IS_chk'].get('TOPEX_LABEL')}; "
                         "lines below it treated as non-operating\n")
         sh_keys = [k for k, p in periods.items() if p["IS_chk"].get("SHARES_SOURCE") == "EPS note"]
