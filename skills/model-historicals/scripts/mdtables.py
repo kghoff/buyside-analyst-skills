@@ -17,7 +17,7 @@ HEAD_PRE = r"([\w.,&'’ -]{1,60}?\b(inc|corp|corporation|company|co|ltd|plc|llc
 NUM = re.compile(r"^\(?-?[\d,]*\.?\d+\)?$")
 DASH = {"—", "-", "–", "— )", "—)"}
 # a unit line, or a page footer where a statement's table runs across a page break (RH: 'PART I. FINANCIAL INFORMATION | FORM 10-Q | 7')
-SKIP_LABEL = re.compile(r"^\(?(in millions|in thousands|unaudited|dollars in)|^part [ivx]+\b|^form 10-[kq]\b", re.I)
+SKIP_LABEL = re.compile(r"^\(?(in millions|in thousands|unaudited|dollars in)|^part [ivx]+\b|^form 10-[kq]\b|^\(\$?000\b", re.I)   # COHR: '($000 except per share data)' as a row
 ZW = re.compile("[\u200b\u200c\u200d\ufeff]")                      # invisible characters some filings put in empty cells
 PER_SHARE = re.compile(r"per ((basic |diluted )?(common |ordinary ))?share", re.I)   # WAT: 'Net income per basic common share'
 YEAR_HEAD = re.compile(r"(19|20)\d\d\s*(\(?\s*as (adjusted|restated|revised|recast|reported)\b[^)]*\)?)?$", re.I)   # a column header: '2017 (as adjusted)'
@@ -59,6 +59,7 @@ def _scales(head):
     dollars = re.sub(SH, "", head)
     if not re.search(r"in\s+(thousands|millions|billions)", dollars): dollars = head   # CNXC: 'currency and share amounts in thousands' is the unit of both
     scale = 0.001 if "in thousands" in dollars else (1000.0 if "in billions" in dollars else 1.0)
+    if scale == 1.0 and "in millions" not in dollars and re.search(r"\(\$?000\b", dollars): scale = 0.001   # COHR: '($000, except per share data)', '(000, ...)'
     m = re.search(SH, head)
     shares = (0.001 if m.group(2) == "thousands" else 1.0) if m else scale
     if not m and re.search(r"except (number of )?shares?\b(?! (are|which))", head) and scale != 1.0:
@@ -182,17 +183,42 @@ def find_tables(text, min_rows=12):
     return out
 
 
+_MONTH_CELL = re.compile(r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2},?( ((19|20)\d\d))?$", re.I)
+
+
+def _year_ago_col(tbl):
+    """COHR: a release table whose dated header shows this quarter, the PRIOR QUARTER, then the year-ago quarter
+    ('June 30, | March 31, | June 30,' over '2019 | 2019 | 2018'): the index of the year-ago column when it is not the
+    second one; None when there is no dated header or the second column already is the year-ago period"""
+    cells = lambda x: [c.strip() for c in x.strip().strip("|").split("|") if c.strip()]
+    for k, x in enumerate(tbl):
+        ms = [_MONTH_CELL.match(c) for c in cells(x)]
+        ms = [m for m in ms if m]
+        if len(ms) < 3: continue
+        ys = [m.group(3) for m in ms]
+        if not all(ys):
+            ys = [c for c in cells(tbl[k + 1]) if re.fullmatch(r"(19|20)\d\d", c)] if k + 1 < len(tbl) else []
+            if len(ys) != len(ms): return None
+        cols = [(m.group(1).lower(), int(y)) for m, y in zip(ms, ys)]
+        want = (cols[0][0], cols[0][1] - 1)
+        if cols[1] == want: return None
+        return next((j for j in range(2, len(cols)) if cols[j] == want), None)
+    return None
+
+
 def shares_from_release(text):
     """Q4 press release: first-column basic/diluted share counts and net income (3 months)."""
-    sb = sd = ni = ni_cont = None
+    sb = sd = ni = ni_cont = ni_par = None
     pair = None                                        # GGG: the first table that prints both counts (so both are in one unit)
     tsb = tsd = None
     share_hd = False                                   # under a 'Weighted average shares outstanding:' heading
+    tbl, ya = [], False                                # the current table's lines; its year-ago column (False = not looked up yet)
     for line in text.split("\n") + [""]:
         if not line.startswith("|"):
             if tsb and tsd: pair = pair or (tsb, tsd)
-            tsb = tsd = None
+            tsb = tsd = None; tbl, ya = [], False
             continue
+        tbl.append(line)
         lab, v = parse_row(line)
         if not lab:
             continue
@@ -200,13 +226,15 @@ def shares_from_release(text):
         if not v or l.rstrip().endswith(":") and all(x == 0 for x in v):   # a heading (a stray '-' parses as 0)
             share_hd = bool(re.search(r"weighted.average|\bshares\b", l))
             continue
+        if ya is False: ya = _year_ago_col(tbl)
+        if ya and len(v) > ya: v = [v[0], v[ya]] + [x for k, x in enumerate(v) if k not in (0, ya)]   # COHR: the year-ago column to index 1
         if share_hd and (l.startswith("basic") or l.startswith("diluted")):   # bare 'Basic' / 'Diluted' share counts
             if "basic and diluted" in l: sb = sb or v; sd = sd or v; tsb = tsb or v; tsd = tsd or v
             elif "dilut" in l: sd = sd or v; tsd = tsd or v
             else: sb = sb or v; tsb = tsb or v
             continue
         # "Shares used in ... basic", "Weighted average shares - basic", or MDT's "Basic weighted average shares outstanding"
-        share_row = "shares used" in l or re.search(r"weighted.average", l) or "average number of shares" in l   # FMC: 'Average number of shares outstanding used in basic ...'; WAT: 'Weighted-average number of basic common shares'
+        share_row = "shares used" in l or re.search(r"weighted.average", l) or "average number of shares" in l or "average shares outstanding" in l   # FMC: 'Average number of shares outstanding used in basic ...'; WAT: 'Weighted-average number of basic common shares'
         if share_row and "basic and diluted" in l:
             sb = sb or v; sd = sd or v; tsb = tsb or v; tsd = tsd or v
         elif share_row and "basic" in l:
@@ -221,6 +249,7 @@ def shares_from_release(text):
             # AVNT: a highlights table prints 'Net income from continuing operations attributable to ...' before the
             # income statement's own 'Net income'; the total is the one the model's Q4 is checked against
             if "continuing operations" in l: ni_cont = ni_cont or v
+            elif "attributable to" in l and "noncontrolling" not in l and "non-controlling" not in l: ni_par = ni_par or v   # COHR: a highlights table prints the parent's share first; the model's Q4 is consolidated
             else: ni = ni or v
     if pair: sb, sd = pair
-    return sb, sd, ni or ni_cont
+    return sb, sd, ni or ni_par or ni_cont

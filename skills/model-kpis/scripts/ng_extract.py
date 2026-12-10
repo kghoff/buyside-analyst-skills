@@ -141,7 +141,40 @@ RANGE = re.compile(r"\|\s*\(?\$?\(?\d+\.\d+\)?\s*(-|–|—|to)\s*\(?\$?\(?\d+\.
 # FMC: the basis is a tag at the end of the label ('Net income (loss) (GAAP)' ... 'Adjusted EBITDA (Non-GAAP)'), EBITDA is
 # spelled out ('Adjusted earnings ..., before interest, income taxes, depreciation and amortization, ...') and adjusted
 # net income is 'Adjusted after-tax earnings ...'
-TAG = re.compile(r"\s*\((non-gaap|gaap)\)$")
+TAG = re.compile(r"\s*(?:\(|on (?:a )?)(non-gaap|gaap)(?:\)| basis)$")   # COHR: also the phrase 'Operating income on GAAP basis' ... 'on non-GAAP basis'
+MONTH_DATE = re.compile(r"\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s*(\d{1,2})\s*,?\s*((?:19|20)\d\d)?(?!\d)", re.I)
+
+
+def dated_roles(lines, first_line, P, n):
+    """COHR: the table's own dated header ('Jun 30,2026 | Mar 31,2026 | Jun 30,2025 | Jun 30,2026 | Jun 30,2025', the
+    years on the same cells or the row below) says the second column is the PRIOR quarter, not the year-ago one. ->
+    [(period, basis, vintage)] per value column, placed by its date: the leading run of distinct dates are three-month
+    columns (P, then quarters back by the months between), the columns after the first repeated date are the full
+    years in a Q4 document and year to date otherwise. None when the header cannot be read for all n columns, or when
+    the usual order (this period, the year-ago period) holds"""
+    if not P or P.startswith("FY") or n < 3: return None
+    top = first_line - 1
+    while top > 0 and lines[top - 1].lstrip().startswith("|"): top -= 1
+    dates = None
+    for j in range(first_line - 2, top - 1, -1):
+        ms = MONTH_DATE.findall(lines[j])
+        if len(ms) != n: continue
+        ys = [y for _, _, y in ms]
+        if not all(ys): ys = re.findall(r"\b((?:19|20)\d\d)\b", lines[j + 1]) if j + 1 < first_line - 1 else []
+        if len(ys) != n: return None
+        mon = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+        dates = [int(y) * 12 + mon.index(m.lower()[:3]) for (m, _, _), y in zip(ms, ys)]; break
+    if not dates or dates[1] == dates[0] - 12: return None
+    k = next((j for j in range(1, n) if dates[j] in dates[:j]), n)
+    t0 = int(P[3:]) * 4 + int(P[1]) - 1; out = []
+    for j, d in enumerate(dates):
+        back = dates[0] - d
+        if back < 0 or back % 3: return None
+        if j < k: t = t0 - back // 3; out.append((f"Q{t % 4 + 1} {t // 4:02d}", "3M", "current" if j == 0 else "comparative"))
+        elif P.startswith("Q4") and back % 12 == 0: out.append((f"FY {int(P[3:]) - back // 12:02d}", "FY", "current" if back == 0 else "comparative"))
+        elif P.startswith("Q4"): return None
+        else: t = t0 - back // 3; out.append((f"Q{t % 4 + 1} {t // 4:02d}", "YTD", "current" if back == 0 else "comparative"))
+    return out
 EBITDA_WORDS = re.compile(r"before interest, (income )?taxes,? depreciation and amortization")
 PCT_CELL = re.compile(r"\|\s*%\)?\s*(?=\||$)")
 
@@ -158,7 +191,8 @@ RANGE_CELLS = re.compile(r"\|\s*\$?\d+\.\d+\s*\|(\s*\|)?\s*(-|–|—|to)\s*\|(\
 def start_metric_of(label):
     """the GAAP metric a walk starts from, as the model names it: USFD's 'Net income (GAAP)' and 'Net income and Net
     income margin (GAAP)' are the model's net income (the basis tag and the margin shown beside it are not part of it)"""
-    m = metric_of(TAG.sub("", norm(clean(label))))
+    l = norm(clean(label)); m = metric_of(TAG.sub("", l))
+    if TAG.search(l): m = re.sub(r"^net earnings\b", "net income", m)      # COHR: 'Net earnings attributable to X on GAAP basis'
     return re.sub(r"^(.+?) and \1 margin$", r"\1", m)
 
 
@@ -215,11 +249,16 @@ def blocks(rows, guidance=(), outlook=()):
         return False
     for i, (ln, lab, v) in enumerate(rows):
         l = norm(clean(lab)); tag = TAG.search(l); bare = TAG.sub("", l)
-        start = is_start(l, v) or bool(v and tag and tag.group(1) == "gaap" and metric_of(bare).startswith("net income") and "per share" not in l)   # FMC
+        nm = re.sub(r"^net earnings\b", "net income", metric_of(bare)) if tag else metric_of(bare)   # COHR: 'Net earnings ... on GAAP basis' is net income
+        phrase = bool(tag) and "basis" in tag.group(0)             # COHR: under the phrase tag, gross margin and operating income start walks too
+        start = is_start(l, v) or bool(v and tag and tag.group(1) == "gaap" and "per share" not in l and
+                                       (nm.startswith("net income") or phrase and nm in ("gross profit",) + OI_STARTS))   # FMC
+        if not start and v and phrase and tag.group(1) == "gaap":   # COHR: 'Research & development on GAAP basis' opens an expense
+            cur = None; continue                                    # walk, not an earnings one: the walk above it is over
         if start and ln in outlook:     # THC: the outlook table is laid out like the results table; it is not a period's bridge
             cur = None; continue
         if start:
-            cur = {"start_metric": metric_of(bare), "rows": [(ln, lab, v)]}; continue
+            cur = {"start_metric": nm, "rows": [(ln, lab, v)]}; continue
         if cur is None: continue
         if l.startswith("gaap") and ("used for diluted" in l or "per share" in l):
             cur = None; continue                                    # if-converted / per-share sub-tables are handled separately
@@ -240,7 +279,7 @@ def blocks(rows, guidance=(), outlook=()):
             elif "used for diluted" in l or PER_SHARE.search(l):   # VVV from 2023: a highlights table, 'Income from continuing operations | EPS | Adjusted EPS | Adjusted EBITDA', is not a walk
                 cur = None
     extras = []
-    last_eps = shares_at = -99
+    last_eps = shares_at = ng_hd = -99
     above = None                        # BURL: the count printed just above the adjusted EPS line, used only when none follows it
     def flush():                        # one count per EPS line: a count taken below it (SFM) wins
         nonlocal above
@@ -248,6 +287,10 @@ def blocks(rows, guidance=(), outlook=()):
         above = None
     for i, (ln, lab, v) in enumerate(rows):
         l = norm(clean(lab))
+        t2 = TAG.search(l)                         # COHR: the heading 'Net earnings on non-GAAP basis', then 'Diluted Earnings Per Share'
+        if t2 and not v: ng_hd = i if t2.group(1) == "non-gaap" and re.match(r"net (earnings|income)", l) else -99
+        if v and 0 < i - ng_hd <= 3 and re.match(r"diluted (earnings|income|loss|\(loss\)| )+per (common )?share", l):
+            extras.append(("reported non-gaap eps", [(ln, lab, v)])); last_eps = i
         sv = v if ln not in guidance else None     # CRM FY21-23: the guidance table's projected share count
         if above and i - last_eps > 3: flush()
         # older layout (DXCM 2015-18): a 'Shares used to compute ... per share' heading, then 'Basic' / 'Diluted'
@@ -874,6 +917,7 @@ def main():
                 ty = int(ym.group(1)) % 100 if ym else yy                 # ESI Q4 21: a second table holds the prior year
                 vint = "current" if ty == yy else "comparative"
                 roles = [(f"Q{q} {ty:02d}", "3M", vint if q == 4 else "comparative") for q in (1, 2, 3, 4)] + [(f"FY {ty:02d}", "FY", vint)]
+            roles = dated_roles(lines_, first[0], P, n) or roles         # COHR: this quarter, the prior quarter, the year-ago quarter, then the years
             if key == "reported non-gaap eps" and RANGE_CELLS.search(lines0[first[0] - 1]):
                 continue                                                   # VVV 2021-24: an outlook row, the range's two ends in separate cells ('| $2.06 | — | $2.18 |')
             if key == "reported non-gaap eps" and growth_row(lines0[first[0] - 1]) and plain_eps:

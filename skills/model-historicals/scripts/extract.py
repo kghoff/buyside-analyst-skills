@@ -87,7 +87,7 @@ OI_RE = r"(operating \(?(income|loss|profit|earnings)\)?( \(?(income|loss|profit
 # FMC: no line is called operating income; 'Income (loss) from continuing operations before non-operating pension ...,
 # interest expense, net and income taxes' is income before interest and taxes (one year's filings drop the word 'before')
 EBIT_RE = r"(net )?\(?(income|earnings|loss)\b.*\b(?<!noncontrolling )(?<!minority )interest\b.*\band (income )?taxes$"
-TOPEX_RE = r"total operating (costs?|expenses)|total costs? and (operating )?expenses|total expenses"
+TOPEX_RE = r"total operating (costs?|expenses)|total costs?,? (and )?(operating )?expenses|total expenses"   # COHR: 'Total Costs, Expenses and Other Expense'
 OTHER_NET_RE = r"other (non-?operating )?\(?(income|expense)s?\)?( \(?(income|expense)s?\)?)?(,| -| –| —)? ?net$"   # 'Other income - net', 'Other (income) expense, net'
 NONOP_RULES = [
     (r"^interest expense|interest expense, net|^interest and debt expense|^interest, net|^interest \((income|expense)\) (expense|income)|^net interest (and other financing )?expenses?|^interest and (other )?financing (expenses?|costs?)", "INTEXP"),   # NKE: a net line; VVV: 'Net interest and other financing expenses'
@@ -271,7 +271,7 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
                 continue
             if "preferred" in l and "dividend" in l or "preferred stock" in l:
                 chk["PREF_RAW"] = [lab, x]; continue
-            if re.search(r"available to common|attributable to common|to common (stock|share)holders", l):
+            if re.search(r"available to (the )?common|attributable to (the )?common|to (the )?common (stock|share)holders", l):   # COHR: '... Available to the Common Shareholders'
                 chk["NI_COMMON"] = x
                 if "NI" not in chk and "NCI_RAW" not in chk and "PREF_RAW" not in chk and re.match(NI_START, l):
                     chk["NI"] = x                    # ESI Q1-Q2 21: no 'Net income' line, and no NCI or preferred: to common = consolidated
@@ -370,17 +370,25 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
 def shares_from_note(text):
     """(basic, diluted) first-column weighted-average shares from the first such rows anywhere in the filing (NKE prints
     them only in the EPS note); (None, None) unless both are found"""
-    sb = sd = None
-    for line in text.split("\n"):
-        if not line.lstrip().startswith("|"): continue
-        lab, v = parse_row(line)
-        l = norm(lab)
+    sb = sd = sd_at = None
+    rows = [(lab, v, norm(lab)) for lab, v in (parse_row(x) for x in text.split("\n") if x.lstrip().startswith("|"))]
+    for n, (lab, v, l) in enumerate(rows):
         if v and re.search(r"weighted.average\b.*\bshares\b.*\bbasic and diluted", l) and "per share" not in l:   # CNXC 2020 (carve-out):
             sb = sb if sb is not None else v[0]; sd = sd if sd is not None else v[0]; continue                  # one row, 'Weighted average common shares (basic and diluted)'
         if v and re.match(r"shares\s*[-–—]\s*diluted", l): sd = sd if sd is not None else v[0]; continue   # FMC: 'Shares – diluted basis'
-        if not v or not re.search(r"weighted.average\b.*\bshares\b.*\boutstanding", l): continue   # FMC: '... number of shares of common stock outstanding - Basic'
-        if "dilut" in l: sd = sd if sd is not None else v[0]
+        m = v and re.match(r"denominator for (basic|diluted)\b.*\bper share", l)   # COHR Q3 18: 'Denominator for basic income per share - weighted average shares'
+        if m:
+            if m.group(1) == "basic": sb = sb if sb is not None else v[0]
+            else: sd = sd if sd is not None else v[0]
+            continue
+        if not v or not (re.search(r"weighted.average\b.*\bshares\b.*\boutstanding", l)   # FMC: '... number of shares of common stock outstanding - Basic'
+                         or re.fullmatch(r"(basic |diluted )?weighted.average (common )?shares", l)): continue   # COHR: 'Weighted average shares', 'Diluted weighted average common shares'
+        if "dilut" in l:
+            if sd is None: sd, sd_at = v[0], n
         else: sb = sb if sb is not None else v[0]
+    if sb is None and sd_at is not None:               # COHR loss periods: one count row, then 'Basic loss per common share' and 'Diluted loss per common share'
+        after = [l for _, _, l in rows[sd_at + 1:sd_at + 5]]
+        if all(any(re.match(k + r"\b.*\bper\b.*\bshare", l) for l in after) for k in ("basic", "diluted")): sb = sd
     return (sb, sd) if sb is not None and sd is not None else (None, None)
 
 
@@ -564,7 +572,8 @@ def map_cf(rows, ov):
             chk["CFI"] = x; sect = "FIN"; continue
         if l.startswith("net cash") and "financing" in l or l.startswith("cash used in financing") or l.startswith("cash provided by financing"):
             chk["CFF"] = x; sect = "POST"; continue
-        m = x is not None and re.match(r"(total )?(net )?cash\b.*\b(operating|investing|financing) activities", l)   # VVV: 'Total cash provided by operating activities'
+        m = x is not None and (re.match(r"(total )?(net )?cash\b.*\b(operating|investing|financing) activities", l)   # VVV: 'Total cash provided by operating activities'
+                               or re.match(r"()net( )\(?(?:provided|used)\b.*\b(operating|investing|financing) activities", l))   # COHR: 'Net provided by financing activities' (no 'cash')
         if m:                                          # 'Cash flows used in investing activities' (a heading has no value)
             role, sect = {"operating": ("CFO", "INV"), "investing": ("CFI", "FIN"), "financing": ("CFF", "POST")}[m.group(3)]
             chk[role] = x; continue
