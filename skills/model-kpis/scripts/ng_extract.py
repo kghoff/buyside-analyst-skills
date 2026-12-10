@@ -24,7 +24,7 @@ def clean(lab): return FOOT.sub(" ", lab).replace("’", "'").strip()
 
 def metric_of(text):
     t = norm(clean(text))
-    t = re.sub(r"^(gaap|u\.s\. gaap|reported|as reported|non-gaap|adjusted)\s+", "", t)
+    t = re.sub(r"^((gaap|u\.s\. gaap|reported|as reported|non-gaap|adjusted)\s+)+", "", t)   # JKHY: 'Non-GAAP Adjusted Operating Income', both words
     t = re.sub(r"^consolidated (?=net (income|loss|\())", "", t)   # CHTR: 'Consolidated net income' is net income before noncontrolling interests
     t = t.replace("income (loss)", "income").replace("net loss", "net income").replace("operating loss", "operating income").replace("loss from operations", "income from operations") \
          .replace("(loss)", "").replace("gross margin", "gross profit")
@@ -267,7 +267,7 @@ def blocks(rows, guidance=(), outlook=()):
         nm = re.sub(r"^net earnings\b", "net income", metric_of(bare)) if tag else metric_of(bare)   # COHR: 'Net earnings ... on GAAP basis' is net income
         phrase = bool(tag) and "basis" in tag.group(0)             # COHR: under the phrase tag, gross margin and operating income start walks too
         start = is_start(l, v) or holders_ebitda_start(i, l, v) or bool(v and tag and tag.group(1) == "gaap" and "per share" not in l and
-                                       (nm.startswith("net income") or phrase and nm in ("gross profit",) + OI_STARTS))   # FMC
+                                       (nm.startswith("net income") or nm in OI_STARTS or phrase and nm == "gross profit"))   # FMC; JKHY 2022: 'Operating income (GAAP)'
         if not start and v and phrase and tag.group(1) == "gaap":   # COHR: 'Research & development on GAAP basis' opens an expense
             cur = None; continue                                    # walk, not an earnings one: the walk above it is over
         if start and ln in outlook:     # THC: the outlook table is laid out like the results table; it is not a period's bridge

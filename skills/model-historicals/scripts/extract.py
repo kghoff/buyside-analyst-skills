@@ -256,8 +256,8 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
             first = l.split(" ")[0].rstrip(",")
             if re.search(r"\bnet\b|total", l) and any((abs(abs(sum(v for _, v in raw[-k:])) - abs(x)) <= exact or
                                                       abs(abs(sum(v for _, v in raw_s[-k:])) - abs(x)) <= exact) and
-                                                     any(w == first for w, _ in raw[-k:]) for k in range(2, min(4, len(raw)) + 1)):
-                continue                             # 'Interest expense, net' under interest income + interest expense
+                                                     (l.startswith("total") or any(w == first for w, _ in raw[-k:])) for k in range(2, min(4, len(raw)) + 1)):
+                continue                             # 'Interest expense, net' under interest income + interest expense; JKHY: 'Total Interest Income (Expense)' under the two
             nonop_raw.append([None, lab, x, None])
             role = next((rl for pat, rl in NONOP_RULES if re.search(pat, l)), "OTHINC")
             if role == "OTHINC" and opex_role(l) and opex_role(l)[0] in ("RESTR", "IMPAIR", "LITIG", "ACQEXP"):

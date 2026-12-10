@@ -261,3 +261,18 @@ Tests: `tests/test_universal_health.py`. Before: 0 candidates from 46 releases (
   Name such rows otherwise. Not fixed.
 - kpi_check has no way to accept a year the company prints that differs from its own four quarters (UHS patient days,
   3 to 19 in 1.4 million); they stay listed as model problems.
+
+## JKHY (2026-12-09, a /financial-model run)
+
+Tests: `tests/test_jack_henry.py`. Before: adjusted operating income for 6 periods of 41, 7 releases 'NOT READ'.
+- metric_of: every leading basis word comes off ('Non-GAAP Adjusted Operating Income' is operating income), not just one.
+- blocks(): a row tagged '(GAAP)' starts a walk when it is operating income too ('Operating income (GAAP)', fiscal 2022
+  wording), not only net income.
+- Side effects seen on the 37 research models: no candidate lost or changed anywhere. NOW gains 120 candidates under
+  revenue keys its plan does not use (its constant-currency tables, 'GAAP subscription revenues ... Non-GAAP adjusted
+  subscription revenues') and 70 'did not add up' entries; WEX gains 16 'did not add up' entries. JKHY's own per-segment
+  tables ('Non-GAAP adjusted cost of revenue', 'segment income') now pair too: 92 'did not add up' entries, unused.
+- Adjusted revenue has no GAAP row mapping here (`--gaap-rows` has no revenue), so it is tracked as an operating metric.
+- kpi flows have no 'typed full year' option: a year the company prints that differs from its own quarters (JKHY segment
+  revenue in fiscal 2021, after products moved between segments) stays the sum of the quarters and is listed as a
+  model problem. Not fixed.

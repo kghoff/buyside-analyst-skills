@@ -165,3 +165,12 @@ Every 10-Q tied on the first read; no 10-K did. Tests: `tests/test_universal_hea
   then 'Net income attributable to <company>—basic and diluted'. Without it basic EPS was 1 to 4 cents high in 14 periods.
 - A hospital income statement (no cost of sales; salaries, supplies and other operating expenses) lands in Other
   Operating Expense with a 100% gross margin, as at THC: a template limit, said in the report, not fixed.
+
+## JKHY (2026-12-09, a /financial-model run)
+
+No filing tied on the first read (41 of 41, pre-tax income). Tests: `tests/test_jack_henry.py`.
+- extract.map_is: 'Total Interest Income (Expense)' under 'Interest Income' and 'Interest Expense' is their subtotal. The
+  non-operating subtotal rule asked for the subtotal's first word to match a line above ('Interest expense, net'); a line
+  that starts 'total' and equals the lines above it needs no name match. The arithmetic still decides.
+- Regression on all 56 research folders (decisions frozen, main against this change): only JKHY differs.
+- The fourth-quarter releases print only the diluted share count; basic Q4 shares are derived (orange). Not a defect.
