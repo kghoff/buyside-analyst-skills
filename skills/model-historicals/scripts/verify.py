@@ -84,6 +84,12 @@ def split_flagged(fails, untied):
     return [x for x in fails if x[3:5] not in years], flagged
 
 
+def share_round_tol(eps, shares):
+    """what a share count printed to one decimal (WEX from 2023: 40.3 million) can move EPS by, EPS x 0.05 / shares;
+    nothing for a count printed more finely"""
+    return abs(eps) * 0.05 / abs(shares) if shares and abs(shares * 10 - round(shares * 10)) < 1e-6 else 0
+
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--work", required=True); ap.add_argument("--model", required=True)
     ap.add_argument("--allow-untied", action="store_true",
@@ -153,9 +159,9 @@ def main():
         for sp in splits:
             if order(key) <= order(sp["through_period"]): f *= sp["factor"]
         if Ic.get("EPSB") is not None:
-            chk(f"{key} EPS basic vs reported", val("EPSB", key), Ic["EPSB"] / f, eps_tol(Ic, Cc, f))
+            chk(f"{key} EPS basic vs reported", val("EPSB", key), Ic["EPSB"] / f, eps_tol(Ic, Cc, f) + share_round_tol(Ic["EPSB"] / f, (Ic.get("SB") or 0) * f))
         got = val("EPSD", key)                     # diluted: the company may add back convertible interest (if-converted)
-        if Ic.get("EPSD") is not None and got is not None and abs(got - Ic["EPSD"] / f) > eps_tol(Ic, Cc, f):
+        if Ic.get("EPSD") is not None and got is not None and abs(got - Ic["EPSD"] / f) > eps_tol(Ic, Cc, f) + share_round_tol(Ic["EPSD"] / f, (Ic.get("SD") or 0) * f):
             warns.append(f"{key} EPS diluted: model {round(got, 3)} vs reported {Ic['EPSD'] / f:g} (model = net income to common / diluted shares; "
                          "the company's numerator likely adds back convertible-note interest - see its EPS note)")
         chk(f"{key} total assets", val("TA", key), Bc.get("TA"))

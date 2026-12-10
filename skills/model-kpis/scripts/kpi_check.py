@@ -37,6 +37,14 @@ def decimals(raw):
     return len(t.group(0).split(".")[1]) if t and "." in t.group(0) else 0
 
 
+def fy_sum_tol(e, quarters):
+    """how far a year summed from its quarters may sit from the printed year: half a unit of each quarter's own printed
+    precision (WEX: quarters from a whole-million schedule, the year to one decimal), never less than four half-units of
+    the year's. abs: a parenthesised negative is read with scale -1 (AVNT eliminations)"""
+    half = lambda x: 0.5 * 10 ** -decimals(x["raw"]) * abs(float(x.get("scale", 1)))
+    return max(4 * half(e), sum(half(q) for q in quarters) if len(quarters) == 4 else 0) + 1e-9
+
+
 def check_entry(e, src, model_periods):
     for k in ("period", "value", "raw", "file", "line"):
         if k not in e: return f"missing '{k}'"
@@ -162,7 +170,7 @@ def main():
                     if typed and (not isinstance(got, (int, float)) or abs(got - e["value"]) > 1e-9 * max(1, abs(e["value"]))):
                         problems.append(f"{key} {per}: cell {cell.coordinate} = {got}, accepted value {e['value']}")
                     elif not typed and isinstance(got, (int, float)):
-                        tol = 0.5 * 10 ** -decimals(e["raw"]) * abs(float(e.get("scale", 1))) * 4 + 1e-9   # abs: a parenthesised negative is read with scale -1 (AVNT eliminations)
+                        tol = fy_sum_tol(e, [vals[q] for q in (f"Q{i} {per[3:]}" for i in (1, 2, 3, 4)) if q in vals]) if per.startswith("FY") else fy_sum_tol(e, [])
                         if abs(got - e["value"]) > tol:
                             problems.append(f"{key} {per}: {cell.value} = {round(got, 6)} vs reported {e['value']} ({e['file']} line {e['line']})")
             for r in range(b[0] + 1, b[1]):

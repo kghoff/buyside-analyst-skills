@@ -73,6 +73,14 @@ def compare_before(ws, bwb, titles, ev=None):
     return moved, tabs, rowmap
 
 
+def eps_share_tol(v, raw_sh):
+    """what rounding in the printed figures can move EPS by, beyond the cent it is reported to"""
+    if not raw_sh: return 0
+    if float(round(raw_sh, 6)).is_integer(): return abs(v) * 0.5 / raw_sh          # NOW 2022-23: shares printed in whole millions (203 vs ~203.3)
+    if float(round(raw_sh * 10, 6)).is_integer(): return (abs(v) * 0.05 + 0.05) / raw_sh   # WEX from 2023: shares and net income both printed to 0.1 million
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True); ap.add_argument("--work", required=True); ap.add_argument("--plan", required=True)
@@ -128,7 +136,7 @@ def main():
             sh_rows = [r for r in plan["eps"]["rows"] if r.get("role") == "shares"]
             sv = ev.v(ws.cell(row(sh_rows[0]["label"], cursor), c).coordinate) if sh_rows else None
             raw_sh = sv / f if isinstance(sv, (int, float)) and sv else None
-            sh_tol = abs(v) * 0.5 / raw_sh if raw_sh and float(round(raw_sh, 6)).is_integer() else 0   # NOW 2022-23: shares printed in whole millions (203 vs ~203.3)
+            sh_tol = eps_share_tol(v, raw_sh)
             if abs(v - rep["value"] / f) > 0.005 / f + 0.0005 + sh_tol:          # reported to the cent
                 fails.append(f"EPS {key}: model {round(v, 4)} vs reported {rep['value']}{f' / {f}' if f != 1 else ''}")
     # R-110: the "(SBC as a cost)" rows exist exactly where a bridge adds SBC back, and equal their definition

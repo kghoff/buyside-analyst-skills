@@ -600,12 +600,21 @@ def _tables(text):
     return out
 
 
+PER_DILUTED = re.compile(r"\|\s*per\s*diluted\s*share\s*(?=\|)", re.I)   # WEX: '$ | per diluted share' columns ('per dilutedshare' in older releases)
+PERIOD_CAPTION = re.compile(r"\b(three|six|nine|twelve) months ended|\b(quarter|year) ended", re.I)
+
+
 def interleaved_tables(text):
-    """tables whose header has two or more 'EPS' cells -> [(first_line, last_line, dollar scale)]"""
+    """tables whose header has two or more 'EPS' (or, WEX, 'per diluted share') cells -> [(first_line, last_line, dollar scale)]"""
     L = text.split("\n"); out = []
     for a, b in _tables(text):
         head = [x for x in L[a - 1:min(b, a + 3)] if len(re.findall(r"\|\s*EPS\s*(?=\|)", x)) >= 2]
-        if head: out.append((a, b, 0.001 if "in thousands" in head[0].lower() else 1.0))
+        if head: out.append((a, b, 0.001 if "in thousands" in head[0].lower() else 1.0)); continue
+        if any(len(PER_DILUTED.findall(x)) >= 2 for x in L[a - 1:min(b, a + 7)]):   # the exhibit's title rows can sit above the header row
+            # WEX: the unit is in the table's first rows or on the nearest units line above it ('(in thousands, except per share data)')
+            # (a later table of the same exhibit keeps the units stated above the first one)
+            unit = next((x for x in L[a - 1:min(b, a + 7)] + L[:a - 1][::-1] if UNITS.search(x)), "")
+            out.append((a, b, 0.001 if "in thousands" in unit.lower() else 1.0))
     return out
 
 
@@ -634,25 +643,48 @@ def interleaved_candidates(text, s, P):
     if not P or P.startswith("FY"): return cands, unresolved
     L = text.split("\n")
     for a, b, scale in interleaved_tables(text):
+        pds = any(len(PER_DILUTED.findall(x)) >= 2 for x in L[a - 1:min(b, a + 7)])   # WEX's layout
         rows = [(ln, _cells(L[ln - 1])) for ln in range(a, b + 1)]
+        if pds:                                        # WEX: a negative printed over two cells, '(2,565 | )': close it in place
+            rows = [(ln, [x + ")" if x.startswith("(") and not x.endswith(")") and k + 1 < len(c) and c[k + 1] == ")" else "" if x == ")" and k and c[k - 1].startswith("(") and not c[k - 1].endswith(")") else x
+                          for k, x in enumerate(c)]) for ln, c in rows]
         rows = [(ln, c[0], c) for ln, c in rows if c and c[0] and not set(c[0]) <= set("-: ")]
-        i0 = next((k for k, (_, lab, c) in enumerate(rows) if re.fullmatch(r"net (income|earnings)( \(loss\))? (as )?reported", norm(clean(lab)))), None)
-        i1 = next((k for k, (_, lab, c) in enumerate(rows) if norm(clean(lab)) in ("adjusted net income", "adjusted net income (loss)")), None)
+        i0 = next((k for k, (_, lab, c) in enumerate(rows) if re.fullmatch(r"net (income|earnings)( \(loss\))? (as )?reported", norm(clean(lab))) or pds and metric_of(lab).replace("net earnings", "net income") == "net income attributable to shareholders"), None)   # WEX: 'Net loss / Net (loss) income attributable to shareholders'
+        i1 = next((k for k, (_, lab, c) in enumerate(rows) if norm(clean(lab)) in ("adjusted net income", "adjusted net income (loss)", "adjusted net income attributable to shareholders")), None)
         if i0 is None or i1 is None or i1 <= i0: continue
         slots = [j for j, c in enumerate(rows[i0][2]) if j and c and _num(c) is not None]
         n = len(slots)
         vals = lambda c: [(_num(c[j]) if j < len(c) else 0.0) for j in slots]
+        if pds:                                        # WEX: an adjustment row has no '$' cells, so its numbers sit in other cells than the
+            pos = vals                                 # start row's: read them in order when the row prints every column (a dash counts)
+            def vals(c):
+                seq = [_num(x) for x in c[1:] if x.replace(" ", "") and _num(x) is not None]
+                return seq if len(seq) == n else pos(c)
         blk = [(ln, lab, vals(c)) for ln, lab, c in rows[i0:i1 + 1]]
         if n % 2 or n < 4 or any(x is None for _, _, v in blk for x in v):
             unresolved.append((s["path"], "non-gaap net income", P, "interleaved $ / EPS columns could not be read by position")); continue
-        for i, (per, basis, vint) in enumerate(_roles(P, n // 2)):
+        roles = _roles(P, n // 2)
+        if pds and n // 2 == 2:                        # WEX: one table per period length; its caption says which
+            lead = [x for x in L[max(a - 8, 0):a - 1] if x.strip()][::-1][:4]
+            cap = next((m for x in L[a - 1:rows[i0][0] - 1] + lead for m in [PERIOD_CAPTION.search(x)] if m), None)
+            w = cap.group(0).lower() if cap else ""; yy = int(P[3:])
+            if "six" in w or "nine" in w: continue      # year to date
+            if "year" in w or "twelve" in w:
+                if not P.startswith("Q4"): continue
+                roles = [(f"FY {yy:02d}", "FY", "current"), (f"FY {yy - 1:02d}", "FY", "comparative")]
+            elif cap: roles = [(P, "3M", "current"), (f"{P[:2]} {yy - 1:02d}", "3M", "comparative")]
+        for i, (per, basis, vint) in enumerate(roles):
             if basis == "YTD": continue
+            if pds:                                    # WEX: the total's per-share cell is the reported adjusted EPS (never scaled)
+                cands.append({"metric": "reported non-gaap eps", "period": per, "basis": basis, "vintage": vint, "source": s["path"], "type": s["type"],
+                              "line": blk[-1][0], "page": page_of(text, blk[-1][0]), "label": clean(blk[-1][1]), "value": blk[-1][2][2 * i + 1],
+                              "col": i, "ncols": n // 2})
             d = lambda v: round(v[2 * i] * scale, 6)
             items = [(clean(lab), d(v), ln) for ln, lab, v in blk[1:-1]]
             cands.append({"metric": "non-gaap net income", "period": per, "basis": basis, "vintage": vint, "source": s["path"], "type": s["type"],
                           "line": blk[0][0], "page": page_of(text, blk[0][0]), "start": d(blk[0][2]), "end": d(blk[-1][2]), "items": items,
                           "start_label": clean(blk[0][1]), "end_label": clean(blk[-1][1]), "start_metric": "net income", "col": i, "ncols": n // 2,
-                          **({"scale": scale} if scale != 1.0 else {})})
+                          **({"scale": scale} if scale != 1.0 else {}), **({"shareholders": True} if pds and "shareholders" in norm(blk[0][1]) else {})})
     return cands, unresolved
 
 
@@ -695,7 +727,7 @@ def interleaved_shares(text, s, P):
     prints no separate count for adjusted EPS, and its adjusted EPS divides by this one"""
     out = []; rows = table_rows(text)
     for i, (ln, lab, v) in enumerate(rows):
-        if "shares used to compute" not in norm(lab): continue
+        if "shares used to compute" not in norm(lab) and not (not v and re.search(r"weighted.average\b.*\bshares outstanding", norm(lab))): continue   # WEX: 'Weighted average common shares outstanding:'
         for ln2, lab2, v2 in rows[i + 1:i + 4]:
             if norm(clean(lab2)) == "diluted" and v2:
                 f = 0.001 if max(v2) > 1000 else 1.0
@@ -736,6 +768,16 @@ def main():
         if not rev_row or not c: return None
         v = ev.v(ws.cell(rev_row, c).coordinate)
         return v if isinstance(v, (int, float)) else None
+    def from_shareholders(start, items, per, line):
+        """FMC: a walk that starts from the shareholders' net income ('Net income (loss) attributable to FMC stockholders
+        (GAAP)'); the built bridge starts at the model's consolidated Net Income row, so the minority holders' share becomes
+        the first line. -> (start, items, True tied to the model | False the model has the period and it does not tie | None)"""
+        mvn, nci = model_val("net income", per), (model_val("noncontrolling interests", per) if "noncontrolling interests" in gaap else None) or 0.0
+        if mvn is None: return start, items, None
+        if abs(mvn + nci - start) > 0.15: return start, items, False
+        if abs(start - mvn) > 0.049:
+            items = [("Net income attributable to noncontrolling interests (the walk starts from the shareholders' share)", round(start - mvn, 6), line)] + items
+        return mvn, items, True
     cands, unresolved, bridges = [], [], []
     for s in sorted(srcs, key=lambda s: (s["type"] != "release", s["path"])):
         if not s["hits"] or not s["period"] or s["type"] == "call": continue
@@ -827,23 +869,20 @@ def main():
                 if 0.05 < abs(start + sum(x for _, x, _ in items) - end) <= 0.15:      # PODD: a one-decimal table a unit off its own total
                     items = items + rounding_item(start, items, end, [start, end] + [x for _, x, _ in items])
                 sm = start_metric
-                if sm.startswith("net income attributable to") and "common" not in sm and sm not in gaap and "noncontrolling interests" in gaap:
-                    # FMC: the walk starts from 'Net income (loss) attributable to FMC stockholders (GAAP)'; the built bridge starts
-                    # at the model's consolidated Net Income row, so the minority holders' share becomes the first line
-                    mvn, nci = model_val("net income", per), model_val("noncontrolling interests", per)
-                    if mvn is not None and nci is not None and abs(mvn + nci - start) <= 0.15:
-                        if abs(start - mvn) > 0.049:
-                            items = [("Net income attributable to noncontrolling interests (the walk starts from the shareholders' share)", round(start - mvn, 6), first[0])] + items
-                        start, sm = mvn, "net income"
+                off = False
+                if sm.startswith("net income attributable to") and "common" not in sm and sm not in gaap and "net income" in gaap:
+                    start, items, tied = from_shareholders(start, items, per, first[0])
+                    if tied: sm = "net income"
+                    elif tied is False: off = True       # WEX: a column the model cannot tie to its own net income is off its basis, not unchecked
                 mv = model_val(sm, per) if sm in gaap else None
                 btol = 3 if all(float(x).is_integer() for x in [start, end] + [x for _, x, _ in items]) else 0.15   # whole millions: Q4 = FY - 9M is a unit or two off
-                if mv is not None and abs(mv - start) >= btol: off_basis.add((per, basis))
+                if mv is not None and abs(mv - start) >= btol or off: off_basis.add((per, basis))
                 elif mv is not None and btol == 3 and abs(mv - start) > 0.15:      # the bridge starts from the model's figure: put the unit of rounding on its own line
                     items = items + rounding_item(mv, items, end, [start, end] + [x for _, x, _ in items])
                 cands.append({"metric": key, "period": per, "basis": basis, "vintage": vint, "source": s["path"], "type": s["type"],
                               "line": first[0], "page": page_of(text, first[0]), "start": start, "end": end, "items": items,
                               "start_label": clean(first[1]), "end_label": clean(rows[-1][1]), "start_metric": sm,
-                              "model_start": mv, "start_matches_model": (mv is not None and abs(mv - start) < btol) if sm in gaap else None,
+                              "model_start": mv, "start_matches_model": False if off else (mv is not None and abs(mv - start) < btol) if sm in gaap else None,
                               "col": i, "ncols": n, **({"scale": scale_of[first[0]]} if scale_of.get(first[0], 1.0) != 1.0 else {})})
         wc, wu = wide_candidates(text, s, P, rev_of)
         stc, stu = stage_candidates(text, s, P, page_of) if s["type"] == "release" else ([], [])   # PODD: GAAP / adjustments / Non-GAAP rows, metrics across
@@ -856,6 +895,8 @@ def main():
         ic += segment_ebitda_candidates(text, s, P) if s["type"] == "release" else []
         wc += sc + ic; unresolved += wu + su + iu
         for c in wc:
+            if c.pop("shareholders", None) and "net income" in gaap:   # WEX: the '$ | per diluted share' walk starts after the minority share
+                c["start"], c["items"], _ = from_shareholders(c["start"], c["items"], c["period"], c["line"])
             if "start" in c:
                 mv = model_val(c["start_metric"], c["period"]) if c["start_metric"] in gaap else None
                 whole = all(float(x).is_integer() for x in [c["start"], c["end"]] + [v for _, v, _ in c["items"]])

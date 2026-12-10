@@ -141,7 +141,8 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
     eps_hd = ""                                        # the per-share heading we are under, such as 'Earnings (loss) per common share - basic'
     eps_sub = None                                     # THC: under a bare 'Basic' / 'Diluted' heading inside the per-share block
     disc_hd, disc_parts = False, []                    # THC: under 'Discontinued operations:', the lines that add to its subtotal
-    for lab, vals in rows:
+    cost_block = False                                 # WEX: inside a 'Cost of services' heading's block that ends in its own 'Total cost of services'
+    for n, (lab, vals) in enumerate(rows):
         l = norm(lab)
         if not l:                                      # an unlabeled subtotal
             if eps_sub and vals: chk.setdefault(eps_sub, vals[0])   # THC: the per-share total under 'Basic', after its
@@ -151,6 +152,7 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
             disc_hd = l.startswith("discontinued operations")
             share_hd = bool(re.search(r"weighted.average|\bshares\b", l))   # 'Weighted average shares outstanding:'
             eps_hd = l if re.search(r"per (common |ordinary )?share", l) else ""
+            cost_block = bool(re.search(COST_RE, l)) and any(v2 and norm(l2).startswith("total cost") for l2, v2 in rows[n + 1:])
             if re.search(COST_RE, l): sub = "COST"
             elif re.search(r"revenue|sales", l) and state == "REV": sub = "REV"
             elif re.search(r"operating expenses|costs and expenses|expenses", l): sub = "OPEX"
@@ -197,6 +199,11 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
         if (re.match(OI_RE, l) or re.match(EBIT_RE, l)) and state not in ("TAX", "POST", "DONE"):   # THC: 'Income (loss) from operations' under
             chk["OI"] = x; state = "NONOP"; continue                      # 'Discontinued operations:' is not operating income
         if state in ("REV", "COST", "OPEX"):
+            if cost_block:                             # WEX: every line down to the block's total is part of it, 'Depreciation and
+                state = "COST" if state == "REV" else state   # amortization' included: the total carries it, so it is not an operating expense too
+                if l.startswith("total cost"): chk["COGS_TOTAL"] = x; cost_block = False; sub = None
+                else: cost_parts.append([lab, x])
+                continue
             if sub == "COST" and not re.search(COST_RE, l) and not opex_role(l) or re.search(COST_RE, l):
                 state = "COST" if state == "REV" else state
                 if l.startswith("total cost") or l in ("cost of sales", "cost of revenue", "cost of revenues", "cost of goods sold", "cost of products sold"):
@@ -230,8 +237,8 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
             raw = [(norm(a).split(" ")[0].rstrip(","), v) for _, a, v, _ in nonop_raw]   # NVDA: 'Other, net' under 'Other income (expense), net': the first word is 'other'
             raw_s = [(norm(a).split(" ")[0], -v if expense_first(norm(a)) else v) for _, a, v, _ in nonop_raw]   # PODD 2016-19: 'Interest expense' printed positive, then 'Interest expense and other income, net'
             first = l.split(" ")[0].rstrip(",")
-            if re.search(r"\bnet\b|total", l) and any((abs(abs(sum(v for _, v in raw[-k:])) - abs(x)) <= TOL or
-                                                      abs(abs(sum(v for _, v in raw_s[-k:])) - abs(x)) <= TOL) and
+            if re.search(r"\bnet\b|total", l) and any((abs(abs(sum(v for _, v in raw[-k:])) - abs(x)) <= exact or
+                                                      abs(abs(sum(v for _, v in raw_s[-k:])) - abs(x)) <= exact) and
                                                      any(w == first for w, _ in raw[-k:]) for k in range(2, min(4, len(raw)) + 1)):
                 continue                             # 'Interest expense, net' under interest income + interest expense
             nonop_raw.append([None, lab, x, None])
@@ -251,7 +258,7 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
                 elif re.fullmatch(NI_RE + " before noncontrolling interests?", l):   # CNXC 2022-23: 'Net income before non-controlling interest' is consolidated
                     if "NI" not in chk and len(vals) >= 4: chk["NI_YTD"] = vals[2]   # net income; 'Less: ...' and the parent's line follow
                     chk.setdefault("NI", x); state = "DONE"
-                elif state == "DONE": chk["NCI_RAW"] = [lab, x]
+                elif state == "DONE": chk["NCI_RAW"] = [lab, x]; chk.setdefault("NCI_RAWS", []).append([lab, x])   # WEX: two lines (the minority share, then 'Accretion of non-controlling interest')
                 continue
             if "preferred" in l and "dividend" in l or "preferred stock" in l:
                 chk["PREF_RAW"] = [lab, x]; continue
@@ -332,8 +339,13 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
     target = chk.get("NI_COMMON", chk.get("NI_PARENT"))
     for key, role in (("NCI_RAW", "NCI_IS"), ("PREF_RAW", "PREFDIV")):
         if key not in chk: continue
-        lab, x = chk[key]
-        add(role, lab, -abs(x) if x > 0 or "less" in norm(lab) else x)
+        raws = chk.get("NCI_RAWS", []) if key == "NCI_RAW" else []
+        raws = [r for r in raws if r[1]] if len(raws) > 1 else []      # WEX: every minority line is kept (a zero one adds nothing)
+        for lab, x in (raws or [chk[key]]):
+            add(role, lab, -abs(x) if x > 0 or "less" in norm(lab) else x)
+    if target is not None and ni is not None and len(out.get("NCI_IS", [])) > 1:   # WEX: several minority lines, each with its own sign
+        fixed = solve_signs(out["NCI_IS"], ni + tot(out, "PREFDIV"), target, exact, exact)
+        if abs(ni + tot(out, "PREFDIV") + sum(v for _, v, _ in fixed) - target) <= exact: out["NCI_IS"] = fixed
     if target is not None and ni is not None and (out.get("NCI_IS") or out.get("PREFDIV")):
         got = ni + tot(out, "NCI_IS", "PREFDIV")
         if abs(got - target) > exact:                  # SCL: a 0.05 minority loss printed positive is inside the rounding tolerance
@@ -367,9 +379,16 @@ POST_ROLES = ["EQAFF_AT", "DISCOPS"]
 
 
 # ------------------------------------------------------------------ balance sheet
+LT_ASSET_RE = r"property|equipment|capitalized software|goodwill|intangible|right-of-use|operating lease|deferred (income )?tax|^other assets|long-term|non-?current|equity method"
+LT_LIAB_RE = r"deferred (income )?tax|long-term|non-?current|pension|retirement|^other liabilities|tax receivable"
+DEBT_WORDS_RE = r"debt|borrowing|term loan|\bnotes\b|convertible|credit facilit|line[- ]of[- ]credit"
 def map_bs(rows, ov):
     out, chk, sect, sub = {}, {}, "CA", None
     add = lambda role, lab, v, tag="primary": out.setdefault(role, []).append([lab, v, tag])
+    # WEX 2016-17: a balance sheet with no current / long-term split. A line is placed by what it names.
+    no_tca = not any(norm(a).startswith("total current assets") for a, _ in rows)
+    no_tcl = not any(norm(a).startswith("total current liabilities") for a, _ in rows)
+    if no_tca and no_tcl: chk["UNCLASSIFIED"] = True
     for n, (lab, vals) in enumerate(rows):
         l = norm(lab); x = vals[0] if vals else None
         if not l:                                      # unlabeled: total assets when liabilities follow (ABT), else a subtotal
@@ -402,7 +421,12 @@ def map_bs(rows, ov):
         if r: add(r, lab, x, "override"); continue
         if sub and sub.startswith("inventor") and sect == "CA": add("INV", lab, x); continue          # finished goods, materials...
         if sub and "property" in sub and sect == "NCA" and not l.startswith("less"): continue    # gross parts of net PP&E
-        if sect == "CA":
+        s = sect
+        if sect == "CA" and no_tca and re.search(LT_ASSET_RE, l): s = "NCA"
+        elif sect == "CL" and no_tcl and re.search(LT_LIAB_RE + "|" + DEBT_WORDS_RE, l) and not re.search(r"short-term|\bcurrent\b", l):
+            s = "NCL"
+            if re.search(DEBT_WORDS_RE, l): add("LTDEBT", lab, x); continue   # 'Notes outstanding, net', '... term loans, net'
+        if s == "CA":
             if l.startswith("cash and cash equivalents") or l.startswith("cash, cash equivalents") or l in ("cash", "cash and equivalents"): add("CASH", lab, x)
             elif re.match(r"short-term (marketable|investments)|marketable securities|^investments$|^short-term investments|^investments,? current", l): add("STSEC", lab, x)
             elif "receivable" in l and "tax" not in l: add("AR", lab, x)
@@ -412,7 +436,7 @@ def map_bs(rows, ov):
             elif re.search(r"tax|held for sale|restricted cash|deferred|contract assets|derivative", l): add("OCA", lab, x, "fold")
             elif sub and "receivable" in sub: add("AR", lab, x, "fold")   # SNDR Q1 17: 'Trade', 'Managed freight', 'Other' under 'Receivables:'
             else: add("OCA", lab, x, "fallback")
-        elif sect == "NCA":
+        elif s == "NCA":
             if ("property" in l and "equipment" in l) or l.startswith("property, plant") or "pp&e" in l: add("PPE", lab, x)
             elif "finance lease" in l: add("PPE", lab, x, "fold")
             elif "right-of-use" in l or "operating lease" in l: add("ROU", lab, x)
@@ -425,7 +449,7 @@ def map_bs(rows, ov):
             elif "held for sale" in l: add("OTHA", lab, x, "fold")
             elif l.startswith("other assets") or l.startswith("other long-term assets") or l.startswith("other non-current assets") or l.startswith("other noncurrent assets"): add("OTHA", lab, x)
             else: add("OTHA", lab, x, "fallback")
-        elif sect == "CL":
+        elif s == "CL":
             if l.startswith("accounts payable") or l.startswith("trade payable") or l.startswith("trade accounts payable"): add("AP", lab, x)
             elif l.startswith("accrued payroll") or "compensation" in l or "employee" in l or "salaries" in l: add("PAY", lab, x)
             elif re.search(r"income tax|taxes payable|accrued taxes", l): add("TAXPAY", lab, x)
@@ -439,7 +463,7 @@ def map_bs(rows, ov):
             elif sub and sub.startswith("payable"): add("AP", lab, x, "fold")       # SNDR Q1 17: 'Trade' under 'Payables:'
             elif sub and sub.startswith("accrued"): add("ACCR", lab, x, "fold")     # 'Claims accruals', 'Other' under 'Accrued liabilities:'
             else: add("OCL", lab, x, "fallback")
-        elif sect == "NCL":
+        elif s == "NCL":
             if re.search(r"income tax|tax liabilit|deferred tax|deferred income tax", l): add("DTL", lab, x)
             elif "finance lease" in l: add("LTDEBT", lab, x, "fold")
             elif any(k in l for k in ("debt", "borrowing", "convertible", "senior notes", "notes payable", "credit facility", "promissory note")) or re.search(r"\bloans?\b", l): add("LTDEBT", lab, x)   # RH: 'Term loan B—net', 'Asset based credit facility'; a loan is debt
@@ -726,7 +750,7 @@ def tie_out(key, I, Ic, B, Bc, C, Cc, TOL=TOL):
     for k in ("SB", "SD"):
         if k not in Ic: e.append(f"no share count ({k})")
     ca = tot(B, *CA)
-    if abs(ca - (Bc.get("TCA") or 0)) > TOL: e.append(f"current assets {ca:.1f} vs {Bc.get('TCA')}")
+    if Bc.get("TCA") is not None and abs(ca - Bc["TCA"]) > TOL: e.append(f"current assets {ca:.1f} vs {Bc.get('TCA')}")   # WEX 2016-17: no current split printed, nothing to compare
     ta = ca + tot(B, *NCA)
     if abs(ta - (Bc.get("TA") or 0)) > TOL: e.append(f"total assets {ta:.1f} vs {Bc.get('TA')}")
     cl = tot(B, *CL)

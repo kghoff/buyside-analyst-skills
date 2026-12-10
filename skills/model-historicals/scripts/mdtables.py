@@ -106,7 +106,13 @@ def find_tables(text, min_rows=12):
     lines = text.split("\n")
     out = {}
     for key, pat in HEADS.items():
-        heads = [i for i, l in enumerate(lines) if re.fullmatch(HEAD_PRE + pat + r"(\s*\(.*\))?", re.sub(r"[|*\s]+", " ", l).strip(), re.I)]
+        flat = lambda l: re.sub(r"[|*\s]+", " ", l).strip()
+        heads = []
+        for i, l in enumerate(lines):
+            if re.fullmatch(HEAD_PRE + pat + r"(\s*\(.*\))?", flat(l), re.I): heads.append(i)
+            elif re.search(r"\bstatements? of$", flat(l), re.I):   # WEX 2016 10-Qs: 'CONDENSED CONSOLIDATED STATEMENTS OF' and, two lines down, 'INCOME'
+                k = next((k for k in range(i + 1, min(i + 4, len(lines))) if flat(lines[k])), None)
+                if k is not None and re.fullmatch(HEAD_PRE + pat + r"(\s*\(.*\))?", flat(l) + " " + flat(lines[k]), re.I): heads.append(k)
         # ESI: the table of contents is a markdown table whose rows are statement names ('|  | Condensed Consolidated
         # Balance Sheets |  |'), and the page numbers parse as values. Try headings outside a table first.
         heads = [i for i in heads if not lines[i].lstrip().startswith("|")] + [i for i in heads if lines[i].lstrip().startswith("|")]
@@ -146,6 +152,14 @@ def find_tables(text, min_rows=12):
                     k += 1
                 more, end = _rows(lines, k, scale, shares, 0)
                 rows += more; need = False
+            end_cash = lambda lab: lab.lower().startswith("cash") and re.search(r"end of|ending", lab.lower())
+            if key == "CF" and any("financing activities" in r[0].lower() for r in rows) and not any(end_cash(r[0]) for r in rows):
+                k = end                                # WEX 2016 10-K: the statement stops at the exchange-rate line and the next page opens,
+                while k < min(len(lines), end + 40) and not lines[k].lstrip().startswith("|"):   # with no heading, on 'Net change in cash' ... 'end of year'
+                    if any(re.fullmatch(HEAD_PRE + p2 + r"(\s*\(.*\))?", flat(lines[k]), re.I) for p2 in HEADS.values()): k = len(lines)
+                    k += 1
+                more = _rows(lines, k, scale, shares, 0)[0] if k < min(len(lines), end + 40) else []
+                if any(end_cash(lab) for lab, _ in more[:6]): rows += more
             if key == "CF" and any(QTR_THEN_YTD.search(l) for l in lines[j:j + 3]):
                 rows = [(lab, v[2:] if len(v) == 4 else v) for lab, v in rows]   # the model's cash flow is year to date: keep those two columns
             out[key] = rows
