@@ -12,6 +12,7 @@ from mdtables import find_tables, shares_from_release, parse_row, PER_SHARE
 TOL = 0.15  # $M; filings round to 0.1
 NI_RE = r"net \(?(income|loss|earnings)\)?( \(?(loss|income)\)?)?( attributable to [a-z .,'&-]+)?"
 NI_START = r"net \(?(income|earnings|loss)"
+BY_CLASS = r"\b(basic|diluted)\)?$"                     # BURL: 'Common stock - basic' under a per-share or a share-count heading
 
 
 def norm(s):
@@ -86,6 +87,8 @@ OI_RE = r"(operating \(?(income|loss|profit|earnings)\)?( \(?(income|loss|profit
 # FMC: no line is called operating income; 'Income (loss) from continuing operations before non-operating pension ...,
 # interest expense, net and income taxes' is income before interest and taxes (one year's filings drop the word 'before')
 EBIT_RE = r"(net )?\(?(income|earnings|loss)\b.*\b(?<!noncontrolling )(?<!minority )interest\b.*\band (income )?taxes$"
+TOPEX_RE = r"total operating (costs?|expenses)|total costs? and (operating )?expenses|total expenses"
+OTHER_NET_RE = r"other (non-?operating )?\(?(income|expense)s?\)?( \(?(income|expense)s?\)?)?(,| -| –| —)? ?net$"   # 'Other income - net', 'Other (income) expense, net'
 NONOP_RULES = [
     (r"^interest expense|interest expense, net|^interest and debt expense|^interest, net|^interest \((income|expense)\) (expense|income)|^net interest (and other financing )?expenses?|^interest and (other )?financing (expenses?|costs?)", "INTEXP"),   # NKE: a net line; VVV: 'Net interest and other financing expenses'
     (r"^interest income(?!.*other)|^interest \(income\)$|^investment income|^interest and investment income", "INTINC"),
@@ -135,6 +138,9 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
     after_rev = []                                     # other lines printed after the revenue total and above the costs
     # NKE: no operating income line; what follows the opex subtotal (interest, other) is non-operating
     has_oi = any(vals and (re.match(OI_RE, norm(lab)) and "before" not in norm(lab) or re.match(EBIT_RE, norm(lab))) for lab, vals in rows)
+    # BURL: no operating income line, and interest, debt extinguishment and other income sit inside 'Total costs and expenses'
+    in_tot = not has_oi and any(vals and re.match(TOPEX_RE, norm(lab)) for lab, vals in rows)
+    inop = []                                          # those lines: non-operating, signed like the costs around them
     # CE: every cost is printed as a negative in parentheses ('Cost of sales (7,592)'), so each line already carries its
     # sign; read from the first cost-of-sales line. The subtotals still decide (solve_signs) where a line disagrees.
     neg = next((vals[0] < 0 for lab, vals in rows if vals and re.search(COST_RE, norm(lab))), False)
@@ -172,7 +178,7 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
             elif "per share" in l and ("loss" in l or "income" in l or "earnings" in l):   # PODD 2016-18: one 'shares used in calculating net loss per share' line = basic and diluted
                 chk.setdefault("SB", x); chk.setdefault("SD", x)
             continue
-        if share_hd and (l.startswith("basic") or l.startswith("diluted")):   # bare 'Basic' / 'Diluted' share counts
+        if share_hd and (l.startswith("basic") or l.startswith("diluted") or re.search(BY_CLASS, l) and not PER_SHARE.search(l)):   # bare 'Basic' / 'Diluted' share counts; BURL: 'Common stock - basic'
             if "basic and diluted" in l: chk.setdefault("SB", x); chk.setdefault("SD", x)
             elif "dilut" in l: chk.setdefault("SD", x)
             else: chk.setdefault("SB", x)
@@ -182,7 +188,7 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
             if "basic" in k: chk.setdefault("EPSB", x)                         # FMC: only the heading says basic / diluted; the line is
             if "dilut" in k: chk.setdefault("EPSD", x)                         # 'Net income (loss) attributable to ... stockholders'
             continue
-        if PER_SHARE.search(l) or l.startswith("basic") or l.startswith("diluted"):   # WAT: 'Net income per basic common share'
+        if PER_SHARE.search(l) or l.startswith("basic") or l.startswith("diluted") or eps_hd and re.search(BY_CLASS, l):   # WAT: 'Net income per basic common share'; BURL: 'Common stock - diluted' under 'Net income per common share:'
             if "dividend" not in l and "continuing" not in l and "discontinued" not in l:
                 if "basic and diluted" in l: chk.setdefault("EPSB", x); chk.setdefault("EPSD", x)
                 elif "dilut" in l: chk.setdefault("EPSD", x)
@@ -190,7 +196,7 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
             continue
         if l.startswith("gross profit") or l.startswith("gross margin"):
             chk["GP"] = x; state = "OPEX"; seg = []; continue
-        if re.match(r"total operating (costs?|expenses)|total costs? and (operating )?expenses|total expenses", l) \
+        if re.match(TOPEX_RE, l) \
                 or state == "OPEX" and l.startswith("total") and seg and abs(x + sum(seg)) <= tol:   # ABT: 'Total Operating Cost and Expenses'; NKE: 'Total selling and administrative expense' = the lines above; WAT: 'Total costs and operating expenses'
             chk["TOPEX"] = x; chk["TOPEX_LABEL"] = lab; state = "OPEX" if has_oi else "NONOP"; seg = []; continue
         if "before income tax" in l or "before provision for income taxes" in l or "before taxes" in l or "before tax" in l or "pretax" in l or "pre-tax" in l \
@@ -210,6 +216,9 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
                     chk["COGS_TOTAL"] = x
                 else: cost_parts.append([lab, x])
                 continue
+            nr = next((rl for pat, rl in NONOP_RULES if re.search(pat, l)), "OTHINC" if re.match(OTHER_NET_RE, l) else None) if in_tot and state != "REV" else None
+            if nr:                                     # BURL: inside the cost total, so a positive number is a cost
+                inop.append([nr, lab, x if neg else -x, "primary"]); seg.append(-x); continue
             o = opex_role(l)
             if state == "REV" and (not o or o[0] in ("OTHOPEX", "GAINOP") or l == "sales" and "REV_TOTAL" not in chk and not rev_parts) and sub != "OPEX":   # 'Other' revenue; VVV: a bare 'Sales' first line
                 if l.startswith("total") or l in ("revenue", "revenues", "net revenue", "net revenues", "net sales", "total net sales", "sales",
@@ -312,8 +321,10 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
         if fit(opex + after_rev)[0] <= tol and fit(opex + after_rev) < fit(opex): opex += after_rev
     if oi is None and "TOPEX" in chk:                  # no operating income line (NKE): gross profit - the opex subtotal
         base = rev + cogs + tot(out, *OPEX_ROLES)       # opex placed by label overrides is already in out
-        opx = solve_signs([[lab, v, t] for _, lab, v, t in opex], base, chk.get("GP", rev + cogs) - abs(chk["TOPEX"]), tol, exact)
+        opx = solve_signs([[lab, v, t] for _, lab, v, t in opex + inop], base, chk.get("GP", rev + cogs) - abs(chk["TOPEX"]), tol, exact)
+        nonop = [[r, lab, v, t] for (r, _, _, _), (lab, v, t) in zip(inop, opx[len(opex):])] + nonop; opx = opx[:len(opex)]   # BURL: the total's non-operating lines are signed with it, then left out of operating income
         oi = chk["OI"] = round(base + sum(v for _, v, _ in opx), 6); chk["OI_DERIVED"] = True
+        if inop: chk["OI_NONOP_IN_TOTAL"] = [lab for _, lab, _, _ in inop]
     else: opx = solve_signs([[lab, v, t] for _, lab, v, t in opex], rev + cogs + tot(out, *OPEX_ROLES), oi, tol, exact)   # as above (CE: without it an override's amount was made up by flipping another line)
     for (role, _, _, _), (lab, v, t) in zip(opex, opx): add(role, lab, v, t)
     pre = chk.get("PRETAX")
@@ -444,7 +455,7 @@ def map_bs(rows, ov):
             elif "right-of-use" in l or "operating lease" in l: add("ROU", lab, x)
             elif l.startswith("goodwill"): add("GWI", lab, x)
             elif "and other assets" in l: add("OTHA", lab, x, "fallback")     # 'Intangibles and other assets' (combined)
-            elif "intangible" in l or "accumulated amortization" in l: add("GWI", lab, x)
+            elif "intangible" in l or "accumulated amortization" in l or re.match(r"trade ?names?\b|trademarks?\b", l): add("GWI", lab, x)   # BURL: 'Tradenames'
             elif "accumulated depreciation" in l: add("PPE", lab, x)
             elif l.startswith("deferred tax") or l.startswith("deferred income tax") or l in ("tax assets", "income tax assets"): add("DTA", lab, x)
             elif re.search(r"investment|marketable securities|equity method|affiliates", l): add("LTINV", lab, x)
@@ -688,9 +699,11 @@ def scale_q4(q4out, periods):
     """press releases sometimes report shares (and net income) in thousands"""
     for k, v in q4out.items():
         fy = periods.get("FY " + k[3:], {}).get("IS_chk", {})
-        if not v.get("missing") and fy.get("SB") and v["SB"] / fy["SB"] > 300:
-            d = 1e6 if v["SB"] / fy["SB"] > 300000 else 1000   # RH: the release prints share counts in units
-            v["SB"] /= d; v["SD"] /= d; v["source"] += " (shares scaled from units)" if d == 1e6 else " (shares scaled from thousands)"
+        pr = [] if v.get("derived") is True else [r for r in ("SB", "SD") if v.get(r) and r not in v.get("derived", [])]   # the counts the release prints (BURL: only the diluted one); a derived count is already in millions
+        if pr and fy.get(pr[0]) and v[pr[0]] / fy[pr[0]] > 300:
+            d = 1e6 if v[pr[0]] / fy[pr[0]] > 300000 else 1000   # RH: the release prints share counts in units
+            for r in pr: v[r] /= d
+            v["source"] += " (shares scaled from units)" if d == 1e6 else " (shares scaled from thousands)"
         qn = [periods.get(f"Q{i} {k[3:]}", {}).get("IS_chk", {}).get("NI") for i in (1, 2, 3)]
         imp = fy["NI"] - sum(qn) if fy.get("NI") is not None and None not in qn else None   # PODD Q4 18 / Q4 22: Q4 > 3x a small year
         if imp is not None and v.get("NI") and abs(v["NI"] - imp) <= abs(v["NI"] / 1000 - imp): pass
@@ -733,10 +746,33 @@ def year_only_q4(q4out, periods):
     for k, v in q4out.items():
         yy = k[3:]; fy = periods.get("FY " + yy, {}).get("IS_chk", {})
         qn = [periods.get(f"Q{i} {yy}", {}).get("IS_chk", {}).get("NI") for i in (1, 2, 3)]
-        if v.get("missing") or v.get("derived") or v.get("NI") is None or fy.get("NI") is None or None in qn: continue
+        if v.get("missing") or v.get("derived") is True or v.get("NI") is None or fy.get("NI") is None or None in qn: continue
         imp = fy["NI"] - sum(qn)
         if abs(v["NI"] - fy["NI"]) <= TOL < abs(v["NI"] - imp) and abs(imp - fy["NI"]) > 2 * TOL:
             q4out[k] = derived_q4(yy, periods, "the Q4 release prints the year only")
+
+
+def q4_counts(q4, periods):
+    """Q4 share counts for each fiscal year from its Q4 release (q4: year -> the release's SB / SD / NI columns), else the
+    next year's release's prior-year column, else derived. BURL: a release that prints only the diluted count gives that
+    count, and only the basic one is derived (marked "derived": ["SB"])"""
+    q4out = {}
+    for fy in sorted({int("20" + k[3:]) for k in periods if k.startswith("FY")}):
+        yy = f"{fy % 100:02d}"; j = 0 if fy in q4 else 1
+        r = q4.get(fy) or q4.get(fy + 1) or {}
+        if r and len(r["SB"] or r["SD"]) > j:
+            e = q4out[f"Q4 {yy}"] = {"SB": r["SB"][j] if r["SB"] else None, "SD": r["SD"][j], "NI": r["NI"][j] if r["NI"] and len(r["NI"]) > j else None,
+                                    "source": r["file"] + (" (prior-year column)" if j else ""), "source_period": f"Q4 {(fy + j) % 100:02d}"}
+            if j: e["fallback"] = True
+            if not r["SB"]:                            # BURL: only the diluted count is printed
+                d = derived_q4(yy, periods, "")
+                if d.get("missing"): e["source"] += " (diluted count only; basic not printed and not derived: a 10-Q or 10-K share count is missing)"
+                else: e["SB"] = d["SB"]; e["derived"] = ["SB"]; e["source"] += f" (diluted count only; basic derived: 4 x FY {yy} - (Q1 + Q2 + Q3))"
+        else:
+            q4out[f"Q4 {yy}"] = derived_q4(yy, periods, "no Q4 release with share counts")
+    scale_q4(q4out, periods)
+    year_only_q4(q4out, periods)
+    return q4out
 
 
 def rescale_shares(Ic):
@@ -951,17 +987,8 @@ def main():
             sb, sd, ni = shares_from_release(open(p, encoding="utf-8", errors="ignore").read())
             if sb and sd:
                 q4[k[1]] = {"SB": sb, "SD": sd, "NI": ni, "file": os.path.basename(p)}; break
-    q4out = {}
-    for fy in sorted({int("20" + k[3:]) for k in periods if k.startswith("FY")}):
-        if fy in q4:
-            r = q4[fy]; q4out[f"Q4 {fy % 100:02d}"] = {"SB": r["SB"][0], "SD": r["SD"][0], "NI": r["NI"][0] if r["NI"] else None, "source": r["file"], "source_period": f"Q4 {fy % 100:02d}"}
-        elif fy + 1 in q4 and len(q4[fy + 1]["SB"]) > 1:
-            r = q4[fy + 1]; q4out[f"Q4 {fy % 100:02d}"] = {"SB": r["SB"][1], "SD": r["SD"][1], "NI": r["NI"][1] if r["NI"] and len(r["NI"]) > 1 else None,
-                                                     "source": r["file"] + " (prior-year column)", "source_period": f"Q4 {(fy + 1) % 100:02d}", "fallback": True}
-        else:
-            q4out[f"Q4 {fy % 100:02d}"] = derived_q4(f"{fy % 100:02d}", periods, "no Q4 release with share counts")
-    scale_q4(q4out, periods)
-    year_only_q4(q4out, periods)
+            if sd and k[1] not in q4: q4[k[1]] = {"SB": None, "SD": sd, "NI": ni, "file": os.path.basename(p)}   # BURL: the release prints only the diluted count; a file with both is still preferred
+    q4out = q4_counts(q4, periods)
     json.dump({"periods": periods, "q4": q4out, "untied": untied, "unread": unread}, open(os.path.join(a.work, "periods.json"), "w"), indent=1)
     json.dump(raw, open(os.path.join(a.work, "filings.json"), "w"))
     # mapping log: every fold / fallback / override, grouped by filing label
@@ -976,7 +1003,7 @@ def main():
         f.write("# Extraction report\n\n## Tie-out of each filing to its own subtotals\n\n| Period | File | Result |\n|---|---|---|\n")
         f.write("\n".join(report) + "\n\n## Units\n\n" + ("\n".join("- " + u for u in report_units) or "All statements reported in $ millions.") + "\n\n## Q4 share counts (press releases)\n\n")
         for k, v in q4out.items():
-            f.write(f"- {k}: " + ("**MISSING - no Q4 release with share counts**" if v.get("missing") else f"basic {v['SB']}, diluted {v['SD']} from {v['source']}") + "\n")
+            f.write(f"- {k}: " + ("**MISSING - no Q4 release with share counts**" if v.get("missing") else f"basic {'not printed' if v['SB'] is None else v['SB']}{' (derived)' if 'SB' in (v.get('derived') if isinstance(v.get('derived'), list) else []) else ''}, diluted {v['SD']} from {v['source']}") + "\n")
         filled = sorted({k[3:] for k, p in periods.items() if p["IS"].get("PARTSEC")})
         if filled or two_class_skipped:
             f.write("\n## Two-class EPS (earnings allocated to participating securities)\n\n"
@@ -987,6 +1014,10 @@ def main():
         if oi_keys:
             f.write("\n## Operating income derived\n\n")
             for k in oi_keys:
+                inside = periods[k]["IS_chk"].get("OI_NONOP_IN_TOTAL")
+                if inside:                             # BURL
+                    f.write(f"- {k}: no operating income line; operating income = revenue - the operating costs inside {periods[k]['IS_chk'].get('TOPEX_LABEL')}; "
+                            f"the non-operating lines inside that total ({', '.join(inside)}) were taken out and treated as non-operating\n"); continue
                 f.write(f"- {k}: no operating income line; operating income = gross profit - {periods[k]['IS_chk'].get('TOPEX_LABEL')}; "
                         "lines below it treated as non-operating\n")
         sh_keys = [k for k, p in periods.items() if p["IS_chk"].get("SHARES_SOURCE") == "EPS note"]

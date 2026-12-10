@@ -6,7 +6,7 @@ import re
 
 HEADS = {                                              # 'combined': a carve-out's statements before its spin-off (CNXC 2020)
     "BS": r"(condensed )?(consolidated|combined) balance sheets?",
-    "IS": r"(condensed )?(consolidated|combined) statements? of (operations|income|earnings|operations and comprehensive (income|loss)|comprehensive (income|loss))",   # NOW prints one combined 'Statements of Comprehensive Income'; a separate short OCI statement (< min_rows) is skipped
+    "IS": r"(condensed )?(consolidated|combined) statements? of (operations|(\(loss\) )?(income|earnings)( \(loss\))?|(operations and )?comprehensive (\(loss\) )?(income|loss)( \(loss\))?)",   # NOW prints one combined 'Statements of Comprehensive Income'; a separate short OCI statement (< min_rows) is skipped; BURL 2020: 'Statements of (Loss) Income'
     "CF": r"(condensed )?(consolidated|combined) statements? of cash flows",
 }
 # 'UNAUDITED CONDENSED CONSOLIDATED ...', 'Acme, Inc. Consolidated ...', 'Acme, Inc. Unaudited ...' (NKE) or 'UNAUDITED INTERIM

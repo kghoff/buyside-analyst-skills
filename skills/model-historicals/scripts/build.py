@@ -140,9 +140,13 @@ def derived_note(per, q4, key, role):
     """the cell note for a number no filing prints ("derived, not printed: <how>"), or None for a printed one:
     a Q4 share count derived as 4 x FY - (Q1 + Q2 + Q3), or a cell that carries a rounding plug"""
     if role in ("SB", "SD") and key.startswith("Q4"):
-        if (q4.get(key) or {}).get("derived"):
+        d = (q4.get(key) or {}).get("derived")
+        if d is True:
             return (DERIVED + f"4 x FY {key[3:]} - (Q1 + Q2 + Q3) weighted-average shares; no Q4 release prints Q4 share "
                     "counts. Approximate (unequal quarters, anti-dilution in loss quarters).")
+        if d and role in d:                            # BURL: a list of the derived roles; the other count is printed
+            return (DERIVED + f"4 x FY {key[3:]} - (Q1 + Q2 + Q3) weighted-average shares; the Q4 release prints only the diluted "
+                    "count. Approximate (unequal quarters, anti-dilution in loss quarters).")
         return None
     p = per.get(key) or {}
     items = [x for st in ("IS", "BS", "CF") for x in (p.get(st) or {}).get(role, [])]
@@ -417,7 +421,7 @@ def main():
         for role in ("SB", "SD"):
             if q == 4:
                 d = q4.get(f"Q4 {yy}", {})
-                if d.get("missing"):
+                if d.get("missing") or d.get(role) is None:   # BURL: a release with only the diluted count and no basic count to derive
                     vals[role] = None; log.append(("MISSING", f"Q4 {yy} share counts", "no Q4 press release with share counts - typed value needed")); continue
                 val, src = d[role], d["source_period"]
             else:

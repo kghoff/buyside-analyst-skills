@@ -241,9 +241,15 @@ def blocks(rows, guidance=(), outlook=()):
                 cur = None
     extras = []
     last_eps = shares_at = -99
+    above = None                        # BURL: the count printed just above the adjusted EPS line, used only when none follows it
+    def flush():                        # one count per EPS line: a count taken below it (SFM) wins
+        nonlocal above
+        if above and shares_at < last_eps: extras.append(("non-gaap diluted shares", [above]))
+        above = None
     for i, (ln, lab, v) in enumerate(rows):
         l = norm(clean(lab))
         sv = v if ln not in guidance else None     # CRM FY21-23: the guidance table's projected share count
+        if above and i - last_eps > 3: flush()
         # older layout (DXCM 2015-18): a 'Shares used to compute ... per share' heading, then 'Basic' / 'Diluted'
         # rows, right below the non-GAAP EPS line
         if l == "diluted" and sv and i - last_eps <= 3 and any("shares used" in norm(rows[k][1]) for k in (i - 1, i - 2) if k >= 0):
@@ -267,7 +273,12 @@ def blocks(rows, guidance=(), outlook=()):
                           r"|diluted adjusted .*earnings.* per share"
                           r"|continuing operations adjusted (diluted )?earnings per share$", l) \
                 and not (re.search(r"\bbasic\b", l) and "diluted" not in l):     # NOW prints '... per share - basic' above '- diluted'
-            extras.append(("reported non-gaap eps", [(ln, lab, v)])); last_eps = i
+            flush(); extras.append(("reported non-gaap eps", [(ln, lab, v)]))
+            # BURL: 'Diluted weighted average shares outstanding (f)' one row above 'Adjusted Earnings per Share'
+            above = next((rows[k] for k in (i - 1, i - 2) if k > max(shares_at, last_eps, -1) and rows[k][2] and rows[k][0] not in guidance
+                          and "diluted" in (u := norm(clean(rows[k][1]))) and "shares" in u and "per share" not in u and not u.startswith(("gaap", "u.s. gaap"))), None)
+            last_eps = i
+    flush()
     return out + extras
 
 
