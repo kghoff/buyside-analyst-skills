@@ -650,6 +650,14 @@
     "scotia capital",
     "bank of nova scotia"
    ]
+  },
+  {
+   "name": "OTR Global",
+   "type": "independent",
+   "aliases": [
+    "otr global",
+    "otr"
+   ]
   }
  ],
  "buckets": {
