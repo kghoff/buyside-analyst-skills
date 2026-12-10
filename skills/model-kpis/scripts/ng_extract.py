@@ -195,7 +195,16 @@ def start_metric_of(label):
     income margin (GAAP)' are the model's net income (the basis tag and the margin shown beside it are not part of it)"""
     l = norm(clean(label)); m = metric_of(TAG.sub("", l))
     if TAG.search(l): m = re.sub(r"^net earnings\b", "net income", m)      # COHR: 'Net earnings attributable to X on GAAP basis'
+    m = re.sub(r",? as reported$", "", m)                                  # TILE: 'Net Income (Loss) as Reported (GAAP)'
     return re.sub(r"^(.+?) and \1 margin$", r"\1", m)
+
+
+def trailing_only(above):
+    """the lines above a walk's first row say it is a trailing-twelve-month / net-debt table, not a period's bridge
+    (ESI). TILE: a table whose header also names a quarter ('Second Quarter 2023 | ... | Last Twelve Months (LTM)') is
+    the quarter's bridge with an LTM column beside it"""
+    if not any(re.search(r"trailing twelve months|\bLTM\b|net debt to adjusted ebitda", l, re.I) for l in above): return False
+    return not any(l.lstrip().startswith("|") and re.search(r"\bquarter\b|\b(three|3) months\b|\b1[2-4] weeks\b", l, re.I) for l in above)
 
 
 def guidance_lines(text):
@@ -913,8 +922,7 @@ def main():
             else: roles = [(P, "3M", "current"), (f"{P[:2]} {yy - 1:02d}", "3M", "comparative"),
                            (P, "YTD", "current"), (f"{P[:2]} {yy - 1:02d}", "YTD", "comparative")]
             lines0 = text.split("\n")
-            if any(re.search(r"trailing twelve months|\bLTM\b|net debt to adjusted ebitda", lines0[j], re.I)
-                   for j in range(max(first[0] - 9, 0), first[0] - 1)):
+            if trailing_only(lines0[max(first[0] - 9, 0):first[0] - 1]):
                 continue                                                   # ESI: the net-debt / trailing-twelve-month table is not a period's bridge
             if P[:2] in ("Q1", "Q2", "Q3"):                                # BURL from Q2 22: a Q1-Q3 document has no full-year column of its own; a table headed
                 top = first[0] - 1                                         # 'Three Months Ended | Fiscal Year Ended' restates prior-period figures for the outlook:

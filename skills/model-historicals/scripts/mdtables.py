@@ -5,9 +5,9 @@ Parentheses = negative, em-dash = 0. Values keep the filing's own sign (costs us
 import re
 
 HEADS = {                                              # 'combined': a carve-out's statements before its spin-off (CNXC 2020)
-    "BS": r"(condensed )?(consolidated|combined) balance sheets?",
-    "IS": r"(condensed )?(consolidated|combined) statements? of (operations|(\(loss\) )?(income|earnings)( \(loss\))?|(operations and )?comprehensive (\(loss\) )?(income|loss)( \(loss\))?)",   # NOW prints one combined 'Statements of Comprehensive Income'; a separate short OCI statement (< min_rows) is skipped; BURL 2020: 'Statements of (Loss) Income'
-    "CF": r"(condensed )?(consolidated|combined) statements? of cash flows",
+    "BS": r"(condensed )?(consolidated|combined)( condensed)? balance sheets?",
+    "IS": r"(condensed )?(consolidated|combined)( condensed)? statements? of (operations|(\(loss\) )?(income|earnings)( \(loss\))?|(operations and )?comprehensive (\(loss\) )?(income|loss)( \(loss\))?)",   # NOW prints one combined 'Statements of Comprehensive Income'; a separate short OCI statement (< min_rows) is skipped; BURL 2020: 'Statements of (Loss) Income'
+    "CF": r"(condensed )?(consolidated|combined)( condensed)? statements? of cash flows",
 }
 # 'UNAUDITED CONDENSED CONSOLIDATED ...', 'Acme, Inc. Consolidated ...', 'Acme, Inc. Unaudited ...' (NKE) or 'UNAUDITED INTERIM
 # CONSOLIDATED ...' (CE 10-Qs): an optional prefix; a sentence is not a heading
@@ -234,7 +234,7 @@ def shares_from_release(text):
             else: sb = sb or v; tsb = tsb or v
             continue
         # "Shares used in ... basic", "Weighted average shares - basic", or MDT's "Basic weighted average shares outstanding"
-        share_row = "shares used" in l or re.search(r"weighted.average", l) or "average number of shares" in l or "average shares outstanding" in l   # FMC: 'Average number of shares outstanding used in basic ...'; WAT: 'Weighted-average number of basic common shares'
+        share_row = "shares used" in l or re.search(r"weighted.average", l) or "average number of shares" in l or "average shares outstanding" in l or re.search(r"\bshares outstanding\s*[–—-]\s*(basic|diluted)\b", l)   # TILE: 'Common Shares Outstanding – Basic' / '– Diluted' (ABT's 'Average Number of Common Shares Outstanding Plus Dilutive ...' in the full-year block is not it); FMC: 'Average number of shares outstanding used in basic ...'; WAT: 'Weighted-average number of basic common shares'
         if share_row and "basic and diluted" in l:
             sb = sb or v; sd = sd or v; tsb = tsb or v; tsd = tsd or v
         elif share_row and "basic" in l:
