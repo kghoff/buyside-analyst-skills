@@ -89,7 +89,7 @@ def stage(tmp):
     with open(os.path.join(tmp, "steps", "collect-documents", "package.json"), "w", encoding="utf-8") as f:
         json.dump({"name": "financial-model-collect", "private": True, "type": "module", "dependencies": deps}, f, indent=2)
     with open(os.path.join(tmp, ".gitignore"), "w", encoding="utf-8") as f:
-        f.write("node_modules/\npackage-lock.json\n__pycache__/\n.pytest_cache/\n.local_backup/\n.DS_Store\n")
+        f.write("node_modules/\npackage-lock.json\n__pycache__/\n.pytest_cache/\n.local_backup/\n.DS_Store\n" + MARKER + "\n")   # the marker is for reruns here, not for the public repo
     open(os.path.join(tmp, MARKER), "w").close()
     hits = personal_hits(tmp)
     if hits:

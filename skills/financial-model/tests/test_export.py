@@ -267,7 +267,7 @@ def test_the_exported_gitignore_keeps_installs_out_of_the_public_repo(tmp_path):
     # never show up as changes to commit
     export.build(str(tmp_path / "pub"))
     lines = (tmp_path / "pub" / ".gitignore").read_text().split()
-    assert {"node_modules/", "package-lock.json", "__pycache__/"} <= set(lines)
+    assert {"node_modules/", "package-lock.json", "__pycache__/", export.MARKER} <= set(lines)
 
 
 @pytest.mark.parametrize("fault", ["missing source", "personal term"])
