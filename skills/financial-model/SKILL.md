@@ -29,8 +29,9 @@ echo "STEPS=$STEPS"; echo "PY=$PY"; command -v node >/dev/null 2>&1 && echo "NOD
 ```
 
 Shell variables and options do not survive between commands: begin **every** command in this skill with
-`export PYTHONUTF8=1; [ -n "$ZSH_VERSION" ] && setopt sh_word_split; BASE=...; STEPS=...; PY=...` using the values
-printed above (quote each value: `PY="py -3"`). Always write `$PY` without quotes when running it.
+`export PYTHONUTF8=1; [ -n "$ZSH_VERSION" ] && setopt sh_word_split; BASE=...; STEPS=...; PY=...`, pasting the values
+printed above (quote each value: `PY="py -3"`), not the lines that found them. Always write `$PY` without quotes
+when running it.
 
 - `PY` empty: Python 3.10 or later is missing. Tell the user to install it (macOS: `brew install python`, or
   python.org; Windows, in PowerShell: `winget install 9PNRBTZXMB4Z -s msstore`), open a new terminal and run the skill
@@ -39,6 +40,7 @@ printed above (quote each value: `PY="py -3"`). Always write `$PY` without quote
   `winget install OpenJS.NodeJS.LTS`), open a new terminal and run the skill again. Stop.
 - Otherwise run `$PY "$BASE/scripts/preflight.py" --python "$PY"`. For each problem it lists:
   - `openpyxl`, `node packages`: tell the user in one line what is being installed and why, then run the `fix` command.
+    npm's "vulnerabilities" or "deprecated" warnings are normal and change nothing; do not run `npm audit fix`.
   - `node`, `settings file`: show the user the `fix` and stop.
   - `sec contact`: ask the user for their name and email in one sentence ("The SEC asks automated tools to say who
     is asking; your name and email go only to sec.gov"), then run
@@ -92,9 +94,12 @@ what broke and that you are fixing it, then fix it without asking.
   script misread it: a statement heading it did not recognise, a line sent to the wrong row, a column or unit taken
   wrongly, a subtotal counted twice;
 - a statement, table or row the script reports as missing, when the filing's Markdown has it;
-- a verify failure that is not flagged, and a value a check rejects although it is printed on the cited line.
+- a verify failure that is not flagged, and a value a check rejects although it is printed on the cited line;
+- a diagnostics suggestion the filings contradict (a stock split that did not happen or a wrong split ratio).
 
-**What not to fix:** a filing that really does not add up (flag it as the stage says); a company out of scope (bank,
+**What not to fix in a script:** a cause in the company's own filings, which the stage's `decisions.json` handles
+(for example a 10-K that revised its own year while that year's 10-Qs were not: `recast_from`; a line better placed
+in another row: `label_overrides`); a filing that really does not add up (flag it as the stage says); a company out of scope (bank,
 insurer, REIT, foreign filer); a network error from sec.gov (wait a minute and run the same command again); a
 document the company never filed.
 
@@ -111,16 +116,19 @@ document the company never filed.
    `cd "$STEPS/<stage>" && $PY -m pytest tests -q -m "not slow" -p no:cacheprovider`. If pytest is missing, install
    it first (`$PY -m pip install --user pytest`; the same `--break-system-packages` case as Step 0). Every test must
    pass: the other tests are the layouts of earlier companies, and a fix that breaks one is the wrong fix.
-4. Rerun the stage from its first step for this company. The fix must not lower the number of filings that tie or
-   checks that pass.
+4. Rerun the stage for this company from the step that failed (in Stage 2, from extract on). The fix must not lower
+   the number of filings that tie, nor raise the number of verify checks that fail where verify has run.
 5. At most 3 attempts per problem. If it is still not fixed, undo your changes to that file
    (`git -C "$BASE" checkout -- <file>`), go on as the stage says for an unfixed problem (flag the year, leave the
    section out), and name it in the report.
-6. Add an entry to `$BASE/LOCAL_FIXES.md`: the date, the company, the file changed, what the filing printed, what
-   you changed, and the filings tied before and after.
+6. Add to `$BASE/LOCAL_FIXES.md` one entry per run (the date, the company, the stage, filings tied before and after
+   all its fixes), with a bullet per fix: the file changed, what the filing printed, what you changed.
 
 When this skill runs inside the full toolkit it came from (`$STEPS` is `$BASE/..`), that repository's own rules for
 fixing a script apply instead of steps 3, 5 and 6.
+
+A model this run built may be deleted and built again after a fix or a new decision (it is not the user's yet); a
+model that was there before the run never is.
 
 `git -C "$BASE" diff` shows every change made on this machine. If `$BASE` is not a git folder (the skill was copied
 rather than cloned), copy a file into `$BASE/.local_backup/` before its first change, so it can be put back.
@@ -133,7 +141,9 @@ node "$STEPS/collect-documents/scripts/gather.mjs" TICKER --base
 
 Use the maximum timeout (600000 ms). If it times out, run the same command again; it resumes. The first output line is
 `TICKER → DIR`: take `DIR` from it. A non-zero exit: show the user the error (an unknown ticker, a foreign filer with no
-10-K) and stop. Note the `GAP` lines for the report. There is no stage file for this stage.
+10-K) and stop. Note the `GAP` lines for the report: a missing earnings release costs nothing unless it is a Q4 one
+(the fourth-quarter share count then comes from the next year's release) or the metrics stage needed it. There is no
+stage file for this stage.
 
 ## Stage 2: The statements (stage file: `model-historicals`)
 
@@ -141,7 +151,8 @@ Follow its workflow, with these changes:
 
 - **Locate:** if it answers `"gather"` after Stage 1, use `best` (a company with under 10 years of filings).
 - **Extract** exits 1 when a filing does not tie to its own subtotals. Read `extract_report.md`, write
-  `label_overrides` for the lines that explain it, and rerun. **At most 2 rounds.** A filing that still fails
+  `label_overrides` for the lines that explain it, and rerun. **At most 2 rounds** (overrides that only move a line
+to a better row, as the stage file asks for every fold and fallback, do not count). A filing that still fails
   because the script misread it (see "When a script fails" above), or a statement reported missing that the
   filing has: fix the script, then rerun. Then go on whatever the result.
   Exit code 3 (a bank, insurer or REIT): tell the user this skill does not cover them, and stop.

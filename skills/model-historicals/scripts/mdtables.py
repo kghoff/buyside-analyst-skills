@@ -7,7 +7,7 @@ import re
 HEADS = {                                              # 'combined': a carve-out's statements before its spin-off (CNXC 2020)
     "BS": r"(condensed )?(consolidated|combined)( condensed)? (balance sheets?|statements? of financial (position|condition))",   # ROL: 'Statements of Financial Position'
     "IS": r"(condensed )?(consolidated|combined)( condensed)? statements? of (operations|(\(loss\) )?(income|earnings)( \(loss\))?|(operations and |income and |earnings and )?comprehensive (\(loss\) )?(income|loss)( \(loss\))?)",   # NOW prints one combined 'Statements of Comprehensive Income'; a separate short OCI statement (< min_rows) is skipped; BURL 2020: 'Statements of (Loss) Income'; GPC: 'Statements of Income and Comprehensive Income'
-    "CF": r"(condensed )?(consolidated|combined)( condensed)? statements? of cash flows",
+    "CF": r"(condensed )?(consolidated|combined)( condensed)? statements? of (statements? of )?cash flows",   # ROL 10-Qs 2020-21: 'Statements of Statement of Cash Flows'
 }
 # 'UNAUDITED CONDENSED CONSOLIDATED ...', 'Acme, Inc. Consolidated ...', 'Acme, Inc. Unaudited ...' (NKE) or 'UNAUDITED INTERIM
 # CONSOLIDATED ...' (CE 10-Qs): an optional prefix; a sentence is not a heading

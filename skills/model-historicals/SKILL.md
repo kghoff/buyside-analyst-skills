@@ -149,9 +149,15 @@ every judgment visible to the user.
   "notes": ["Plain-English record of each policy decision (e.g. restatement basis) - copied into JUDGMENT_CALLS.md"],
   "label_overrides": [{"statement": "IS", "pattern": "regex on the filing line", "role": "RD"}],
   "share_splits": [{"through_period": "Q1 22", "factor": 4, "note": "4-for-1 split June 2022"}],
-  "value_overrides": [{"period": "FY 21", "role": "GWI", "components": [26.5, 31.5], "note": "why"}]
+  "value_overrides": [{"period": "FY 21", "role": "GWI", "components": [26.5, 31.5], "note": "why"}],
+  "recast_from": [{"period": "Q1 22", "from": "Q1 23", "note": "why"}]
 }
 ```
+`recast_from`: take a quarter's income statement and cash flow from the prior-year columns of a later 10-Q (its
+balance sheet stays as filed). Use it when a 10-K revised or recast its own year (an accounting correction, a business
+sold and shown as discontinued, a standard adopted back to January 1) but that year's 10-Qs as filed were not, so
+verify fails because Q4 (the year less the three quarters) absorbs the whole revision. Recast every quarter of that
+year from the next year's 10-Qs, and log it as a judgment call.
 Roles (`build.py` IS_IN / BS_IN / CF_IN):
 - **IS:** `REV COGS RD SGA SM GA AMORT RESTR IMPAIR ACQEXP LITIG GAINOP OTHOPEX ISDA OTHINC GAININV DEBTEXT EQAFF INTINC
   INTEXP TAX EQAFF_AT DISCOPS NCI_IS PREFDIV`

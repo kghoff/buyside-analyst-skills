@@ -91,7 +91,7 @@ TOPEX_RE = r"total operating (costs?|expenses)|total costs?,? (and )?(operating 
 REV_TOTAL_RE = r"(total |net )*(sales|revenues?) and (other )?(operating )?revenues?(,? net)?"   # CVNA: 'Net sales and operating revenues'
 OTHER_NET_RE = r"other (non-?operating )?\(?(income|expense)s?\)?( \(?(income|expense)s?\)?)?(,| -| –| —)? ?net$"   # 'Other income - net', 'Other (income) expense, net'
 NONOP_RULES = [
-    (r"^financ(e|ial|ing) (expenses?|costs?)\b|^interest expense|interest expense, net|^interest and debt expense|^interest, net|^interest \((income|expense)\) (expense|income)|^net interest (and other financing )?expenses?|^interest and (other )?financing (expenses?|costs?)", "INTEXP"),   # NKE: a net line; VVV: 'Net interest and other financing expenses'
+    (r"^financ(e|ial|ing) (expenses?|costs?)\b|^interest expense|interest expense, net|^interest and debt expense|^interest, net|^interest \((income|expense)\) ?/? ?(expense|income)|^net interest (and other financing )?expenses?|^interest and (other )?financing (expenses?|costs?)", "INTEXP"),   # NKE: a net line; VVV: 'Net interest and other financing expenses'
     (r"^interest income(?!.*other)|^interest \(income\)$|^investment income|^interest and investment income", "INTINC"),
     (r"extinguishment", "DEBTEXT"),
     (r"equity in (net )?(earnings|income|loss|losses)|equity method|equity income|(earnings|income) (from|of) (equity|unconsolidated|affiliates)", "EQAFF"),
@@ -131,6 +131,15 @@ def solve_signs(items, base, target, tol, exact=TOL):
     return items
 
 
+def is_pretax(l):
+    return "before income tax" in l or "before provision for income taxes" in l or "before taxes" in l or "before tax" in l or "pretax" in l or "pre-tax" in l \
+        or bool(re.search(r"before (\(?(benefit|provision)\)?( from| for)?\)? )+income tax", l))   # CRM: 'Income before benefit from (provision for) income taxes'; NVDA: 'Income before income tax'
+
+
+def next_label(rows, n):
+    return next((norm(l2) for l2, _ in rows[n + 1:] if norm(l2)), "")
+
+
 def map_is(rows, ov, tol=TOL, exact=TOL):
     out, state, chk, sub, share_hd = {}, "REV", {}, None, False
     add = lambda role, lab, v, tag="primary": out.setdefault(role, []).append([lab, v, tag])
@@ -140,10 +149,16 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
     # NKE: no operating income line; what follows the opex subtotal (interest, other) is non-operating
     has_oi = any(vals and (re.match(OI_RE, norm(lab)) and "before" not in norm(lab) or re.match(EBIT_RE, norm(lab))) for lab, vals in rows)
     # BURL: no operating income line, and interest, debt extinguishment and other income sit inside 'Total costs and expenses'
-    in_tot = not has_oi and any(vals and re.match(TOPEX_RE, norm(lab)) for lab, vals in rows)
+    # ROL 10-Ks to 2018: the cost total is an unlabeled row straight above the pre-tax line
+    # (only with no gross profit line: under gross profit an unlabeled total is the operating expenses' own, GPC 10-Qs 2016-17)
+    has_gp = any(vals and re.match(r"gross (profit|margin)", norm(lab)) for lab, vals in rows)
+    unl_tot = not has_oi and not has_gp and any(vals and not norm(lab) and is_pretax(next_label(rows, n)) for n, (lab, vals) in enumerate(rows))
+    in_tot = not has_oi and (unl_tot or any(vals and re.match(TOPEX_RE, norm(lab)) for lab, vals in rows))
     inop = []                                          # those lines: non-operating, signed like the costs around them
     no_tot = not has_oi and not in_tot                 # CVNA: no cost total either; below gross profit the same split, down to the pre-tax line
     no_tax = no_tot and not any(vals and re.search(r"\btax", norm(lab)) for lab, vals in rows)   # CVNA as an LLC: no tax and no pre-tax line; the net loss is the pre-tax loss
+    # ROL 10-Qs: no gross profit line either; the cost list runs from revenue straight to the pre-tax line
+    no_gp = no_tot and not has_gp
     # CE: every cost is printed as a negative in parentheses ('Cost of sales (7,592)'), so each line already carries its
     # sign; read from the first cost-of-sales line. The subtotals still decide (solve_signs) where a line disagrees.
     neg = next((vals[0] < 0 for lab, vals in rows if vals and re.search(COST_RE, norm(lab))), False)
@@ -154,6 +169,9 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
     for n, (lab, vals) in enumerate(rows):
         l = norm(lab)
         if not l:                                      # an unlabeled subtotal
+            if unl_tot and vals and "TOPEX" not in chk and state in ("COST", "OPEX") and is_pretax(next_label(rows, n)) \
+                    and abs(abs(vals[0]) - abs(chk.get("COGS_TOTAL", sum(v for _, v in cost_parts)) - sum(seg))) <= tol:   # ROL: the lines above add to it
+                chk["TOPEX"] = vals[0]; chk["TOPEX_LABEL"] = "the unlabeled cost total"; state = "NONOP"; seg = []; continue
             if eps_sub and vals: chk.setdefault(eps_sub, vals[0])   # THC: the per-share total under 'Basic', after its
             continue                                   # continuing and discontinued parts, has no label
         if not vals or l.endswith(":") and all(v == 0 for v in vals):   # a heading: 'Cost of sales:' (a stray '-' parses as 0)
@@ -202,8 +220,7 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
         if re.match(TOPEX_RE, l) \
                 or state == "OPEX" and l.startswith("total") and seg and abs(x + sum(seg)) <= tol:   # ABT: 'Total Operating Cost and Expenses'; NKE: 'Total selling and administrative expense' = the lines above; WAT: 'Total costs and operating expenses'
             chk["TOPEX"] = x; chk["TOPEX_LABEL"] = lab; state = "OPEX" if has_oi else "NONOP"; seg = []; continue
-        if "before income tax" in l or "before provision for income taxes" in l or "before taxes" in l or "before tax" in l or "pretax" in l or "pre-tax" in l \
-                or re.search(r"before (\(?(benefit|provision)\)?( from| for)?\)? )+income tax", l):   # CRM: 'Income before benefit from (provision for) income taxes'; NVDA: 'Income before income tax'
+        if is_pretax(l):
             chk["PRETAX"] = x; state = "TAX"; continue
         if (re.match(OI_RE, l) or re.match(EBIT_RE, l)) and state not in ("TAX", "POST", "DONE"):   # THC: 'Income (loss) from operations' under
             chk["OI"] = x; state = "NONOP"; continue                      # 'Discontinued operations:' is not operating income
@@ -223,7 +240,7 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
                     chk["COGS_TOTAL"] = x
                 else: cost_parts.append([lab, x])
                 continue
-            nr = next((rl for pat, rl in NONOP_RULES if re.search(pat, l)), "OTHINC" if re.match(OTHER_NET_RE, l) else None) if (in_tot or no_tot and "GP" in chk) and state != "REV" else None
+            nr = next((rl for pat, rl in NONOP_RULES if re.search(pat, l)), "OTHINC" if re.match(OTHER_NET_RE, l) else None) if (in_tot or no_tot and ("GP" in chk or no_gp)) and state != "REV" else None
             if nr:                                     # BURL: inside the cost total, so a positive number is a cost
                 inop.append([nr, lab, x if neg else -x, "primary"]); seg.append(-x); continue
             o = opex_role(l)
@@ -266,6 +283,10 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
             nonop.append([role, lab, -x if expense_first(l) and not neg else x, tag])
             continue
         if state == "TAX":
+            if re.fullmatch(NI_RE, l):               # ROL: the tax lines under a 'Provision for income taxes' heading end in an
+                chk["NI"] = x; state = "DONE"        # unlabeled or 'Total provision' row: net income follows; tax = pre-tax - net income
+                if len(vals) >= 4: chk["NI_YTD"] = vals[2]
+                continue
             if "tax" in l:
                 chk["TAX_RAW"] = x; chk["TAX_LABEL"] = l; state = "POST"
             continue
@@ -336,7 +357,7 @@ def map_is(rows, ov, tol=TOL, exact=TOL):
         nonop = [[r, lab, v, t] for (r, _, _, _), (lab, v, t) in zip(inop, opx[len(opex):])] + nonop; opx = opx[:len(opex)]   # BURL: the total's non-operating lines are signed with it, then left out of operating income
         oi = chk["OI"] = round(base + sum(v for _, v, _ in opx), 6); chk["OI_DERIVED"] = True
         if inop: chk["OI_NONOP_IN_TOTAL"] = [lab for _, lab, _, _ in inop]
-    elif oi is None and no_tot and "GP" in chk and tgt is not None:   # CVNA: no operating income line and no cost total: gross profit - the operating lines
+    elif oi is None and no_tot and ("GP" in chk or no_gp) and tgt is not None:   # CVNA: no operating income line and no cost total: gross profit - the operating lines
         base = rev + cogs + tot(out, *OPEX_ROLES)       # both groups are signed against the company's own pre-tax line
         opx = solve_signs([[lab, v, t] for _, lab, v, t in opex + inop], base + tot(out, *NONOP_ROLES), tgt, tol, exact)
         tied = abs(base + tot(out, *NONOP_ROLES) + sum(v for _, v, _ in opx) - tgt) <= tol
@@ -820,10 +841,11 @@ def rescale_shares(Ic):
     """PODD 2019-26: shares printed in units or thousands under an 'in millions' header; basic EPS says which"""
     ni_e = Ic.get("NI_COMMON", Ic.get("NI_PARENT", Ic.get("NI")))   # CHTR: EPS is on the parent's share, after noncontrolling interests
     if Ic.get("SB") and Ic.get("EPSB") and ni_e and abs(Ic["EPSB"]) >= 0.05:
-        f = min((1.0, 1e-3, 1e-6), key=lambda f: abs(ni_e / (Ic["SB"] * f) - Ic["EPSB"]))
+        # ROL: 'in thousands except share data' with share counts printed in thousands, read as units: scaled up
+        f = min((1.0, 1e-3, 1e-6, 1e3, 1e6), key=lambda f: abs(ni_e / (Ic["SB"] * f) - Ic["EPSB"]))
         if f != 1.0 and abs(ni_e / (Ic["SB"] * f) - Ic["EPSB"]) <= max(0.02, 0.05 * abs(Ic["EPSB"])):
             sb0 = Ic["SB"]; Ic["SB"] *= f
-            if Ic.get("SD") and Ic["SD"] > sb0 / 300: Ic["SD"] *= f   # SNDR Q1 17: diluted read elsewhere, already in millions, stays
+            if Ic.get("SD") and sb0 / 300 < Ic["SD"] < sb0 * 300: Ic["SD"] *= f   # SNDR Q1 17: diluted read elsewhere, already in millions, stays
             Ic["SHARES_RESCALED"] = f
 
 

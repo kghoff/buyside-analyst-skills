@@ -73,8 +73,9 @@ def split_ratio(ov, nv):
     r = nv / ov
     r /= 1000 ** round(math.log(r, 1000))
     if r > 1.5 or r < 0.67: return r
-    # HEI: a single 5-for-4. Between 1.15 and 1.5 only a common split fraction counts (6-for-5, 5-for-4, 4-for-3)
-    return next((f for f in (1.2, 1.25, 4 / 3) if abs(r / f - 1) <= 0.015), None)
+    # HEI: a single 5-for-4. Between 1.15 and 1.5 only a common split fraction counts (6-for-5, 5-for-4, 4-for-3); ROL: a
+    # 3-for-2 whose comparative count drifted just under 1.5x (0.3273 / 0.2182 = 1.49995) was missed
+    return next((f for f in (1.2, 1.25, 4 / 3, 1.5) if abs(r / f - 1) <= 0.015), None)
 
 
 def split_steps(keys, own):

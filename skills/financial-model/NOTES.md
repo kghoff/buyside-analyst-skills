@@ -28,6 +28,10 @@
   is why the export now ships each Python stage's `tests/`, `pytest.ini` and `NOTES.md` (pytest is installed only
   when a fix is made); the collector's tests need vitest and stay behind. A fix a user sends back is a test plus a
   diff, ready to bring into this repo under the usual rules. Inside this repo the repo's own rules apply instead.
+- **The shipped tests do not catch everything.** The first stranger-style run (ROL, 2026-12-10, a fresh agent with
+  only the export) fixed 7 layouts on its own, all tests passing, but one rule also took GPC's 2016-17 10-Qs and lost
+  their operating income: no test held that layout. On a user's machine that only risks their own later runs; a fix
+  sent back must pass the re-read of every research folder (old against new, decisions frozen) before it lands here.
 - **The export's README** is `giveaway/README.md`. It names the install folder, which `check-refs.sh` would flag in
   any file not called README.md.
 - **Not checked on Windows:** long paths. The base model's longest path is about 110 characters.
