@@ -115,3 +115,10 @@ def test_an_adjustment_equal_to_the_running_total_by_chance_is_kept_and_the_name
     labels = [lab for lab, _, _ in q["items"]]
     assert "Total non-GAAP adjustments" not in labels and any(l.startswith("Acquisition-related") for l in labels)
     assert q["start"] + sum(v for _, v, _ in q["items"]) == q["end"] == 19
+
+
+def test_one_row_for_basic_and_diluted_is_the_diluted_count():
+    # 2022-23 releases, when the two are equal: 'Basic and diluted weighted-average common shares'
+    text = "| Basic and diluted weighted-average common shares |  | 350 |  |  | 350.1 |  |  | 350 |  |  | 350 |  |\n"
+    sh = {(c["period"], c["basis"]): c["value"] for c in interleaved_shares(text, S, "Q3 26")}
+    assert sh == {("Q3 26", "3M"): 350, ("Q3 25", "3M"): 350.1}

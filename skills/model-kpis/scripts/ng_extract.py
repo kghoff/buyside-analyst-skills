@@ -889,7 +889,7 @@ def interleaved_shares(text, s, P):
     prints no separate count for adjusted EPS, and its adjusted EPS divides by this one"""
     out = []; rows = table_rows(text)
     for i, (ln, lab, v) in enumerate(rows):
-        own = bool(v) and re.search(r"^weighted.average number of (common )?shares\b.* - diluted$|^diluted weighted.average (number of )?(common )?shares\b", norm(clean(lab)))   # UHS: 'Weighted average number of common shares and equiv. - diluted', the count on its own row; BLCO: 'Diluted weighted-average common shares'
+        own = bool(v) and re.search(r"^weighted.average number of (common )?shares\b.* - diluted$|^(basic and )?diluted weighted.average (number of )?(common )?shares\b", norm(clean(lab)))   # UHS: 'Weighted average number of common shares and equiv. - diluted', the count on its own row; BLCO: 'Diluted weighted-average common shares' (2022-23, the counts equal: 'Basic and diluted ...')
         if "shares used to compute" not in norm(lab) and not (not v and re.search(r"weighted.average\b.*\bshares outstanding", norm(lab))) and not own: continue   # WEX: 'Weighted average common shares outstanding:'
         for ln2, lab2, v2 in ([rows[i]] if own else rows[i + 1:i + 4]):
             if (own or norm(clean(lab2)) == "diluted") and v2:
